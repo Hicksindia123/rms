@@ -89,7 +89,9 @@ select tables_are('public', array[
   -- DEC-76: E-Commerce settlement
   'ecommerce_action_sheets','ecommerce_repairs','ecommerce_store_receipts',
   -- DEC-75: pieces a store sends for Management approval
-  'gs_management_request_lines'
+  'gs_management_request_lines',
+  -- DEC-77: received-back (outcome) heads limited to categories
+  'department_outcome_head_categories'
 ],'public schema holds foundation, inward and inventory ledger tables');
 
 select has_schema('rms_private');

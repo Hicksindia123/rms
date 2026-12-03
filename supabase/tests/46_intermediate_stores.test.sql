@@ -34,8 +34,9 @@ select results_eq(
        join public.intermediate_stores s on s.id = m.store_id
        join public.product_categories c on c.id = m.category_id
       order by s.sort_order, c.code $$,
-  $$ values ('OP', 'ENCLOSED_OVAL'), ('OP', 'PRISMATIC'), ('DT', 'DMT'), ('RI', 'GENERAL') $$,
-  'seeded category mapping (DEC-61 / Q4)');
+  $$ values ('OP', 'ENCLOSED_OVAL'), ('OP', 'PRISMATIC'), ('DT', 'DMT'),
+            ('RI', 'BP_MONITORS'), ('RI', 'GENERAL') $$,
+  'seeded category mapping (DEC-61 / Q4; DEC-77 BP Monitors -> RI)');
 
 select is((select name from public.roles where code = 'INWARD_VERIFIER'), 'Replacement Executive', 'DEC-60 RE label');
 select is((select name from public.roles where code = 'GATE_INWARD'), 'Gate User (Offline)', 'DEC-60 gate label');

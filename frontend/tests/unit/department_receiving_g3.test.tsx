@@ -212,4 +212,36 @@ describe('G3 / DEC-56: department receiving with the condition after work', () =
     fireEvent.click(submit);
     expect(await screen.findByText(/Request ID: req-g3-1/)).toBeInTheDocument();
   });
+
+  it('DEC-77: offers each line only the outcome heads of its category', async () => {
+    const bpHead = {
+      ...HEADS[0],
+      id: 'h-bp-ok',
+      code: 'BPM_VISUALLY_OK_WORKING',
+      label: 'Visually OK Working',
+      sort_order: 110,
+    };
+    apiRequestFn.mockImplementation((path) =>
+      path.startsWith('/department-routing/outcome-heads')
+        ? Promise.resolve([...HEADS, bpHead])
+        : Promise.reject(new Error(`unexpected ${path}`)),
+    );
+    const [bpLine, thermoLine] = ROUTING.lines;
+    if (!bpLine || !thermoLine) throw new Error('fixture needs two lines');
+    const routing: DepartmentRoutingOut = {
+      ...ROUTING,
+      lines: [
+        { ...bpLine, item_name: 'N-825 DIGITAL BP MONITOR', outcome_head_ids: ['h-bp-ok'] },
+        { ...thermoLine, outcome_head_ids: ['h-rep', 'h-hg'] },
+      ],
+    };
+    render(<DepartmentReceiveModal routing={routing} onClose={vi.fn()} onSuccess={vi.fn()} />);
+
+    const outcomes = await screen.findAllByLabelText('Outcome');
+    const labels = (el: HTMLElement) =>
+      Array.from((el as HTMLSelectElement).options).map((o) => o.textContent);
+    expect(labels(outcomes[0] as HTMLElement)).toEqual(['Visually OK Working']);
+    expect((outcomes[0] as HTMLSelectElement).value).toBe('h-bp-ok');
+    expect(labels(outcomes[1] as HTMLElement)).toEqual(['Repaired', 'Mercury Extracted']);
+  });
 });

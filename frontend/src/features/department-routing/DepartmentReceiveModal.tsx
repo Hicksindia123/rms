@@ -56,6 +56,13 @@ const defaultCondition = (ln: DepartmentRoutingLineOut) =>
     ? (ln.source_bucket_field_id ?? '')
     : '';
 
+/** DEC-77: the outcome heads of the line's category (a category may have its own received-back
+ * heads); an older API without the list leaves every head available. */
+const headsForLine = (heads: DepartmentOutcomeHead[], ln: DepartmentRoutingLineOut) => {
+  const allowed = ln.outcome_head_ids;
+  return allowed ? heads.filter((h) => allowed.includes(h.id)) : heads;
+};
+
 const inputCls =
   'min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
 
@@ -88,13 +95,12 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
       .then((heads) => {
         if (!mounted) return;
         setOutcomeHeads(heads);
-        const defaultHeadId = heads[0]?.id ?? '';
         const initial: Record<string, Split[]> = {};
         pendingLines.forEach((ln) => {
           initial[ln.id] = [
             {
               key: nextKey(),
-              outcome_head_id: defaultHeadId,
+              outcome_head_id: headsForLine(heads, ln)[0]?.id ?? '',
               quantity: ln.qty_pending,
               condition_field_id: defaultCondition(ln),
               remarks: '',
@@ -133,7 +139,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
           ...rows,
           {
             key: nextKey(),
-            outcome_head_id: outcomeHeads[0]?.id ?? '',
+            outcome_head_id: headsForLine(outcomeHeads, ln)[0]?.id ?? '',
             quantity: Math.max(ln.qty_pending - used, 0),
             condition_field_id: defaultCondition(ln),
             remarks: '',
@@ -156,6 +162,9 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
     const out: string[] = [];
     if (lineUsed(ln.id) > ln.qty_pending) {
       out.push(`#${String(ln.line_no)}: more than the ${String(ln.qty_pending)} pcs pending`);
+    }
+    if ((splits[ln.id] ?? []).some((s) => s.quantity > 0 && !s.outcome_head_id)) {
+      out.push(`#${String(ln.line_no)}: choose the outcome`);
     }
     if (
       needsCondition(ln) &&
@@ -285,6 +294,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
                 const used = lineUsed(ln.id);
                 const over = used > ln.qty_pending;
                 const options = ln.condition_options ?? [];
+                const lineHeads = headsForLine(outcomeHeads, ln);
                 return (
                   <section
                     key={ln.id}
@@ -314,6 +324,11 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
                     {needsCondition(ln) && options.length === 0 ? (
                       <p role="alert" className="text-xs font-medium text-rose-600">
                         No conditions are configured for this product (Admin → Field Profiles).
+                      </p>
+                    ) : null}
+                    {lineHeads.length === 0 ? (
+                      <p role="alert" className="text-xs font-medium text-rose-600">
+                        No active outcomes are configured for this product&apos;s category.
                       </p>
                     ) : null}
 
@@ -364,7 +379,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
                                 }}
                                 className={inputCls}
                               >
-                                {outcomeHeads.map((h) => (
+                                {lineHeads.map((h) => (
                                   <option key={h.id} value={h.id}>
                                     {h.label}
                                   </option>

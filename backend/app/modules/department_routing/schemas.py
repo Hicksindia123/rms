@@ -148,6 +148,8 @@ class DepartmentRoutingLineOut(BaseModel):
     notes: str | None = None
     # DEC-56 Q7: conditions the pieces may come back in (empty = routed without a condition).
     condition_options: list[ConditionOptionOut] = Field(default_factory=list)
+    # DEC-77: outcome heads (received-back heads) the item's category may be received with.
+    outcome_head_ids: list[UUID] = Field(default_factory=list)
 
 
 class DepartmentRoutingOut(BaseModel):

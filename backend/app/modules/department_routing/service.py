@@ -667,6 +667,12 @@ class DepartmentRoutingService:
                 raise ValidationFailed(
                     f"Outcome head {head['label']} is inactive", code="OUTCOME_HEAD_INACTIVE"
                 )
+            # DEC-77: a category with its own received-back heads uses only those (DB re-checks).
+            if head["id"] not in r_line.get("outcome_head_ids", []):
+                raise ValidationFailed(
+                    f"Outcome {head['label']} is not available for {r_line['item_name']}",
+                    code="OUTCOME_HEAD_NOT_FOR_CATEGORY",
+                )
             self._check_condition_after_work(r_line, line.condition_field_id)
             # DEC-56 Q8 / Q17: the head's destination must exist before anything is booked
             # (DEC-68: "back to the store" of a store routing is that store's location, which

@@ -847,7 +847,10 @@ def get_routing(session: Session, routing_id: UUID) -> dict[str, Any] | None:
           rl.qty_sent,
           rl.qty_received,
           (rl.qty_sent - rl.qty_received)::int as qty_pending,
-          rl.notes
+          rl.notes,
+          -- DEC-77: received-back heads allowed for the item's category (DB rule, incl. inactive).
+          array(select rms_private.outcome_head_ids_for_category(gi.category_id))
+            as outcome_head_ids
         from public.department_routing_lines rl
         join public.gs_items gi on gi.id = rl.gs_item_id
         left join public.products pr on pr.id = gi.product_id
@@ -859,6 +862,7 @@ def get_routing(session: Session, routing_id: UUID) -> dict[str, Any] | None:
     lines = [dict(row) for row in session.execute(stmt_lines, {"id": routing_id}).mappings().all()]
     options: dict[UUID, list[dict[str, Any]]] = {}
     for ln in lines:
+        ln["outcome_head_ids"] = list(ln["outcome_head_ids"] or [])
         # DEC-56 Q7: only pieces routed from a condition are received with a condition.
         if ln["source_bucket_field_id"] is None:
             ln["condition_options"] = []

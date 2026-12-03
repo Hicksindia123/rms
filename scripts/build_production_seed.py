@@ -6,6 +6,7 @@ products) live in the seed files, which must be loaded ONCE into a fresh product
 
 This script concatenates, in the order of supabase/config.toml [db.seed] sql_paths:
     seed.sql (without the DEMO block) + seed_stations.sql + seed_parties.sql + seed_products.sql
+    + seed_bp_monitors.sql (DEC-77)
 and wraps everything in a single transaction (all or nothing).
 
 Usage (from the repo root; stdlib only):

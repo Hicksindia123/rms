@@ -123,6 +123,8 @@ export interface DepartmentRoutingLineOut {
   notes?: string | null;
   /** DEC-56 Q7: conditions the pieces may come back in (empty = routed without a condition). */
   condition_options?: ConditionOption[];
+  /** DEC-77: outcome heads the item's category may be received with (absent = all heads). */
+  outcome_head_ids?: string[];
 }
 
 export interface DepartmentRoutingOut {

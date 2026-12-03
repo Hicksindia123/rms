@@ -262,8 +262,9 @@ async def test_one_gs_three_stores_gives_three_slips(
         greyed = [ln for ln in d["lines"] if not ln["is_relevant"]]
         assert sum(ln["qty"] for ln in relevant) == s["relevant_qty"]
         assert sum(ln["qty"] for ln in relevant + greyed) == 6
+        # Store names are admin data (DEC-77 renamed RI "... (Rest of the Items)").
         assert {ln["belongs_store_name"] for ln in greyed} == {
-            f"Intermediate Store {c}" for c in slips if c != code
+            o["store"]["name"] for c, o in slips.items() if c != code
         }
     assert _stock_by_location(db_conn, gs_id) == {"TRANSIT": 6}
 
