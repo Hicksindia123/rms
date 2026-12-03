@@ -4029,14 +4029,16 @@ pre,
     height: 2px;
   }
 }
+/* Opacity only, never transform: with fill-mode `both` a retained `transform` (even translateY(0))
+   makes .saas-main the containing block for every position:fixed descendant, so in-page dialogs,
+   bottom sheets and sticky bars were laid out against the (page-tall) main column instead of the
+   viewport and rendered off-screen at 100% zoom. */
 @keyframes rms-fade-up {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -15,3 +15,4 @@ export * from './Toast';
 export * from './toast-api';
 export * from './ConfirmDialog';
 export * from './QtyStepper';
+export * from './useOverlay';

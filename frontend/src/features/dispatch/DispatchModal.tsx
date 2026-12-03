@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, AlertTriangle, Truck, X } from 'lucide-react';
 
-import { Button } from '@/components/ui';
+import { Button, useOverlay } from '@/components/ui';
 import { toApiError } from '@/lib/api/client';
 
 import { dispatchApi } from './api';
@@ -63,6 +64,8 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
     }
   }, [isOpen, isSendRepaired, item.product_id, item.gs_item_id]);
 
+  useOverlay(isOpen, onClose, { closeOnEscape: !submitting });
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -112,9 +115,13 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-card text-card-foreground border rounded-xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90vh]">
+  // Portalled to <body> so it is always viewport-centred (see useOverlay).
+  return createPortal(
+    <div
+      data-rms-overlay=""
+      className="fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm overscroll-contain"
+    >
+      <div className="bg-card text-card-foreground border rounded-xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90dvh]">
         {/* Modal Header */}
         <div className="p-4 border-b flex items-center justify-between bg-muted/30">
           <div>
@@ -366,6 +373,7 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

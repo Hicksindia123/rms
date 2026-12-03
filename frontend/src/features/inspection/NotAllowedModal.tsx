@@ -1,6 +1,7 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, useOverlay } from '@/components/ui';
 import type { ConditionOption } from './types';
 
 interface NotAllowedModalProps {
@@ -16,6 +17,7 @@ export const NotAllowedModal: React.FC<NotAllowedModalProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  useOverlay(isOpen && option !== null, onCancel);
   if (!isOpen || !option) return null;
 
   const isNo = option.allowed_status === 'NO';
@@ -43,11 +45,13 @@ export const NotAllowedModal: React.FC<NotAllowedModalProps> = ({
     );
   };
 
-  return (
+  // Portalled to <body> so it is always viewport-centred (see useOverlay).
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="not-allowed-title"
+      data-rms-overlay=""
       style={{
         position: 'fixed',
         inset: 0,
@@ -65,6 +69,8 @@ export const NotAllowedModal: React.FC<NotAllowedModalProps> = ({
           borderRadius: '8px',
           maxWidth: '480px',
           width: '100%',
+          maxHeight: '90dvh',
+          overflowY: 'auto',
           padding: '1.5rem',
           boxShadow: '0 10px 25px rgba(0, 0, 0, 0.2)',
           display: 'flex',
@@ -135,6 +141,7 @@ export const NotAllowedModal: React.FC<NotAllowedModalProps> = ({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

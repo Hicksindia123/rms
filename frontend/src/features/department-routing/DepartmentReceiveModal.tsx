@@ -9,6 +9,7 @@
  * own DIN back (store endpoint); "back to the store" is that store's location.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, CheckCircle2, AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import type {
   DepartmentOutcomeHead,
@@ -17,6 +18,7 @@ import type {
   DepartmentRoutingOut,
 } from './types';
 import { departmentRoutingApi, routingErrorMessage } from './api';
+import { useOverlay } from '@/components/ui';
 import { newIdempotencyKey } from '@/lib/api/client';
 
 interface DepartmentReceiveModalProps {
@@ -72,6 +74,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
   // G-16: one Idempotency-Key per modal opening, reused on retry so a double submit or a
   // network retry can never book a receipt (and its stock movement) twice.
   const idempotencyKey = useRef(newIdempotencyKey());
+  useOverlay(true, onClose, { closeOnEscape: !isSubmitting });
 
   const pendingLines = useMemo(
     () => routing.lines.filter((l) => l.qty_pending > 0),
@@ -203,9 +206,11 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
       });
   };
 
-  return (
+  // Portalled to <body> so it is always viewport-centred (see useOverlay).
+  return createPortal(
     <div
-      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto"
+      data-rms-overlay=""
+      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="dept-receive-title"
@@ -511,6 +516,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

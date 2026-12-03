@@ -5,9 +5,11 @@
  * planned pieces (DIN). "No work" pieces stay in the store and go to Final Actions.
  */
 import React, { useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Building2, AlertTriangle, ShieldCheck, ClipboardList } from 'lucide-react';
 import type { GsRoutingItemState, GsRoutingState, RoutingPlanLine } from './types';
 import { departmentRoutingApi, routingErrorMessage } from './api';
+import { useOverlay } from '@/components/ui';
 import { newIdempotencyKey } from '@/lib/api/client';
 
 interface RmRoutingPlanModalProps {
@@ -82,6 +84,7 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
   // qty per `${itemId}|${bucketId}|${deptId}`
   const [qty, setQty] = useState<Record<string, number>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  useOverlay(true, onClose, { closeOnEscape: !isSubmitting });
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<{ id: string; reason: string } | null>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
@@ -168,9 +171,11 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
 
   const visibleLines = state.plan_lines.filter((l) => l.status !== 'CANCELLED');
 
-  return (
+  // Portalled to <body> so it is always viewport-centred (see useOverlay).
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto"
+      data-rms-overlay=""
+      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="rm-plan-title"
@@ -441,6 +446,7 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

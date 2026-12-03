@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useOverlay } from './useOverlay';
 
 export interface DrawerProps {
   isOpen: boolean;
@@ -26,25 +27,17 @@ export const Drawer: React.FC<DrawerProps> = ({
 }) => {
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  useOverlay(isOpen, onClose);
   useEffect(() => {
-    if (!isOpen) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', onKey);
-    closeRef.current?.focus();
-    return () => {
-      document.body.style.overflow = 'unset';
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [isOpen, onClose]);
+    if (isOpen) closeRef.current?.focus();
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   return createPortal(
     <div
       className="drawer-backdrop"
+      data-rms-overlay=""
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
