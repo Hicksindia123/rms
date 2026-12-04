@@ -123,20 +123,30 @@ test.describe('Responsive, Accessibility & Visual Regression Audit (P4-06)', () 
           });
           expect(hasMultiColForm).toBe(false);
 
-          // 4. Tap targets >= 44px check for primary actions
+          // 4. Tap targets >= 44px (CLAUDE.md h). DEC-79 Phase 0: the selector now matches what the
+          // kit really emits (`Button` renders `btn btn--{variant} btn--{size}`; the old
+          // `btn-primary` / `btn-secondary` classes never existed, so only the bottom bar was
+          // checked). Fine-pointer exemptions (this matrix runs on desktop Chrome, i.e. a mouse,
+          // at phone widths; docs/UI_TRANSFORMATION_PROMPT.md §4.3): `.btn--sm` may be 36 px, and
+          // `.btn--link` (an inline text link styled as a button) is not a tap target.
           const smallTargets = await page.evaluate(() => {
-            const buttons = Array.from(
+            const targets = Array.from(
               document.querySelectorAll<HTMLElement>(
-                '.mobile-bottom-bar__item, button.btn-primary, button.btn-secondary',
+                'button.btn, a.btn, [role="tab"], .mobile-bottom-bar__item',
               ),
             );
             const bad: string[] = [];
-            for (const b of buttons) {
+            for (const b of targets) {
+              if (b.classList.contains('btn--link')) continue;
+              if (!b.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
               const rect = b.getBoundingClientRect();
-              if (rect.width > 0 && rect.height > 0) {
-                if (rect.height < 40 || rect.width < 40) {
-                  bad.push(`${b.className} [${String(rect.width)}x${String(rect.height)}]`);
-                }
+              if (rect.width === 0 || rect.height === 0 || rect.right <= 0) continue; // off-canvas
+              const min = b.classList.contains('btn--sm') ? 36 : 44;
+              if (rect.height < min || rect.width < min) {
+                const name = (b.getAttribute('aria-label') ?? b.textContent).trim().slice(0, 40);
+                bad.push(
+                  `${b.tagName.toLowerCase()}.${b.className.split(/\s+/).join('.')} "${name}" [${String(Math.round(rect.width))}x${String(Math.round(rect.height))}]`,
+                );
               }
             }
             return bad;
@@ -173,7 +183,7 @@ test.describe('Responsive, Accessibility & Visual Regression Audit (P4-06)', () 
 
     await page.goto('/#/login');
     // Focus email input to begin keyboard-only navigation
-    const emailInput = page.getByLabel('Email Address');
+    const emailInput = page.getByLabel('Email', { exact: true }); // label text (DEC-79 Phase 0 fix)
     await emailInput.focus();
     await page.keyboard.type('admin@rms.local');
 
