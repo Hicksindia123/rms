@@ -10,9 +10,10 @@
  *   styles   inline style objects:      style={{ … }}
  *   hex      hex colour literals in .ts/.tsx ('#2a47f0', "#fff", `#64748b` …)
  *   palette  raw Tailwind palette classes (bg-slate-100, text-rose-600, border-t-emerald-200 …)
- *   undef    class names that compile to nothing in our Tailwind theme (shadcn-style keys such as
- *            text-muted-foreground / bg-card / bg-destructive / hover:bg-accent, Tailwind-4-only
- *            shadow-xs, invalid pl-12.5)
+ *   alias    shadcn-style class names (text-muted-foreground, bg-card, bg-destructive,
+ *            hover:bg-accent …). They compiled to nothing until DEC-79 Phase 1; they now resolve
+ *            through TRANSITIONAL aliases in tailwind.config.ts and move to real token names in
+ *            each wave (aliases removed in Phase 8). Also counts invalid spacing such as pl-12.5.
  *   dialogs  native window.confirm / alert / prompt calls
  *
  * Plus every .css file under src with its line count (feature CSS files and the index.css
@@ -40,13 +41,11 @@ const RE = {
     `(?<![\\w-])(?:${UTIL})-(?:${PALETTE})-(?:50|[1-9]00|950)(?:/\\d+)?(?![\\w-])`,
     "g",
   ),
-  // Keys that do not exist in tailwind.config.ts (checked 2026-12-04). `foreground`, `background`,
-  // `primary` ARE defined there and are therefore not listed.
-  undef: new RegExp(
+  // Transitional alias keys of tailwind.config.ts (DEC-79 Phase 1) + invalid fractional spacing.
+  alias: new RegExp(
     [
       `(?<![\\w-])(?:${UTIL})-(?:muted|card|destructive|accent|popover|secondary|input)(?:-foreground)?(?:/\\d+)?(?![\\w-])`,
       `(?<![\\w-])(?:${UTIL})-muted-foreground(?![\\w-])`,
-      "(?<![\\w-])shadow-xs(?![\\w-])",
       "(?<![\\w-])[pm][trblxy]?-12\\.5(?![\\w-])",
     ].join("|"),
     "g",
@@ -99,14 +98,14 @@ for (const file of files) {
     styles: 0,
     hex: 0,
     palette: 0,
-    undef: 0,
+    alias: 0,
     dialogs: 0,
   };
   r.files += 1;
   r.styles += count(text, RE.style);
   r.hex += count(text, RE.hex);
   r.palette += count(text, RE.palette);
-  r.undef += count(text, RE.undef);
+  r.alias += count(text, RE.alias);
   r.dialogs += count(text, RE.dialogs);
   rows.set(g, r);
 }
@@ -116,7 +115,7 @@ const sorted = [...rows.values()].sort((a, b) =>
 );
 const total = sorted.reduce(
   (t, r) => {
-    for (const k of ["files", "styles", "hex", "palette", "undef", "dialogs"])
+    for (const k of ["files", "styles", "hex", "palette", "alias", "dialogs"])
       t[k] += r[k];
     return t;
   },
@@ -126,7 +125,7 @@ const total = sorted.reduce(
     styles: 0,
     hex: 0,
     palette: 0,
-    undef: 0,
+    alias: 0,
     dialogs: 0,
   },
 );
@@ -143,7 +142,7 @@ if (process.argv.includes("--json")) {
     "styles",
     "hex",
     "palette",
-    "undef",
+    "alias",
     "dialogs",
   ];
   const width = Math.max(...sorted.map((r) => r.group.length), 5);
