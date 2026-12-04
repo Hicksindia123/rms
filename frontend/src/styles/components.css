@@ -63,8 +63,9 @@
 /* --- Kit: Button (DEC-79 Phase 2) -------------------------------------------------------------
    The ONLY style source for buttons: components/ui/Button emits `btn btn--{variant} btn--{size}`
    and nothing else; screens that write the classes by hand get the same look. The single-dash
-   legacy names (.btn-primary …) are aliases. Touch: >= 44 px (rule h); `sm` is 36 px only on a
-   fine pointer. */
+   legacy names (.btn-primary …) are aliases. Every size keeps a 44 px touch target (rule h,
+   P3-08: `sm` is compact through padding / type, not height; pinned by credit_notes and
+   modal_centering specs). */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -190,12 +191,7 @@
   border-radius: var(--radius-input);
   font-size: 0.8125rem;
 }
-@media (pointer: fine) {
-  .btn--sm,
-  .btn-sm {
-    min-height: 36px;
-  }
-}
+
 .btn--lg {
   gap: 0.625rem;
   min-height: 48px;

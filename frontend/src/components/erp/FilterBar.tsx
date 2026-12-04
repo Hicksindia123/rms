@@ -61,7 +61,7 @@ function ActiveChips({
           <button
             type="button"
             aria-label={`Remove filter ${f.label}`}
-            className="grid h-7 w-7 place-items-center rounded-full hover:bg-brand-100 focus-visible:shadow-focus focus-visible:outline-none pointer-coarse:h-9 pointer-coarse:w-9"
+            className="-my-2.5 -mr-1.5 grid h-11 w-11 place-items-center rounded-full hover:bg-brand-100 focus-visible:shadow-focus focus-visible:outline-none"
             onClick={() => {
               onClear(f.key);
             }}

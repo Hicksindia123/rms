@@ -132,7 +132,7 @@ export const Calendar: React.FC<CalendarProps> = ({
                       disabled={!onSelect}
                       onClick={() => onSelect?.(date)}
                       className={cn(
-                        'grid aspect-square min-h-[40px] w-full place-items-center rounded-input border text-sm font-semibold tabular-nums transition-shadow focus-visible:shadow-focus focus-visible:outline-none disabled:cursor-default',
+                        'grid aspect-square min-h-[44px] w-full place-items-center rounded-input border text-sm font-semibold tabular-nums transition-shadow focus-visible:shadow-focus focus-visible:outline-none disabled:cursor-default',
                         info ? TONE[info.tone] : 'border-transparent text-ink-700 hover:bg-raised',
                         isSel && 'ring-2 ring-brand-600 ring-offset-1',
                       )}

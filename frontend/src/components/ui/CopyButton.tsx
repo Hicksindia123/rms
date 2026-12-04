@@ -30,7 +30,8 @@ export const CopyButton: React.FC<{ value: string; label?: string; className?: s
       aria-label={name}
       title={name}
       className={cn(
-        'kit-copy inline-grid h-7 w-7 shrink-0 place-items-center rounded-chip text-ink-400 transition-colors hover:bg-ink-50 hover:text-ink-700 focus-visible:shadow-focus focus-visible:outline-none',
+        // 44 px hit area (rule h) without growing the line: negative margins
+        'kit-copy -my-2.5 inline-grid h-11 w-11 shrink-0 place-items-center rounded-control text-ink-400 transition-colors hover:bg-ink-50 hover:text-ink-700 focus-visible:shadow-focus focus-visible:outline-none',
         className,
       )}
       onClick={() => {

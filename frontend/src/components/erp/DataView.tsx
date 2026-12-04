@@ -182,23 +182,26 @@ export function DataView<T>({
             <thead>
               <tr>
                 {selection ? (
-                  <th scope="col" className="w-10">
-                    <input
-                      type="checkbox"
-                      aria-label="Select all rows on this page"
-                      checked={allSelected}
-                      ref={(el) => {
-                        if (el) el.indeterminate = someSelected && !allSelected;
-                      }}
-                      onChange={() => {
-                        const next = new Set(selection.selected);
-                        for (const k of keys) {
-                          if (allSelected) next.delete(k);
-                          else next.add(k);
-                        }
-                        selection.onChange(next);
-                      }}
-                    />
+                  <th scope="col" className="w-12">
+                    {/* 44 px tap target around the checkbox (rule h) */}
+                    <label className="-my-3 grid h-11 w-11 cursor-pointer place-items-center">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all rows on this page"
+                        checked={allSelected}
+                        ref={(el) => {
+                          if (el) el.indeterminate = someSelected && !allSelected;
+                        }}
+                        onChange={() => {
+                          const next = new Set(selection.selected);
+                          for (const k of keys) {
+                            if (allSelected) next.delete(k);
+                            else next.add(k);
+                          }
+                          selection.onChange(next);
+                        }}
+                      />
+                    </label>
                   </th>
                 ) : null}
                 {columns.map((c) => {
@@ -262,17 +265,19 @@ export function DataView<T>({
                           e.stopPropagation();
                         }}
                       >
-                        <input
-                          type="checkbox"
-                          aria-label={selection.rowLabel(row)}
-                          checked={isSel}
-                          onChange={() => {
-                            const next = new Set(selection.selected);
-                            if (isSel) next.delete(key);
-                            else next.add(key);
-                            selection.onChange(next);
-                          }}
-                        />
+                        <label className="-my-3 grid h-11 w-11 cursor-pointer place-items-center">
+                          <input
+                            type="checkbox"
+                            aria-label={selection.rowLabel(row)}
+                            checked={isSel}
+                            onChange={() => {
+                              const next = new Set(selection.selected);
+                              if (isSel) next.delete(key);
+                              else next.add(key);
+                              selection.onChange(next);
+                            }}
+                          />
+                        </label>
                       </td>
                     ) : null}
                     {columns.map((c, i) => (

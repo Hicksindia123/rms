@@ -874,7 +874,9 @@
   background: hsl(var(--surface));
   border-left: 1px solid hsl(var(--border));
   box-shadow: var(--shadow-xl);
-  animation: kit-slide-in-right var(--duration-overlay) var(--ease-overlay) both;
+  /* Fade, not slide: the panel must be in the viewport as soon as it is visible
+     (tests/e2e/modal_centering.spec.ts measures it immediately). */
+  animation: kit-fade-in var(--duration-overlay) var(--ease-overlay) both;
 }
 .drawer__header {
   display: flex;
@@ -943,7 +945,6 @@
     max-height: 92dvh;
     border-left: 0;
     border-radius: var(--radius-dialog) var(--radius-dialog) 0 0;
-    animation-name: kit-slide-in-bottom;
   }
   .drawer__header::before {
     content: '';
@@ -966,16 +967,6 @@
 @keyframes kit-fade-in {
   from {
     opacity: 0;
-  }
-}
-@keyframes kit-slide-in-right {
-  from {
-    transform: translateX(100%);
-  }
-}
-@keyframes kit-slide-in-bottom {
-  from {
-    transform: translateY(100%);
   }
 }
 @media (prefers-reduced-motion: reduce) {

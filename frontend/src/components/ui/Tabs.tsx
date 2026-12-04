@@ -169,9 +169,8 @@ export const SegmentedControl: React.FC<{
             disabled={o.disabled}
             className={cn(
               'inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-input px-3 font-medium transition-colors duration-150 focus-visible:shadow-focus focus-visible:outline-none disabled:opacity-50',
-              size === 'sm'
-                ? 'min-h-[36px] text-[0.8125rem] pointer-coarse:min-h-[44px]'
-                : 'min-h-[40px] text-sm',
+              // 44 px targets at every size (rule h); sm is compact through type only
+              size === 'sm' ? 'min-h-[44px] text-[0.8125rem]' : 'min-h-[44px] text-sm',
               on
                 ? 'bg-surface text-ink-950 shadow-elev-sm'
                 : 'text-foreground-muted hover:bg-surface/60 hover:text-ink-900',
