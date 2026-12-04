@@ -1,7 +1,17 @@
 import React, { useState, useEffect } from 'react';
+import { SYSTEM_BEHAVIORS } from './types';
 import type { OptionSet, OptionItem, AllowedStatus, SystemBehavior } from './types';
 import { optionsApi } from '@/lib/api/configApi';
 import { Button, Badge, Modal, Input, Textarea, Select, Checkbox } from '@/components/ui';
+
+/** System behaviours the API accepts (optional on an item). */
+const BEHAVIOR_OPTIONS = [
+  { value: '', label: '— none —' },
+  ...SYSTEM_BEHAVIORS.map((b) => ({ value: b, label: b })),
+];
+
+const toBehavior = (value: string): SystemBehavior | null =>
+  SYSTEM_BEHAVIORS.find((b) => b === value) ?? null;
 
 export const OptionSetsManager: React.FC = () => {
   const [optionSets, setOptionSets] = useState<OptionSet[]>([]);
@@ -26,7 +36,7 @@ export const OptionSetsManager: React.FC = () => {
     sort_order: number;
     is_active: boolean;
     allowed_status: AllowedStatus;
-    system_behavior: SystemBehavior;
+    system_behavior: SystemBehavior | null;
     rule_text: string;
     next_action_text: string;
   }>({
@@ -35,7 +45,7 @@ export const OptionSetsManager: React.FC = () => {
     sort_order: 10,
     is_active: true,
     allowed_status: 'YES',
-    system_behavior: 'ALLOW',
+    system_behavior: null,
     rule_text: '',
     next_action_text: '',
   });
@@ -121,7 +131,7 @@ export const OptionSetsManager: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      await optionsApi.updateItem(editingItem.id, {
+      await optionsApi.updateItem(editingItem.option_set_id, editingItem.id, {
         label: editingItem.label,
         sort_order: editingItem.sort_order,
         is_active: editingItem.is_active,
@@ -180,7 +190,7 @@ export const OptionSetsManager: React.FC = () => {
         sort_order: 10,
         is_active: true,
         allowed_status: 'YES',
-        system_behavior: 'ALLOW',
+        system_behavior: null,
         rule_text: '',
         next_action_text: '',
       });
@@ -314,7 +324,7 @@ export const OptionSetsManager: React.FC = () => {
                 {currentSet.name}
               </h2>
               <span style={{ fontSize: '0.8125rem', color: 'var(--color-fg-muted)' }}>
-                Code: <code>{currentSet.code}</code> | Scope: {currentSet.scope || 'ALL'}
+                Code: <code>{currentSet.code}</code> | Control: {currentSet.control_type ?? '—'}
               </span>
             </div>
             <Badge variant="info">{(currentSet.items || []).length} Options</Badge>
@@ -378,12 +388,13 @@ export const OptionSetsManager: React.FC = () => {
                             variant={
                               item.system_behavior === 'HAZARD'
                                 ? 'danger'
-                                : item.system_behavior === 'SCRAP'
+                                : item.system_behavior === 'REJECT_HOLD' ||
+                                    item.system_behavior === 'REJECT_RECORD'
                                   ? 'warning'
                                   : 'neutral'
                             }
                           >
-                            {item.system_behavior}
+                            {item.system_behavior ?? '—'}
                           </Badge>
                         </td>
                         <td style={{ padding: '0.75rem 1rem' }}>
@@ -543,19 +554,12 @@ export const OptionSetsManager: React.FC = () => {
                   System Behavior:
                 </label>
                 <Select
-                  options={[
-                    { value: 'ALLOW', label: 'ALLOW' },
-                    { value: 'HAZARD', label: 'HAZARD' },
-                    { value: 'SCRAP', label: 'SCRAP' },
-                    { value: 'RTV', label: 'RTV' },
-                    { value: 'HOLD', label: 'HOLD' },
-                    { value: 'ESCALATE', label: 'ESCALATE' },
-                  ]}
-                  value={editingItem.system_behavior}
+                  options={BEHAVIOR_OPTIONS}
+                  value={editingItem.system_behavior ?? ''}
                   onChange={(e) => {
                     setEditingItem({
                       ...editingItem,
-                      system_behavior: e.target.value as SystemBehavior,
+                      system_behavior: toBehavior(e.target.value),
                     });
                   }}
                 />
@@ -806,19 +810,12 @@ export const OptionSetsManager: React.FC = () => {
                 System Behavior:
               </label>
               <Select
-                options={[
-                  { value: 'ALLOW', label: 'ALLOW' },
-                  { value: 'HAZARD', label: 'HAZARD' },
-                  { value: 'SCRAP', label: 'SCRAP' },
-                  { value: 'RTV', label: 'RTV' },
-                  { value: 'HOLD', label: 'HOLD' },
-                  { value: 'ESCALATE', label: 'ESCALATE' },
-                ]}
-                value={newItem.system_behavior}
+                options={BEHAVIOR_OPTIONS}
+                value={newItem.system_behavior ?? ''}
                 onChange={(e) => {
                   setNewItem({
                     ...newItem,
-                    system_behavior: e.target.value as SystemBehavior,
+                    system_behavior: toBehavior(e.target.value),
                   });
                 }}
               />

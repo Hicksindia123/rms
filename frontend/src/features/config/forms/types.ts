@@ -37,6 +37,11 @@ export interface FormFieldSnapshot {
   validation?: ValidationSpec | null | undefined;
   option_set_code?: string | null | undefined;
   options?: FormOptionSnapshot[] | null | undefined;
+  /** Kept from the API so saving a draft round-trips them unchanged (FormFieldCreate). */
+  option_set_id?: string | null | undefined;
+  master_ref_type?: string | null | undefined;
+  default_value?: unknown;
+  is_system_locked?: boolean | undefined;
 }
 
 export interface FormSnapshot {

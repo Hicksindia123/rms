@@ -46,7 +46,8 @@ export const FormBuilder: React.FC = () => {
   // Load forms list and option sets on mount
   useEffect(() => {
     let ignore = false;
-    Promise.all([formsApi.listForms().catch(() => []), optionsApi.listSets().catch(() => [])])
+    // Errors reach setError below (they used to be swallowed into empty lists, CLAUDE.md j).
+    Promise.all([formsApi.listForms(), optionsApi.listSets()])
       .then(([formsList, sets]) => {
         if (!ignore) {
           setForms(formsList);
@@ -70,10 +71,7 @@ export const FormBuilder: React.FC = () => {
   useEffect(() => {
     if (!selectedFormCode) return;
     let ignore = false;
-    Promise.all([
-      formsApi.getPublished(selectedFormCode),
-      formsApi.listVersions(selectedFormCode).catch(() => []),
-    ])
+    Promise.all([formsApi.getPublished(selectedFormCode), formsApi.listVersions(selectedFormCode)])
       .then(([published, vers]) => {
         if (!ignore) {
           setCurrentForm(published);
@@ -207,11 +205,7 @@ export const FormBuilder: React.FC = () => {
     setIsLoading(true);
     setError(null);
     try {
-      const updated = await formsApi.updateDraftFields(
-        currentForm.form_code,
-        currentForm.version,
-        currentForm.fields,
-      );
+      const updated = await formsApi.updateDraftFields(currentForm.form_code, currentForm.fields);
       setCurrentForm(updated);
       setSuccessMsg('Draft fields saved successfully.');
     } catch (err: unknown) {
@@ -227,7 +221,7 @@ export const FormBuilder: React.FC = () => {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await formsApi.validateDraft(currentForm.form_code, currentForm.version);
+      const result = await formsApi.validateDraft(currentForm.form_code);
       if (result.valid) {
         setSuccessMsg('Draft passed all validation checks! Ready to publish.');
       } else {
@@ -248,7 +242,6 @@ export const FormBuilder: React.FC = () => {
     try {
       const published = await formsApi.publishVersion(
         currentForm.form_code,
-        currentForm.version,
         changeNotes.trim() || `Published version ${String(currentForm.version)}`,
       );
       setCurrentForm(published);
