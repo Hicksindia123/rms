@@ -129,7 +129,7 @@ $checks = @(
     @{ Name = 'Stations';             Sql = "select count(*) from public.stations";                               Min = $expectStations },
     @{ Name = 'Product categories';   Sql = "select count(*) from public.product_categories where code in ('DMT','PRISMATIC','ENCLOSED_OVAL','GENERAL')"; Exact = 4 },
     @{ Name = 'Parties (PTY-)';       Sql = "select count(*) from public.parties where code like 'PTY-%'";      Exact = $expectParties },
-    @{ Name = 'Products (ITM-)';      Sql = "select count(*) from public.products where code like 'ITM-%'";     Min = $expectProducts },  # DEC-77: seed_bp_monitors.sql may add N-820
+    @{ Name = 'Products (ITM-)';      Sql = "select count(*) from public.products where code like 'ITM-%'";     Min = $expectProducts },  # DEC-77/78: seed_bp_monitors.sql / seed_oximeters.sql may add N-820, YK-82
     @{ Name = 'Roles';                Sql = "select count(*) from public.roles";                                  Min = 13 },
     @{ Name = 'Users (active)';       Sql = "select count(*) from public.profiles where is_active";              Min = 12 },
     @{ Name = 'Super Admins';         Sql = "select count(*) from public.profiles where is_super_admin and is_active"; Min = 1 },

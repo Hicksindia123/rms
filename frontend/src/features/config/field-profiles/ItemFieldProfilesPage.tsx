@@ -27,6 +27,7 @@ import {
   type ScopeProfile,
   type ScopeSelection,
 } from './api';
+import { DefaultDepartments } from './DefaultDepartments';
 
 type Tab = 'categorisation' | 'departments' | 'actions';
 
@@ -487,6 +488,10 @@ function GroupEditor({
           </ul>
         </>
       )}
+
+      {group === 'CATEGORISATION' && !draft ? (
+        <DefaultDepartments profile={profile} canEdit={canEdit} />
+      ) : null}
     </section>
   );
 }

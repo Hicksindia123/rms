@@ -223,6 +223,46 @@ describe('StoreRoutingGsPage', () => {
     expect(screen.getByText(/2 pc\(s\) stay in the store/)).toBeInTheDocument();
   });
 
+  it('DEC-78: fills the suggested departments, which the user can still override', async () => {
+    const view = gsView();
+    const [dt] = view.items as unknown as [{ conditions: Record<string, unknown>[] }];
+    dt.conditions = dt.conditions.map((c) => ({
+      ...c,
+      default_department_field_id: c.field_id === 'c-ok' ? 'd-store' : 'd-clean',
+    }));
+    apiRequest.mockResolvedValue(view);
+    renderGs();
+    await screen.findByText(/Digital thermometer/);
+    expect(screen.getAllByText('Suggested')).toHaveLength(2);
+    expect(cell('route-i-dt|c-ok|d-store')).toHaveValue(null);
+
+    fireEvent.click(screen.getByTestId('apply-suggested'));
+    expect(cell('route-i-dt|c-ok|d-store')).toHaveValue(2);
+    expect(cell('route-i-dt|c-dirty|d-clean')).toHaveValue(1);
+
+    // Override: the dirty piece goes to the store instead of the suggested Cleaning.
+    fireEvent.change(cell('route-i-dt|c-dirty|d-clean'), { target: { value: '0' } });
+    fireEvent.change(cell('route-i-dt|c-dirty|d-store'), { target: { value: '1' } });
+    expect(screen.getByRole('button', { name: 'Save routing' })).toBeEnabled();
+    expect(cell('route-i-dt|c-dirty|d-clean')).toHaveValue(null);
+
+    // One tap per row: all pieces of the row to its suggestion.
+    fireEvent.click(screen.getByRole('button', { name: /All 1 pcs → suggested: Cleaning/ }));
+    expect(cell('route-i-dt|c-dirty|d-clean')).toHaveValue(1);
+    expect(cell('route-i-dt|c-dirty|d-store')).toHaveValue(null);
+  });
+
+  it('DEC-78: offers no suggestion outside the allowed departments', async () => {
+    const view = gsView();
+    const [dt] = view.items as unknown as [{ conditions: Record<string, unknown>[] }];
+    dt.conditions = dt.conditions.map((c) => ({ ...c, default_department_field_id: 'd-gone' }));
+    apiRequest.mockResolvedValue(view);
+    renderGs();
+    await screen.findByText(/Digital thermometer/);
+    expect(screen.queryByTestId('apply-suggested')).not.toBeInTheDocument();
+    expect(screen.queryByText('Suggested')).not.toBeInTheDocument();
+  });
+
   it('blocks routing more than a condition holds', async () => {
     apiRequest.mockResolvedValue(gsView());
     renderGs();

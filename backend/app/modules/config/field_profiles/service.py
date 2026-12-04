@@ -51,6 +51,25 @@ _ALLOWED_FLAGS: dict[str, set[str]] = {
 _FLAG_NAMES = ("is_wastage", "returns_to_routing", "requires_cn", "requires_challan")
 
 
+def _check_default_department(session: Any, field_group: str, department_id: UUID | None) -> None:
+    """DEC-78: only a condition (CATEGORISATION) carries a suggested department, and it must be a
+    DEPARTMENT field. The DB re-checks (CHECK + trigger DEFAULT_DEPARTMENT_INVALID)."""
+    if department_id is None:
+        return
+    if field_group != "CATEGORISATION":
+        raise ValidationFailed(
+            "Only a categorisation condition has a default department",
+            code="DEFAULT_DEPARTMENT_NOT_APPLICABLE",
+        )
+    dept = repo.get_field(session, department_id)
+    if dept is None or dept["field_group"] != "DEPARTMENT":
+        raise ValidationFailed(
+            "The default department must be a Department field",
+            code="DEFAULT_DEPARTMENT_INVALID",
+            details={"default_department_id": str(department_id)},
+        )
+
+
 def _check_flags(field_group: str, flags: FieldFlags) -> None:
     allowed = _ALLOWED_FLAGS[field_group]
     for name in _FLAG_NAMES:
@@ -155,6 +174,9 @@ class FieldProfileService:
         with self._uow.transaction(user.id) as session:
 
             def command() -> tuple[int, FieldOut]:
+                _check_default_department(
+                    session, payload.field_group, payload.default_department_id
+                )
                 if repo.field_code_exists(session, payload.field_group, code):
                     raise Conflict(
                         f"A {payload.field_group} field with code {code} already exists",
@@ -178,6 +200,7 @@ class FieldProfileService:
                         "returns_to_routing": bool(payload.returns_to_routing),
                         "requires_cn": bool(payload.requires_cn),
                         "requires_challan": bool(payload.requires_challan),
+                        "default_department_id": payload.default_department_id,
                     },
                 )
                 row = repo.get_field(session, new_id)
@@ -203,6 +226,9 @@ class FieldProfileService:
             if current is None:
                 raise NotFound("Item field not found", code="FIELD_NOT_FOUND")
             _check_flags(current["field_group"], payload)
+            _check_default_department(
+                session, current["field_group"], payload.default_department_id
+            )
             data = payload.model_dump(exclude_unset=True, exclude={"reason"})
             if "label" in data and data["label"] is not None:
                 data["label"] = " ".join(data["label"].split())

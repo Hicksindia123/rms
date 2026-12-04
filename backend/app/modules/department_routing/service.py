@@ -875,9 +875,17 @@ class DepartmentRoutingService:
                 and not repo.item_has_current_action(session, it["item_id"])
                 else []
             )
+            allowed_ids = {d.field_id for d in depts_by_product[it["product_id"]]}
             conditions = [
                 StoreRoutingConditionOut.model_validate(
-                    {**c, "routable_qty": max(min(c["free_qty"], item_free), 0)}
+                    {
+                        **c,
+                        "routable_qty": max(min(c["free_qty"], item_free), 0),
+                        # DEC-78: a suggestion outside the allowed departments is not offered.
+                        "default_department_field_id": c["default_department_id"]
+                        if c["default_department_id"] in allowed_ids
+                        else None,
+                    }
                 )
                 for c in repo.get_item_condition_balances(session, it["item_id"])
                 if c["current_qty"] > 0

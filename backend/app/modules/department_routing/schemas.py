@@ -23,6 +23,8 @@ class DepartmentOutcomeHeadOut(BaseModel):
     returns_to_routing: bool
     sort_order: int
     is_active: bool
+    # DEC-78: pieces received with this head are Not Allowed in the analysis (locked).
+    forces_not_allowed: bool = False
     # DEC-56 Q8 / Q17: where the received pieces go (configuration; default wastage -> scrap,
     # otherwise back to the Intermediate Store).
     destination_location_code: str | None = None
@@ -391,6 +393,8 @@ class StoreRoutingConditionOut(BaseModel):
     original_qty: int
     current_qty: int
     routable_qty: int
+    # DEC-78: suggested department (one of the item's allowed departments); the user may override.
+    default_department_field_id: UUID | None = None
 
 
 class StoreRoutingItemOut(BaseModel):

@@ -9,7 +9,7 @@
  * items read-only, with their store name.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Printer, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Printer, ShieldCheck, Wand2 } from 'lucide-react';
 
 import { Badge, Button, EmptyState, ErrorState, LoadingState, Modal } from '@/components/ui';
 import { PageHeader } from '@/components/erp';
@@ -43,6 +43,8 @@ interface Row {
   label: string;
   current: number;
   free: number;
+  /** DEC-78: suggested department of the condition (one of the allowed departments). */
+  defaultDept: string | null;
 }
 
 /** Rows to route: the item's current conditions, or "All pieces" for an item without a split. */
@@ -55,6 +57,7 @@ function rowsFor(it: StoreRoutingItem): Row[] {
         label: 'All pieces',
         current: it.received_qty,
         free: it.routable_qty,
+        defaultDept: null,
       },
     ];
   }
@@ -64,6 +67,11 @@ function rowsFor(it: StoreRoutingItem): Row[] {
     label: c.field_label,
     current: c.current_qty,
     free: c.routable_qty,
+    defaultDept:
+      c.default_department_field_id &&
+      it.allowed_departments.some((d) => d.field_id === c.default_department_field_id)
+        ? c.default_department_field_id
+        : null,
   }));
 }
 
@@ -278,6 +286,31 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
     });
   };
 
+  /** DEC-78: route a whole row to its suggested department (the user may still change it). */
+  const routeRowTo = (r: Row, deptId: string) => {
+    setQty((prev) => {
+      const rest = Object.fromEntries(
+        Object.entries(prev).filter(([k]) => !k.startsWith(`${r.key}|`)),
+      );
+      return r.free > 0 ? { ...rest, [`${r.key}|${deptId}`]: r.free } : rest;
+    });
+  };
+  const suggestedRows = editItems.flatMap((it) =>
+    rowsFor(it).filter((r) => r.free > 0 && r.defaultDept !== null),
+  );
+  const applySuggested = () => {
+    const prefixes = suggestedRows.map((r) => `${r.key}|`);
+    setQty((prev) => {
+      const next: Record<string, number> = Object.fromEntries(
+        Object.entries(prev).filter(([k]) => !prefixes.some((p) => k.startsWith(p))),
+      );
+      for (const r of suggestedRows) {
+        if (r.defaultDept) next[`${r.key}|${r.defaultDept}`] = r.free;
+      }
+      return next;
+    });
+  };
+
   const deptLabel = (deptId: string): { label: string; noWork: boolean } => {
     for (const it of editItems) {
       const d = it.allowed_departments.find((x) => x.field_id === deptId);
@@ -448,6 +481,24 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
         </label>
       ) : null}
 
+      {suggestedRows.length > 0 ? (
+        <div className="flex flex-col gap-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 text-sm text-indigo-900 sm:flex-row sm:items-center sm:justify-between dark:border-indigo-900 dark:bg-indigo-950/30 dark:text-indigo-200">
+          <span className="flex items-center gap-2">
+            <Wand2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Each condition has a suggested department. Use them, then change any quantity you want.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-[44px]"
+            data-testid="apply-suggested"
+            onClick={applySuggested}
+          >
+            Use suggested departments
+          </Button>
+        </div>
+      ) : null}
+
       {visible.length === 0 ? (
         <EmptyState title="No items to show" />
       ) : (
@@ -521,6 +572,22 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                   {used} of {r.free} routed
                                 </span>
                               </div>
+                              {r.defaultDept ? (
+                                <button
+                                  type="button"
+                                  className="mt-2 min-h-[44px] w-full rounded-lg border border-dashed border-indigo-300 px-3 text-left text-xs font-medium text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
+                                  onClick={() => {
+                                    if (r.defaultDept) routeRowTo(r, r.defaultDept);
+                                  }}
+                                >
+                                  All {r.free} pcs → suggested:{' '}
+                                  <strong>
+                                    {it.allowed_departments.find(
+                                      (d) => d.field_id === r.defaultDept,
+                                    )?.label ?? ''}
+                                  </strong>
+                                </button>
+                              ) : null}
                               <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 {it.allowed_departments.map((d) => {
                                   const cellKey = `${r.key}|${d.field_id}`;
@@ -535,6 +602,11 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                         className="min-w-0 text-xs text-slate-700 dark:text-slate-300"
                                       >
                                         {d.label}
+                                        {d.field_id === r.defaultDept ? (
+                                          <span className="ml-1 inline-block rounded-full bg-indigo-100 px-1.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-200">
+                                            Suggested
+                                          </span>
+                                        ) : null}
                                         {d.is_no_work ? (
                                           <span className="block text-[10px] text-emerald-600 dark:text-emerald-400">
                                             no work · stays in store

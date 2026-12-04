@@ -43,6 +43,8 @@ export interface AnalysisGroup {
   condition_label?: string | null;
   /** G-21: pieces to decide in this item + condition. */
   qty: number;
+  /** DEC-78: pieces received back Non-Working: Not Allowed, locked. */
+  locked_not_allowed_qty?: number;
   decisions: AnalysisDecision[];
   /** DEC-75: per current decision, pieces still free to send to Management. */
   sendable?: SendableDecision[];

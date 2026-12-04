@@ -10,6 +10,8 @@
  *    submission or later, until Accounts completes the goods slip. Nothing selected = nothing goes
  *    to Management and the goods slip goes on to Accounts once every store has submitted.
  * Every item + condition must total its pieces (G-21). Submitting is final for the store.
+ * DEC-78: pieces received back Non-Working (a "forces Not Allowed" head) are Not Allowed, locked:
+ * they are pre-set, cannot be made Allowed and cannot be sent to Management (server-enforced).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -18,6 +20,7 @@ import {
   CircleSlash,
   ClipboardCheck,
   ExternalLink,
+  Lock,
   Send,
   ShieldCheck,
   ThumbsUp,
@@ -62,6 +65,9 @@ interface Props {
 
 const groupKey = (it: StoreAnalysisItem, g: AnalysisGroup) =>
   `${it.gs_item_id}|${g.condition_field_id ?? ''}`;
+
+/** DEC-78: pieces of a group that came back Non-Working (Not Allowed, locked). */
+const lockedOf = (g: AnalysisGroup) => Math.min(g.locked_not_allowed_qty ?? 0, g.qty);
 
 type Decided = { code: string; label: string; qty: number }[];
 
@@ -168,10 +174,18 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
   const optsOf = (it: StoreAnalysisItem, codes: string[]): AnalysisOption[] =>
     it.options.filter((o) => codes.includes(o.code));
 
+  /** Allowed pieces of a group (undefined = open). DEC-78: a fully locked group is all Not
+   * Allowed without input. */
+  const allowedOf = (it: StoreAnalysisItem, g: AnalysisGroup): number | undefined => {
+    const a = allowedQty[groupKey(it, g)];
+    if (a !== undefined) return Math.min(a, g.qty - lockedOf(g));
+    return lockedOf(g) >= g.qty ? 0 : undefined;
+  };
+
   /** The decisions a group currently adds up to (from the verdict + split), or null if open. */
   const decidedOf = (it: StoreAnalysisItem, g: AnalysisGroup): Decided | null => {
     const gk = groupKey(it, g);
-    const a = allowedQty[gk];
+    const a = allowedOf(it, g);
     if (a === undefined) return null;
     const out: Decided = [];
     const add = (opts: AnalysisOption[], total: number): boolean => {
@@ -204,19 +218,32 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
     : 0;
 
   // Rows the store may send with the submission: its own decided pieces.
-  const submitRows: PickRow[] = openGroups.flatMap(({ it, g }) =>
-    (decidedOf(it, g) ?? []).map((d) => ({
-      key: `${groupKey(it, g)}|${d.code}`,
-      gs_item_id: it.gs_item_id,
-      condition_field_id: g.condition_field_id,
-      line_no: it.line_no,
-      product_name: it.product_name,
-      condition_label: g.condition_label,
-      from_code: d.code,
-      from_label: d.label,
-      max: d.qty,
-    })),
-  );
+  const submitRows: PickRow[] = openGroups.flatMap(({ it, g }) => {
+    let locked = lockedOf(g);
+    return (decidedOf(it, g) ?? []).flatMap((d) => {
+      let max = d.qty;
+      if (locked > 0 && notAllowedCodes.includes(d.code)) {
+        const take = Math.min(locked, max);
+        max -= take;
+        locked -= take;
+      }
+      return max > 0
+        ? [
+            {
+              key: `${groupKey(it, g)}|${d.code}`,
+              gs_item_id: it.gs_item_id,
+              condition_field_id: g.condition_field_id,
+              line_no: it.line_no,
+              product_name: it.product_name,
+              condition_label: g.condition_label,
+              from_code: d.code,
+              from_label: d.label,
+              max,
+            },
+          ]
+        : [];
+    });
+  });
   const submitPick = pickSummary(submitRows, picks);
 
   // Rows the store may send after the submission (its submitted stores, free pieces only).
@@ -577,7 +604,9 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                 <div className="divide-y divide-slate-100">
                   {it.groups.map((g) => {
                     const gk = groupKey(it, g);
-                    const a = allowedQty[gk];
+                    const a = allowedOf(it, g);
+                    const locked = lockedOf(g);
+                    const allowable = g.qty - locked;
                     const decided = canEdit ? decidedOf(it, g) : null;
                     const n = a === undefined ? undefined : g.qty - a;
                     const aSplit = aOpts.reduce((s, o) => s + (split[`${gk}|${o.code}`] ?? 0), 0);
@@ -604,6 +633,15 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                             )
                           ) : null}
                         </div>
+                        {locked > 0 ? (
+                          <p
+                            className="m-0 mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-800 ring-1 ring-rose-100"
+                            data-testid="locked-not-allowed"
+                          >
+                            <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                            {locked} pcs came back Non-Working: {notAllowedLabel}, locked
+                          </p>
+                        ) : null}
 
                         {!canEdit || g.qty === 0 ? (
                           <div className="mt-2">
@@ -628,12 +666,12 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                               >
                                 <button
                                   type="button"
-                                  disabled={aOpts.length === 0}
+                                  disabled={aOpts.length === 0 || allowable === 0}
                                   onClick={() => {
-                                    setVerdict(it, g, g.qty);
+                                    setVerdict(it, g, allowable);
                                   }}
                                   className="flex min-h-[44px] min-w-[7.5rem] flex-1 items-center gap-2 rounded-lg border-0 bg-transparent p-0 text-left text-sm font-semibold text-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
-                                  aria-label={`All ${String(g.qty)} pcs ${allowedLabel}`}
+                                  aria-label={`All ${String(allowable)} pcs ${allowedLabel}`}
                                 >
                                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-500 text-white">
                                     <ThumbsUp className="h-4 w-4" aria-hidden="true" />
@@ -643,12 +681,12 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                 <QtyStepper
                                   tone="success"
                                   value={a ?? 0}
-                                  max={aOpts.length === 0 ? 0 : g.qty}
+                                  max={aOpts.length === 0 ? 0 : allowable}
                                   min={0}
-                                  disabled={aOpts.length === 0}
+                                  disabled={aOpts.length === 0 || allowable === 0}
                                   label={`${allowedLabel} pieces, ${g.condition_label ?? 'all pieces'}, item ${String(it.line_no)}`}
                                   onChange={(v) => {
-                                    setVerdict(it, g, nOpts.length === 0 ? g.qty : v);
+                                    setVerdict(it, g, nOpts.length === 0 ? allowable : v);
                                   }}
                                 />
                               </div>

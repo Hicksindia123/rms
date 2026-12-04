@@ -446,7 +446,9 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
                               {storeMode
                                 ? head.returns_to_routing
                                   ? 'Back to your store for routing again. '
-                                  : 'Ready for analysis. '
+                                  : head.forces_not_allowed
+                                    ? 'Ready for analysis as Not Allowed (locked). '
+                                    : 'Ready for analysis. '
                                 : head.returns_to_routing
                                   ? 'Back to the RM routing queue. '
                                   : 'Ready for RM final actions. '}

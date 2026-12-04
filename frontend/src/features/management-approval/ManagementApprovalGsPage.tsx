@@ -143,10 +143,15 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
     return key(now) !== key(was);
   };
 
+  const naCodes = data.not_allowed_actions ?? [];
+  const lockedOf = (g: MgmtGroup) => Math.min(g.locked_not_allowed_qty ?? 0, g.qty);
+  /** DEC-78: Non-Working pieces stay Not Allowed (the server refuses anything else). */
+  const lockBroken = (it: MgmtItem, g: MgmtGroup) =>
+    naCodes.reduce((sum, c) => sum + qtyOf(it, g, c), 0) < lockedOf(g);
   const changed = data.items.flatMap((it) =>
     it.groups.filter((g) => isChanged(it, g)).map((g) => ({ it, g })),
   );
-  const unbalanced = changed.filter(({ it, g }) => total(it, g) !== g.qty);
+  const unbalanced = changed.filter(({ it, g }) => total(it, g) !== g.qty || lockBroken(it, g));
   const missingReason = changed.filter(
     ({ it, g }) => (reasons[groupKey(it, g)] ?? '').trim().length < 3,
   );
@@ -194,11 +199,18 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
 
   const fillGroup = (it: MgmtItem, g: MgmtGroup, code: string) => {
     const prefix = `${groupKey(it, g)}|`;
+    // DEC-78: the locked pieces stay on a Not Allowed action.
+    const locked = naCodes.includes(code) ? 0 : lockedOf(g);
+    const naCode = naCodes.find((c) => it.options.some((o) => o.code === c));
     setSaved(false);
-    setDraft((prev) => ({
-      ...Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith(prefix))),
-      [`${prefix}${code}`]: g.qty,
-    }));
+    setDraft((prev) => {
+      const next: Record<string, number> = Object.fromEntries(
+        Object.entries(prev).filter(([k]) => !k.startsWith(prefix)),
+      );
+      if (g.qty - locked > 0) next[`${prefix}${code}`] = g.qty - locked;
+      if (locked > 0 && naCode) next[`${prefix}${naCode}`] = locked;
+      return next;
+    });
   };
 
   const reset = () => {
@@ -408,6 +420,19 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                         {dirty ? 'Was: ' : ''}
                         {decisionsText(g.decisions)}
                       </p>
+                      {lockedOf(g) > 0 ? (
+                        <p
+                          className={`mt-1 text-xs font-medium ${
+                            data.can_edit && lockBroken(it, g)
+                              ? 'text-rose-600'
+                              : 'text-rose-800 dark:text-rose-300'
+                          }`}
+                          data-testid={`locked-${gk}`}
+                        >
+                          {lockedOf(g)} pcs came back Non-Working: Not Allowed, locked (cannot be
+                          changed).
+                        </p>
+                      ) : null}
                       {(g.store_decisions ?? []).length > 0 &&
                       decisionsText(g.store_decisions ?? []) !== decisionsText(g.decisions) ? (
                         <p className="mt-1 text-xs text-slate-500">
@@ -552,7 +577,9 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                   ? `${String(cnPending)} pc(s) on Issue CN Request still to decide.`
                   : 'No unsaved changes.'
                 : unbalanced.length > 0
-                  ? `${String(unbalanced.length)} item condition(s) do not total their pieces.`
+                  ? changed.some(({ it, g }) => lockBroken(it, g))
+                    ? 'Non-Working pieces must stay Not Allowed.'
+                    : `${String(unbalanced.length)} item condition(s) do not total their pieces.`
                   : missingReason.length > 0
                     ? `${String(missingReason.length)} change(s) need a reason.`
                     : `${String(changed.length)} change(s) ready to save.`}

@@ -28,6 +28,8 @@ export interface MgmtGroup {
   condition_label?: string | null;
   /** G-21: pieces of this item + condition. */
   qty: number;
+  /** DEC-78: pieces received back Non-Working: Not Allowed, locked (also for Management). */
+  locked_not_allowed_qty?: number;
   decisions: Decision[];
   /** DEC-74: pieces still on a store's Issue CN Request. */
   cn_requested_qty?: number;
@@ -139,6 +141,8 @@ export interface VerifyResult {
 export interface ManagementGs {
   gs_id: string;
   gs_no: string;
+  /** DEC-78: the Not Allowed actions; Non-Working (locked) pieces stay under them. */
+  not_allowed_actions?: string[];
   status: string;
   party_name?: string | null;
   station_name?: string | null;

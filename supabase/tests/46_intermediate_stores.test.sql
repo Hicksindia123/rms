@@ -35,8 +35,8 @@ select results_eq(
        join public.product_categories c on c.id = m.category_id
       order by s.sort_order, c.code $$,
   $$ values ('OP', 'ENCLOSED_OVAL'), ('OP', 'PRISMATIC'), ('DT', 'DMT'),
-            ('RI', 'BP_MONITORS'), ('RI', 'GENERAL') $$,
-  'seeded category mapping (DEC-61 / Q4; DEC-77 BP Monitors -> RI)');
+            ('RI', 'BP_MONITORS'), ('RI', 'GENERAL'), ('RI', 'OXIMETER') $$,
+  'seeded category mapping (DEC-61 / Q4; DEC-77 BP Monitors / DEC-78 Oximeter -> RI)');
 
 select is((select name from public.roles where code = 'INWARD_VERIFIER'), 'Replacement Executive', 'DEC-60 RE label');
 select is((select name from public.roles where code = 'GATE_INWARD'), 'Gate User (Offline)', 'DEC-60 gate label');

@@ -107,7 +107,7 @@ check "States" ge 36 "select count(*) from public.states"
 check "Stations" ge "$EXPECT_STATIONS" "select count(*) from public.stations"
 check "Product categories" eq 4 "select count(*) from public.product_categories where code in ('DMT','PRISMATIC','ENCLOSED_OVAL','GENERAL')"
 check "Parties (PTY-)" eq "$EXPECT_PARTIES" "select count(*) from public.parties where code like 'PTY-%'"
-# DEC-77: seed_bp_monitors.sql may add BP Monitor products missing from the CSV (N-820) -> at least.
+# DEC-77/78: seed_bp_monitors.sql / seed_oximeters.sql may add products missing from the CSV (N-820, YK-82) -> at least.
 check "Products (ITM-)" ge "$EXPECT_PRODUCTS" "select count(*) from public.products where code like 'ITM-%'"
 check "Roles" ge 13 "select count(*) from public.roles"
 check "Users (active)" ge 12 "select count(*) from public.profiles where is_active"

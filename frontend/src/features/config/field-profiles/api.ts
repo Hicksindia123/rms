@@ -21,6 +21,8 @@ export interface ItemField {
   requires_challan: boolean;
   system_behavior: string | null;
   source_ref: string | null;
+  /** DEC-78: CATEGORISATION only — department suggested at store routing (overridable). */
+  default_department_id?: string | null;
   assignment_count: number;
   updated_at: string;
 }
@@ -111,6 +113,13 @@ export const fieldProfilesApi = {
 
   createField: (input: FieldCreateInput, idempotencyKey: string) =>
     apiRequest<ItemField>(`${BASE}/fields`, { method: 'POST', body: input, idempotencyKey }),
+
+  /** DEC-78: set (or clear with null) the department suggested for a condition. */
+  setDefaultDepartment: (fieldId: string, departmentId: string | null, reason: string) =>
+    apiRequest<ItemField>(`${BASE}/fields/${fieldId}`, {
+      method: 'PATCH',
+      body: { default_department_id: departmentId, reason },
+    }),
 
   scope: (sel: ScopeSelection) =>
     apiRequest<ScopeProfile>(`${BASE}/scope`, {

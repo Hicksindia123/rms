@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 _OUTCOME_HEAD_SELECT = """
         select h.id, h.code, h.label, h.is_wastage, h.returns_to_routing, h.sort_order, h.is_active,
+               h.forces_not_allowed,
                d.code as destination_location_code, l.name as destination_location_name
           from public.department_outcome_heads h
           -- DEC-56 Q8 / Q17: configured destination, default as in the DB receipt guard.
@@ -117,9 +118,12 @@ def get_item_condition_balances(session: Session, gs_item_id: UUID) -> list[dict
     rows = session.execute(
         text(
             """
-            select field_id, field_code, field_label, original_qty, current_qty, committed_qty,
-                   free_qty
-              from rms_private.item_condition_balances(:item_id)
+            select b.field_id, b.field_code, b.field_label, b.original_qty, b.current_qty,
+                   b.committed_qty, b.free_qty,
+                   -- DEC-78: department suggested for the condition (live library; a suggestion).
+                   l.default_department_id
+              from rms_private.item_condition_balances(:item_id) b
+              left join public.item_field_library l on l.id = b.field_id
             """
         ),
         {"item_id": gs_item_id},

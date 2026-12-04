@@ -266,6 +266,8 @@ class StoreAnalysisGroupOut(BaseModel):
     condition_code: str | None = None
     condition_label: str | None = None
     qty: int = Field(description="G-21: pieces to decide in this group")
+    # DEC-78: pieces received back Non-Working (a "forces Not Allowed" head): Not Allowed, locked.
+    locked_not_allowed_qty: int = 0
     decisions: list[FinalActionAllocation] = Field(default_factory=list)
     # DEC-75: per current decision, pieces still free to send for Management approval.
     sendable: list[SendableDecisionOut] = Field(default_factory=list)

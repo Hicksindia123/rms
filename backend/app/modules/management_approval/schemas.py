@@ -51,6 +51,8 @@ class GroupOut(BaseModel):
     condition_code: str | None = None
     condition_label: str | None = None
     qty: int = Field(description="G-21: pieces of this item + condition")
+    # DEC-78: pieces received back Non-Working: Not Allowed, locked (Management cannot change them).
+    locked_not_allowed_qty: int = 0
     decisions: list[DecisionOut] = Field(default_factory=list)
     cn_requested_qty: int = Field(0, description="DEC-74: pieces still on Issue CN Request")
     # DEC-75: what the store decided (the "previous action", kept after Management changes).
@@ -192,6 +194,8 @@ class ManagementGsOut(BaseModel):
     accounts_gate: AccountsGateOut
     # DEC-71 (P11): set when saving a change reopens a goods slip at Accounts / on hold.
     reopen_notice: str | None = None
+    # DEC-78: the Not Allowed actions (setting store_analysis.verdicts); locked pieces stay there.
+    not_allowed_actions: list[str] = Field(default_factory=list)
 
 
 class QueueRowOut(BaseModel):

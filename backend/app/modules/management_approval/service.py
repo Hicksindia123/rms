@@ -304,6 +304,7 @@ class ManagementApprovalService:
             )
             if ln["request_status"] == "OPEN":
                 requested_qty += int(ln["qty"])
+        locked = repo.locked_not_allowed(session, gs_id)
         options: dict[UUID, list[ActionOptionOut]] = {}
         items: dict[UUID, ItemOut] = {}
         for g in repo.groups(session, gs_id):
@@ -332,6 +333,9 @@ class ManagementApprovalService:
                     condition_code=g["condition_code"],
                     condition_label=g["condition_label"],
                     qty=g["available_qty"],
+                    locked_not_allowed_qty=locked.get(
+                        (g["gs_item_id"], g["condition_field_id"]), 0
+                    ),
                     decisions=group_decisions,
                     cn_requested_qty=sum(d.qty for d in group_decisions if d.is_cn_request),
                     store_decisions=store_dec.get((g["gs_item_id"], g["condition_field_id"]), []),
@@ -385,6 +389,7 @@ class ManagementApprovalService:
                 if gs["status"] == "NOT_ALLOWED_HOLD"
                 else None
             ),
+            not_allowed_actions=repo.not_allowed_actions(session),
         )
 
     def _editable(
@@ -458,6 +463,8 @@ class ManagementApprovalService:
         allowed: dict[UUID, dict[str, str]] = {}
         seen: set[tuple[UUID, UUID | None]] = set()
         planned: list[tuple[dict[str, Any], list[tuple[str, int]], str, list[dict[str, Any]]]] = []
+        locked = repo.locked_not_allowed(session, gs_id)
+        na_codes = set(repo.not_allowed_actions(session))
         for change in payload.changes:
             key = (change.gs_item_id, change.condition_field_id)
             grp = groups.get(key)
@@ -519,6 +526,21 @@ class ManagementApprovalService:
                         "line_no": grp["line_no"],
                         "decided_qty": total,
                         "qty": grp["available_qty"],
+                    },
+                )
+            # DEC-78: pieces received back Non-Working stay Not Allowed; Management's decision is
+            # final for every other piece, not for these (the DB re-checks at commit).
+            group_locked = locked.get(key, 0)
+            na_qty = sum(q for c, q in new if c in na_codes)
+            if group_locked > na_qty:
+                raise ValidationFailed(
+                    f"{where(grp)}: {group_locked} pc(s) came back Non-Working and are Not "
+                    f"Allowed (locked); the change gives Not Allowed to {na_qty} pc(s)",
+                    code="NON_WORKING_NOT_ALLOWED",
+                    details={
+                        "line_no": grp["line_no"],
+                        "locked_qty": group_locked,
+                        "not_allowed_qty": na_qty,
                     },
                 )
             before = current.get(key, [])

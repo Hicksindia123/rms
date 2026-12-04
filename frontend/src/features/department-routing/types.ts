@@ -11,6 +11,8 @@ export interface DepartmentOutcomeHead {
   returns_to_routing: boolean;
   sort_order: number;
   is_active: boolean;
+  /** DEC-78: pieces received with this head are Not Allowed in the analysis (locked). */
+  forces_not_allowed?: boolean;
   /** DEC-56 Q8 / Q17: where the received pieces go (wastage -> scrap, default -> store). */
   destination_location_code?: string | null;
   destination_location_name?: string | null;
@@ -354,6 +356,8 @@ export interface StoreRoutingCondition {
   original_qty: number;
   current_qty: number;
   routable_qty: number;
+  /** DEC-78: suggested department (one of the allowed departments); the user may override. */
+  default_department_field_id?: string | null;
 }
 
 export interface StoreRoutingItem {

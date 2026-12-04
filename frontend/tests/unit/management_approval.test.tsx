@@ -324,6 +324,57 @@ describe('Management approval (P10, DEC-70)', () => {
     expect(await screen.findByTestId('verify-result')).toHaveTextContent(/^Valid/);
   });
 
+  it('DEC-78: keeps Non-Working pieces Not Allowed (locked) in every change', async () => {
+    const [item0] = GS.items as unknown as [Record<string, unknown>];
+    const locked = {
+      ...GS,
+      not_allowed_actions: ['NOT_ALLOWED'],
+      items: [
+        {
+          ...item0,
+          groups: [
+            {
+              condition_field_id: 'c-a',
+              condition_code: 'WORKING',
+              condition_label: 'Working',
+              qty: 2,
+              locked_not_allowed_qty: 1,
+              decisions: [
+                { action_code: 'SEND_NEW', label: 'Dispatch New Piece', qty: 1 },
+                { action_code: 'NOT_ALLOWED', label: 'Not Allowed', qty: 1 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    serve({ '/management-approval/gs/gs-1': locked });
+    render(<ManagementApprovalGsPage gsId="gs-1" onBack={vi.fn()} onOpenGs={vi.fn()} />);
+    const item = await screen.findByTestId('mgmt-item-1');
+    expect(within(item).getByTestId('locked-i-1|c-a')).toHaveTextContent(
+      '1 pcs came back Non-Working',
+    );
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    // Moving the locked piece to Issue CN totals the group but breaks the lock.
+    fireEvent.change(within(item).getByLabelText('Not Allowed, Working, item 1'), {
+      target: { value: '0' },
+    });
+    fireEvent.change(within(item).getByLabelText('Issue CN, Working, item 1'), {
+      target: { value: '1' },
+    });
+    fireEvent.change(within(item).getByLabelText('Reason for this change (required)'), {
+      target: { value: 'Credit note' },
+    });
+    expect(within(item).getByText('2 of 2 decided')).toBeInTheDocument();
+    expect(screen.getByText('Non-Working pieces must stay Not Allowed.')).toBeInTheDocument();
+    expect(save).toBeDisabled();
+    // "All 2 pcs: Issue CN" fills only the free piece; the locked one stays Not Allowed.
+    fireEvent.click(within(item).getByRole('button', { name: 'All 2 pcs: Issue CN' }));
+    expect(within(item).getByLabelText('Issue CN, Working, item 1')).toHaveValue(1);
+    expect(within(item).getByLabelText('Not Allowed, Working, item 1')).toHaveValue(1);
+    expect(save).toBeEnabled();
+  });
+
   it('keeps the page read-only while stores are still analysing', async () => {
     serve({
       '/management-approval/gs/gs-1': {

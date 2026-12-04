@@ -33,6 +33,8 @@ class FieldOut(BaseModel):
     requires_challan: bool
     system_behavior: str | None
     source_ref: str | None
+    # DEC-78: CATEGORISATION only — department suggested at store routing (overridable).
+    default_department_id: UUID | None = None
     assignment_count: int
     updated_at: datetime
 
@@ -53,6 +55,8 @@ class FieldCreate(FieldFlags):
     code: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9_]*$", max_length=50)
     description: str | None = Field(default=None, max_length=500)
     sort_order: int | None = Field(default=None, ge=0, le=100000)
+    # DEC-78: CATEGORISATION only — a DEPARTMENT field suggested at store routing.
+    default_department_id: UUID | None = None
 
 
 class FieldUpdate(FieldFlags):
@@ -62,6 +66,8 @@ class FieldUpdate(FieldFlags):
     description: str | None = Field(default=None, max_length=500)
     sort_order: int | None = Field(default=None, ge=0, le=100000)
     is_active: bool | None = None
+    # DEC-78: CATEGORISATION only; null clears the suggestion.
+    default_department_id: UUID | None = None
     reason: str | None = Field(default=None, max_length=500)
 
 

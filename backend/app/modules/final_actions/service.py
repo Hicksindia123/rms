@@ -1140,6 +1140,40 @@ SEND_STATUSES = frozenset({*STORE_ANALYSIS_STATUSES, "ACCOUNTS_PENDING", "NOT_AL
 REOPEN_STATUSES = frozenset({"ACCOUNTS_PENDING", "NOT_ALLOWED_HOLD"})
 
 
+def _check_locked_not_allowed(where: str, locked: int, not_allowed: int, label: str) -> None:
+    """DEC-78: a group keeps at least its locked (Non-Working) pieces under Not Allowed."""
+    if locked > not_allowed:
+        raise ValidationFailed(
+            f"{where}: {locked} pc(s) came back Non-Working and are {label} (locked); the "
+            f"decisions give {label} to {not_allowed} pc(s)",
+            code="NON_WORKING_NOT_ALLOWED",
+            details={"locked_qty": locked, "not_allowed_qty": not_allowed},
+        )
+
+
+def _sendable(
+    decisions: list[FinalActionAllocation],
+    open_lines: list[ManagementRequestLineOut],
+    not_allowed_codes: list[str],
+    locked: int,
+) -> list[SendableDecisionOut]:
+    """DEC-75: per current decision, the pieces still free to send to Management (pieces in an
+    OPEN request are not free). DEC-78: the locked Non-Working pieces of a group are taken from
+    its Not Allowed decisions first and are never free."""
+    out: list[SendableDecisionOut] = []
+    left = locked
+    for d in decisions:
+        free = d.qty - sum(x.qty for x in open_lines if x.from_action_code == d.action_code)
+        if d.action_code in not_allowed_codes and left > 0:
+            take = min(left, max(free, 0))
+            free -= take
+            left -= take
+        out.append(
+            SendableDecisionOut(action_code=d.action_code, label=d.label, qty=d.qty, free_qty=free)
+        )
+    return out
+
+
 class StoreAnalysisService:
     def __init__(self, uow: UnitOfWork) -> None:
         self._uow = uow
@@ -1290,6 +1324,8 @@ class StoreAnalysisService:
         for ln in lines:
             if ln.request_status == "OPEN":
                 open_lines.setdefault((ln.gs_item_id, ln.condition_field_id), []).append(ln)
+        locked = repo.locked_not_allowed(session, gs_id)
+        not_allowed_codes = list(verdicts.not_allowed.actions)
         options: dict[UUID, list[FinalActionOption]] = {}
         items: dict[UUID, StoreAnalysisItemOut] = {}
         for g in repo.store_analysis_groups(session, gs_id):
@@ -1315,25 +1351,18 @@ class StoreAnalysisService:
             key = (g["gs_item_id"], g["condition_field_id"])
             group_lines = open_lines.get(key, [])
             group_decisions = decisions.get(key, [])
+            group_locked = locked.get(key, 0)
             item.groups.append(
                 StoreAnalysisGroupOut(
                     condition_field_id=g["condition_field_id"],
                     condition_code=g["condition_code"],
                     condition_label=g["condition_label"],
                     qty=g["available_qty"],
+                    locked_not_allowed_qty=group_locked,
                     decisions=group_decisions,
-                    sendable=[
-                        SendableDecisionOut(
-                            action_code=d.action_code,
-                            label=d.label,
-                            qty=d.qty,
-                            free_qty=d.qty
-                            - sum(
-                                x.qty for x in group_lines if x.from_action_code == d.action_code
-                            ),
-                        )
-                        for d in group_decisions
-                    ],
+                    sendable=_sendable(
+                        group_decisions, group_lines, not_allowed_codes, group_locked
+                    ),
                     management_lines=group_lines,
                 )
             )
@@ -1490,6 +1519,7 @@ class StoreAnalysisService:
         new_rows: list[tuple[dict[str, Any], str, int]] = []
         verdicts = self._verdicts(session)
         verdict_codes = self._verdict_codes(verdicts)
+        locked = repo.locked_not_allowed(session, gs_id)
         for line in payload.lines:
             key = (line.gs_item_id, line.condition_field_id)
             grp = groups.get(key)
@@ -1569,6 +1599,13 @@ class StoreAnalysisService:
                         "qty": grp["available_qty"],
                     },
                 )
+            # DEC-78: pieces received back Non-Working stay Not Allowed (the DB re-checks).
+            _check_locked_not_allowed(
+                where(grp),
+                locked.get(key, 0),
+                sum(d.qty for d in line.decisions if d.action_code in verdicts.not_allowed.actions),
+                verdicts.not_allowed.label,
+            )
         missing = sorted(
             {g["line_no"] for k, g in groups.items() if k not in seen and g["available_qty"] > 0}
         )
@@ -1793,6 +1830,34 @@ class StoreAnalysisService:
                     f"{where(grp)}: {free} pc(s) of {label} are free to send, not {qty}",
                     code="QTY_EXCEEDS_FREE",
                     details={"line_no": grp["line_no"], "free_qty": free, "qty": qty},
+                )
+        # DEC-78: pieces received back Non-Working stay Not Allowed: they are never sent to
+        # Management for another action (the DB re-checks per line).
+        locked = repo.locked_not_allowed(session, gs_id)
+        na_codes = set(self._verdicts(session).not_allowed.actions)
+        na_wanted: dict[tuple[UUID, UUID | None], int] = {}
+        for (item_id, cond_id, from_code), qty in per_from.items():
+            if from_code in na_codes:
+                na_wanted[(item_id, cond_id)] = na_wanted.get((item_id, cond_id), 0) + qty
+        for gkey, qty in na_wanted.items():
+            if not locked.get(gkey):
+                continue
+            free = (
+                sum(repo.request_free_qty(session, gkey[0], gkey[1], c) for c in na_codes)
+                - locked[gkey]
+            )
+            if qty > free:
+                grp = groups[gkey]
+                raise ValidationFailed(
+                    f"{where(grp)}: {locked[gkey]} pc(s) came back Non-Working and stay Not "
+                    f"Allowed; {max(free, 0)} pc(s) are free to send, not {qty}",
+                    code="NON_WORKING_NOT_ALLOWED",
+                    details={
+                        "line_no": grp["line_no"],
+                        "locked_qty": locked[gkey],
+                        "free_qty": max(free, 0),
+                        "qty": qty,
+                    },
                 )
 
         parts: list[str] = []

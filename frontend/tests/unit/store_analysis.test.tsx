@@ -275,6 +275,64 @@ describe('Store analysis (DEC-69, DEC-75)', () => {
     expect(screen.queryByRole('button', { name: /Review & submit/ })).not.toBeInTheDocument();
   });
 
+  it('DEC-78: Non-Working pieces are pre-set Not Allowed, locked and never sent', async () => {
+    const [mine, other] = GS.items as unknown as [Record<string, unknown>, Record<string, unknown>];
+    const [working, broken] = mine.groups as [Record<string, unknown>, Record<string, unknown>];
+    const locked = {
+      ...GS,
+      items: [
+        {
+          ...mine,
+          groups: [
+            { ...working, locked_not_allowed_qty: 1 },
+            { ...broken, locked_not_allowed_qty: 1 },
+          ],
+        },
+        other,
+      ],
+    };
+    const done = { ...locked, submittable_store_ids: [] };
+    serve({ '/store-analysis/gs/gs-1': locked, '/store-analysis/gs/gs-1/submit': done });
+    render(<StoreAnalysisGsPage gsId="gs-1" onBack={vi.fn()} onOpenGs={vi.fn()} />);
+    const item = await screen.findByTestId('analysis-item-1');
+    expect(within(item).getAllByTestId('locked-not-allowed')).toHaveLength(2);
+    // Broken (1 pc, Non-Working): decided without input, nothing can be made Allowed.
+    expect(within(item).getAllByText('Decided')).toHaveLength(1);
+    expect(
+      within(item).getByRole('button', { name: 'Increase Allowed pieces, Broken, item 1' }),
+    ).toBeDisabled();
+    // Working (2 pcs, 1 Non-Working): at most 1 Allowed.
+    fireEvent.click(within(item).getByRole('button', { name: 'All 1 pcs Allowed' }));
+    expect(within(item).getByLabelText('Not Allowed pieces, Working, item 1')).toHaveTextContent(
+      '1',
+    );
+    fireEvent.click(
+      within(item).getByRole('button', { name: 'All 1 allowed pcs: Send New Pieces to Party' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Review & submit/ }));
+    const dialog = screen.getByRole('dialog');
+    // The locked Not Allowed pieces cannot be sent to Management; the allowed piece can.
+    expect(within(dialog).queryByTestId('mgmt-pick-i-1|c-a|NOT_ALLOWED')).not.toBeInTheDocument();
+    expect(within(dialog).queryByTestId('mgmt-pick-i-1|c-b|NOT_ALLOWED')).not.toBeInTheDocument();
+    expect(within(dialog).getByTestId('mgmt-pick-i-1|c-a|SEND_NEW')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Submit analysis' }));
+    await screen.findByText(/Analysis submitted for/);
+    expect(calls('/store-analysis/gs/gs-1/submit')[0]?.[1]).toMatchObject({
+      body: {
+        lines: [
+          {
+            condition_field_id: 'c-a',
+            decisions: [
+              { action_code: 'SEND_NEW', qty: 1 },
+              { action_code: 'NOT_ALLOWED', qty: 1 },
+            ],
+          },
+          { condition_field_id: 'c-b', decisions: [{ action_code: 'NOT_ALLOWED', qty: 1 }] },
+        ],
+      },
+    });
+  });
+
   it('shows the other stores read-only behind the toggle', async () => {
     serve({ '/store-analysis/gs/gs-1': GS });
     render(<StoreAnalysisGsPage gsId="gs-1" onBack={vi.fn()} onOpenGs={vi.fn()} />);

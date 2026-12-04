@@ -10,6 +10,7 @@ const scopeFn = vi.fn<(sel: unknown) => Promise<ScopeProfile>>();
 const setOverrideFn = vi.fn<(...args: unknown[]) => Promise<ScopeProfile>>();
 const fieldsFn = vi.fn<(group: string) => Promise<ItemField[]>>();
 const createFieldFn = vi.fn<(...args: unknown[]) => Promise<ItemField>>();
+const setDefaultFn = vi.fn<(...args: unknown[]) => Promise<ItemField>>();
 
 vi.mock('@/features/config/field-profiles/api', () => ({
   fieldProfilesApi: {
@@ -17,6 +18,7 @@ vi.mock('@/features/config/field-profiles/api', () => ({
     setOverride: (...args: unknown[]) => setOverrideFn(...args),
     fields: (group: string) => fieldsFn(group),
     createField: (...args: unknown[]) => createFieldFn(...args),
+    setDefaultDepartment: (...args: unknown[]) => setDefaultFn(...args),
     guards: () =>
       Promise.resolve([
         {
@@ -146,6 +148,7 @@ describe('ItemFieldProfilesPage', () => {
 
   it('shows inherited fields greyed with "Override here" and the config version', async () => {
     scopeFn.mockResolvedValue(profile());
+    fieldsFn.mockResolvedValue([]);
     await pickSubcategory();
     expect(await screen.findByText('Label from config: OK packed')).toBeInTheDocument();
     expect(screen.getByText(/Inherited from DMT/)).toBeInTheDocument();
@@ -233,5 +236,50 @@ describe('ItemFieldProfilesPage', () => {
     );
     await pickSubcategory();
     expect(await screen.findByRole('button', { name: /retry/i })).toBeInTheDocument();
+  });
+  it('DEC-78: sets the suggested department of a condition (Admin)', async () => {
+    const p = profile();
+    p.groups[1] = {
+      ...(p.groups[1] as ScopeProfile['groups'][number]),
+      effective: [resolved('REPAIR', 'Repairing / Technician', 'CATEGORY')],
+    };
+    scopeFn.mockResolvedValue(p);
+    const field: ItemField = {
+      id: 'f-DMT_OK_PACKED',
+      field_group: 'CATEGORISATION',
+      code: 'DMT_OK_PACKED',
+      label: 'Label from config: OK packed',
+      description: null,
+      sort_order: 10,
+      is_active: true,
+      is_system: false,
+      is_wastage: false,
+      returns_to_routing: false,
+      requires_cn: false,
+      requires_challan: false,
+      system_behavior: null,
+      source_ref: null,
+      default_department_id: null,
+      assignment_count: 1,
+      updated_at: '',
+    };
+    fieldsFn.mockResolvedValue([field]);
+    setDefaultFn.mockResolvedValue({ ...field, default_department_id: 'f-REPAIR' });
+    await pickSubcategory();
+    const panel = await screen.findByTestId('default-departments');
+    const select = within(panel).getByLabelText('Label from config: OK packed');
+    expect(select).toHaveValue('');
+    fireEvent.change(select, { target: { value: 'f-REPAIR' } });
+    await waitFor(() => {
+      expect(setDefaultFn).toHaveBeenCalledWith(
+        'f-DMT_OK_PACKED',
+        'f-REPAIR',
+        'Suggested department changed (DEC-78)',
+      );
+    });
+    expect(await within(panel).findByRole('status')).toHaveTextContent(
+      'Saved the suggested department of Label from config: OK packed.',
+    );
+    expect(select).toHaveValue('f-REPAIR');
   });
 });

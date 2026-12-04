@@ -776,6 +776,20 @@ def request_free_qty(
     )
 
 
+def locked_not_allowed(session: Session, gs_id: UUID) -> dict[tuple[UUID, UUID | None], int]:
+    """DEC-78: pieces per item + condition received back with a "forces Not Allowed" head
+    (e.g. Non-Working); they stay Not Allowed (DB function, also used by the deferred check)."""
+    rows = _rows(
+        session,
+        """
+        select gs_item_id, condition_field_id, locked_qty
+          from rms_private.gs_locked_not_allowed(:gs_id)
+        """,
+        {"gs_id": gs_id},
+    )
+    return {(r["gs_item_id"], r["condition_field_id"]): int(r["locked_qty"]) for r in rows}
+
+
 def insert_request_line(
     session: Session,
     *,
