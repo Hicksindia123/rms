@@ -24,7 +24,8 @@ const ACCOUNTS = 'ecomaccounts@rms.local';
 const STORE_USERS: Record<string, string> = {
   'Intermediate Store OP': 'opstore@rms.local',
   'Intermediate Store DT': 'dtstore@rms.local',
-  'Intermediate Store RI': 'ristore@rms.local',
+  // DEC-77 (migration 20261203000100) renamed the RI store.
+  'Intermediate Store RI (Rest of the Items)': 'ristore@rms.local',
 };
 const WIDTHS = [
   { name: 'phone-360', width: 360, height: 780 },

@@ -372,7 +372,7 @@ async function receive(browser: Browser, vp: (typeof WIDTHS)[number], store: Sto
   await card.getByRole('button', { name: 'Receive' }).first().click();
   const dialog = d.page.getByRole('dialog');
   await expect(dialog.getByText('Receive from Department')).toBeVisible({ timeout: 20_000 });
-  await expect(dialog).toContainText(`Stock goes back to Intermediate Store ${store}.`);
+  await expect(dialog).toContainText(`Stock goes back to Intermediate Store ${store}`);
   await dialog.getByRole('button', { name: /Confirm receipt/ }).click();
   await expect(page.getByText(/Receipt recorded for/)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('listitem').filter({ hasText: gs.gs_no })).toHaveCount(0);
