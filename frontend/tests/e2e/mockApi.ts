@@ -168,7 +168,15 @@ export async function setupApiMocks(page: Page) {
 
   await page.route('**/api/v1/**', async (route) => {
     const url = route.request().url();
-    if (url.endsWith('/me') || url.includes('/me?')) {
+    if (url.includes('/me/journey')) {
+      // Phase 10 (AMD-22) role menu, shape of `MyJourney` (features/journey/api.ts). Without it the
+      // catch-all answered and the shell crashed on `journey.entries` (DEC-79 Phase 0).
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ entries: [], hidden_features: [] }),
+      });
+    } else if (url.endsWith('/me') || url.includes('/me?')) {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',

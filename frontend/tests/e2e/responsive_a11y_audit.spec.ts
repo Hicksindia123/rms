@@ -88,8 +88,22 @@ test.describe('Responsive, Accessibility & Visual Regression Audit (P4-06)', () 
           return;
         }
 
+        // DEC-79 Phase 0: sign in first (mocked Supabase Auth, same path as the keyboard login
+        // flow below). Without it every route rendered the sign-in page, so the whole matrix only
+        // ever audited the login screen and the bottom-bar check could never pass at 390 px.
+        if (route.id !== 'login') {
+          await page.goto('/#/login');
+          await page.locator('#login-email').fill('admin@rms.local');
+          await page.locator('#login-password').fill('Admin@123456');
+          await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+          await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible({
+            timeout: 15_000,
+          });
+        }
+
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.goto(`/${route.hash}`);
+        await expect(page.locator('main')).toBeVisible();
         await page.waitForTimeout(200);
 
         // 1. Assert no horizontal overflow
@@ -101,7 +115,8 @@ test.describe('Responsive, Accessibility & Visual Regression Audit (P4-06)', () 
 
         // 2. Assert mobile bottom bar visibility
         const bottomBar = page.getByTestId('mobile-bottom-bar');
-        if (vp.isMobile) {
+        if (vp.isMobile && route.id !== 'login') {
+          // The sign-in page has no app shell, hence no bottom bar.
           await expect(bottomBar).toBeVisible();
         } else {
           await expect(bottomBar).toBeHidden();
