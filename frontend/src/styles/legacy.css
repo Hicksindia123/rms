@@ -2641,6 +2641,9 @@
   min-width: 0;
   box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.05);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  /* folded from the RMS THEME 2026 block (DEC-79) */
+  border-radius: 18px;
+  border-top-width: 4px;
 }
 .journey-step:hover {
   border-color: #cbd5e1;
@@ -2650,6 +2653,9 @@
 .journey-step--busy {
   border-top-color: #2a47f0;
   background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
+  /* folded from the RMS THEME 2026 block (DEC-79) */
+  border-top-color: var(--rms-brand-600);
+  background: linear-gradient(180deg, #ffffff 0%, #f6f8ff 100%);
 }
 .journey-step__head {
   display: flex;
@@ -2678,11 +2684,18 @@
   color: #334155;
   font-size: 0.75rem;
   font-weight: 700;
+  /* folded from the RMS THEME 2026 block (DEC-79) */
+  background: var(--rms-brand-50);
+  color: var(--rms-brand-700);
 }
 .journey-step__count {
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1;
+  /* folded from the RMS THEME 2026 block (DEC-79) */
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-weight: 700;
+  color: #0b1230;
 }
 .journey-step__hint {
   margin: 0;
@@ -2945,119 +2958,28 @@
   }
 }
 
-/* --- Page scaffolding ------------------------------------------------------------------- */
-.page__title,
+/* RMS THEME 2026 rules without an earlier original (the rest was folded into the original
+   rules, DEC-79 Phase 1). */
 .page-header h1 {
   font-weight: 800;
   letter-spacing: -0.025em;
   color: #0b1230;
 }
-.card {
-  border-radius: 18px;
-  border-color: rgba(15, 23, 42, 0.07);
-  box-shadow: var(--shadow-card);
-}
-.banner {
-  border-radius: 14px;
-}
-
-/* Tables */
-.table th,
-.dataview__table th {
-  background: #f8faff;
-  color: #64748b;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.dataview__table-wrap {
-  border-radius: 16px;
-  border-color: rgba(15, 23, 42, 0.07);
-  box-shadow: var(--shadow-card);
-  background: #ffffff;
-}
-.table tbody tr:hover,
-.dataview__row--clickable:hover {
-  background: var(--rms-brand-50);
-}
-.dataview__card {
-  border-radius: 16px;
-  box-shadow: var(--shadow-card);
-}
-
-/* Forms */
-.input,
-.select,
-.textarea,
-.form-control {
+.input, .select, .textarea, .form-control {
   border-radius: 12px;
   border-color: #dfe3ee;
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
 }
-.input:focus,
-.select:focus,
-.textarea:focus,
-.form-control:focus {
+.input:focus, .select:focus, .textarea:focus, .form-control:focus {
   border-color: var(--rms-brand-500);
   box-shadow: 0 0 0 4px rgba(42, 71, 240, 0.14);
   outline: none;
 }
-
-/* Tabs */
-.tabs__tab[aria-selected='true'] {
-  color: var(--rms-brand-700);
-  border-bottom-color: var(--rms-brand-600);
-}
-
-/* Legacy button classes (screens that do not use components/ui Button) */
-.btn-primary,
-.btn--primary {
-  background: var(--rms-grad-brand);
-  border-color: transparent;
-  color: #ffffff;
-  box-shadow: 0 6px 16px -8px rgba(42, 71, 240, 0.8);
-}
-.btn-primary:hover:not(:disabled),
-.btn--primary:hover:not(:disabled) {
-  filter: brightness(1.06);
-  box-shadow: 0 10px 22px -10px rgba(42, 71, 240, 0.9);
-}
-
-/* Modals */
-.modal-overlay {
-  background: rgba(11, 18, 48, 0.55);
-  backdrop-filter: blur(6px);
-}
-.modal-content {
-  border-radius: 20px;
-}
-
-/* Journey (My Work) cards */
-.journey-step {
-  border-radius: 18px;
-  border-top-width: 4px;
-}
-.journey-step--busy {
-  border-top-color: var(--rms-brand-600);
-  background: linear-gradient(180deg, #ffffff 0%, #f6f8ff 100%);
-}
-.journey-step__no {
-  background: var(--rms-brand-50);
-  color: var(--rms-brand-700);
-}
-.journey-step__count {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-weight: 700;
-  color: #0b1230;
-}
 .journey-step--busy .journey-step__count {
   color: var(--rms-brand-600);
 }
-
-
 
 /* Desktop: the dark sidebar runs the full height of long pages. */
 @media (min-width: 1025px) {
