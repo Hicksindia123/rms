@@ -1,5 +1,9 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { History, Filter, ChevronRight, ChevronDown } from 'lucide-react';
+
+import { ErrorState } from '@/components/ui';
+import { useApiQuery } from '@/hooks/useApiQuery';
+import { apiRequest } from '@/lib/api/client';
 
 export interface ConfigChangeLogItem {
   id: number;
@@ -14,31 +18,30 @@ export interface ConfigChangeLogItem {
   changed_at: string;
 }
 
+/** `GET /config/history` (backend config/history/schemas.py ConfigHistoryResponse). */
+interface ConfigHistoryResponse {
+  items: ConfigChangeLogItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
 export function ConfigHistoryViewer() {
-  const [items, setItems] = useState<ConfigChangeLogItem[]>([]);
   const [entityFilter, setEntityFilter] = useState<string>('');
-  const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
-  useEffect(() => {
-    async function loadHistory() {
-      try {
-        setLoading(true);
-        let url = '/api/v1/config/history?page=1&page_size=50';
-        if (entityFilter) {
-          url += `&entity_type=${encodeURIComponent(entityFilter)}`;
-        }
-        const res = await fetch(url);
-        if (res.ok) {
-          const data = (await res.json()) as { items: ConfigChangeLogItem[]; total: number };
-          setItems(data.items);
-        }
-      } finally {
-        setLoading(false);
-      }
-    }
-    void loadHistory();
-  }, [entityFilter]);
+  // Through the shared client (API base URL + Bearer token + error envelope). It used to fetch a
+  // relative URL — the web app's own origin, answering index.html — without a token, and dropped
+  // every error, so the history was always empty (found by the DEC-79 Phase 0 tour).
+  const fetchHistory = useCallback(
+    () =>
+      apiRequest<ConfigHistoryResponse>('/config/history', {
+        query: { page: 1, page_size: 50, entity_type: entityFilter || undefined },
+      }),
+    [entityFilter],
+  );
+  const { data, error, loading, reload } = useApiQuery(fetchHistory);
+  const items = data?.items ?? [];
 
   return (
     <div
@@ -121,7 +124,11 @@ export function ConfigHistoryViewer() {
         </div>
       )}
 
-      {!loading && items.length === 0 && (
+      {!loading && error && (
+        <ErrorState error={error} onRetry={reload} title="Could not load the change log" />
+      )}
+
+      {!loading && !error && items.length === 0 && (
         <div
           style={{
             padding: '3rem',
@@ -136,7 +143,7 @@ export function ConfigHistoryViewer() {
         </div>
       )}
 
-      {!loading && items.length > 0 && (
+      {!loading && !error && items.length > 0 && (
         <div
           style={{
             backgroundColor: '#ffffff',
