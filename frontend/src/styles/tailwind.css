@@ -1,5 +1,9 @@
-/* Tailwind utilities (P3-08, master plan §7). No @tailwind base: preflight is off (base.css holds
-   the mini-preflight). Imported BEFORE components / legacy / print.css: on equal specificity the
-   design system wins, so its sizing rules (44 px touch targets, rule h) are not undone. */
+/* Tailwind (P3-08, master plan §7). Preflight stays OFF (tailwind.config.ts corePlugins; base.css
+   holds the mini-preflight), so `@tailwind base` emits ONLY Tailwind's `--tw-*` variable defaults.
+   DEC-79 Phase 2: without them every transform (translate / rotate / scale), ring, filter /
+   backdrop-blur and font-variant-numeric utility resolved to an invalid value and did nothing.
+   Imported BEFORE components / legacy / print.css: on equal specificity the design system wins, so
+   its sizing rules (44 px touch targets, rule h) are not undone. */
+@tailwind base;
 @tailwind components;
 @tailwind utilities;
