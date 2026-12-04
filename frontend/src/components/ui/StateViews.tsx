@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Inbox, Loader2, RotateCcw, Copy, Check } from 'lucide-react';
+import { AlertTriangle, Loader2, RotateCcw, Copy, Check } from 'lucide-react';
 import { Button } from './Button';
 import { cn } from '@/lib/utils';
 
@@ -22,6 +22,41 @@ export const LoadingState: React.FC<{ label?: string; className?: string }> = ({
   </div>
 );
 
+/** Empty-state illustration (inline SVG, no external asset), tinted with the module accent. */
+const EmptyIllustration: React.FC = () => (
+  <svg
+    viewBox="0 0 96 72"
+    className="mb-3.5 h-[72px] w-24 text-module"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <rect x="18" y="10" width="60" height="44" rx="8" className="fill-module-soft" />
+    <rect
+      x="10"
+      y="20"
+      width="60"
+      height="44"
+      rx="8"
+      fill="hsl(var(--surface))"
+      stroke="currentColor"
+      strokeOpacity="0.35"
+      strokeWidth="1.5"
+    />
+    <rect x="20" y="31" width="28" height="4" rx="2" fill="currentColor" fillOpacity="0.55" />
+    <rect x="20" y="40" width="40" height="4" rx="2" fill="currentColor" fillOpacity="0.25" />
+    <rect x="20" y="49" width="20" height="4" rx="2" fill="currentColor" fillOpacity="0.25" />
+    <circle
+      cx="74"
+      cy="54"
+      r="10"
+      fill="hsl(var(--surface))"
+      stroke="currentColor"
+      strokeWidth="1.5"
+    />
+    <path d="M70 54h8" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+  </svg>
+);
+
 export const EmptyState: React.FC<{
   title: string;
   hint?: string;
@@ -35,9 +70,13 @@ export const EmptyState: React.FC<{
       className,
     )}
   >
-    <div className="w-12 h-12 rounded-2xl bg-raised flex items-center justify-center text-ink-400 mb-3.5 shadow-subtle">
-      {icon || <Inbox size={24} aria-hidden="true" />}
-    </div>
+    {icon ? (
+      <div className="w-12 h-12 rounded-2xl bg-raised flex items-center justify-center text-ink-400 mb-3.5 shadow-subtle">
+        {icon}
+      </div>
+    ) : (
+      <EmptyIllustration />
+    )}
     <p className="text-base font-semibold text-ink-800 m-0">{title}</p>
     {hint ? (
       <p className="text-xs sm:text-sm text-ink-500 mt-1 max-w-sm leading-normal">{hint}</p>

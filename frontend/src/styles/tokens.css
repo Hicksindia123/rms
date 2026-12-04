@@ -151,6 +151,12 @@
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
   --radius-full: 9999px;
+  /* Kit shape scale (§3.4), used by the component kit (Phase 2) */
+  --radius-chip: 6px;
+  --radius-input: 8px;
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --radius-dialog: 20px;
 
   /* --- Depth (cool, layered, low opacity) ------------------------------------------------------ */
   --shadow-color: 222 47% 11%;
@@ -242,6 +248,14 @@
   --rms-hicks: hsl(var(--hicks));
   --rms-canvas: hsl(var(--canvas));
   --rms-grad-brand: linear-gradient(135deg, #3f63fb 0%, #2a47f0 55%, #5b3ff0 100%);
+}
+
+/* Phone bottom navigation (legacy.css .mobile-bottom-bar: fixed, 56 px, up to 640 px). Sticky
+   action bars and toasts keep clear of it. */
+@media (max-width: 640px) {
+  :root {
+    --bottom-bar-h: 56px;
+  }
 }
 
 /* Module accent per page root (src/app/modules.ts sets data-module, Phase 3). */

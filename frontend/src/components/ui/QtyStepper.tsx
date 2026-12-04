@@ -12,17 +12,20 @@ export interface QtyStepperProps {
   label: string;
   disabled?: boolean;
   tone?: 'brand' | 'success' | 'danger' | 'warning';
+  /** `lg` = 56 px targets for warehouse screens (gloves, scanners). */
+  size?: 'md' | 'lg';
   className?: string;
 }
 
 const TONE: Record<NonNullable<QtyStepperProps['tone']>, string> = {
-  brand: 'focus-within:border-indigo-400 focus-within:ring-indigo-500/20',
-  success: 'focus-within:border-emerald-400 focus-within:ring-emerald-500/20',
-  danger: 'focus-within:border-rose-400 focus-within:ring-rose-500/20',
-  warning: 'focus-within:border-amber-400 focus-within:ring-amber-500/20',
+  brand: 'focus-within:border-brand-500 focus-within:ring-brand-500/25',
+  success: 'focus-within:border-success focus-within:ring-success/25',
+  danger: 'focus-within:border-danger focus-within:ring-danger/25',
+  warning: 'focus-within:border-warning focus-within:ring-warning/25',
 };
 
-/** Touch-friendly quantity input: − / number / + with 44px targets, clamped to [min, max]. */
+/** Touch-friendly quantity input (DEC-79 kit: the ONE stepper): − / number / + with 44 px (or
+ * 56 px) targets, clamped to [min, max]. */
 export const QtyStepper: React.FC<QtyStepperProps> = ({
   value,
   max,
@@ -31,15 +34,19 @@ export const QtyStepper: React.FC<QtyStepperProps> = ({
   label,
   disabled = false,
   tone = 'brand',
+  size = 'md',
   className,
 }) => {
   const clamp = (n: number) => Math.max(min, Math.min(max, n));
-  const btn =
-    'grid h-11 w-11 shrink-0 place-items-center text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40';
+  const dim = size === 'lg' ? 'h-14 w-14' : 'h-11 w-11';
+  const btn = cn(
+    'grid shrink-0 place-items-center text-ink-500 transition-colors hover:bg-raised hover:text-ink-900 active:bg-ink-100 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:bg-brand-50',
+    dim,
+  );
   return (
     <div
       className={cn(
-        'qty-stepper inline-flex items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ring-0 transition-shadow focus-within:ring-4',
+        'qty-stepper inline-flex items-center overflow-hidden rounded-control border border-border-strong bg-surface shadow-xs ring-0 transition-shadow focus-within:ring-4',
         TONE[tone],
         disabled && 'opacity-60',
         className,
@@ -68,7 +75,10 @@ export const QtyStepper: React.FC<QtyStepperProps> = ({
           const n = parseInt(e.target.value, 10);
           onChange(clamp(isNaN(n) ? min : n));
         }}
-        className="h-11 w-14 border-0 bg-transparent text-center font-mono text-base font-semibold tabular-nums text-slate-900 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className={cn(
+          'border-0 bg-transparent text-center font-mono font-semibold tabular-nums text-ink-950 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
+          size === 'lg' ? 'h-14 w-16 text-lg' : 'h-11 w-14 text-base',
+        )}
       />
       <button
         type="button"

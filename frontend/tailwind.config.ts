@@ -1,4 +1,5 @@
 import type { Config } from 'tailwindcss';
+import plugin from 'tailwindcss/plugin';
 
 /**
  * Tailwind theme = design tokens (DEC-79, src/styles/tokens.css is the only source). Every colour
@@ -159,11 +160,21 @@ export default {
         md: 'var(--radius-md)',
         lg: 'var(--radius-lg)',
         xl: 'var(--radius-xl)',
+        chip: 'var(--radius-chip)',
+        input: 'var(--radius-input)',
+        control: 'var(--radius-control)',
+        card: 'var(--radius-card)',
+        dialog: 'var(--radius-dialog)',
       },
       boxShadow: {
         // xs exists in Tailwind 4 only; StateViews used it (compiled to nothing until now).
         xs: 'var(--shadow-xs)',
         focus: 'var(--ring-focus)',
+        // kit elevation scale (§3.4); Tailwind's own shadow-sm / md / lg keep their values
+        'elev-sm': 'var(--shadow-sm)',
+        'elev-md': 'var(--shadow-md)',
+        'elev-lg': 'var(--shadow-lg)',
+        'elev-xl': 'var(--shadow-xl)',
         subtle: 'var(--shadow-subtle)',
         card: 'var(--shadow-card)',
         popover: 'var(--shadow-popover)',
@@ -178,6 +189,10 @@ export default {
         'fade-up': {
           from: { opacity: '0', transform: 'translateY(6px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
+        },
+        'fade-in': {
+          from: { opacity: '0' },
+          to: { opacity: '1' },
         },
         'scale-in': {
           from: { opacity: '0', transform: 'scale(0.97)' },
@@ -198,6 +213,7 @@ export default {
       },
       animation: {
         'fade-up': 'fade-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both',
+        'fade-in': 'fade-in var(--duration-overlay) var(--ease-overlay) both',
         'scale-in': 'scale-in var(--duration-overlay) var(--ease-overlay) both',
         'slide-in-right': 'slide-in-right var(--duration-overlay) var(--ease-overlay) both',
         'slide-in-bottom': 'slide-in-bottom var(--duration-overlay) var(--ease-overlay) both',
@@ -205,5 +221,11 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // Touch vs mouse sizing (rule h: >= 44 px on coarse pointers; compact allowed on fine).
+    plugin((api) => {
+      api.addVariant('pointer-coarse', '@media (pointer: coarse)');
+      api.addVariant('pointer-fine', '@media (pointer: fine)');
+    }),
+  ],
 } satisfies Config;

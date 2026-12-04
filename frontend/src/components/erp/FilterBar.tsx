@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Filter } from 'lucide-react';
+import { Filter, X } from 'lucide-react';
 
 import { Button, Drawer, Input, Select } from '@/components/ui';
 
@@ -22,6 +22,56 @@ export interface FilterBarProps {
   extra?: React.ReactNode;
   /** Number of filters currently applied (shown on the phone "Filters" button). */
   activeCount?: number;
+  /** DEC-79: applied filters shown as removable chips (the screen re-runs its query in
+   * `onClear`). Omit both to show no chips. */
+  applied?: Record<string, string>;
+  onClear?: (key: string) => void;
+}
+
+/** Display text of an applied value (choice label, Yes / No for booleans). */
+function valueLabel(field: FilterField, value: string): string {
+  if (field.type === 'bool') return value === 'true' ? 'Yes' : 'No';
+  return field.choices?.find((c) => c.value === value)?.label ?? value;
+}
+
+function ActiveChips({
+  fields,
+  applied,
+  onClear,
+}: {
+  fields: FilterField[];
+  applied: Record<string, string>;
+  onClear: (key: string) => void;
+}) {
+  const active = fields.filter((f) => (applied[f.key] ?? '') !== '');
+  if (active.length === 0) return null;
+  return (
+    <ul
+      className="filterbar__chips m-0 mt-3 flex list-none flex-wrap gap-2 p-0"
+      aria-label="Active filters"
+    >
+      {active.map((f) => (
+        <li
+          key={f.key}
+          className="inline-flex items-center gap-1 rounded-full border border-brand-100 bg-brand-50 py-0.5 pl-3 pr-1 text-xs font-medium text-brand-700"
+        >
+          <span>
+            {f.label}: {valueLabel(f, applied[f.key] ?? '')}
+          </span>
+          <button
+            type="button"
+            aria-label={`Remove filter ${f.label}`}
+            className="grid h-7 w-7 place-items-center rounded-full hover:bg-brand-100 focus-visible:shadow-focus focus-visible:outline-none pointer-coarse:h-9 pointer-coarse:w-9"
+            onClick={() => {
+              onClear(f.key);
+            }}
+          >
+            <X size={12} aria-hidden="true" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 const PHONE_QUERY = '(max-width: 767px)';
@@ -106,6 +156,8 @@ export function FilterBar({
   onReset,
   extra,
   activeCount = 0,
+  applied,
+  onClear,
 }: FilterBarProps) {
   const phone = useIsPhone();
   const [open, setOpen] = useState(false);
@@ -151,10 +203,14 @@ export function FilterBar({
     </form>
   );
 
+  const chips =
+    applied && onClear ? <ActiveChips fields={fields} applied={applied} onClear={onClear} /> : null;
+
   if (!phone)
     return (
       <section className="filterbar" aria-label="Filters">
         {body}
+        {chips}
       </section>
     );
   return (
@@ -170,6 +226,7 @@ export function FilterBar({
         <Filter size={16} aria-hidden="true" /> Filters
         {activeCount > 0 ? ` (${String(activeCount)})` : ''}
       </Button>
+      {chips}
       <Drawer
         isOpen={open}
         onClose={() => {

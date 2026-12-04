@@ -31,7 +31,14 @@ import {
 
 import { parseHashQuery, useHashRoute } from '@/app/router';
 import hicksLogo from '@/assets/logo.png';
-import { Button, EmptyState, ErrorState, LoadingState, ToastProvider } from '@/components/ui';
+import {
+  Button,
+  DialogProvider,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  ToastProvider,
+} from '@/components/ui';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { useAuth } from '@/features/auth/useAuth';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -524,7 +531,10 @@ export function App() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <Shell />
+        {/* DEC-79: useConfirm / usePrompt (replace window.confirm / prompt) */}
+        <DialogProvider>
+          <Shell />
+        </DialogProvider>
       </ToastProvider>
     </AuthProvider>
   );
