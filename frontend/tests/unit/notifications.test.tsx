@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { DialogProvider } from '@/components/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationAdminPage } from '@/features/admin/notifications/NotificationAdminPage';
@@ -265,7 +266,11 @@ describe('NotificationAdminPage (P4-03)', () => {
   });
 
   it('renders rules tab and SMTP status banner', async () => {
-    render(<NotificationAdminPage />);
+    render(
+      <DialogProvider>
+        <NotificationAdminPage />
+      </DialogProvider>,
+    );
 
     await waitFor(() => {
       expect(screen.getByText(/Gate created rule/i)).toBeInTheDocument();

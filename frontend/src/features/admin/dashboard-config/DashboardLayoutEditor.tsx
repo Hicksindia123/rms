@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, GripVertical, Plus, Trash2 } from 'lucide-react';
 
-import { Button, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import { Button, EmptyState, ErrorState, LoadingState, useConfirm } from '@/components/ui';
 import { orderForDevice } from '@/features/dashboard/layout';
 import {
   dashboardApi,
@@ -37,6 +37,7 @@ function missingFor(item: CatalogueItem | undefined, grants: Set<string>): Permi
 }
 
 export function DashboardLayoutEditor() {
+  const confirm = useConfirm();
   const fetcher = useCallback(async (): Promise<Data> => {
     const [catalogue, layouts] = await Promise.all([
       dashboardApi.catalogue(),
@@ -76,8 +77,16 @@ export function DashboardLayoutEditor() {
     if (item) next.splice(to, 0, item);
     update(next);
   };
-  const selectRole = (code: string) => {
-    if (dirty && !window.confirm('Discard unsaved changes to this layout?')) return;
+  const selectRole = async (code: string) => {
+    if (
+      dirty &&
+      !(await confirm({
+        title: 'Discard unsaved changes to this layout?',
+        confirmLabel: 'Discard changes',
+        danger: true,
+      }))
+    )
+      return;
     setRoleCode(code);
     setDraft(null);
     setReason('');
@@ -121,9 +130,12 @@ export function DashboardLayoutEditor() {
   const remove = async () => {
     if (!selected?.has_layout) return;
     if (
-      !window.confirm(
-        `Remove the ${selected.role.name} dashboard? Its users will see an empty dashboard.`,
-      )
+      !(await confirm({
+        title: `Remove the ${selected.role.name} dashboard?`,
+        description: 'Its users will see an empty dashboard.',
+        confirmLabel: 'Remove dashboard',
+        danger: true,
+      }))
     )
       return;
     setSaving(true);
@@ -185,7 +197,7 @@ export function DashboardLayoutEditor() {
           aria-label="Role"
           value={selected.role.code}
           onChange={(e) => {
-            selectRole(e.target.value);
+            void selectRole(e.target.value);
           }}
         >
           {data.layouts.map((l) => (

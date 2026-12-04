@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { DialogProvider } from '@/components/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { batteryApi } from '@/features/inventory/batteries/api';
@@ -98,7 +99,11 @@ describe('BatteryStockPage', () => {
   });
 
   it('renders balances and reconciliation report banner', async () => {
-    render(<BatteryStockPage canManage={true} canApprove={true} />);
+    render(
+      <DialogProvider>
+        <BatteryStockPage canManage={true} canApprove={true} />
+      </DialogProvider>,
+    );
 
     expect(screen.getByText('Battery Stock & Ledger')).toBeDefined();
 
@@ -125,7 +130,11 @@ describe('BatteryStockPage', () => {
       status: 'APPROVED',
     });
 
-    render(<BatteryStockPage canManage={true} canApprove={true} />);
+    render(
+      <DialogProvider>
+        <BatteryStockPage canManage={true} canApprove={true} />
+      </DialogProvider>,
+    );
 
     // Switch to Adjustments tab
     const adjTab = screen.getByRole('button', { name: /adjustments/i });

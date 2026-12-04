@@ -10,6 +10,7 @@ import {
   LoadingState,
   Modal,
   Select,
+  useConfirm,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
 import './users.css';
@@ -46,6 +47,7 @@ function sameGrants(a: Grants, b: Grants): boolean {
 /** P1-05 roles & permission matrix (modules × actions with scope). The backend enforces every
  *  rule: system roles stay, SUPER_ADMIN is locked, no editing a role you hold yourself. */
 export function PermissionMatrixView() {
+  const confirm = useConfirm();
   const { can, me } = useAuth();
   const isSuperAdmin = me?.profile.is_super_admin ?? false;
   const canCreate = isSuperAdmin || can('roles', 'create');
@@ -68,8 +70,16 @@ export function PermissionMatrixView() {
 
   const selected = roles.data?.find((r) => r.id === roleId) ?? roles.data?.[0] ?? null;
 
-  const choose = (id: string) => {
-    if (dirty && !window.confirm('Discard your unsaved permission changes?')) return;
+  const choose = async (id: string) => {
+    if (
+      dirty &&
+      !(await confirm({
+        title: 'Discard your unsaved permission changes?',
+        confirmLabel: 'Discard changes',
+        danger: true,
+      }))
+    )
+      return;
     setDirty(false);
     setNotice(null);
     setRoleId(id);
@@ -94,7 +104,7 @@ export function PermissionMatrixView() {
               value={selected?.id ?? ''}
               options={roles.data.map((r) => ({ value: r.id, label: r.name }))}
               onChange={(e) => {
-                choose(e.target.value);
+                void choose(e.target.value);
               }}
             />
           </div>
@@ -106,7 +116,7 @@ export function PermissionMatrixView() {
                   className="roles-list__item"
                   aria-current={selected?.id === r.id}
                   onClick={() => {
-                    choose(r.id);
+                    void choose(r.id);
                   }}
                 >
                   <span>{r.name}</span>
@@ -210,6 +220,7 @@ function RoleMatrix({
   onSaved: (msg: string) => void;
   onDeleted: (msg: string) => void;
 }) {
+  const confirm = useConfirm();
   const fetchPermissions = useCallback(() => rolesApi.permissions(role.id), [role.id]);
   const saved = useApiQuery(fetchPermissions);
   const [grants, setGrants] = useState<Grants | null>(null);
@@ -292,7 +303,14 @@ function RoleMatrix({
   };
 
   const remove = async () => {
-    if (!window.confirm(`Delete the role ${role.name}?`)) return;
+    if (
+      !(await confirm({
+        title: `Delete the role ${role.name}?`,
+        confirmLabel: 'Delete role',
+        danger: true,
+      }))
+    )
+      return;
     setBusy(true);
     setError(null);
     try {

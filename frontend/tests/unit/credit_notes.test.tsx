@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { DialogProvider } from '@/components/ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { creditNotesApi } from '@/features/credit-notes/api';
@@ -257,7 +258,11 @@ describe('P3-06 Step-7 Credit Notes Frontend Suite', () => {
     const onBack = vi.fn();
     const onOpenPrint = vi.fn();
 
-    render(<CreditNoteWorkspacePage cnId="cn-1" onBack={onBack} onOpenPrint={onOpenPrint} />);
+    render(
+      <DialogProvider>
+        <CreditNoteWorkspacePage cnId="cn-1" onBack={onBack} onOpenPrint={onOpenPrint} />
+      </DialogProvider>,
+    );
 
     await waitFor(() => {
       expect(screen.getByText(/Credit Note Workspace:/)).toBeDefined();

@@ -17,7 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 
-import { Button, ErrorState, LoadingState, Select } from '@/components/ui';
+import { Button, ErrorState, LoadingState, Select, useConfirm } from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
 import { StatusChip } from '@/features/goods-slips/display';
 import { useStatusLabels } from '@/features/goods-slips/statusLabels';
@@ -698,6 +698,7 @@ function DeleteButton({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
   return (
     <>
       <Button
@@ -707,13 +708,21 @@ function DeleteButton({
         isLoading={busy}
         aria-label="Delete file"
         onClick={() => {
-          if (!window.confirm('Delete this file? Its classification is removed too.')) return;
-          setBusy(true);
-          setError(null);
-          unboxingApi.remove(attachmentId).then(onDeleted, (err: unknown) => {
-            setError(toApiError(err).message);
-            setBusy(false);
-          });
+          void (async () => {
+            const ok = await confirm({
+              title: 'Delete this file?',
+              description: 'Its classification is removed too.',
+              confirmLabel: 'Delete file',
+              danger: true,
+            });
+            if (!ok) return;
+            setBusy(true);
+            setError(null);
+            unboxingApi.remove(attachmentId).then(onDeleted, (err: unknown) => {
+              setError(toApiError(err).message);
+              setBusy(false);
+            });
+          })();
         }}
       >
         <Trash2 size={14} aria-hidden="true" /> Delete

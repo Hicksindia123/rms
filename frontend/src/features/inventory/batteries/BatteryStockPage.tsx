@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Battery, Plus, RefreshCw, CheckCircle, AlertTriangle } from 'lucide-react';
-import { Button, Badge, LoadingState, ErrorState, Modal } from '@/components/ui';
+import { Button, Badge, LoadingState, ErrorState, Modal, usePrompt } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { batteryApi } from './api';
 import { servicingApi } from '@/features/servicing/api';
@@ -21,6 +21,7 @@ interface Props {
 }
 
 export function BatteryStockPage({ canManage, canApprove }: Props) {
+  const prompt = usePrompt();
   const [activeTab, setActiveTab] = useState<
     'balances' | 'receipts' | 'adjustments' | 'movements' | 'reconciliation'
   >('balances');
@@ -135,10 +136,15 @@ export function BatteryStockPage({ canManage, canApprove }: Props) {
   };
 
   const handleRejectAdjustment = async (id: string) => {
-    const reason = window.prompt('Enter rejection reason:');
-    if (!reason || !reason.trim()) return;
+    const reason = await prompt({
+      title: 'Reject this adjustment?',
+      fieldLabel: 'Rejection reason',
+      submitLabel: 'Reject adjustment',
+      danger: true,
+    });
+    if (!reason) return;
     try {
-      await batteryApi.rejectAdjustment(id, reason.trim());
+      await batteryApi.rejectAdjustment(id, reason);
       reload();
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : 'Failed to reject adjustment');

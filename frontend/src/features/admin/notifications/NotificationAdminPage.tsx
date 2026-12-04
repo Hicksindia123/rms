@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Lock, Mail, MailX } from 'lucide-react';
 
-import { Badge, Button, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import { Badge, Button, EmptyState, ErrorState, LoadingState, useConfirm } from '@/components/ui';
 import { formatDateTime } from '@/features/goods-slips/format';
 import {
   notificationAdminApi,
@@ -161,6 +161,7 @@ const emptyRule = (eventType: string): RuleInput => ({
 });
 
 function RulesEditor({ base }: { base: Base }) {
+  const confirm = useConfirm();
   const fetcher = useCallback(() => notificationAdminApi.rules(), []);
   const rules = useApiQuery<Rule[]>(fetcher);
   const [eventFilter, setEventFilter] = useState('');
@@ -361,11 +362,18 @@ function RulesEditor({ base }: { base: Base }) {
                   variant="ghost"
                   disabled={busy}
                   onClick={() => {
-                    if (!window.confirm(`Delete the rule "${r.name}"?`)) return;
-                    void run(
-                      () => notificationAdminApi.deleteRule(r.id, reasonOrNull(reason)),
-                      'Rule deleted.',
-                    );
+                    void (async () => {
+                      const ok = await confirm({
+                        title: `Delete the rule "${r.name}"?`,
+                        confirmLabel: 'Delete rule',
+                        danger: true,
+                      });
+                      if (!ok) return;
+                      await run(
+                        () => notificationAdminApi.deleteRule(r.id, reasonOrNull(reason)),
+                        'Rule deleted.',
+                      );
+                    })();
                   }}
                 >
                   Delete

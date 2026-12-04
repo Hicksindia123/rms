@@ -22,6 +22,8 @@ export const FormBuilder: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  // Live preview "Test Submit": the valid payload is shown in a dialog (was window.alert).
+  const [previewPayload, setPreviewPayload] = useState<Record<string, unknown> | null>(null);
 
   // View state
   const [activeTab, setActiveTab] = useState<'editor' | 'preview'>('editor');
@@ -192,7 +194,8 @@ export const FormBuilder: React.FC = () => {
     const field = currentForm.fields[index];
     if (!field) return;
     if (field.is_core) {
-      alert('Cannot delete core field bound to workflow tables.');
+      setSuccessMsg(null);
+      setError('Cannot delete core field bound to workflow tables.');
       return;
     }
     const newFields = currentForm.fields.filter((_, i) => i !== index);
@@ -750,7 +753,7 @@ export const FormBuilder: React.FC = () => {
                   formSnapshot={currentForm}
                   submitLabel="Test Submit Form"
                   onSubmit={(data) => {
-                    alert(`Form submitted valid payload:\n${JSON.stringify(data, null, 2)}`);
+                    setPreviewPayload(data);
                   }}
                 />
               </div>
@@ -758,6 +761,32 @@ export const FormBuilder: React.FC = () => {
           )}
         </div>
       )}
+
+      <Modal
+        isOpen={previewPayload !== null}
+        onClose={() => {
+          setPreviewPayload(null);
+        }}
+        title="Form submitted valid payload"
+        footer={
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => {
+              setPreviewPayload(null);
+            }}
+          >
+            Close
+          </Button>
+        }
+      >
+        <p className="m-0 mb-2 text-sm text-foreground-muted">
+          Sample preview only: nothing is saved.
+        </p>
+        <pre className="m-0 max-h-[50vh] overflow-auto rounded-control bg-raised p-3 font-mono text-xs text-ink-800">
+          {JSON.stringify(previewPayload, null, 2)}
+        </pre>
+      </Modal>
 
       {/* Field Editor Drawer / Modal */}
       {editingField && (

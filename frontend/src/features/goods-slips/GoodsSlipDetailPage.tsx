@@ -13,7 +13,7 @@ import {
   Send,
 } from 'lucide-react';
 
-import { Badge, Button, ErrorState, LoadingState, Modal, Textarea } from '@/components/ui';
+import { Badge, Button, ErrorState, LoadingState, Modal, Textarea, toast } from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
 import { ClosurePanel } from '@/features/closure/ClosurePanel';
 import { ItemsTab } from '@/features/itemization/ItemsTab';
@@ -178,8 +178,13 @@ export function GoodsSlipDetailPage({
       const state = await departmentRoutingApi.getGsRoutingState(gsId);
       setDispatchModalState(state);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '';
-      alert(message || 'Failed to open department routing modal');
+      // Was window.alert: a toast with the API message and request id (DEC-79).
+      const e = toApiError(err);
+      console.error('Department routing state could not be loaded', e);
+      toast.error(
+        'Could not open department routing',
+        e.requestId ? `${e.message} · Request ID ${e.requestId}` : e.message,
+      );
     }
   };
 

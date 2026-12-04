@@ -11,7 +11,8 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 
-import { Badge, Button, ErrorState, LoadingState } from '@/components/ui';
+import { Badge, Button, ErrorState, LoadingState, toast, useConfirm } from '@/components/ui';
+import { toApiError } from '@/lib/api/client';
 import { useApiQuery } from '@/hooks/useApiQuery';
 
 import { creditNotesApi } from './api';
@@ -33,11 +34,19 @@ interface CreditNoteWorkspacePageProps {
   onOpenPrint: () => void;
 }
 
+/** Command failure: a toast with the API message and request id (was window.alert). */
+function showError(title: string, err: unknown): void {
+  const e = toApiError(err);
+  console.error(title, e);
+  toast.error(title, e.requestId ? `${e.message} · Request ID ${e.requestId}` : e.message);
+}
+
 export function CreditNoteWorkspacePage({
   cnId,
   onBack,
   onOpenPrint,
 }: CreditNoteWorkspacePageProps) {
+  const confirm = useConfirm();
   const fetcher = useCallback(() => creditNotesApi.get(cnId), [cnId]);
   const { data: cn, loading, error, reload } = useApiQuery<CreditNoteDetail>(fetcher);
 
@@ -129,7 +138,7 @@ export function CreditNoteWorkspacePage({
         setPartyDocSuccess(false);
       }, 3000);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Failed to save party document verification');
+      showError('Could not save the party document verification', err);
     } finally {
       setSavingPartyDoc(false);
     }
@@ -152,7 +161,7 @@ export function CreditNoteWorkspacePage({
         setGstSuccess(false);
       }, 3000);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Failed to save GST portal check');
+      showError('Could not save the GST portal check', err);
     } finally {
       setSavingGst(false);
     }
@@ -173,9 +182,12 @@ export function CreditNoteWorkspacePage({
 
   const handleSplitCn = async () => {
     if (
-      !window.confirm(
-        'Split good pieces (GST CN) and repaired pieces (General CN) into separate credit notes?',
-      )
+      !(await confirm({
+        title: 'Split this credit note?',
+        description:
+          'Split good pieces (GST CN) and repaired pieces (General CN) into separate credit notes?',
+        confirmLabel: 'Split credit note',
+      }))
     ) {
       return;
     }
@@ -186,7 +198,7 @@ export function CreditNoteWorkspacePage({
       setSplitMsg(res.message);
       reload();
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : 'Failed to split credit note');
+      showError('Could not split the credit note', err);
     } finally {
       setSplitting(false);
     }
