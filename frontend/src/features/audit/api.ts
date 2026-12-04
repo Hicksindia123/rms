@@ -7,19 +7,23 @@ export interface FieldDiff {
   new_value: unknown;
 }
 
+/** One `public.audit_log` row as `GET /audit` returns it (backend `audit/schemas.py` AuditLogRow).
+ * `action` is any audit action (INSERT / UPDATE / DELETE, and e.g. PRINT from print logs). */
 export interface AuditLogRow {
-  id: string;
+  id: number;
   table_name: string;
   row_id: string;
-  action: 'INSERT' | 'UPDATE' | 'DELETE';
+  action: string;
   actor_id: string | null;
-  actor_name?: string | null;
-  actor_role?: string | null;
-  at: string;
+  actor_name: string | null;
+  actor_email: string | null;
   request_id: string | null;
-  diffs: FieldDiff[];
+  db_user: string | null;
+  at: string;
+  changed_fields: string[] | null;
   old_values: Record<string, unknown> | null;
   new_values: Record<string, unknown> | null;
+  reason: string | null;
 }
 
 export interface AuditLogResponse {

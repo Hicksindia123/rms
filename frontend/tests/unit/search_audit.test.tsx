@@ -146,25 +146,22 @@ describe('AuditExplorerPage (P4-04)', () => {
       limit: 25,
       offset: 0,
       items: [
+        // Shape of GET /audit (backend audit/schemas.py AuditLogRow).
         {
-          id: 'aud-1',
+          id: 1,
           table_name: 'goods_slips',
           row_id: 'gs-1',
           action: 'UPDATE',
           actor_id: 'u-1',
           actor_name: 'Super Admin',
+          actor_email: 'admin@rms.local',
           at: '2026-11-06T11:00:00Z',
           request_id: 'req-12345',
-          diffs: [
-            {
-              field: 'status',
-              field_label: 'Status',
-              old_value: 'OPEN',
-              new_value: 'CLOSED',
-            },
-          ],
-          old_values: { status: 'OPEN' },
-          new_values: { status: 'CLOSED' },
+          db_user: 'rms_api',
+          changed_fields: ['status'],
+          old_values: { status: 'OPEN', gs_no: 'GS/1' },
+          new_values: { status: 'CLOSED', gs_no: 'GS/1' },
+          reason: null,
         },
       ],
     });
@@ -183,5 +180,43 @@ describe('AuditExplorerPage (P4-04)', () => {
     fireEvent.click(screen.getByRole('button', { name: /view/i }));
     expect(screen.getByText('Audit Entry: goods_slips (UPDATE)')).toBeInTheDocument();
     expect(screen.getByText('req-12345')).toBeInTheDocument();
+    // Field diffs come from changed_fields + the old / new row images.
+    expect(screen.getByText('Field Diffs')).toBeInTheDocument();
+    expect(screen.getByText('OPEN')).toBeInTheDocument();
+    expect(screen.getByText('CLOSED')).toBeInTheDocument();
+  });
+
+  it('renders rows without changed_fields (e.g. PRINT) instead of crashing', async () => {
+    vi.mocked(auditApi.fetchAuditLog).mockResolvedValue({
+      total: 1,
+      limit: 25,
+      offset: 0,
+      items: [
+        {
+          id: 9006,
+          table_name: 'goods_slips',
+          row_id: 'gs-2',
+          action: 'PRINT',
+          actor_id: 'u-1',
+          actor_name: 'Super Admin',
+          actor_email: 'admin@rms.local',
+          at: '2026-12-04T08:40:12Z',
+          request_id: null,
+          db_user: 'rms_api',
+          changed_fields: null,
+          old_values: null,
+          new_values: { template: 'REPLACEMENT_SLIP', revision_no: 1 },
+          reason: null,
+        },
+      ],
+    });
+    render(<AuditExplorerPage />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('PRINT').length).toBeGreaterThanOrEqual(1);
+    });
+    fireEvent.click(screen.getByRole('button', { name: /view/i }));
+    expect(screen.getByText('Audit Entry: goods_slips (PRINT)')).toBeInTheDocument();
+    expect(screen.queryByText('Field Diffs')).not.toBeInTheDocument();
   });
 });

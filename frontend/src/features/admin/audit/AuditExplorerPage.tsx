@@ -5,6 +5,8 @@ import { auditApi, type AuditLogRow, type AuditFilterParams } from '@/features/a
 import { formatDateTime } from '@/features/goods-slips/format';
 import { useApiQuery } from '@/hooks/useApiQuery';
 
+import { auditRowDiffs } from './auditDiffs';
+
 /** Render a diff value: primitives as text, objects/arrays as JSON. */
 function formatDiffValue(value: unknown): string {
   if (value === null || value === undefined) return 'null';
@@ -89,6 +91,7 @@ export function AuditExplorerPage() {
   };
 
   const totalPages = Math.ceil(total / pageSize);
+  const inspectDiffs = inspectRow ? auditRowDiffs(inspectRow) : [];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
@@ -374,9 +377,10 @@ export function AuditExplorerPage() {
                         (row.actor_id ? `${row.actor_id.substring(0, 8)}...` : 'System')}
                     </td>
                     <td style={{ padding: '0.75rem 1rem' }}>
-                      {row.diffs.length > 0 ? (
+                      {row.changed_fields && row.changed_fields.length > 0 ? (
                         <span style={{ color: '#2a47f0', fontWeight: 500 }}>
-                          {row.diffs.length} field{row.diffs.length > 1 ? 's' : ''}
+                          {row.changed_fields.length} field
+                          {row.changed_fields.length > 1 ? 's' : ''}
                         </span>
                       ) : (
                         <span style={{ color: '#94a3b8' }}>—</span>
@@ -484,7 +488,7 @@ export function AuditExplorerPage() {
               </div>
             </div>
 
-            {inspectRow.diffs.length > 0 && (
+            {inspectDiffs.length > 0 && (
               <div>
                 <h4 style={{ margin: '0 0 0.5rem', fontSize: '0.875rem', fontWeight: 600 }}>
                   Field Diffs
@@ -504,7 +508,7 @@ export function AuditExplorerPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {inspectRow.diffs.map((d, idx) => (
+                    {inspectDiffs.map((d, idx) => (
                       <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
                         <td
                           style={{ padding: '0.35rem 0.5rem', fontWeight: 500, color: '#1e293b' }}
