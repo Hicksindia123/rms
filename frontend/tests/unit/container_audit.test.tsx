@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuditBanner } from '@/features/container-audit/AuditBanner';
 import { ComplianceCalendar } from '@/features/container-audit/ComplianceCalendar';
 import * as authHook from '@/features/auth/useAuth';
@@ -124,6 +124,16 @@ describe('Container Audit Components (P2-06, BR-18, DEC-08)', () => {
   });
 
   describe('ComplianceCalendar', () => {
+    // The calendar opens on the current month: pin "today" inside November 2026, the month of the
+    // fixture (the test failed from 2026-12-01 on). Only Date is faked; React's timers stay real.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-15T10:00:00Z'));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('renders month header, status legend, and responds to day click', () => {
       vi.spyOn(apiHook, 'useApiQuery').mockReturnValue({
         data: {
