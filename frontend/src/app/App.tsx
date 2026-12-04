@@ -391,6 +391,12 @@ const DepartmentIssueNotePrintPage = lazy(() =>
   })),
 );
 
+// DEC-79 §4.3: component gallery at #/__ui, development builds only (import.meta.env.DEV is false
+// in production, so the dynamic import is dropped from the bundle).
+const UiGallery = import.meta.env.DEV
+  ? lazy(() => import('@/app/dev/UiGallery').then((m) => ({ default: m.UiGallery })))
+  : null;
+
 type NavTab =
   | 'login'
   | 'gs'
@@ -756,6 +762,15 @@ function Shell() {
       </button>
     );
   };
+
+  // DEC-79: dev-only component gallery (no API, no sign-in); not in production builds.
+  if (UiGallery && first === '__ui') {
+    return (
+      <Suspense fallback={<LoadingState label="Loading gallery…" />}>
+        <UiGallery />
+      </Suspense>
+    );
+  }
 
   if (status === 'loading') {
     return (

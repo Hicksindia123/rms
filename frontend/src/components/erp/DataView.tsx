@@ -113,14 +113,16 @@ export function DataView<T>({
       <div className="dataview__toolbar mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1">{toolbar}</div>
         {densityKey ? (
-          <IconButton
-            aria-label={density === 'compact' ? 'Comfortable rows' : 'Compact rows'}
-            variant="outline"
-            size="sm"
-            className="hidden md:inline-flex"
-            icon={density === 'compact' ? <Rows3 size={16} /> : <Rows4 size={16} />}
-            onClick={toggleDensity}
-          />
+          // wrapper hides it on phones (.btn sets display, so a utility on the button cannot)
+          <span className="hidden md:inline-flex">
+            <IconButton
+              aria-label={density === 'compact' ? 'Comfortable rows' : 'Compact rows'}
+              variant="outline"
+              size="sm"
+              icon={density === 'compact' ? <Rows3 size={16} /> : <Rows4 size={16} />}
+              onClick={toggleDensity}
+            />
+          </span>
         ) : null}
       </div>
     ) : null;

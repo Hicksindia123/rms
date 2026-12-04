@@ -40,6 +40,10 @@ export default defineConfig({
           if (id.includes('node_modules/lucide-react/')) {
             return 'vendor-icons';
           }
+          // DEC-79 kit: ActionMenu / Tooltip / Popover (Radix + floating-ui).
+          if (id.includes('node_modules/@radix-ui/') || id.includes('node_modules/@floating-ui/')) {
+            return 'vendor-radix';
+          }
         },
       },
     },

@@ -900,3 +900,19 @@ button.dataview__card:focus-visible {
   word-break: break-all;
   margin: 0.25rem 0 0.75rem;
 }
+
+/* --- Kit: Card accent strip (DEC-79 Phase 2): module colour from [data-module] --------------- */
+.kit-card--accent::before {
+  content: '';
+  position: absolute;
+  inset: -1px -1px auto;
+  height: 3px;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: hsl(var(--module-accent));
+}
+.dataview__table input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: hsl(var(--brand-600));
+  cursor: pointer;
+}
