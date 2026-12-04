@@ -1,0 +1,154 @@
+/* base.css (DEC-79): design-system base — legacy :root variables, box-sizing, body, the
+   RMS THEME root (fonts, canvas, selection, focus ring) and the mini-preflight (Tailwind's base
+   layer is off). Loaded before tailwind.css. Split out of index.css unchanged. */
+
+:root {
+  --color-bg: #f8fafc;
+  --color-surface: #ffffff;
+  --color-border: #e2e8f0;
+  --color-border-focus: #3f63fb;
+  --color-fg: #0f172a;
+  --color-muted: #64748b;
+  --color-primary: #2a47f0;
+  --color-primary-hover: #2236d6;
+  --color-primary-fg: #ffffff;
+  --color-danger: #e11d48;
+  --color-danger-bg: #ffe4e6;
+  --color-danger-border: #fda4af;
+  --color-warning: #d97706;
+  --color-warning-bg: #fef3c7;
+  --color-success: #059669;
+  --color-success-bg: #d1fae5;
+  /* Chart categorical slots (dataviz reference palette, fixed validated order; P4-01). */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
+  line-height: 1.5;
+  color: var(--color-fg);
+  background-color: var(--color-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background-color: var(--color-bg);
+}
+/* =============================================================================
+   RMS THEME 2026 — brand royal blue + Hicks red accent, Plus Jakarta Sans.
+   Appended last on purpose: it refines the rules above without rewriting them.
+   ============================================================================= */
+:root {
+  --rms-brand-50: #eef3ff;
+  --rms-brand-100: #dce6ff;
+  --rms-brand-200: #bfd0ff;
+  --rms-brand-500: #3f63fb;
+  --rms-brand-600: #2a47f0;
+  --rms-brand-700: #2236d6;
+  --rms-ink-900: #0b1230;
+  --rms-ink-800: #121a3d;
+  --rms-hicks: #e2231a;
+  --rms-canvas: #f4f6fc;
+  --rms-grad-brand: linear-gradient(135deg, #3f63fb 0%, #2a47f0 55%, #5b3ff0 100%);
+  font-family:
+    'Plus Jakarta Sans',
+    Inter,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  background-color: var(--rms-canvas);
+  color: #0f172a;
+}
+
+body {
+  background-color: var(--rms-canvas);
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--rms-brand-200);
+  color: var(--rms-ink-900);
+}
+
+code,
+kbd,
+pre,
+.font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:focus-visible {
+  outline: 3px solid rgba(42, 71, 240, 0.35);
+  outline-offset: 2px;
+}
+/* --- Mini-preflight ------------------------------------------------------------------------
+   Tailwind's base layer is off (tailwind.css), so `border`, `border-2`, `divide-y` … set a width
+   but no style and never drew, and class-styled buttons kept the browser's grey box and font.
+   :where() keeps specificity 0: every class (Tailwind or index.css) still wins. Unclassed native
+   inputs, selects, textareas and fieldsets keep their browser look. */
+:where(
+    div,
+    span,
+    section,
+    article,
+    aside,
+    header,
+    footer,
+    nav,
+    main,
+    ul,
+    ol,
+    li,
+    p,
+    a,
+    label,
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    dl,
+    dt,
+    dd,
+    figure,
+    img,
+    svg,
+    table,
+    thead,
+    tbody,
+    tfoot,
+    tr,
+    td,
+    th,
+    button[class]
+  ) {
+  border-width: 0;
+  border-style: solid;
+  border-color: #e2e8f0;
+}
+:where(button[class]) {
+  background-color: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+:where(button, input, select, textarea, optgroup) {
+  font-family: inherit;
+  letter-spacing: inherit;
+}

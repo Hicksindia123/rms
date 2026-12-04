@@ -1,0 +1,285 @@
+/* print.css (DEC-79): print-related rules (GS tag sheet, print notes, report print, shell
+   print). Loaded last. Consolidated into one A4 print system in Phase 6. */
+
+/* GS tag print view */
+.tag-sheet {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: 1fr;
+}
+.tag-label {
+  background: #ffffff;
+  border: 1px dashed #94a3b8;
+  border-radius: 0.375rem;
+  padding: 0.75rem;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.tag-label__qr {
+  width: 96px;
+  height: 96px;
+}
+.tag-label__title {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #475569;
+  margin: 0;
+}
+.tag-label__gs {
+  font-size: 1.125rem;
+  font-weight: 800;
+  margin: 0.125rem 0;
+  word-break: break-all;
+}
+.tag-label__box {
+  font-size: 1rem;
+  font-weight: 800;
+  margin: 0.25rem 0 0;
+}
+.tag-label__field {
+  font-size: 0.75rem;
+  margin: 0.125rem 0 0;
+  word-break: break-word;
+}
+.tag-label__footer {
+  grid-column: 1 / -1;
+  font-size: 0.625rem;
+  color: #64748b;
+  margin: 0;
+}
+@media (min-width: 768px) {
+  .tag-sheet--a4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body,
+  .app-shell {
+    background: #ffffff !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+  .tag-sheet--a4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4mm;
+  }
+  .tag-sheet--label {
+    display: block;
+  }
+  .tag-sheet--label .tag-label {
+    width: 100mm;
+    height: 50mm;
+    margin: 0;
+    border: none;
+    page-break-after: always;
+    break-after: page;
+    overflow: hidden;
+  }
+}
+.print-note {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  padding: 1rem;
+  overflow: hidden;
+}
+.print-note__watermark {
+  position: absolute;
+  inset: 40% 0 auto;
+  text-align: center;
+  font-size: 3rem;
+  font-weight: 800;
+  color: rgba(185, 28, 28, 0.12);
+  transform: rotate(-18deg);
+  pointer-events: none;
+}
+/* Decorative (aria-hidden): the reprint number is also printed as text in the note footer. */
+.print-note__watermark::after {
+  content: attr(data-watermark);
+}
+.print-note__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.print-note__table th,
+.print-note__table td {
+  border: 1px solid var(--color-border);
+  padding: 0.375rem 0.5rem;
+  text-align: left;
+}
+.print-note__signatures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1.5rem;
+  margin-top: 2rem;
+}
+.print-note__signature {
+  display: grid;
+  gap: 0.25rem;
+  border-top: 1px solid #0f172a;
+  padding-top: 0.375rem;
+  font-weight: 600;
+}
+@media print {
+  .print-note {
+    border: none;
+    padding: 0;
+  }
+}
+/* --- print layout: A4 landscape, header with branding, page numbers in the page margin ---- */
+.report-print__toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.report-print__toolbar .btn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.report-print {
+  page: report-landscape;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 1rem;
+  overflow-x: auto;
+  color: #0f172a;
+}
+.report-print__header {
+  border-bottom: 2px solid #0f172a;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.report-print__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.report-print__logo {
+  max-height: 32px;
+  max-width: 160px;
+}
+.report-print__app {
+  font-weight: 700;
+  font-size: 0.875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.report-print__title {
+  font-size: 1.25rem;
+  margin: 0.25rem 0;
+}
+.report-print__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0.25rem 0;
+  font-size: 0.8125rem;
+}
+.report-print__meta div {
+  display: flex;
+  gap: 0.375rem;
+}
+.report-print__meta dt {
+  color: #475569;
+}
+.report-print__meta dd {
+  margin: 0;
+  font-weight: 600;
+}
+.report-print__filters {
+  font-size: 0.8125rem;
+}
+.report-print__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+.report-print__table th,
+.report-print__table td {
+  border: 1px solid #cbd5e1;
+  padding: 0.25rem 0.375rem;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.report-print__table th {
+  background: #e2e8f0;
+  font-weight: 700;
+}
+.report-print__table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.report-print__table tfoot td {
+  font-weight: 700;
+  background: #f1f5f9;
+}
+.report-print__empty {
+  padding: 1rem 0;
+}
+.report-print__footer {
+  margin-top: 0.75rem;
+  font-size: 0.6875rem;
+  color: #475569;
+}
+
+@page report-landscape {
+  size: A4 landscape;
+  margin: 10mm 10mm 14mm;
+  @bottom-right {
+    content: 'Page ' counter(page) ' of ' counter(pages);
+    font-size: 8pt;
+    color: #475569;
+  }
+}
+@media print {
+  .report-print {
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  .report-print__table {
+    font-size: 8pt;
+  }
+  .report-print__table thead {
+    display: table-header-group;
+  }
+  .report-print__table tfoot {
+    display: table-row-group;
+  }
+  .report-print__table tr {
+    break-inside: avoid;
+  }
+  .report-print__table th,
+  .report-print__table tfoot td {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+@media print {
+  .saas-topbar::before {
+    display: none;
+  }
+  .saas-main {
+    animation: none;
+    padding: 0;
+  }
+}
