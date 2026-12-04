@@ -1,126 +1,338 @@
 /**
- * RMS Modern Enterprise SaaS Design Tokens
- * -----------------------------------------------------------------------------
- * Provides HSL channels for Tailwind theme variables along with hex fallbacks
- * to ensure 100% backward compatibility with existing components and tests.
+ * tokens.css — the ONLY source of design tokens (DEC-79, docs/UI_TRANSFORMATION_PROMPT.md §3).
+ * Colours are HSL channels (`H S% L%`) so Tailwind's `<alpha-value>` works
+ * (tailwind.config.ts maps every theme colour onto these). `.dark` overrides every colour token;
+ * no theme toggle ships (dark mode deferred, DEC-79). Fonts are self-hosted (main.tsx imports
+ * @fontsource-variable/*).
  */
 
 :root {
-  /* --- HSL Design Tokens (Base & Surfaces) -------------------------------- */
-  --bg-app: 225 45% 97%;
-  --bg-surface: 0 0% 100%; /* #ffffff - Pure White */
-  --bg-surface-raised: 210 40% 96%; /* #f1f5f9 - Slate 100 */
-  --bg-surface-sunken: 214 32% 91%; /* #e2e8f0 - Slate 200 */
-  --bg-overlay: 222 47% 11%; /* #0f172a / rgba for backdrops */
+  /* --- Typography ---------------------------------------------------------------------------- */
+  --font-sans:
+    'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial,
+    sans-serif;
+  --font-display: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', var(--font-sans);
+  --font-mono:
+    'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-features: 'cv11', 'ss01', 'ss03';
+  /* size / line-height (letter-spacing in tailwind.config.ts fontSize) */
+  --text-display: 2.25rem;
+  --text-h1: 1.625rem;
+  --text-h2: 1.25rem;
+  --text-h3: 1.0625rem;
+  --text-body: 0.9375rem;
+  --text-sm: 0.8125rem;
+  --text-xs: 0.75rem;
+  --text-overline: 0.6875rem;
 
-  /* --- Borders & Strokes -------------------------------------------------- */
-  --border-subtle: 214 32% 91%; /* #e2e8f0 - Slate 200 */
-  --border-strong: 215 20% 75%; /* #cbd5e1 - Slate 300 */
-  --border-focus-hsl: 231 87% 55%;
+  /* --- Neutrals (ink) -------------------------------------------------------------------- */
+  --ink-0: 0 0% 100%; /* #ffffff */
+  --ink-25: 225 33.3% 97.6%; /* #f7f8fb */
+  --ink-50: 210 40% 96.1%; /* #f1f5f9 */
+  --ink-100: 212.7 35.5% 93.9%; /* #eaeff5 */
+  --ink-150: 214.3 31.8% 91.4%; /* #e2e8f0 */
+  --ink-200: 213.3 28.1% 87.5%; /* #d6dee8 */
+  --ink-250: 212.7 26.8% 83.9%; /* #cbd5e1 */
+  --ink-300: 214.6 21% 75.7%; /* #b4bfce */
+  --ink-400: 215 20.2% 65.1%; /* #94a3b8 */
+  --ink-500: 215.4 16.3% 46.9%; /* #64748b */
+  --ink-600: 215.3 19.3% 34.5%; /* #475569 */
+  --ink-700: 215.3 25% 26.7%; /* #334155 */
+  --ink-800: 217.2 32.6% 17.5%; /* #1e293b */
+  --ink-900: 222.2 47.4% 11.2%; /* #0f172a */
+  --ink-950: 228.6 62.7% 11.6%; /* #0b1230 */
 
-  /* --- Foreground & Typography -------------------------------------------- */
-  --fg-base: 222 47% 11%; /* #0f172a - Slate 900 */
-  --fg-muted: 215 16% 47%; /* #64748b - Slate 500 */
-  --fg-subtle: 215 25% 27%; /* #334155 - Slate 700 */
-  --fg-inverted: 0 0% 100%; /* #ffffff */
+  /* --- Brand (royal blue) + Hicks red accent (logo / sign-in only, never errors) --------- */
+  --brand-50: 222.4 100% 96.7%; /* #eef3ff */
+  --brand-100: 222.9 100% 93.1%; /* #dce6ff */
+  --brand-200: 224.1 100% 87.5%; /* #bfd0ff */
+  --brand-300: 223.9 100% 78.8%; /* #93b0ff */
+  --brand-400: 226.1 100% 69.6%; /* #6488ff */
+  --brand-500: 228.5 95.9% 61.6%; /* #3f63fb */
+  --brand-600: 231.2 86.8% 55.3%; /* #2a47f0 */
+  --brand-700: 233.3 72.6% 48.6%; /* #2236d6 */
+  --brand-800: 234 68% 40.4%; /* #212fad */
+  --brand-900: 232.4 60.9% 33.1%; /* #212e88 */
+  --brand-950: 234.8 54.7% 20.8%; /* #181d52 */
+  --hicks: 2.7 79.4% 49.4%; /* #e2231a */
 
-  /* --- Primary Brand & Accents -------------------------------------------- */
-  --brand-primary: 231 87% 55%;
-  --brand-primary-hover: 233 73% 49%;
-  --brand-primary-subtle: 223 100% 97%;
-  --brand-primary-fg: 0 0% 100%;
-  --brand-accent: 3 78% 50%; /* Hicks red */
+  /* --- Surfaces, borders, text (semantic) --------------------------------------------------- */
+  --canvas: var(--ink-25);
+  --surface: var(--ink-0);
+  --raised: var(--ink-50);
+  --sunken: var(--ink-150);
+  --overlay: var(--ink-900);
+  --border: var(--ink-150);
+  --border-strong: var(--ink-250);
+  --border-focus: var(--brand-500);
+  --fg: var(--ink-900);
+  --fg-heading: var(--ink-950);
+  --fg-body: var(--ink-800);
+  /* Muted text: a touch darker than ink-500 so it passes WCAG AA (>= 4.5:1) on the canvas,
+     raised and ink-100 surfaces too (ink-500 is 4.48:1 on the canvas). */
+  --fg-muted: 216.3 17.1% 43.5%; /* #5c6b82 */
+  --fg-subtle: var(--ink-400);
+  --fg-on-brand: var(--ink-0);
 
-  /* --- Semantic Feedback Tiers -------------------------------------------- */
-  --status-success: 158 64% 42%; /* #059669 - Emerald 600 */
-  --status-success-bg: 152 76% 96%; /* #ecfdf5 - Emerald 50 */
-  --status-success-border: 149 80% 90%; /* #a7f3d0 - Emerald 200 */
-  --status-success-fg: 161 94% 20%; /* #064e3b - Emerald 900 */
+  /* --- Status tones: solid / soft / border / fg ---------------------------------------------- */
+  --success: 161.4 93.5% 30.4%; /* #059669 */
+  --success-soft: 151.8 81% 95.9%; /* #ecfdf5 */
+  --success-border: 152.4 76% 80.4%; /* #a7f3d0 */
+  --success-fg: 163.1 88.1% 19.8%; /* #065f46 */
+  --warning: 32.1 94.6% 43.7%; /* #d97706 */
+  --warning-soft: 48 100% 96.1%; /* #fffbeb */
+  --warning-border: 48 96.6% 76.7%; /* #fde68a */
+  --warning-fg: 22.7 82.5% 31.4%; /* #92400e */
+  --danger: 346.8 77.2% 49.8%; /* #e11d48 */
+  --danger-soft: 355.7 100% 97.3%; /* #fff1f2 */
+  --danger-border: 352.7 96.1% 90%; /* #fecdd3 */
+  --danger-fg: 343.4 79.7% 34.7%; /* #9f1239 */
+  --info: 200.4 98% 39.4%; /* #0284c7 */
+  --info-soft: 204 100% 97.1%; /* #f0f9ff */
+  --info-border: 200.6 94.4% 86.1%; /* #bae6fd */
+  --info-fg: 201 90% 27.5%; /* #075985 */
+  --pending: 262.1 83.3% 57.8%; /* #7c3aed */
+  --pending-soft: 250 100% 97.6%; /* #f5f3ff */
+  --pending-border: 250.5 95.2% 91.8%; /* #ddd6fe */
+  --pending-fg: 263.4 69.3% 42.2%; /* #5b21b6 */
+  --neutral: 215.4 16.3% 46.9%; /* #64748b */
+  --neutral-soft: 210 40% 96.1%; /* #f1f5f9 */
+  --neutral-border: 212.7 26.8% 83.9%; /* #cbd5e1 */
+  --neutral-fg: 215.3 25% 26.7%; /* #334155 */
 
-  --status-warning: 38 92% 50%; /* #f59e0b - Amber 500 */
-  --status-warning-bg: 48 100% 96%; /* #fffbeb - Amber 50 */
-  --status-warning-border: 45 93% 85%; /* #fde68a - Amber 200 */
-  --status-warning-fg: 32 95% 26%; /* #78350f - Amber 900 */
+  /* --- Module accents (visual only; set per page via [data-module], Phase 3) --------------- */
+  --accent-inward: 200.4 98% 39.4%; /* #0284c7 */
+  --accent-inward-soft: 204 93.8% 93.7%; /* #e0f2fe */
+  --accent-unboxing: 262.1 83.3% 57.8%; /* #7c3aed */
+  --accent-unboxing-soft: 251.4 91.3% 95.5%; /* #ede9fe */
+  --accent-inspection: 32.1 94.6% 43.7%; /* #d97706 */
+  --accent-inspection-soft: 48 96.5% 88.8%; /* #fef3c7 */
+  --accent-store: 174.7 83.9% 31.6%; /* #0d9488 */
+  --accent-store-soft: 167.2 85.5% 89.2%; /* #ccfbf1 */
+  --accent-approvals: 243.4 75.4% 58.6%; /* #4f46e5 */
+  --accent-approvals-soft: 226.5 100% 93.9%; /* #e0e7ff */
+  --accent-commercial: 161.4 93.5% 30.4%; /* #059669 */
+  --accent-commercial-soft: 149.3 80.4% 90%; /* #d1fae5 */
+  --accent-outward: 20.5 90.2% 48.2%; /* #ea580c */
+  --accent-outward-soft: 34.3 100% 91.8%; /* #ffedd5 */
+  --accent-ecommerce: 293.4 69.5% 48.8%; /* #c026d3 */
+  --accent-ecommerce-soft: 287 100% 95.5%; /* #fae8ff */
+  --accent-inventory: 191.6 91.4% 36.5%; /* #0891b2 */
+  --accent-inventory-soft: 185.1 95.9% 90.4%; /* #cffafe */
+  --accent-insight: 231.2 86.8% 55.3%; /* #2a47f0 */
+  --accent-insight-soft: 222.4 100% 96.7%; /* #eef3ff */
+  --accent-admin: 215.3 19.3% 34.5%; /* #475569 */
+  --accent-admin-soft: 210 40% 96.1%; /* #f1f5f9 */
+  --module-accent: var(--accent-insight);
+  --module-accent-soft: var(--accent-insight-soft);
 
-  --status-danger: 347 77% 50%; /* #e11d48 - Rose 600 */
-  --status-danger-bg: 355 100% 97%; /* #fff1f2 - Rose 50 */
-  --status-danger-border: 353 96% 90%; /* #fecdd3 - Rose 200 */
-  --status-danger-fg: 349 89% 25%; /* #881337 - Rose 900 */
+  /* --- Data viz (dataviz P4-01 validated categorical order, defined once) -------------------- */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-grid: hsl(var(--ink-150));
+  --chart-axis: hsl(var(--ink-500));
+  /* sequential (brand) and diverging (rose <-> emerald) ramps */
+  --chart-seq-1: hsl(var(--brand-100));
+  --chart-seq-2: hsl(var(--brand-300));
+  --chart-seq-3: hsl(var(--brand-500));
+  --chart-seq-4: hsl(var(--brand-700));
+  --chart-seq-5: hsl(var(--brand-900));
+  --chart-div-neg: #e11d48;
+  --chart-div-mid: hsl(var(--ink-150));
+  --chart-div-pos: #059669;
 
-  --status-info: 199 89% 48%; /* #0284c7 - Sky 600 */
-  --status-info-bg: 204 100% 97%; /* #f0f9ff - Sky 50 */
-  --status-info-border: 201 94% 86%; /* #bae6fd - Sky 200 */
-  --status-info-fg: 200 98% 22%; /* #075985 - Sky 900 */
-
-  /* RMS Specific (Backorder/Pending BP) */
-  --status-bp: 271 91% 65%; /* #a855f7 - Violet 500 */
-  --status-bp-bg: 270 100% 98%; /* #faf5ff - Violet 50 */
-  --status-bp-border: 269 100% 89%; /* #e9d5ff - Violet 200 */
-  --status-bp-fg: 273 67% 39%; /* #581c87 - Violet 900 */
-
-  /* --- Radii Tokens ------------------------------------------------------- */
-  --radius-xs: 0.25rem; /* 4px */
-  --radius-sm: 0.375rem; /* 6px */
-  --radius-md: 0.5rem; /* 8px */
-  --radius-lg: 0.75rem; /* 12px */
-  --radius-xl: 1rem; /* 16px */
+  /* --- Shape ----------------------------------------------------------------------------------- */
+  /* Phase 1 keeps the radii in use (Tailwind rounded-sm/md/lg/xl read these; Button is
+     rounded-xl). The kit scale of §3.4 (6 / 8 / 10 / 14 / 20) lands with the kit in Phase 2. */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
   --radius-full: 9999px;
 
-  /* --- Diffused Modern Shadows -------------------------------------------- */
+  /* --- Depth (cool, layered, low opacity) ------------------------------------------------------ */
+  --shadow-color: 222 47% 11%;
+  --shadow-xs: 0 1px 2px 0 hsl(var(--shadow-color) / 0.05);
+  --shadow-sm:
+    0 1px 2px 0 hsl(var(--shadow-color) / 0.04), 0 2px 8px -2px hsl(var(--shadow-color) / 0.06);
+  --shadow-md:
+    0 2px 4px -1px hsl(var(--shadow-color) / 0.06), 0 8px 20px -4px hsl(var(--shadow-color) / 0.08);
+  --shadow-lg:
+    0 4px 8px -2px hsl(var(--shadow-color) / 0.06), 0 16px 32px -8px hsl(var(--shadow-color) / 0.12);
+  --shadow-xl:
+    0 8px 16px -4px hsl(var(--shadow-color) / 0.08),
+    0 28px 56px -12px hsl(var(--shadow-color) / 0.18);
+  --ring-focus: 0 0 0 3px hsl(var(--brand-500) / 0.28);
+
+  /* --- Motion -------------------------------------------------------------------------------- */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-overlay: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-overlay: 200ms;
+
+  /* --- Layout -------------------------------------------------------------------------------- */
+  --bottom-bar-h: 0px;
+
+  /* --- Compatibility aliases (pre-DEC-79 names still used by CSS and inline styles; removed
+         wave by wave, Phase 8). Values are the ones that were in effect before. -------------- */
+  --bg-app: var(--canvas);
+  --bg-surface: var(--surface);
+  --bg-surface-raised: var(--raised);
+  --bg-surface-sunken: var(--sunken);
+  --bg-overlay: var(--overlay);
+  --border-subtle: var(--border);
+  --border-focus-hsl: var(--brand-600);
+  --fg-base: var(--fg);
+  --fg-inverted: var(--ink-0);
+  --brand-primary: var(--brand-600);
+  --brand-primary-hover: var(--brand-700);
+  --brand-primary-subtle: var(--brand-50);
+  --brand-primary-fg: var(--ink-0);
+  --brand-accent: var(--hicks);
+  --status-success: var(--success);
+  --status-success-bg: var(--success-soft);
+  --status-success-border: var(--success-border);
+  --status-success-fg: var(--success-fg);
+  --status-warning: var(--warning);
+  --status-warning-bg: var(--warning-soft);
+  --status-warning-border: var(--warning-border);
+  --status-warning-fg: var(--warning-fg);
+  --status-danger: var(--danger);
+  --status-danger-bg: var(--danger-soft);
+  --status-danger-border: var(--danger-border);
+  --status-danger-fg: var(--danger-fg);
+  --status-info: var(--info);
+  --status-info-bg: var(--info-soft);
+  --status-info-border: var(--info-border);
+  --status-info-fg: var(--info-fg);
+  --status-bp: var(--pending);
+  --status-bp-bg: var(--pending-soft);
+  --status-bp-border: var(--pending-border);
+  --status-bp-fg: var(--pending-fg);
   --shadow-subtle: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
   --shadow-card: 0 1px 2px 0 rgba(15, 23, 42, 0.04), 0 4px 16px -4px rgba(15, 23, 42, 0.06);
   --shadow-popover: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.06);
   --shadow-dialog: 0 20px 25px -5px rgba(15, 23, 42, 0.1), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
-
-  /* --- Backward Compatibility Hex Variables (for legacy components) -------- */
-  --color-bg: #f4f6fc;
-  --color-surface: #ffffff;
-  --color-border: #e2e8f0;
-  --color-border-focus: #3f63fb;
-  --color-fg: #0f172a;
-  --color-muted: #64748b;
-  --color-primary: #2a47f0;
-  --color-primary-hover: #2236d6;
-  --color-primary-fg: #ffffff;
-  --color-danger: #e11d48;
+  --color-bg: hsl(var(--canvas));
+  --color-surface: hsl(var(--surface));
+  --color-border: hsl(var(--border));
+  --color-border-focus: hsl(var(--brand-500));
+  --color-fg: hsl(var(--fg));
+  --color-muted: hsl(var(--fg-muted));
+  --color-primary: hsl(var(--brand-600));
+  --color-primary-hover: hsl(var(--brand-700));
+  --color-primary-fg: hsl(var(--ink-0));
+  --color-danger: hsl(var(--danger));
   --color-danger-bg: #ffe4e6;
   --color-danger-border: #fda4af;
-  --color-warning: #d97706;
+  --color-warning: hsl(var(--warning));
   --color-warning-bg: #fef3c7;
-  --color-success: #059669;
+  --color-success: hsl(var(--success));
   --color-success-bg: #d1fae5;
-
-  /* Data Visualization Categorical Slots */
-  --chart-1: #2a78d6;
-  --chart-2: #eb6834;
-  --chart-3: #1baf7a;
-
-  /* Base Typography */
-  font-family:
-    'Plus Jakarta Sans',
-    Inter,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    Roboto,
-    Helvetica,
-    Arial,
-    sans-serif;
+  --rms-brand-50: hsl(var(--brand-50));
+  --rms-brand-100: hsl(var(--brand-100));
+  --rms-brand-200: hsl(var(--brand-200));
+  --rms-brand-500: hsl(var(--brand-500));
+  --rms-brand-600: hsl(var(--brand-600));
+  --rms-brand-700: hsl(var(--brand-700));
+  --rms-ink-900: hsl(var(--ink-950));
+  --rms-ink-800: #121a3d;
+  --rms-hicks: hsl(var(--hicks));
+  --rms-canvas: hsl(var(--canvas));
+  --rms-grad-brand: linear-gradient(135deg, #3f63fb 0%, #2a47f0 55%, #5b3ff0 100%);
 }
 
-/* Custom Scrollbar for sleek SaaS UI */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Module accent per page root (src/app/modules.ts sets data-module, Phase 3). */
+[data-module='inward'] {
+  --module-accent: var(--accent-inward);
+  --module-accent-soft: var(--accent-inward-soft);
 }
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
+[data-module='unboxing'] {
+  --module-accent: var(--accent-unboxing);
+  --module-accent-soft: var(--accent-unboxing-soft);
 }
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: hsl(var(--border-strong) / 0.5);
-  border-radius: var(--radius-full);
+[data-module='inspection'] {
+  --module-accent: var(--accent-inspection);
+  --module-accent-soft: var(--accent-inspection-soft);
 }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--border-strong) / 0.8);
+[data-module='store'] {
+  --module-accent: var(--accent-store);
+  --module-accent-soft: var(--accent-store-soft);
+}
+[data-module='approvals'] {
+  --module-accent: var(--accent-approvals);
+  --module-accent-soft: var(--accent-approvals-soft);
+}
+[data-module='commercial'] {
+  --module-accent: var(--accent-commercial);
+  --module-accent-soft: var(--accent-commercial-soft);
+}
+[data-module='outward'] {
+  --module-accent: var(--accent-outward);
+  --module-accent-soft: var(--accent-outward-soft);
+}
+[data-module='ecommerce'] {
+  --module-accent: var(--accent-ecommerce);
+  --module-accent-soft: var(--accent-ecommerce-soft);
+}
+[data-module='inventory'] {
+  --module-accent: var(--accent-inventory);
+  --module-accent-soft: var(--accent-inventory-soft);
+}
+[data-module='insight'] {
+  --module-accent: var(--accent-insight);
+  --module-accent-soft: var(--accent-insight-soft);
+}
+[data-module='admin'] {
+  --module-accent: var(--accent-admin);
+  --module-accent-soft: var(--accent-admin-soft);
+}
+
+/* Dark-ready (no toggle ships; DEC-79). Surfaces flip; brand / tones lighten for contrast. */
+.dark {
+  --ink-0: 225.7 48.8% 8.4%; /* #0b1020 */
+  --ink-25: 224.3 46.9% 9.6%; /* #0d1324 */
+  --ink-50: 222.9 43.8% 12.5%; /* #121a2e */
+  --ink-100: 222.6 40.3% 15.1%; /* #172036 */
+  --ink-150: 220 37.5% 18.8%; /* #1e2a42 */
+  --ink-200: 220 33.9% 22.5%; /* #26334d */
+  --ink-250: 220 30.9% 26.7%; /* #2f3d59 */
+  --ink-300: 220.5 26.1% 32.4%; /* #3d4b68 */
+  --ink-400: 220.9 19.5% 44.3%; /* #5b6987 */
+  --ink-500: 219 19.2% 59.2%; /* #8391ab */
+  --ink-600: 218.2 21.9% 70.4%; /* #a3afc4 */
+  --ink-700: 217.5 25% 81.2%; /* #c3ccdb */
+  --ink-800: 216 28.3% 89.6%; /* #dde3ec */
+  --ink-900: 213.3 36% 95.1%; /* #eef2f7 */
+  --ink-950: 210 40% 98%; /* #f8fafc */
+  --success: 158.1 64.4% 51.6%;
+  --success-soft: 162.4 80.4% 10%;
+  --success-border: 163.1 88.1% 19.8%;
+  --success-fg: 152.4 76% 80.4%;
+  --warning: 43.3 96.4% 56.3%;
+  --warning-soft: 36 80% 9.8%;
+  --warning-border: 22.7 82.5% 31.4%;
+  --warning-fg: 48 96.6% 76.7%;
+  --danger: 351.3 94.5% 71.4%;
+  --danger-soft: 343.8 64.9% 11.2%;
+  --danger-border: 343.4 79.7% 34.7%;
+  --danger-fg: 352.7 96.1% 90%;
+  --info: 198.4 93.2% 59.6%;
+  --info-soft: 207.8 87.1% 12.2%;
+  --info-border: 201 90% 27.5%;
+  --info-fg: 200.6 94.4% 86.1%;
+  --pending: 255.1 91.7% 76.3%;
+  --pending-soft: 255.4 45.5% 15.1%;
+  --pending-border: 263.4 69.3% 42.2%;
+  --pending-fg: 250.5 95.2% 91.8%;
+  --neutral: 215 20.2% 65.1%;
+  --neutral-soft: 217.2 32.6% 17.5%;
+  --neutral-border: 215.3 25% 26.7%;
+  --neutral-fg: 212.7 26.8% 83.9%;
+  --brand-600: 228 96% 66%;
+  --brand-700: 228 96% 72%;
+  --shadow-color: 0 0% 0%;
+  --chart-grid: hsl(var(--ink-200));
 }

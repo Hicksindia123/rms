@@ -1,18 +1,56 @@
 import type { Config } from 'tailwindcss';
 
-const BRAND = {
-  50: '#eef3ff',
-  100: '#dce6ff',
-  200: '#bfd0ff',
-  300: '#93b0ff',
-  400: '#6488ff',
-  500: '#3f63fb',
-  600: '#2a47f0',
-  700: '#2236d6',
-  800: '#212fad',
-  900: '#212e88',
-  950: '#181d52',
-};
+/**
+ * Tailwind theme = design tokens (DEC-79, src/styles/tokens.css is the only source). Every colour
+ * is `hsl(var(--token) / <alpha-value>)`, so opacity modifiers work and `.dark` flips everything.
+ * Tailwind stays 3.4 with preflight off (base.css carries the mini-preflight).
+ */
+const tone = (name: string) => ({
+  DEFAULT: `hsl(var(--${name}) / <alpha-value>)`,
+  soft: `hsl(var(--${name}-soft) / <alpha-value>)`,
+  border: `hsl(var(--${name}-border) / <alpha-value>)`,
+  fg: `hsl(var(--${name}-fg) / <alpha-value>)`,
+  // pre-DEC-79 names, still used (bg-success-bg, text-warning-foreground …)
+  bg: `hsl(var(--${name}-soft) / <alpha-value>)`,
+  foreground: `hsl(var(--${name}-fg) / <alpha-value>)`,
+});
+
+const scale = (prefix: string, steps: readonly string[]) =>
+  Object.fromEntries(steps.map((s) => [s, `hsl(var(--${prefix}-${s}) / <alpha-value>)`]));
+
+const INK_STEPS = [
+  '0',
+  '25',
+  '50',
+  '100',
+  '150',
+  '200',
+  '250',
+  '300',
+  '400',
+  '500',
+  '600',
+  '700',
+  '800',
+  '900',
+  '950',
+] as const;
+const BRAND_STEPS = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
+const BRAND = scale('brand', BRAND_STEPS);
+
+const MODULES = [
+  'inward',
+  'unboxing',
+  'inspection',
+  'store',
+  'approvals',
+  'commercial',
+  'outward',
+  'ecommerce',
+  'inventory',
+  'insight',
+  'admin',
+] as const;
 
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
@@ -21,94 +59,149 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: [
-          '"Plus Jakarta Sans"',
-          'Inter',
-          'system-ui',
-          '-apple-system',
-          '"Segoe UI"',
-          'Roboto',
-          'sans-serif',
+        sans: ['var(--font-sans)'],
+        display: ['var(--font-display)'],
+        mono: ['var(--font-mono)'],
+      },
+      fontSize: {
+        // §3.2 type scale (new names; Tailwind's xs / sm / base … keep their values until the
+        // kit and screens move onto these in Phases 2-5).
+        display: ['var(--text-display)', { lineHeight: '1.15', letterSpacing: '-0.025em' }],
+        h1: ['var(--text-h1)', { lineHeight: '1.2', letterSpacing: '-0.02em' }],
+        h2: ['var(--text-h2)', { lineHeight: '1.3', letterSpacing: '-0.015em' }],
+        h3: ['var(--text-h3)', { lineHeight: '1.4' }],
+        body: ['var(--text-body)', { lineHeight: '1.55' }],
+        overline: [
+          'var(--text-overline)',
+          { lineHeight: '1.2', letterSpacing: '0.08em', fontWeight: '600' },
         ],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       colors: {
-        // Brand scale (vivid royal blue). Tailwind blue + indigo both map to it, so every screen
-        // using either picks up the same brand colour.
+        ink: scale('ink', INK_STEPS),
+        // Brand scale. Tailwind blue + indigo stay aliases of it until Phase 8 (forces tokens).
         brand: BRAND,
         blue: BRAND,
         indigo: BRAND,
-        // Hicks red accent (logo colour), used sparingly.
-        hicks: { 50: '#fff1f1', 100: '#ffdfdf', 500: '#ef3b33', 600: '#e2231a', 700: '#bd1a13' },
-        background: 'hsl(var(--bg-app) / <alpha-value>)',
-        surface: {
-          DEFAULT: 'hsl(var(--bg-surface) / <alpha-value>)',
-          raised: 'hsl(var(--bg-surface-raised) / <alpha-value>)',
-          sunken: 'hsl(var(--bg-surface-sunken) / <alpha-value>)',
+        hicks: {
+          DEFAULT: 'hsl(var(--hicks) / <alpha-value>)',
+          600: 'hsl(var(--hicks) / <alpha-value>)',
         },
+        canvas: 'hsl(var(--canvas) / <alpha-value>)',
+        background: 'hsl(var(--canvas) / <alpha-value>)',
+        surface: {
+          DEFAULT: 'hsl(var(--surface) / <alpha-value>)',
+          raised: 'hsl(var(--raised) / <alpha-value>)',
+          sunken: 'hsl(var(--sunken) / <alpha-value>)',
+        },
+        raised: 'hsl(var(--raised) / <alpha-value>)',
+        sunken: 'hsl(var(--sunken) / <alpha-value>)',
         border: {
-          DEFAULT: 'hsl(var(--border-subtle) / <alpha-value>)',
-          subtle: 'hsl(var(--border-subtle) / <alpha-value>)',
+          DEFAULT: 'hsl(var(--border) / <alpha-value>)',
+          subtle: 'hsl(var(--border) / <alpha-value>)',
           strong: 'hsl(var(--border-strong) / <alpha-value>)',
-          focus: 'hsl(var(--border-focus-hsl) / <alpha-value>)',
+          focus: 'hsl(var(--border-focus) / <alpha-value>)',
         },
         foreground: {
-          DEFAULT: 'hsl(var(--fg-base) / <alpha-value>)',
+          DEFAULT: 'hsl(var(--fg) / <alpha-value>)',
           muted: 'hsl(var(--fg-muted) / <alpha-value>)',
-          subtle: 'hsl(var(--fg-subtle) / <alpha-value>)',
+          subtle: 'hsl(var(--ink-700) / <alpha-value>)',
         },
         primary: {
-          DEFAULT: 'hsl(var(--brand-primary) / <alpha-value>)',
-          hover: 'hsl(var(--brand-primary-hover) / <alpha-value>)',
-          subtle: 'hsl(var(--brand-primary-subtle) / <alpha-value>)',
-          foreground: 'hsl(var(--brand-primary-fg) / <alpha-value>)',
+          DEFAULT: 'hsl(var(--brand-600) / <alpha-value>)',
+          hover: 'hsl(var(--brand-700) / <alpha-value>)',
+          subtle: 'hsl(var(--brand-50) / <alpha-value>)',
+          foreground: 'hsl(var(--fg-on-brand) / <alpha-value>)',
         },
-        success: {
-          DEFAULT: 'hsl(var(--status-success) / <alpha-value>)',
-          bg: 'hsl(var(--status-success-bg) / <alpha-value>)',
-          border: 'hsl(var(--status-success-border) / <alpha-value>)',
-          foreground: 'hsl(var(--status-success-fg) / <alpha-value>)',
+        success: tone('success'),
+        warning: tone('warning'),
+        danger: tone('danger'),
+        info: tone('info'),
+        pending: tone('pending'),
+        neutral: tone('neutral'),
+        module: {
+          DEFAULT: 'hsl(var(--module-accent) / <alpha-value>)',
+          soft: 'hsl(var(--module-accent-soft) / <alpha-value>)',
+          ...Object.fromEntries(MODULES.map((m) => [m, `hsl(var(--accent-${m}) / <alpha-value>)`])),
         },
-        warning: {
-          DEFAULT: 'hsl(var(--status-warning) / <alpha-value>)',
-          bg: 'hsl(var(--status-warning-bg) / <alpha-value>)',
-          border: 'hsl(var(--status-warning-border) / <alpha-value>)',
-          foreground: 'hsl(var(--status-warning-fg) / <alpha-value>)',
+        // --- Transitional aliases (DEC-79 Phase 1): shadcn-style names used by a few screens
+        // compiled to nothing (no such theme keys), e.g. missed days on the container-audit
+        // calendar never coloured. They now resolve to tokens; the screens move to the real
+        // token names in their wave and these go in Phase 8.
+        muted: {
+          DEFAULT: 'hsl(var(--raised) / <alpha-value>)',
+          foreground: 'hsl(var(--fg-muted) / <alpha-value>)',
         },
-        danger: {
-          DEFAULT: 'hsl(var(--status-danger) / <alpha-value>)',
-          bg: 'hsl(var(--status-danger-bg) / <alpha-value>)',
-          border: 'hsl(var(--status-danger-border) / <alpha-value>)',
-          foreground: 'hsl(var(--status-danger-fg) / <alpha-value>)',
+        card: {
+          DEFAULT: 'hsl(var(--surface) / <alpha-value>)',
+          foreground: 'hsl(var(--fg) / <alpha-value>)',
         },
-        info: {
-          DEFAULT: 'hsl(var(--status-info) / <alpha-value>)',
-          bg: 'hsl(var(--status-info-bg) / <alpha-value>)',
-          border: 'hsl(var(--status-info-border) / <alpha-value>)',
-          foreground: 'hsl(var(--status-info-fg) / <alpha-value>)',
+        accent: {
+          DEFAULT: 'hsl(var(--raised) / <alpha-value>)',
+          foreground: 'hsl(var(--fg) / <alpha-value>)',
         },
+        secondary: {
+          DEFAULT: 'hsl(var(--ink-100) / <alpha-value>)',
+          foreground: 'hsl(var(--fg) / <alpha-value>)',
+        },
+        destructive: {
+          DEFAULT: 'hsl(var(--danger) / <alpha-value>)',
+          foreground: 'hsl(var(--fg-on-brand) / <alpha-value>)',
+        },
+        popover: {
+          DEFAULT: 'hsl(var(--surface) / <alpha-value>)',
+          foreground: 'hsl(var(--fg) / <alpha-value>)',
+        },
+        input: 'hsl(var(--border-strong) / <alpha-value>)',
       },
       borderRadius: {
+        xs: 'var(--radius-xs)',
         sm: 'var(--radius-sm)',
         md: 'var(--radius-md)',
         lg: 'var(--radius-lg)',
         xl: 'var(--radius-xl)',
       },
       boxShadow: {
+        // xs exists in Tailwind 4 only; StateViews used it (compiled to nothing until now).
+        xs: 'var(--shadow-xs)',
+        focus: 'var(--ring-focus)',
         subtle: 'var(--shadow-subtle)',
         card: 'var(--shadow-card)',
         popover: 'var(--shadow-popover)',
         dialog: 'var(--shadow-dialog)',
-        glow: '0 8px 24px -6px rgba(42, 71, 240, 0.45)',
+        glow: '0 8px 24px -6px hsl(var(--brand-600) / 0.45)',
+      },
+      transitionTimingFunction: {
+        out: 'var(--ease-out)',
+        overlay: 'var(--ease-overlay)',
       },
       keyframes: {
         'fade-up': {
           from: { opacity: '0', transform: 'translateY(6px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
         },
+        'scale-in': {
+          from: { opacity: '0', transform: 'scale(0.97)' },
+          to: { opacity: '1', transform: 'scale(1)' },
+        },
+        'slide-in-right': {
+          from: { transform: 'translateX(100%)' },
+          to: { transform: 'translateX(0)' },
+        },
+        'slide-in-bottom': {
+          from: { transform: 'translateY(100%)' },
+          to: { transform: 'translateY(0)' },
+        },
+        shimmer: {
+          from: { backgroundPosition: '-200% 0' },
+          to: { backgroundPosition: '200% 0' },
+        },
       },
       animation: {
         'fade-up': 'fade-up 0.35s cubic-bezier(0.16, 1, 0.3, 1) both',
+        'scale-in': 'scale-in var(--duration-overlay) var(--ease-overlay) both',
+        'slide-in-right': 'slide-in-right var(--duration-overlay) var(--ease-overlay) both',
+        'slide-in-bottom': 'slide-in-bottom var(--duration-overlay) var(--ease-overlay) both',
+        shimmer: 'shimmer 1.6s linear infinite',
       },
     },
   },
