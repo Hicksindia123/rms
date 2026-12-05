@@ -78,7 +78,11 @@ export function ClosureCertificatePage({ gsId, onBack }: Props) {
           Print
         </Button>
       </div>
-      <article className="card mt-4 p-5 !overflow-x-auto">
+      <article
+        className="card mt-4 p-5 !overflow-x-auto"
+        tabIndex={0}
+        aria-label="Closure certificate"
+      >
         <h1 className="m-0 mb-1 text-[1.25rem]">Closure certificate</h1>
         <p className="m-0 break-all font-semibold">{s.gs_no}</p>
         <dl className="kv !mt-4">

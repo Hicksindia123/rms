@@ -144,12 +144,11 @@
 }
 .chip small {
   font-weight: 500;
-  opacity: 0.8;
 }
 .chip--ok {
   background: var(--color-success-bg);
   color: hsl(var(--success-fg));
-  border-color: #6ee7b7;
+  border-color: hsl(var(--success-border));
 }
 .chip--missing {
   background: var(--color-danger-bg);
