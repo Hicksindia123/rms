@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, RefreshCw } from 'lucide-react';
+import { ArrowRight, LayoutDashboard, RefreshCw } from 'lucide-react';
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
 
+import { BentoGrid, bentoSpan, DashboardLayout, PageHeader } from '@/components/erp';
 import { Button, EmptyState, ErrorState, LoadingState } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 
 import { dashboardApi, type Dashboard, type LayoutWidget, type WidgetData } from './api';
@@ -77,7 +79,8 @@ function WidgetCard({
   const headingId = `widget-${widget.code}`;
   return (
     <section
-      className={`dash-card dash-card--${widget.size}`}
+      className={cn('dash-card kit-card--accent', bentoSpan(widget.size))}
+      data-size={widget.size}
       aria-labelledby={headingId}
       data-testid={`widget-${widget.code}`}
     >
@@ -174,48 +177,60 @@ export function DashboardPage({ userId }: { userId: string }) {
   const widgets = useMemo(() => orderForDevice(dash?.widgets ?? [], phone), [dash, phone]);
 
   return (
-    <div className="page dash-page">
-      <div className="dash-page__head">
-        <div>
-          <h1 className="page__title">Dashboard</h1>
-          <p className="page__subtitle">
-            {dash?.role ? `${dash.role.name} · ` : ''}
-            {live ? 'Live task updates' : `Refreshes every ${String(pollSeconds)} s`}
-          </p>
-        </div>
-        <div className="dash-page__actions">
-          {dash && dash.available_roles.length > 1 ? (
-            <label className="dash-role">
-              <span className="form-label">View as</span>
-              <select
-                className="input"
-                value={dash.role?.code ?? ''}
-                onChange={(e) => {
-                  writeRole(e.target.value);
-                  setRole(e.target.value);
+    <DashboardLayout
+      header={
+        <PageHeader
+          title="Dashboard"
+          icon={<LayoutDashboard size={20} />}
+          subtitle={
+            <>
+              {dash?.role ? `${dash.role.name} · ` : ''}
+              <span className="inline-flex items-center gap-1.5">
+                {live ? (
+                  <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
+                ) : null}
+                {live ? 'Live task updates' : `Refreshes every ${String(pollSeconds)} s`}
+              </span>
+            </>
+          }
+          actions={
+            <>
+              {dash && dash.available_roles.length > 1 ? (
+                <label className="dash-role min-w-[200px]">
+                  <span className="form-label">View as</span>
+                  <select
+                    className="input"
+                    value={dash.role?.code ?? ''}
+                    onChange={(e) => {
+                      writeRole(e.target.value);
+                      setRole(e.target.value);
+                    }}
+                  >
+                    {dash.available_roles.map((r) => (
+                      <option key={r.code} value={r.code}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <Button
+                type="button"
+                variant="secondary"
+                className="self-end"
+                onClick={() => {
+                  reload();
+                  setTick((t) => t + 1);
                 }}
+                leftIcon={<RefreshCw size={16} aria-hidden="true" />}
               >
-                {dash.available_roles.map((r) => (
-                  <option key={r.code} value={r.code}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              reload();
-              setTick((t) => t + 1);
-            }}
-          >
-            <RefreshCw size={16} aria-hidden="true" /> Refresh
-          </Button>
-        </div>
-      </div>
-
+                Refresh
+              </Button>
+            </>
+          }
+        />
+      }
+    >
       {query.error ? (
         <ErrorState error={query.error} onRetry={reload} title="Could not load your dashboard" />
       ) : !dash ? (
@@ -235,12 +250,12 @@ export function DashboardPage({ userId }: { userId: string }) {
           }
         />
       ) : (
-        <div className="dash-grid">
+        <BentoGrid>
           {widgets.map((w) => (
             <WidgetCard key={w.code} widget={w} tick={tick} liveTick={liveTick} />
           ))}
-        </div>
+        </BentoGrid>
       )}
-    </div>
+    </DashboardLayout>
   );
 }

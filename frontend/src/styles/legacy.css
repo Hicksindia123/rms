@@ -982,11 +982,13 @@
   gap: 1rem;
 }
 .dash-card {
+  position: relative;
   min-width: 0;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  padding: 1rem;
+  background: hsl(var(--surface));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+  padding: 1.125rem 1.25rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -1022,9 +1024,10 @@
 }
 .dash-card__title {
   margin: 0;
-  font-size: 0.9375rem;
+  font-family: var(--font-display);
+  font-size: 1rem;
   font-weight: 600;
-  color: var(--color-fg);
+  color: hsl(var(--ink-950));
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -1053,13 +1056,15 @@
 }
 .dash-card__foot {
   margin: auto 0 0;
+  padding-top: 0.625rem;
+  border-top: 1px solid hsl(var(--border));
   font-size: 0.75rem;
-  color: var(--color-muted);
+  color: hsl(var(--fg-muted));
 }
 .dash-skeleton {
   height: 88px;
   border-radius: 6px;
-  background: linear-gradient(90deg, var(--color-bg), var(--color-border), var(--color-bg));
+  background: linear-gradient(90deg, hsl(var(--raised)), hsl(var(--border)), hsl(var(--raised)));
   background-size: 200% 100%;
   animation: dash-shimmer 1.4s ease-in-out infinite;
 }

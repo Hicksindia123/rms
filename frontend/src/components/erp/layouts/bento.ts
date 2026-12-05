@@ -1,9 +1,8 @@
-/** Bento span per widget size (S / M / L / XL come from the dashboard configuration). */
+/** Bento span per widget size (S / M / L from the dashboard configuration): ¼ · ½ · full width at ≥ 1280 px. */
 export const BENTO_SPAN: Record<string, string> = {
   S: 'md:col-span-3 xl:col-span-3',
-  M: 'md:col-span-3 xl:col-span-6',
-  L: 'md:col-span-6 xl:col-span-8',
-  XL: 'md:col-span-6 xl:col-span-12',
+  M: 'md:col-span-6 xl:col-span-6',
+  L: 'md:col-span-6 xl:col-span-12',
 };
 
 export function bentoSpan(size: string | null | undefined): string {
