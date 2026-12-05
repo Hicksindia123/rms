@@ -8,9 +8,8 @@
  * DEC-68 (Phase P8): with `storeMode` the Intermediate Store that routed the goods receives its
  * own DIN back (store endpoint); "back to the store" is that store's location.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { X, CheckCircle2, AlertTriangle, Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import type {
   DepartmentOutcomeHead,
   DepartmentReceiptLineIn,
@@ -18,7 +17,7 @@ import type {
   DepartmentRoutingOut,
 } from './types';
 import { departmentRoutingApi, routingErrorMessage } from './api';
-import { useOverlay } from '@/components/ui';
+import { Button, Callout, IconButton, LoadingState, Modal } from '@/components/ui';
 import { newIdempotencyKey } from '@/lib/api/client';
 
 interface DepartmentReceiveModalProps {
@@ -64,7 +63,8 @@ const headsForLine = (heads: DepartmentOutcomeHead[], ln: DepartmentRoutingLineO
 };
 
 const inputCls =
-  'min-h-[44px] w-full rounded-lg border border-border-strong bg-white px-2.5 text-sm text-ink-900 focus:border-brand-500 focus:outline-none';
+  'min-h-[44px] w-full min-w-0 rounded-input border border-border-strong bg-surface px-2.5 text-sm text-ink-900 focus:border-brand-500 focus:shadow-focus focus:outline-none';
+const labelCls = 'mb-1 block text-[11px] font-medium text-foreground-muted';
 
 export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
   routing,
@@ -81,7 +81,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
   // G-16: one Idempotency-Key per modal opening, reused on retry so a double submit or a
   // network retry can never book a receipt (and its stock movement) twice.
   const idempotencyKey = useRef(newIdempotencyKey());
-  useOverlay(true, onClose, { closeOnEscape: !isSubmitting });
+  const formId = useId();
 
   const pendingLines = useMemo(
     () => routing.lines.filter((l) => l.qty_pending > 0),
@@ -215,317 +215,290 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
       });
   };
 
-  // Portalled to <body> so it is always viewport-centred (see useOverlay).
-  return createPortal(
-    <div
-      data-rms-overlay=""
-      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-3 sm:p-4 overflow-y-auto overscroll-contain"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="dept-receive-title"
-    >
-      <div className="relative w-full max-w-2xl rounded-2xl bg-white shadow-2xl border border-border my-auto">
-        <div className="flex items-center justify-between gap-2 p-4 sm:p-6 border-b border-border">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="rounded-lg bg-success-soft p-2 text-success-fg">
-              <CheckCircle2 className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <h3 id="dept-receive-title" className="text-base font-semibold text-ink-900">
-                Receive from Department
-              </h3>
-              <p className="text-xs text-foreground-muted break-words">
-                {routing.routing_no} • {routing.department_label}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            aria-label="Close"
-            onClick={onClose}
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-foreground-muted hover:bg-ink-100 hover:text-ink-600"
+  // Kit Modal (DEC-79 wave 5.3): portalled, viewport-centred, Escape / scroll lock via useOverlay.
+  // Escape / backdrop / the header X are ignored while the receipt is being recorded (the old
+  // dialog kept Escape disabled during submit). The footer "Cancel" button behaves as before.
+  const guardedClose = () => {
+    if (!isSubmitting) onClose();
+  };
+
+  return (
+    <Modal
+      isOpen
+      closeOnBackdrop={false}
+      onClose={guardedClose}
+      title="Receive from Department"
+      size="lg"
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            variant="primary"
+            disabled={isSubmitting || totalReceivingQty === 0 || problems.length > 0}
+            leftIcon={
+              isSubmitting ? undefined : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            }
           >
-            <X className="h-5 w-5" />
-          </button>
+            {isSubmitting ? (
+              'Recording receipt…'
+            ) : (
+              <span>Confirm receipt ({totalReceivingQty} pcs)</span>
+            )}
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="rounded-control bg-success-soft p-2 text-success-fg">
+            <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <p className="m-0 text-xs text-foreground-muted break-words">
+            {routing.routing_no} • {routing.department_label}
+          </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4">
-          {error && (
-            <div
-              role="alert"
-              className="rounded-lg bg-danger-soft p-3 text-xs font-medium text-danger-fg border border-danger-border flex items-start gap-2"
-            >
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span className="break-words">{error}</span>
-            </div>
-          )}
+        {error && (
+          <Callout tone="danger" role="alert" icon={<AlertTriangle size={18} aria-hidden="true" />}>
+            <span className="break-words">{error}</span>
+          </Callout>
+        )}
 
-          <p className="rounded-lg bg-ink-50 p-3 text-xs text-ink-600">
-            For each line record the outcome and the condition the pieces came back in. Split a line
-            when pieces came back differently. Partial receipts are allowed.
-          </p>
+        <Callout tone="neutral" icon={null} className="text-xs">
+          For each line record the outcome and the condition the pieces came back in. Split a line
+          when pieces came back differently. Partial receipts are allowed.
+        </Callout>
 
-          {loadingHeads ? (
-            <div className="py-8 text-center text-xs text-foreground-muted animate-pulse">
-              Loading outcomes…
+        {loadingHeads ? (
+          <LoadingState label="Loading outcomes…" />
+        ) : pendingLines.length === 0 ? (
+          <div className="py-8 text-center text-sm text-foreground-muted">
+            Nothing is pending on this issue note.
+          </div>
+        ) : outcomeHeads.length === 0 ? (
+          <div className="py-8 text-center text-sm text-foreground-muted">
+            No active outcomes are configured.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between text-overline text-foreground-muted">
+              <span>Pending lines</span>
+              <span className="text-brand-600 tabular-nums">Receiving {totalReceivingQty} pcs</span>
             </div>
-          ) : pendingLines.length === 0 ? (
-            <div className="py-8 text-center text-sm text-foreground-muted">
-              Nothing is pending on this issue note.
-            </div>
-          ) : outcomeHeads.length === 0 ? (
-            <div className="py-8 text-center text-sm text-foreground-muted">
-              No active outcomes are configured.
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-foreground-muted">
-                <span>Pending lines</span>
-                <span className="text-brand-600">Receiving {totalReceivingQty} pcs</span>
-              </div>
 
-              {pendingLines.map((ln) => {
-                const rows = splits[ln.id] ?? [];
-                const used = lineUsed(ln.id);
-                const over = used > ln.qty_pending;
-                const options = ln.condition_options ?? [];
-                const lineHeads = headsForLine(outcomeHeads, ln);
-                return (
-                  <section
-                    key={ln.id}
-                    aria-label={`Line ${String(ln.line_no)}`}
-                    className="rounded-xl border border-border p-3 sm:p-4 space-y-3"
-                  >
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-sm text-ink-900 break-words">
-                          #{ln.line_no} {ln.item_name}
-                        </div>
-                        <div className="text-xs text-foreground-muted">
-                          {ln.source_bucket_label ? `Sent as ${ln.source_bucket_label} • ` : ''}
-                          Sent {ln.qty_sent} • Received {ln.qty_received} •{' '}
-                          <span className="font-medium text-warning-fg">
-                            Pending {ln.qty_pending}
-                          </span>
-                        </div>
+            {pendingLines.map((ln) => {
+              const rows = splits[ln.id] ?? [];
+              const used = lineUsed(ln.id);
+              const over = used > ln.qty_pending;
+              const options = ln.condition_options ?? [];
+              const lineHeads = headsForLine(outcomeHeads, ln);
+              return (
+                <section
+                  key={ln.id}
+                  aria-label={`Line ${String(ln.line_no)}`}
+                  className="rounded-card border border-border bg-surface p-3 sm:p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm text-ink-900 break-words">
+                        #{ln.line_no} {ln.item_name}
                       </div>
-                      <span
-                        className={`text-xs ${over ? 'font-semibold text-danger-fg' : 'text-foreground-muted'}`}
-                      >
-                        {used} of {ln.qty_pending} pcs
-                      </span>
+                      <div className="text-xs text-foreground-muted">
+                        {ln.source_bucket_label ? `Sent as ${ln.source_bucket_label} • ` : ''}
+                        Sent {ln.qty_sent} • Received {ln.qty_received} •{' '}
+                        <span className="font-medium text-warning-fg">
+                          Pending {ln.qty_pending}
+                        </span>
+                      </div>
                     </div>
+                    <span
+                      className={`text-xs tabular-nums ${over ? 'font-semibold text-danger-fg' : 'text-foreground-muted'}`}
+                    >
+                      {used} of {ln.qty_pending} pcs
+                    </span>
+                  </div>
 
-                    {needsCondition(ln) && options.length === 0 ? (
-                      <p role="alert" className="text-xs font-medium text-danger-fg">
-                        No conditions are configured for this product (Admin → Field Profiles).
-                      </p>
-                    ) : null}
-                    {lineHeads.length === 0 ? (
-                      <p role="alert" className="text-xs font-medium text-danger-fg">
-                        No active outcomes are configured for this product&apos;s category.
-                      </p>
-                    ) : null}
+                  {needsCondition(ln) && options.length === 0 ? (
+                    <p role="alert" className="text-xs font-medium text-danger-fg">
+                      No conditions are configured for this product (Admin → Field Profiles).
+                    </p>
+                  ) : null}
+                  {lineHeads.length === 0 ? (
+                    <p role="alert" className="text-xs font-medium text-danger-fg">
+                      No active outcomes are configured for this product&apos;s category.
+                    </p>
+                  ) : null}
 
-                    {rows.map((s, idx) => {
-                      const head = headById.get(s.outcome_head_id);
-                      const base = `rcv-${ln.id}-${s.key}`;
-                      return (
-                        <div key={s.key} className="rounded-lg bg-ink-50 p-3 space-y-2">
-                          <div className="grid grid-cols-1 sm:grid-cols-[6rem_1fr_1fr] gap-2">
+                  {rows.map((s, idx) => {
+                    const head = headById.get(s.outcome_head_id);
+                    const base = `rcv-${ln.id}-${s.key}`;
+                    return (
+                      <div key={s.key} className="rounded-control bg-raised p-3 space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-[6rem_1fr_1fr] gap-2">
+                          <div>
+                            <label htmlFor={`${base}-qty`} className={labelCls}>
+                              Qty
+                            </label>
+                            <input
+                              id={`${base}-qty`}
+                              type="number"
+                              inputMode="numeric"
+                              min={0}
+                              max={ln.qty_pending}
+                              value={s.quantity}
+                              onChange={(e) => {
+                                const n = parseInt(e.target.value, 10);
+                                updateSplit(ln.id, s.key, {
+                                  quantity: isNaN(n) ? 0 : Math.max(0, n),
+                                });
+                              }}
+                              className={`${inputCls} text-right font-semibold tabular-nums`}
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor={`${base}-outcome`} className={labelCls}>
+                              Outcome
+                            </label>
+                            <select
+                              id={`${base}-outcome`}
+                              value={s.outcome_head_id}
+                              onChange={(e) => {
+                                updateSplit(ln.id, s.key, { outcome_head_id: e.target.value });
+                              }}
+                              className={inputCls}
+                            >
+                              {lineHeads.map((h) => (
+                                <option key={h.id} value={h.id}>
+                                  {h.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          {needsCondition(ln) ? (
                             <div>
-                              <label
-                                htmlFor={`${base}-qty`}
-                                className="block text-[11px] font-medium text-foreground-muted mb-1"
-                              >
-                                Qty
-                              </label>
-                              <input
-                                id={`${base}-qty`}
-                                type="number"
-                                inputMode="numeric"
-                                min={0}
-                                max={ln.qty_pending}
-                                value={s.quantity}
-                                onChange={(e) => {
-                                  const n = parseInt(e.target.value, 10);
-                                  updateSplit(ln.id, s.key, {
-                                    quantity: isNaN(n) ? 0 : Math.max(0, n),
-                                  });
-                                }}
-                                className={`${inputCls} text-right font-semibold`}
-                              />
-                            </div>
-                            <div>
-                              <label
-                                htmlFor={`${base}-outcome`}
-                                className="block text-[11px] font-medium text-foreground-muted mb-1"
-                              >
-                                Outcome
+                              <label htmlFor={`${base}-condition`} className={labelCls}>
+                                Condition after work
                               </label>
                               <select
-                                id={`${base}-outcome`}
-                                value={s.outcome_head_id}
+                                id={`${base}-condition`}
+                                value={s.condition_field_id}
                                 onChange={(e) => {
-                                  updateSplit(ln.id, s.key, { outcome_head_id: e.target.value });
+                                  updateSplit(ln.id, s.key, {
+                                    condition_field_id: e.target.value,
+                                  });
                                 }}
                                 className={inputCls}
                               >
-                                {lineHeads.map((h) => (
-                                  <option key={h.id} value={h.id}>
-                                    {h.label}
+                                <option value="">Choose…</option>
+                                {options.map((o) => (
+                                  <option key={o.field_id} value={o.field_id}>
+                                    {o.label}
                                   </option>
                                 ))}
                               </select>
                             </div>
-                            {needsCondition(ln) ? (
-                              <div>
-                                <label
-                                  htmlFor={`${base}-condition`}
-                                  className="block text-[11px] font-medium text-foreground-muted mb-1"
-                                >
-                                  Condition after work
-                                </label>
-                                <select
-                                  id={`${base}-condition`}
-                                  value={s.condition_field_id}
-                                  onChange={(e) => {
-                                    updateSplit(ln.id, s.key, {
-                                      condition_field_id: e.target.value,
-                                    });
-                                  }}
-                                  className={inputCls}
-                                >
-                                  <option value="">Choose…</option>
-                                  {options.map((o) => (
-                                    <option key={o.field_id} value={o.field_id}>
-                                      {o.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                            ) : null}
-                          </div>
-                          <div className="flex flex-col sm:flex-row gap-2">
-                            <label htmlFor={`${base}-remarks`} className="sr-only">
-                              Remarks
-                            </label>
-                            <input
-                              id={`${base}-remarks`}
-                              type="text"
-                              placeholder="Remarks (optional)"
-                              value={s.remarks}
-                              onChange={(e) => {
-                                updateSplit(ln.id, s.key, { remarks: e.target.value });
-                              }}
-                              className={inputCls}
-                            />
-                            {rows.length > 1 ? (
-                              <button
-                                type="button"
-                                aria-label={`Remove row ${String(idx + 1)} of line ${String(ln.line_no)}`}
-                                onClick={() => {
-                                  removeSplit(ln.id, s.key);
-                                }}
-                                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-border-strong text-foreground-muted hover:bg-ink-100"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            ) : null}
-                          </div>
-                          {head ? (
-                            <p className="text-[11px] text-foreground-muted">
-                              {storeMode
-                                ? head.returns_to_routing
-                                  ? 'Back to your store for routing again. '
-                                  : head.forces_not_allowed
-                                    ? 'Ready for analysis as Not Allowed (locked). '
-                                    : 'Ready for analysis. '
-                                : head.returns_to_routing
-                                  ? 'Back to the RM routing queue. '
-                                  : 'Ready for RM final actions. '}
-                              {storeMode &&
-                              routing.store_name &&
-                              head.destination_location_code === BACK_TO_STORE
-                                ? `Stock goes back to ${routing.store_name}.`
-                                : head.destination_location_name
-                                  ? `Stock goes to ${head.destination_location_name}.`
-                                  : ''}
-                            </p>
                           ) : null}
                         </div>
-                      );
-                    })}
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <label htmlFor={`${base}-remarks`} className="sr-only">
+                            Remarks
+                          </label>
+                          <input
+                            id={`${base}-remarks`}
+                            type="text"
+                            placeholder="Remarks (optional)"
+                            value={s.remarks}
+                            onChange={(e) => {
+                              updateSplit(ln.id, s.key, { remarks: e.target.value });
+                            }}
+                            className={inputCls}
+                          />
+                          {rows.length > 1 ? (
+                            <IconButton
+                              type="button"
+                              variant="outline"
+                              aria-label={`Remove row ${String(idx + 1)} of line ${String(ln.line_no)}`}
+                              icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+                              onClick={() => {
+                                removeSplit(ln.id, s.key);
+                              }}
+                            />
+                          ) : null}
+                        </div>
+                        {head ? (
+                          <p className="text-[11px] text-foreground-muted">
+                            {storeMode
+                              ? head.returns_to_routing
+                                ? 'Back to your store for routing again. '
+                                : head.forces_not_allowed
+                                  ? 'Ready for analysis as Not Allowed (locked). '
+                                  : 'Ready for analysis. '
+                              : head.returns_to_routing
+                                ? 'Back to the RM routing queue. '
+                                : 'Ready for RM final actions. '}
+                            {storeMode &&
+                            routing.store_name &&
+                            head.destination_location_code === BACK_TO_STORE
+                              ? `Stock goes back to ${routing.store_name}.`
+                              : head.destination_location_name
+                                ? `Stock goes to ${head.destination_location_name}.`
+                                : ''}
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })}
 
-                    {used < ln.qty_pending ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          addSplit(ln);
-                        }}
-                        className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border-strong px-3 text-xs font-medium text-ink-700 hover:bg-ink-50"
-                      >
-                        <Plus className="h-4 w-4" /> Split: add another outcome / condition
-                      </button>
-                    ) : null}
-                  </section>
-                );
-              })}
-            </div>
-          )}
-
-          {problems.length > 0 ? (
-            <ul role="alert" className="text-xs font-medium text-danger-fg space-y-0.5">
-              {problems.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          ) : null}
-
-          <div>
-            <label
-              htmlFor="rcv-general-remarks"
-              className="block text-xs font-medium text-ink-700 mb-1"
-            >
-              Receipt remarks
-            </label>
-            <input
-              id="rcv-general-remarks"
-              type="text"
-              value={generalRemarks}
-              onChange={(e) => {
-                setGeneralRemarks(e.target.value);
-              }}
-              className={inputCls}
-            />
+                  {used < ln.qty_pending ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="border-dashed"
+                      leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                      onClick={() => {
+                        addSplit(ln);
+                      }}
+                    >
+                      Split: add another outcome / condition
+                    </Button>
+                  ) : null}
+                </section>
+              );
+            })}
           </div>
+        )}
 
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-3 border-t border-border">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[44px] rounded-lg border border-border-strong bg-white px-4 text-xs font-medium text-ink-700 hover:bg-ink-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting || totalReceivingQty === 0 || problems.length > 0}
-              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-success px-5 text-xs font-semibold text-white shadow-sm hover:bg-success disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isSubmitting ? (
-                'Recording receipt…'
-              ) : (
-                <>
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>Confirm receipt ({totalReceivingQty} pcs)</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body,
+        {problems.length > 0 ? (
+          <ul role="alert" className="text-xs font-medium text-danger-fg space-y-0.5">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        ) : null}
+
+        <div>
+          <label
+            htmlFor="rcv-general-remarks"
+            className="block text-xs font-medium text-ink-700 mb-1"
+          >
+            Receipt remarks
+          </label>
+          <input
+            id="rcv-general-remarks"
+            type="text"
+            value={generalRemarks}
+            onChange={(e) => {
+              setGeneralRemarks(e.target.value);
+            }}
+            className={inputCls}
+          />
+        </div>
+      </form>
+    </Modal>
   );
 };

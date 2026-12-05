@@ -5,10 +5,10 @@
  * the stores. A row opens the routing view of the goods slip.
  */
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, RefreshCw } from 'lucide-react';
+import { Building2, RefreshCw } from 'lucide-react';
 
 import { Button, EmptyState, ErrorState, LoadingState } from '@/components/ui';
-import { PageHeader } from '@/components/erp';
+import { PageHeader, QueueLayout, QueueList, QueueRowCard } from '@/components/erp';
 import { toApiError, type ApiError } from '@/lib/api/client';
 import { formatDateTime } from '@/features/goods-slips/format';
 import { StatusChip } from '@/features/goods-slips/display';
@@ -58,9 +58,12 @@ export const StoreRoutingQueuePage: React.FC<Props> = ({ onOpenGs }) => {
     setReloadKey((k) => k + 1);
   };
 
+  // Kept as aria-pressed buttons (not the kit SegmentedControl / role=radio): tests click them
+  // as buttons by name.
   const tabButton = (value: Tab, label: string) => (
-    <button
+    <Button
       type="button"
+      variant={tab === value ? 'primary' : 'outline'}
       aria-pressed={tab === value}
       onClick={() => {
         if (value !== tab) {
@@ -68,32 +71,39 @@ export const StoreRoutingQueuePage: React.FC<Props> = ({ onOpenGs }) => {
           setTab(value);
         }
       }}
-      className={`min-h-[44px] flex-1 rounded-lg px-4 text-sm font-semibold sm:flex-none ${
-        tab === value
-          ? 'bg-brand-600 text-white'
-          : 'border border-border-strong bg-white text-ink-700'
-      }`}
+      className="flex-1 sm:flex-none"
     >
       {label}
-    </button>
+    </Button>
   );
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6" data-testid="store-routing-queue">
-      <PageHeader
-        title="Department Routing"
-        subtitle="Goods slips acknowledged by your Intermediate Store. Route each condition to a department; saving issues the goods (DIN)."
-        actions={
-          <Button type="button" variant="outline" className="min-h-[44px]" onClick={load}>
-            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh
-          </Button>
-        }
-      />
-      <div className="flex gap-2" role="group" aria-label="Which goods slips">
-        {tabButton('pending', 'To route')}
-        {tabButton('all', 'All on stores')}
-      </div>
-
+    <QueueLayout
+      testId="store-routing-queue"
+      header={
+        <PageHeader
+          title="Department Routing"
+          icon={<Building2 size={20} />}
+          subtitle="Goods slips acknowledged by your Intermediate Store. Route each condition to a department; saving issues the goods (DIN)."
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              onClick={load}
+              leftIcon={<RefreshCw size={16} aria-hidden="true" />}
+            >
+              Refresh
+            </Button>
+          }
+        />
+      }
+      toolbar={
+        <div className="flex w-full gap-2 sm:w-auto" role="group" aria-label="Which goods slips">
+          {tabButton('pending', 'To route')}
+          {tabButton('all', 'All on stores')}
+        </div>
+      }
+    >
       {loading ? (
         <LoadingState label="Loading goods slips…" />
       ) : error ? (
@@ -108,45 +118,35 @@ export const StoreRoutingQueuePage: React.FC<Props> = ({ onOpenGs }) => {
             : {})}
         />
       ) : (
-        <ul className="m-0 list-none space-y-3 p-0" aria-label="Goods slips">
+        <QueueList label="Goods slips">
           {rows.map((r) => (
-            <li key={r.gs_id}>
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenGs(r.gs_id);
-                }}
-                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-border bg-white p-4 text-left shadow-sm hover:border-brand-300"
-              >
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-ink-900">{r.gs_no}</span>
-                    <StatusChip status={r.status} />
-                  </div>
-                  <div className="break-words text-sm text-ink-600">
-                    {r.party_name ?? '—'}
-                    {r.station_name ? ` · ${r.station_name}` : ''}
-                  </div>
-                  {r.since ? (
-                    <div className="text-xs text-foreground-muted">
-                      Acknowledged {formatDateTime(r.since)}
-                    </div>
-                  ) : null}
-                  <div className="flex flex-wrap gap-1.5">
+            <QueueRowCard
+              key={r.gs_id}
+              onOpen={() => {
+                onOpenGs(r.gs_id);
+              }}
+              docNo={r.gs_no}
+              badges={<StatusChip status={r.status} />}
+              title={
+                <span className="break-words">
+                  {r.party_name ?? '—'}
+                  {r.station_name ? ` · ${r.station_name}` : ''}
+                </span>
+              }
+              meta={
+                <span className="flex flex-col gap-1.5">
+                  {r.since ? <span>Acknowledged {formatDateTime(r.since)}</span> : null}
+                  <span className="flex flex-wrap gap-1.5">
                     {r.stores.map((p) => (
                       <StoreProgressChip key={p.store_id} p={p} />
                     ))}
-                  </div>
-                </div>
-                <ChevronRight
-                  className="h-5 w-5 shrink-0 text-foreground-muted"
-                  aria-hidden="true"
-                />
-              </button>
-            </li>
+                  </span>
+                </span>
+              }
+            />
           ))}
-        </ul>
+        </QueueList>
       )}
-    </div>
+    </QueueLayout>
   );
 };

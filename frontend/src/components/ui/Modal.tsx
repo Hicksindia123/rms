@@ -11,6 +11,9 @@ export interface ModalProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl';
+  /** Data-entry dialogs pass false so a stray click outside does not discard typed input
+   * (Escape and the close button still close). Default true. */
+  closeOnBackdrop?: boolean;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -20,6 +23,7 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   footer,
   size = 'md',
+  closeOnBackdrop = true,
 }) => {
   const titleId = useId();
 
@@ -46,7 +50,7 @@ export const Modal: React.FC<ModalProps> = ({
       data-rms-overlay=""
       className="fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-5 bg-ink-950/55 backdrop-blur-[3px] overscroll-contain animate-fade-in motion-reduce:animate-none"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (closeOnBackdrop && e.target === e.currentTarget) onClose();
       }}
     >
       <div

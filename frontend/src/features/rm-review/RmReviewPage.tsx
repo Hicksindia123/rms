@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
 import {
-  ArrowLeft,
   CheckCircle2,
   ExternalLink,
   FileCheck,
@@ -12,15 +11,31 @@ import {
   Video,
 } from 'lucide-react';
 
-import { Badge, Button, ErrorState, LoadingState, Modal, Textarea } from '@/components/ui';
+import { PageHeader, WorkspaceLayout } from '@/components/erp';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  ErrorState,
+  KeyValueGrid,
+  LoadingState,
+  Modal,
+  Textarea,
+} from '@/components/ui';
 import { StatusChip } from '@/features/goods-slips/display';
 import { formatDateTime } from '@/features/goods-slips/format';
 import { newIdempotencyKey } from '@/features/itemization/api';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError, type ApiError } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
 
 import { rmReviewApi } from './api';
 import type { RmApproveResult, RmReviewData } from './types';
+
+// External evidence link: 44 px tall touch target.
+const LINK =
+  'inline-flex min-h-[44px] shrink-0 items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700';
 
 interface Props {
   gsId: string;
@@ -99,299 +114,194 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
     }
   };
 
+  // Archetype F (guided workspace, DEC-79 §5): task (items + audit trail) with the evidence
+  // (documents, carton videos) in the context column; it moves under the task on phones.
   return (
-    <div className="page" style={{ maxWidth: '1200px', margin: '0 auto', padding: '1rem' }}>
-      {/* Navigation header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
-        <Button type="button" variant="ghost" onClick={onBack}>
-          <ArrowLeft size={16} /> Back
-        </Button>
-      </div>
+    <WorkspaceLayout
+      testId="rm-review-workspace"
+      asideLabel="Evidence"
+      header={
+        <PageHeader
+          back={{ label: 'Back', onClick: onBack }}
+          title={<>RM Review: {gs.gs_no}</>}
+          meta={<StatusChip status={gs.status} />}
+          actions={
+            isReviewable ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  leftIcon={<RotateCcw size={16} aria-hidden="true" />}
+                  onClick={() => {
+                    setSendBackRemarks('');
+                    setSendBackError(null);
+                    setSendBackOpen(true);
+                  }}
+                >
+                  Send Back
+                </Button>
 
-      {/* Top Banner & Title */}
-      <div
-        className="card"
-        style={{
-          padding: '1.25rem',
-          marginBottom: '1rem',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700 }}>
-              RM Review: {gs.gs_no}
-            </h1>
-            <StatusChip status={gs.status} />
-          </div>
-          <div style={{ marginTop: '0.5rem', color: 'var(--color-muted)', fontSize: '0.875rem' }}>
-            Party: <strong>{gs.party_name || 'N/A'}</strong> &bull; Station:{' '}
-            <strong>{gs.station_name || 'N/A'}</strong> &bull; Transporter:{' '}
-            <strong>{gs.transporter_name || 'N/A'}</strong> &bull; Docket:{' '}
-            <strong>{gs.docket_no || 'N/A'}</strong>
-          </div>
-          <div style={{ marginTop: '0.25rem', color: 'var(--color-muted)', fontSize: '0.875rem' }}>
-            Counted By: <strong>{gs.counted_by_name || 'Inward Verifier'}</strong> &bull; Cartons:{' '}
-            <strong>{gs.carton_count}</strong> &bull; Inwarded: {formatDateTime(gs.created_at)}
-          </div>
-        </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={!data.all_conserved}
+                  leftIcon={<CheckCircle2 size={16} aria-hidden="true" />}
+                  onClick={() => {
+                    setApproveRemarks('');
+                    setApproveError(null);
+                    setApproveOpen(true);
+                  }}
+                >
+                  Approve &amp; Handover
+                </Button>
+              </>
+            ) : undefined
+          }
+        />
+      }
+      notice={
+        <>
+          {/* Goods slip summary */}
+          <Card className="p-4 sm:p-5">
+            <KeyValueGrid
+              cols={4}
+              items={[
+                { label: 'Party', value: <strong>{gs.party_name || 'N/A'}</strong> },
+                { label: 'Station', value: <strong>{gs.station_name || 'N/A'}</strong> },
+                { label: 'Transporter', value: <strong>{gs.transporter_name || 'N/A'}</strong> },
+                { label: 'Docket', value: <strong>{gs.docket_no || 'N/A'}</strong>, mono: true },
+                {
+                  label: 'Counted By',
+                  value: <strong>{gs.counted_by_name || 'Inward Verifier'}</strong>,
+                },
+                { label: 'Cartons', value: <strong>{gs.carton_count}</strong> },
+                { label: 'Inwarded', value: formatDateTime(gs.created_at) },
+              ]}
+            />
+          </Card>
 
-        {/* Global actions for RM */}
-        {isReviewable && (
-          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setSendBackRemarks('');
-                setSendBackError(null);
-                setSendBackOpen(true);
-              }}
+          {/* Transfer Slip Note Banner (if approved or transfer exists) */}
+          {(data.transfer_slip || approveResult) && (
+            <Callout
+              role="status"
+              tone="success"
+              icon={<FileCheck size={20} aria-hidden="true" />}
+              title={
+                <>
+                  Transfer Slip Auto-Generated:{' '}
+                  {approveResult?.transfer_no || data.transfer_slip?.transfer_no}
+                </>
+              }
+              actions={
+                onOpenTransfer && transferIdToOpen ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    leftIcon={<Printer size={16} aria-hidden="true" />}
+                    onClick={() => {
+                      onOpenTransfer(transferIdToOpen);
+                    }}
+                  >
+                    Print Transfer Note
+                  </Button>
+                ) : undefined
+              }
             >
-              <RotateCcw size={16} style={{ marginRight: '6px' }} />
-              Send Back
-            </Button>
-
-            <Button
-              type="button"
-              variant="primary"
-              disabled={!data.all_conserved}
-              onClick={() => {
-                setApproveRemarks('');
-                setApproveError(null);
-                setApproveOpen(true);
-              }}
-            >
-              <CheckCircle2 size={16} style={{ marginRight: '6px' }} />
-              Approve &amp; Handover
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {/* Transfer Slip Note Banner (if approved or transfer exists) */}
-      {(data.transfer_slip || approveResult) && (
-        <div
-          role="status"
-          style={{
-            padding: '1rem',
-            borderRadius: '8px',
-            backgroundColor: '#ecfdf5',
-            border: '1px solid #10b981',
-            marginBottom: '1rem',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '0.75rem',
-          }}
-        >
-          <div>
-            <div
-              style={{
-                fontWeight: 600,
-                color: '#065f46',
-                fontSize: '1rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-              }}
-            >
-              <FileCheck size={20} color="#059669" />
-              Transfer Slip Auto-Generated:{' '}
-              {approveResult?.transfer_no || data.transfer_slip?.transfer_no}
-            </div>
-            <div style={{ fontSize: '0.875rem', color: '#047857', marginTop: '0.25rem' }}>
               Goods handed to <strong>INTERMEDIATE_STORE</strong> (Total Qty:{' '}
               {data.transfer_slip?.total_qty || 'All lines'}) &bull; Status:{' '}
               <Badge variant="success">{data.transfer_slip?.status || 'INITIATED'}</Badge>
-            </div>
-          </div>
-          {onOpenTransfer && transferIdToOpen && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                onOpenTransfer(transferIdToOpen);
-              }}
-            >
-              <Printer size={16} style={{ marginRight: '6px' }} />
-              Print Transfer Note
-            </Button>
+            </Callout>
           )}
-        </div>
-      )}
-
-      {/* Documents & Unboxing Media Row */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-          gap: '1rem',
-          marginBottom: '1rem',
-        }}
-      >
-        {/* Documents */}
-        <div className="card" style={{ padding: '1rem' }}>
-          <h3
-            style={{
-              margin: '0 0 0.75rem 0',
-              fontSize: '1rem',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-            }}
-          >
-            <FileText size={18} color="var(--color-primary)" />
-            Uploaded Documents ({data.documents.length})
-          </h3>
-          {data.documents.length === 0 ? (
-            <p style={{ color: 'var(--color-muted)', fontSize: '0.875rem' }}>
-              No documents uploaded.
-            </p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              {data.documents.map((doc) => (
-                <div
-                  key={doc.id}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '0.5rem 0.75rem',
-                    backgroundColor: 'var(--color-bg-subtle, #f9fafb)',
-                    borderRadius: '6px',
-                    border: '1px solid var(--color-border)',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>
-                      {doc.document_type} {doc.document_number ? `(${doc.document_number})` : ''}
-                    </div>
-                    {doc.file_name && (
-                      <div style={{ fontSize: '0.75rem', color: 'var(--color-muted)' }}>
-                        {doc.file_name}
+        </>
+      }
+      aside={
+        <>
+          {/* Documents */}
+          <Card className="p-4">
+            <h3 className="m-0 mb-3 flex items-center gap-2 font-display text-body font-semibold text-ink-950">
+              <FileText size={18} aria-hidden="true" className="shrink-0 text-brand-600" />
+              Uploaded Documents ({data.documents.length})
+            </h3>
+            {data.documents.length === 0 ? (
+              <p className="m-0 text-sm text-foreground-muted">No documents uploaded.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {data.documents.map((doc) => (
+                  <div
+                    key={doc.id}
+                    className="flex items-center justify-between gap-2 rounded-control border border-border bg-raised px-3 py-2"
+                  >
+                    <div className="min-w-0 break-words">
+                      <div className="text-sm font-semibold text-ink-900">
+                        {doc.document_type} {doc.document_number ? `(${doc.document_number})` : ''}
                       </div>
-                    )}
-                  </div>
-                  {doc.file_url ? (
-                    <a
-                      href={doc.file_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        fontSize: '0.85rem',
-                        color: 'var(--color-primary)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      View <ExternalLink size={14} />
-                    </a>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Carton Videos */}
-        <div className="card" style={{ padding: '1rem' }}>
-          <h3
-            style={{
-              margin: '0 0 0.75rem 0',
-              fontSize: '1rem',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-            }}
-          >
-            <Video size={18} color="var(--color-primary)" />
-            Carton Opening Videos ({data.carton_videos.length})
-          </h3>
-          {data.carton_videos.length === 0 ? (
-            <p style={{ color: 'var(--color-muted)', fontSize: '0.875rem' }}>
-              No carton videos uploaded.
-            </p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              {data.carton_videos.map((vid) => (
-                <div
-                  key={vid.id}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '0.5rem 0.75rem',
-                    backgroundColor: 'var(--color-bg-subtle, #f9fafb)',
-                    borderRadius: '6px',
-                    border: '1px solid var(--color-border)',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>
-                      Carton #{vid.carton_no || '1'} Video
+                      {doc.file_name && (
+                        <div className="text-xs text-foreground-muted">{doc.file_name}</div>
+                      )}
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--color-muted)' }}>
-                      {vid.file_name}
-                    </div>
+                    {doc.file_url ? (
+                      <a
+                        href={doc.file_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={LINK}
+                      >
+                        View <ExternalLink size={14} aria-hidden="true" />
+                      </a>
+                    ) : null}
                   </div>
-                  {vid.file_url ? (
-                    <a
-                      href={vid.file_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        fontSize: '0.85rem',
-                        color: 'var(--color-primary)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px',
-                      }}
-                    >
-                      Play <ExternalLink size={14} />
-                    </a>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+                ))}
+              </div>
+            )}
+          </Card>
 
+          {/* Carton Videos */}
+          <Card className="p-4">
+            <h3 className="m-0 mb-3 flex items-center gap-2 font-display text-body font-semibold text-ink-950">
+              <Video size={18} aria-hidden="true" className="shrink-0 text-brand-600" />
+              Carton Opening Videos ({data.carton_videos.length})
+            </h3>
+            {data.carton_videos.length === 0 ? (
+              <p className="m-0 text-sm text-foreground-muted">No carton videos uploaded.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {data.carton_videos.map((vid) => (
+                  <div
+                    key={vid.id}
+                    className="flex items-center justify-between gap-2 rounded-control border border-border bg-raised px-3 py-2"
+                  >
+                    <div className="min-w-0 break-words">
+                      <div className="text-sm font-semibold text-ink-900">
+                        Carton #{vid.carton_no || '1'} Video
+                      </div>
+                      <div className="text-xs text-foreground-muted">{vid.file_name}</div>
+                    </div>
+                    {vid.file_url ? (
+                      <a
+                        href={vid.file_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={LINK}
+                      >
+                        Play <ExternalLink size={14} aria-hidden="true" />
+                      </a>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </>
+      }
+    >
       {/* Items & Categorisation Table */}
-      <div className="card" style={{ padding: '1.25rem', marginBottom: '1rem' }}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '1rem',
-            flexWrap: 'wrap',
-            gap: '0.5rem',
-          }}
-        >
-          <h2
-            style={{
-              margin: 0,
-              fontSize: '1.15rem',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-            }}
-          >
-            <Package size={20} color="var(--color-primary)" />
+      <Card className="p-4 sm:p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="m-0 flex items-center gap-2 font-display text-h3 font-semibold text-ink-950">
+            <Package size={20} aria-hidden="true" className="shrink-0 text-brand-600" />
             Counted Items &amp; Categorisation Breakdown
           </h2>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <div className="flex flex-wrap items-center gap-3">
             {data.all_conserved ? (
               <Badge variant="success">All lines conserved</Badge>
             ) : (
@@ -400,45 +310,22 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div className="flex flex-col gap-4">
           {data.items.map((it, idx) => (
-            <div
-              key={it.item_id}
-              style={{
-                border: '1px solid var(--color-border)',
-                borderRadius: '8px',
-                padding: '1rem',
-                backgroundColor: 'var(--color-bg-subtle, #fcfcfc)',
-              }}
-            >
+            <div key={it.item_id} className="rounded-card border border-border bg-raised p-4">
               {/* Item Header */}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '0.5rem',
-                  borderBottom: '1px solid var(--color-border)',
-                  paddingBottom: '0.5rem',
-                  marginBottom: '0.75rem',
-                }}
-              >
-                <div>
-                  <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                <div className="min-w-0 break-words">
+                  <span className="text-body font-bold text-ink-950">
                     #{idx + 1}. {it.sku_name}
                   </span>{' '}
-                  <span style={{ fontSize: '0.85rem', color: 'var(--color-muted)' }}>
-                    ({it.sku_code})
-                  </span>
+                  <span className="text-sm text-foreground-muted">({it.sku_code})</span>
                 </div>
-                <div
-                  style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}
-                >
-                  <span style={{ fontSize: '0.85rem' }}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-ink-800">
                     Doc: <strong>{it.documented_qty}</strong>
                   </span>
-                  <span style={{ fontSize: '0.85rem' }}>
+                  <span className="text-sm text-ink-800">
                     Counted: <strong>{it.received_qty}</strong>
                   </span>
                   {it.short_qty > 0 && <Badge variant="warning">Short: {it.short_qty}</Badge>}
@@ -456,43 +343,24 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
               </div>
 
               {/* Bucket details chips */}
-              <div
-                style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.5rem' }}
-              >
+              <div className="mt-2 flex flex-wrap gap-2">
                 {it.buckets.map((b) => (
                   <div
                     key={b.field_code}
-                    style={{
-                      padding: '0.25rem 0.5rem',
-                      borderRadius: '4px',
-                      backgroundColor: b.qty > 0 ? 'var(--color-bg-card, #ffffff)' : 'transparent',
-                      border: '1px solid var(--color-border)',
-                      fontSize: '0.8rem',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
+                    className={cn(
+                      'flex items-center gap-1.5 rounded-xs border border-border px-2 py-1 text-xs',
+                      b.qty > 0 ? 'bg-surface' : 'bg-transparent',
+                    )}
                   >
-                    <span style={{ color: 'var(--color-muted)' }}>
-                      {b.field_label || b.field_code}:
-                    </span>
-                    <strong>{b.qty}</strong>
+                    <span className="text-foreground-muted">{b.field_label || b.field_code}:</span>
+                    <strong className="text-ink-900">{b.qty}</strong>
                   </div>
                 ))}
               </div>
 
               {/* Counts details */}
               {it.counts.length > 0 && (
-                <div
-                  style={{
-                    marginTop: '0.5rem',
-                    fontSize: '0.8rem',
-                    color: 'var(--color-muted)',
-                    display: 'flex',
-                    gap: '1rem',
-                    flexWrap: 'wrap',
-                  }}
-                >
+                <div className="mt-2 flex flex-wrap gap-4 text-xs text-foreground-muted">
                   {it.counts.map((c) => (
                     <span key={c.count_type}>
                       {c.field_label || c.count_type}: <strong>{c.count_value}</strong>
@@ -503,63 +371,34 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
             </div>
           ))}
         </div>
-      </div>
+      </Card>
 
       {/* Revision History Section */}
-      <div className="card" style={{ padding: '1rem', marginBottom: '1rem' }}>
+      <Card className="p-4">
         <button
           type="button"
+          aria-expanded={showRevisions}
           onClick={() => {
             setShowRevisions(!showRevisions);
           }}
-          style={{
-            width: '100%',
-            background: 'none',
-            border: 'none',
-            padding: 0,
-            cursor: 'pointer',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            textAlign: 'left',
-          }}
+          className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2 rounded-control border-0 bg-transparent p-0 text-left focus-visible:shadow-focus focus-visible:outline-none"
         >
-          <div
-            style={{
-              fontWeight: 600,
-              fontSize: '1rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-            }}
-          >
-            <History size={18} color="var(--color-primary)" />
+          <div className="flex items-center gap-2 text-body font-semibold text-ink-950">
+            <History size={18} aria-hidden="true" className="shrink-0 text-brand-600" />
             Revision Audit Trail ({data.revisions.length} revision
             {data.revisions.length === 1 ? '' : 's'})
           </div>
-          <span style={{ color: 'var(--color-muted)', fontSize: '0.85rem' }}>
+          <span className="shrink-0 text-sm text-foreground-muted">
             {showRevisions ? 'Collapse ▲' : 'Expand ▼'}
           </span>
         </button>
 
         {showRevisions && (
-          <div
-            style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
-          >
+          <div className="mt-4 flex flex-col gap-3">
             {data.revisions.map((rev) => (
-              <div
-                key={rev.id}
-                style={{
-                  borderLeft: '3px solid var(--color-primary)',
-                  paddingLeft: '0.75rem',
-                  paddingTop: '0.25rem',
-                  paddingBottom: '0.25rem',
-                }}
-              >
-                <div
-                  style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}
-                >
-                  <strong>Revision #{rev.revision_no}</strong>
+              <div key={rev.id} className="border-l-[3px] border-brand-600 py-1 pl-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong className="text-ink-950">Revision #{rev.revision_no}</strong>
                   <Badge
                     variant={
                       rev.action === 'RM_APPROVED'
@@ -577,27 +416,18 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
                   >
                     {rev.action}
                   </Badge>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--color-muted)' }}>
+                  <span className="text-xs text-foreground-muted">
                     by {rev.created_by_name || 'System'} at {formatDateTime(rev.created_at)}
                   </span>
                 </div>
                 {rev.remarks && (
-                  <p
-                    style={{
-                      margin: '0.25rem 0 0 0',
-                      fontSize: '0.85rem',
-                      fontStyle: 'italic',
-                      color: 'var(--color-text)',
-                    }}
-                  >
-                    "{rev.remarks}"
-                  </p>
+                  <p className="m-0 mt-1 text-sm italic text-ink-800">"{rev.remarks}"</p>
                 )}
               </div>
             ))}
           </div>
         )}
-      </div>
+      </Card>
 
       {/* Send Back Modal */}
       {sendBackOpen && (
@@ -608,8 +438,8 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
           }}
           title="Send Back to Categorisation"
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--color-muted)' }}>
+          <div className="flex flex-col gap-4">
+            <p className="m-0 text-sm text-foreground-muted">
               This will transition the Goods Slip back to <strong>Categorisation</strong> so the
               inward verifier can re-verify quantities and condition buckets.
             </p>
@@ -630,9 +460,10 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
             {sendBackError && (
               <p role="alert" className="form-control__error">
                 {sendBackError.message}
+                {sendBackError.requestId ? ` (request id ${sendBackError.requestId})` : ''}
               </p>
             )}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+            <div className="flex flex-wrap justify-end gap-3">
               <Button
                 type="button"
                 variant="outline"
@@ -665,8 +496,8 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
           }}
           title="Approve &amp; Generate Custody Transfer Slip"
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <p style={{ margin: 0, fontSize: '0.875rem' }}>
+          <div className="flex flex-col gap-4">
+            <p className="m-0 text-sm">
               Approving this goods slip will automatically generate a{' '}
               <strong>Transfer Slip (TRF/...)</strong> handing over all items to the{' '}
               <strong>Intermediate Store Manager</strong>.
@@ -688,9 +519,10 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
             {approveError && (
               <p role="alert" className="form-control__error">
                 {approveError.message}
+                {approveError.requestId ? ` (request id ${approveError.requestId})` : ''}
               </p>
             )}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+            <div className="flex flex-wrap justify-end gap-3">
               <Button
                 type="button"
                 variant="outline"
@@ -712,6 +544,6 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
           </div>
         </Modal>
       )}
-    </div>
+    </WorkspaceLayout>
   );
 }

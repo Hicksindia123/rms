@@ -35,7 +35,7 @@ interface Props {
   onOpenGs: (gsId: string) => void;
 }
 
-const card = 'rounded-xl border border-border bg-white p-3 shadow-sm sm:p-4';
+const card = 'rounded-card border border-border bg-surface p-3 shadow-xs sm:p-4';
 
 const groupKey = (it: MgmtItem, g: MgmtGroup) => `${it.gs_item_id}|${g.condition_field_id ?? ''}`;
 
@@ -321,7 +321,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
       {approved ? (
         <div
           role="status"
-          className="rounded-xl border border-success-border bg-success-soft p-4 text-sm text-success-fg"
+          className="rounded-card border border-success-border bg-success-soft p-4 text-sm text-success-fg"
         >
           <p className="flex items-center gap-2 font-semibold">
             <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> Approved
@@ -336,15 +336,15 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
 
       <ApprovalStamp gsId={data.gs_id} stamp={data.stamp} />
       {data.stamp.state === 'NONE' ? (
-        <p className="text-sm text-ink-600">Not approved by Management yet.</p>
+        <p className="text-sm text-ink-700">Not approved by Management yet.</p>
       ) : null}
 
       {data.blocked_reason ? (
-        <p className="rounded-lg bg-ink-100 p-3 text-sm text-ink-700">{data.blocked_reason}</p>
+        <p className="rounded-control bg-sunken p-3 text-sm text-ink-700">{data.blocked_reason}</p>
       ) : null}
       {data.reopen_notice && data.can_edit ? (
         <p
-          className="rounded-lg bg-warning-soft p-3 text-sm text-warning-fg"
+          className="rounded-control bg-warning-soft p-3 text-sm text-warning-fg"
           role="note"
           data-testid="reopen-notice"
         >
@@ -385,7 +385,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                   const done = total(it, g);
                   const dirty = isChanged(it, g);
                   return (
-                    <fieldset key={gk} className="rounded-lg bg-ink-50 p-3">
+                    <fieldset key={gk} className="rounded-control bg-raised p-3">
                       <legend className="sr-only">
                         {g.condition_label ?? 'All pieces'} of item {it.line_no}
                       </legend>
@@ -406,7 +406,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                           </span>
                         ) : null}
                       </div>
-                      <p className="mt-1 text-xs text-ink-600">
+                      <p className="mt-1 text-xs text-ink-700">
                         {dirty ? 'Was: ' : ''}
                         {decisionsText(g.decisions)}
                       </p>
@@ -438,8 +438,8 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                               key={l.id}
                               className={
                                 l.request_status === 'OPEN'
-                                  ? 'flex flex-col gap-2 rounded-xl border border-pending-border bg-pending-soft p-2.5 text-xs text-pending-fg sm:flex-row sm:items-center sm:justify-between'
-                                  : 'rounded-xl bg-ink-100 p-2 text-xs text-ink-600'
+                                  ? 'flex flex-col gap-2 rounded-card border border-pending-border bg-pending-soft p-2.5 text-xs text-pending-fg sm:flex-row sm:items-center sm:justify-between'
+                                  : 'rounded-card bg-sunken p-2 text-xs text-ink-700'
                               }
                             >
                               <span>
@@ -466,7 +466,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                       ) : null}
                       {(g.cn_requested_qty ?? 0) > 0 ? (
                         <div
-                          className="mt-2 flex flex-col gap-2 rounded-lg border border-warning-border bg-warning-soft p-2 text-xs text-warning-fg sm:flex-row sm:items-center sm:justify-between"
+                          className="mt-2 flex flex-col gap-2 rounded-control border border-warning-border bg-warning-soft p-2 text-xs text-warning-fg sm:flex-row sm:items-center sm:justify-between"
                           data-testid={`cn-request-${gk}`}
                         >
                           <span className="font-semibold">
@@ -504,7 +504,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                                   onClick={() => {
                                     fillGroup(it, g, o.code);
                                   }}
-                                  className="min-h-[44px] min-w-0 flex-1 rounded-lg px-2 text-left text-xs text-ink-700 hover:bg-ink-100"
+                                  className="min-h-[44px] min-w-0 flex-1 rounded-control px-2 text-left text-xs text-ink-700 hover:bg-sunken"
                                 >
                                   {o.label}
                                 </button>
@@ -519,7 +519,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                                   onChange={(e) => {
                                     setCell(cellKey, e.target.value);
                                   }}
-                                  className="min-h-[44px] w-20 shrink-0 rounded-lg border border-border-strong bg-white px-2 text-right text-sm font-semibold text-ink-900 focus:border-brand-500 focus:outline-none"
+                                  className="min-h-[44px] w-20 shrink-0 rounded-control border border-border-strong bg-surface px-2 text-right text-sm font-semibold text-ink-900 focus:border-brand-500 focus:outline-none"
                                 />
                               </div>
                             );
@@ -556,9 +556,9 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
       )}
 
       {data.can_edit ? (
-        <div className="rounded-xl border border-border bg-white p-4">
+        <div className="rounded-card border border-border bg-surface p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span className="flex items-center gap-1.5 text-xs text-ink-600">
+            <span className="flex items-center gap-1.5 text-xs text-ink-700">
               <ShieldCheck className="h-4 w-4 shrink-0 text-success-fg" aria-hidden="true" />
               {changed.length === 0
                 ? cnPending > 0
@@ -616,7 +616,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
       {data.revisions.length > 0 || data.approvals.length > 0 || data.requests.length > 0 ? (
         <section className="space-y-2" aria-label="History">
           <h2 className="text-sm font-semibold text-ink-700">History</h2>
-          <ul className="m-0 list-none space-y-2 p-0 text-xs text-ink-600">
+          <ul className="m-0 list-none space-y-2 p-0 text-xs text-ink-700">
             {data.approvals.map((a) => (
               <li key={a.id} className="break-words">
                 <strong>Approval {a.approval_no}</strong> · {a.approver_name} ({a.approver_role}),{' '}

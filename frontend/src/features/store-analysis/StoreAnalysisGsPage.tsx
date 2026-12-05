@@ -633,12 +633,12 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
               <li
                 key={it.gs_item_id}
                 className={cn(
-                  'overflow-hidden rounded-2xl border bg-white shadow-sm',
+                  'overflow-hidden rounded-card border bg-surface shadow-xs',
                   it.is_mine ? 'border-border' : 'border-border/70 opacity-75',
                 )}
                 data-testid={`analysis-item-${String(it.line_no)}`}
               >
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border bg-ink-50/60 px-4 py-3">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border bg-raised px-4 py-3">
                   <div className="min-w-0">
                     <div className="break-words text-sm font-semibold text-ink-900">
                       <span className="text-foreground-muted">#{it.line_no}</span>{' '}
@@ -663,7 +663,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                   ) : null}
                 </div>
 
-                <div className="divide-y divide-ink-100">
+                <div className="divide-y divide-border">
                   {it.groups.map((g) => {
                     const gk = groupKey(it, g);
                     const a = allowedOf(it, g);
@@ -681,7 +681,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-sm font-semibold text-ink-800">
                             {g.condition_label ?? 'All pieces'}
-                            <span className="ml-1.5 rounded-full bg-ink-100 px-2 py-0.5 font-mono text-xs font-semibold text-ink-600">
+                            <span className="ml-1.5 rounded-full bg-sunken px-2 py-0.5 font-mono text-xs font-semibold text-ink-700">
                               {g.qty} pcs
                             </span>
                           </span>
@@ -697,7 +697,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                         </div>
                         {locked > 0 ? (
                           <p
-                            className="m-0 mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-danger-soft px-2.5 py-1.5 text-xs font-medium text-danger-fg ring-1 ring-danger-soft"
+                            className="m-0 mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-control bg-danger-soft px-2.5 py-1.5 text-xs font-medium text-danger-fg ring-1 ring-danger-soft"
                             data-testid="locked-not-allowed"
                           >
                             <Lock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -720,10 +720,10 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                               <div
                                 className={cn(
-                                  'flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 p-2.5 transition-colors sm:p-3',
+                                  'flex flex-wrap items-center justify-between gap-2 rounded-card border-2 p-2.5 transition-colors sm:p-3',
                                   a !== undefined && a > 0
                                     ? 'border-success bg-success-soft/70'
-                                    : 'border-border bg-white',
+                                    : 'border-border bg-surface',
                                 )}
                               >
                                 <button
@@ -732,10 +732,10 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                   onClick={() => {
                                     setVerdict(it, g, allowable);
                                   }}
-                                  className="flex min-h-[44px] min-w-[7.5rem] flex-1 items-center gap-2 rounded-lg border-0 bg-transparent p-0 text-left text-sm font-semibold text-success-fg disabled:cursor-not-allowed disabled:opacity-40"
+                                  className="flex min-h-[44px] min-w-[7.5rem] flex-1 items-center gap-2 rounded-control border-0 bg-transparent p-0 text-left text-sm font-semibold text-success-fg disabled:cursor-not-allowed disabled:opacity-40"
                                   aria-label={`All ${String(allowable)} pcs ${allowedLabel}`}
                                 >
-                                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-success text-white">
+                                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-success text-white">
                                     <ThumbsUp className="h-4 w-4" aria-hidden="true" />
                                   </span>
                                   {allowedLabel}
@@ -754,10 +754,10 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                               </div>
                               <div
                                 className={cn(
-                                  'flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 p-2.5 transition-colors sm:p-3',
+                                  'flex flex-wrap items-center justify-between gap-2 rounded-card border-2 p-2.5 transition-colors sm:p-3',
                                   n !== undefined && n > 0
                                     ? 'border-danger bg-danger-soft/70'
-                                    : 'border-border bg-white',
+                                    : 'border-border bg-surface',
                                 )}
                               >
                                 <button
@@ -766,16 +766,16 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                   onClick={() => {
                                     setVerdict(it, g, 0);
                                   }}
-                                  className="flex min-h-[44px] min-w-[7.5rem] flex-1 items-center gap-2 rounded-lg border-0 bg-transparent p-0 text-left text-sm font-semibold text-danger-fg disabled:cursor-not-allowed disabled:opacity-40"
+                                  className="flex min-h-[44px] min-w-[7.5rem] flex-1 items-center gap-2 rounded-control border-0 bg-transparent p-0 text-left text-sm font-semibold text-danger-fg disabled:cursor-not-allowed disabled:opacity-40"
                                   aria-label={`All ${String(g.qty)} pcs ${notAllowedLabel}`}
                                 >
-                                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-danger text-white">
+                                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-danger text-white">
                                     <CircleSlash className="h-4 w-4" aria-hidden="true" />
                                   </span>
                                   {notAllowedLabel}
                                 </button>
                                 <span
-                                  className="grid h-11 min-w-[3.5rem] place-items-center rounded-xl bg-white px-3 font-mono text-base font-semibold tabular-nums text-ink-900 ring-1 ring-ink-200"
+                                  className="grid h-11 min-w-[3.5rem] place-items-center rounded-card bg-surface px-3 font-mono text-base font-semibold tabular-nums text-ink-900 ring-1 ring-border"
                                   aria-label={`${notAllowedLabel} pieces, ${g.condition_label ?? 'all pieces'}, item ${String(it.line_no)}`}
                                 >
                                   {n ?? 0}
@@ -785,7 +785,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
 
                             {/* Step 2: split the Allowed pieces between its actions */}
                             {a !== undefined && a > 0 && aOpts.length > 1 ? (
-                              <div className="rounded-xl bg-success-soft/50 p-3 ring-1 ring-success-soft">
+                              <div className="rounded-card bg-success-soft/50 p-3 ring-1 ring-success-soft">
                                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                                   <span className="font-semibold text-success-fg">
                                     {allowedLabel}: what goes to the party
@@ -803,11 +803,11 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                   {aOpts.map((o) => (
                                     <div
                                       key={o.code}
-                                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2 ring-1 ring-success-soft"
+                                      className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-surface p-2 ring-1 ring-success-soft"
                                     >
                                       <button
                                         type="button"
-                                        className="min-h-[44px] min-w-[8rem] flex-1 rounded-lg px-2 text-left text-sm font-semibold text-ink-800 hover:bg-success-soft"
+                                        className="min-h-[44px] min-w-[8rem] flex-1 rounded-control px-2 text-left text-sm font-semibold text-ink-800 hover:bg-success-soft"
                                         aria-label={`All ${String(a)} allowed pcs: ${o.label}`}
                                         onClick={() => {
                                           fillSplit(gk, aOpts, o.code, a);
@@ -832,7 +832,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
 
                             {/* A configured Not Allowed verdict with several actions */}
                             {n !== undefined && n > 0 && nOpts.length > 1 ? (
-                              <div className="rounded-xl bg-danger-soft/50 p-3 ring-1 ring-danger-soft">
+                              <div className="rounded-card bg-danger-soft/50 p-3 ring-1 ring-danger-soft">
                                 <div className="mb-2 flex justify-between text-xs font-semibold text-danger-fg">
                                   <span>{notAllowedLabel}</span>
                                   <span>
@@ -843,7 +843,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                   {nOpts.map((o) => (
                                     <div
                                       key={o.code}
-                                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2 ring-1 ring-danger-soft"
+                                      className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-surface p-2 ring-1 ring-danger-soft"
                                     >
                                       <span className="text-sm font-medium text-ink-800">
                                         {o.label}
@@ -911,16 +911,16 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
       >
         <div className="space-y-4 text-sm">
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-xl bg-success-soft p-3 ring-1 ring-success-soft">
+            <div className="rounded-card bg-success-soft p-3 ring-1 ring-success-soft">
               <p className="m-0 text-xs font-medium text-success-fg">{allowedLabel}</p>
               <p className="m-0 font-mono text-2xl font-bold text-success-fg">{allowedTotal}</p>
             </div>
-            <div className="rounded-xl bg-danger-soft p-3 ring-1 ring-danger-soft">
+            <div className="rounded-card bg-danger-soft p-3 ring-1 ring-danger-soft">
               <p className="m-0 text-xs font-medium text-danger-fg">{notAllowedLabel}</p>
               <p className="m-0 font-mono text-2xl font-bold text-danger-fg">{notAllowedTotal}</p>
             </div>
           </div>
-          <ul className="m-0 list-none divide-y divide-ink-100 rounded-xl border border-border p-0">
+          <ul className="m-0 list-none divide-y divide-border rounded-card border border-border p-0">
             {[...totals.values()].map((t) => (
               <li key={t.label} className="flex justify-between gap-2 px-3 py-2">
                 <span>{t.label}</span>
@@ -972,8 +972,8 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
             ) : null}
             <p
               className={cn(
-                'm-0 rounded-xl p-3 text-xs',
-                submitPick.pcs > 0 ? 'bg-pending-soft text-pending-fg' : 'bg-ink-50 text-ink-600',
+                'm-0 rounded-card p-3 text-xs',
+                submitPick.pcs > 0 ? 'bg-pending-soft text-pending-fg' : 'bg-raised text-ink-700',
               )}
               data-testid="mgmt-summary"
             >
@@ -1045,7 +1045,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
         }
       >
         <div className="space-y-3 text-sm">
-          <p className="m-0 text-ink-600">
+          <p className="m-0 text-ink-700">
             Pick the pieces and propose an action. Management sees what you decided and takes the
             final decision.
             {data.status === 'ACCOUNTS_PENDING'

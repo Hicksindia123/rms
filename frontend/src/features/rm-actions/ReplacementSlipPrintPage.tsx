@@ -3,6 +3,7 @@ import { ArrowLeft, Printer } from 'lucide-react';
 
 import { Button, ErrorState, LoadingState } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import { cn } from '@/lib/utils';
 import { rmActionsApi } from './api';
 import type { ReplacementSlipLine, ReplacementSlipResponse, SignatureBlock } from './types';
 
@@ -19,43 +20,30 @@ export function ReplacementSlipPrintPage({ gsId, onBack }: Props) {
   const load = query.reload;
 
   const toolbar = (
-    <div
-      className="no-print"
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: '0.75rem',
-        marginBottom: '1.25rem',
-        flexWrap: 'wrap',
-      }}
-    >
-      <Button type="button" variant="ghost" onClick={onBack}>
-        <ArrowLeft size={16} aria-hidden="true" /> Back to Goods Slip
+    <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={onBack}
+        leftIcon={<ArrowLeft size={16} aria-hidden="true" />}
+      >
+        Back to Goods Slip
       </Button>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+      <div className="flex flex-wrap items-center gap-3">
         {slip?.is_reprint ? (
-          <span
-            style={{
-              fontSize: '0.8125rem',
-              fontWeight: 600,
-              color: '#b45309',
-              backgroundColor: '#fef3c7',
-              padding: '0.25rem 0.5rem',
-              borderRadius: '4px',
-            }}
-          >
+          <span className="rounded-xs bg-warning-soft px-2 py-1 text-sm font-semibold text-warning-fg">
             Reprint #{slip.print_count}
           </span>
         ) : null}
         <Button
           type="button"
           variant="primary"
+          leftIcon={<Printer size={16} aria-hidden="true" />}
           onClick={() => {
             window.print();
           }}
         >
-          <Printer size={16} aria-hidden="true" /> Print / Save as PDF
+          Print / Save as PDF
         </Button>
       </div>
     </div>
@@ -88,99 +76,32 @@ export function ReplacementSlipPrintPage({ gsId, onBack }: Props) {
     <div className="page">
       {toolbar}
 
-      {/* Printable Sheet (A4 portrait) */}
-      <div
-        className="replacement-slip-sheet"
-        style={{
-          position: 'relative',
-          backgroundColor: '#ffffff',
-          color: '#0f172a',
-          padding: '24mm 20mm',
-          margin: '0 auto',
-          maxWidth: '210mm',
-          minHeight: '297mm',
-          boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
-          border: '1px solid #e2e8f0',
-          fontFamily: 'system-ui, -apple-system, sans-serif',
-          fontSize: '11pt',
-          lineHeight: 1.4,
-          boxSizing: 'border-box',
-        }}
-      >
+      {/* Printable Sheet (A4 portrait). Sizes in mm / pt are the printed sizes (arbitrary values);
+          the @media print block below still overrides padding / border / shadow with !important. */}
+      <div className="replacement-slip-sheet relative mx-auto box-border min-h-[297mm] max-w-[210mm] border border-border bg-surface p-[24mm_20mm] font-[system-ui,-apple-system,sans-serif] text-[11pt] leading-[1.4] text-ink-950 shadow-elev-md">
         {/* Reprint / Revision Watermark */}
         {slip.watermark ? (
-          <div
-            style={{
-              position: 'absolute',
-              top: '40%',
-              left: '50%',
-              transform: 'translate(-50%, -50%) rotate(-30deg)',
-              fontSize: '52pt',
-              fontWeight: 800,
-              color: 'rgba(203, 213, 225, 0.35)',
-              pointerEvents: 'none',
-              userSelect: 'none',
-              letterSpacing: '0.15em',
-              whiteSpace: 'nowrap',
-              zIndex: 0,
-            }}
-          >
+          <div className="pointer-events-none absolute left-1/2 top-[40%] z-0 -translate-x-1/2 -translate-y-1/2 -rotate-[30deg] select-none whitespace-nowrap text-[52pt] font-extrabold tracking-[0.15em] text-border-strong/35">
             {slip.watermark}
           </div>
         ) : null}
 
-        <div style={{ position: 'relative', zIndex: 1 }}>
+        <div className="relative z-[1]">
           {/* Header */}
-          <header
-            style={{
-              textAlign: 'center',
-              borderBottom: '2px solid #0f172a',
-              paddingBottom: '0.75rem',
-              marginBottom: '1.25rem',
-            }}
-          >
-            <h1
-              style={{
-                margin: 0,
-                fontSize: '18pt',
-                fontWeight: 800,
-                letterSpacing: '0.02em',
-                textTransform: 'uppercase',
-              }}
-            >
+          <header className="mb-5 border-b-2 border-ink-950 pb-3 text-center">
+            <h1 className="m-0 text-[18pt] font-extrabold uppercase tracking-[0.02em]">
               {headerTitle}
             </h1>
-            <p
-              style={{
-                margin: '0.25rem 0 0 0',
-                fontSize: '13pt',
-                fontWeight: 700,
-                color: '#334155',
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
-              }}
-            >
+            <p className="m-0 mt-1 text-[13pt] font-bold uppercase tracking-[0.05em] text-ink-800">
               {headerSubtitle}
             </p>
           </header>
 
           {/* Metadata Grid */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, 1fr)',
-              gap: '0.5rem 1.5rem',
-              border: '1px solid #cbd5e1',
-              borderRadius: '4px',
-              padding: '0.75rem 1rem',
-              marginBottom: '1.25rem',
-              backgroundColor: '#f8fafc',
-              fontSize: '10pt',
-            }}
-          >
+          <div className="mb-5 grid grid-cols-2 gap-x-6 gap-y-2 rounded-xs border border-border-strong bg-raised px-4 py-3 text-[10pt]">
             <div>
               <strong>Goods Slip No:</strong>{' '}
-              <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{slip.gs_no}</span>
+              <span className="font-mono font-bold">{slip.gs_no}</span>
             </div>
             <div>
               <strong>Date:</strong> {slip.date}
@@ -209,172 +130,87 @@ export function ReplacementSlipPrintPage({ gsId, onBack }: Props) {
           </div>
 
           {/* Items Table */}
-          <div style={{ overflowX: 'auto', marginBottom: '1.5rem' }}>
-            <table
-              style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                fontSize: '9.5pt',
-                textAlign: 'left',
-              }}
-            >
+          <div className="mb-6 overflow-x-auto">
+            <table className="w-full border-collapse text-left text-[9.5pt]">
               <thead>
-                <tr style={{ backgroundColor: '#0f172a', color: '#ffffff' }}>
-                  <th style={{ padding: '6px 8px', border: '1px solid #0f172a', width: '32px' }}>
-                    #
-                  </th>
-                  <th style={{ padding: '6px 8px', border: '1px solid #0f172a' }}>
-                    Item Description
-                  </th>
-                  <th
-                    style={{
-                      padding: '6px 8px',
-                      border: '1px solid #0f172a',
-                      textAlign: 'right',
-                      width: '45px',
-                    }}
-                  >
-                    Recv
-                  </th>
-                  <th
-                    style={{
-                      padding: '6px 8px',
-                      border: '1px solid #0f172a',
-                      textAlign: 'right',
-                      width: '50px',
-                    }}
-                  >
+                <tr className="bg-ink-950 text-white">
+                  <th className="border border-ink-950 px-2 py-1.5 w-[32px]">#</th>
+                  <th className="border border-ink-950 px-2 py-1.5">Item Description</th>
+                  <th className="border border-ink-950 px-2 py-1.5 w-[45px] text-right">Recv</th>
+                  <th className="border border-ink-950 px-2 py-1.5 w-[50px] text-right">
                     Send New
                   </th>
-                  <th
-                    style={{
-                      padding: '6px 8px',
-                      border: '1px solid #0f172a',
-                      textAlign: 'right',
-                      width: '50px',
-                    }}
-                  >
+                  <th className="border border-ink-950 px-2 py-1.5 w-[50px] text-right">
                     Send Rep
                   </th>
-                  <th
-                    style={{
-                      padding: '6px 8px',
-                      border: '1px solid #0f172a',
-                      textAlign: 'right',
-                      width: '50px',
-                    }}
-                  >
-                    CN
-                  </th>
-                  <th
-                    style={{
-                      padding: '6px 8px',
-                      border: '1px solid #0f172a',
-                      textAlign: 'right',
-                      width: '50px',
-                    }}
-                  >
+                  <th className="border border-ink-950 px-2 py-1.5 w-[50px] text-right">CN</th>
+                  <th className="border border-ink-950 px-2 py-1.5 w-[50px] text-right">
                     Not Allw
                   </th>
-                  <th
-                    style={{
-                      padding: '6px 8px',
-                      border: '1px solid #0f172a',
-                      textAlign: 'right',
-                      width: '50px',
-                    }}
-                  >
-                    Pending
-                  </th>
-                  <th style={{ padding: '6px 8px', border: '1px solid #0f172a', width: '90px' }}>
-                    Rejections
-                  </th>
+                  <th className="border border-ink-950 px-2 py-1.5 w-[50px] text-right">Pending</th>
+                  <th className="border border-ink-950 px-2 py-1.5 w-[90px]">Rejections</th>
                 </tr>
               </thead>
               <tbody>
                 {slip.lines.map((line: ReplacementSlipLine) => (
-                  <tr key={line.line_no} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                    <td
-                      style={{
-                        padding: '6px 8px',
-                        border: '1px solid #cbd5e1',
-                        textAlign: 'center',
-                      }}
-                    >
+                  <tr key={line.line_no} className="border-b border-border">
+                    <td className="border border-border-strong px-2 py-1.5 text-center">
                       {line.line_no}
                     </td>
-                    <td style={{ padding: '6px 8px', border: '1px solid #cbd5e1' }}>
-                      <div style={{ fontWeight: 600 }}>{line.product_name}</div>
-                      <div style={{ fontSize: '8pt', color: '#64748b', fontFamily: 'monospace' }}>
+                    <td className="border border-border-strong px-2 py-1.5">
+                      <div className="font-semibold">{line.product_name}</div>
+                      <div className="font-mono text-[8pt] text-foreground-muted">
                         {line.product_code}
                       </div>
                     </td>
-                    <td
-                      style={{
-                        padding: '6px 8px',
-                        border: '1px solid #cbd5e1',
-                        textAlign: 'right',
-                        fontWeight: 600,
-                      }}
-                    >
+                    <td className="border border-border-strong px-2 py-1.5 text-right font-semibold">
                       {line.received_qty}
                     </td>
                     <td
-                      style={{
-                        padding: '6px 8px',
-                        border: '1px solid #cbd5e1',
-                        textAlign: 'right',
-                        color: line.send_new_qty ? '#15803d' : '#94a3b8',
-                      }}
+                      className={cn(
+                        'border border-border-strong px-2 py-1.5 text-right',
+                        line.send_new_qty ? 'text-success-fg' : 'text-foreground-muted',
+                      )}
                     >
                       {line.send_new_qty || '-'}
                     </td>
                     <td
-                      style={{
-                        padding: '6px 8px',
-                        border: '1px solid #cbd5e1',
-                        textAlign: 'right',
-                        color: line.send_repaired_qty ? '#0369a1' : '#94a3b8',
-                      }}
+                      className={cn(
+                        'border border-border-strong px-2 py-1.5 text-right',
+                        line.send_repaired_qty ? 'text-info-fg' : 'text-foreground-muted',
+                      )}
                     >
                       {line.send_repaired_qty || '-'}
                     </td>
                     <td
-                      style={{
-                        padding: '6px 8px',
-                        border: '1px solid #cbd5e1',
-                        textAlign: 'right',
-                        color: line.issue_cn_qty ? '#d97706' : '#94a3b8',
-                      }}
+                      className={cn(
+                        'border border-border-strong px-2 py-1.5 text-right',
+                        line.issue_cn_qty ? 'text-warning-fg' : 'text-foreground-muted',
+                      )}
                     >
                       {line.issue_cn_qty || '-'}
                     </td>
                     <td
-                      style={{
-                        padding: '6px 8px',
-                        border: '1px solid #cbd5e1',
-                        textAlign: 'right',
-                        color: line.not_allowed_qty ? '#b91c1c' : '#94a3b8',
-                        fontWeight: line.not_allowed_qty ? 600 : 400,
-                      }}
+                      className={cn(
+                        'border border-border-strong px-2 py-1.5 text-right',
+                        line.not_allowed_qty
+                          ? 'text-danger-fg font-semibold'
+                          : 'text-foreground-muted',
+                      )}
                     >
                       {line.not_allowed_qty || '-'}
                     </td>
                     <td
-                      style={{
-                        padding: '6px 8px',
-                        border: '1px solid #cbd5e1',
-                        textAlign: 'right',
-                        color: line.pending_bp_qty ? '#7c3aed' : '#94a3b8',
-                      }}
+                      className={cn(
+                        'border border-border-strong px-2 py-1.5 text-right',
+                        line.pending_bp_qty ? 'text-pending-fg' : 'text-foreground-muted',
+                      )}
                     >
                       {line.pending_bp_qty || '-'}
                     </td>
-                    <td
-                      style={{ padding: '6px 8px', border: '1px solid #cbd5e1', fontSize: '8pt' }}
-                    >
+                    <td className="border border-border-strong px-2 py-1.5 text-[8pt]">
                       {line.rejected_qty > 0 ? (
-                        <span style={{ color: '#b91c1c' }}>
+                        <span className="text-danger-fg">
                           Qty: {line.rejected_qty}
                           {line.rejection_reasons.length > 0
                             ? ` (${line.rejection_reasons.join(', ')})`
@@ -388,73 +224,29 @@ export function ReplacementSlipPrintPage({ gsId, onBack }: Props) {
                 ))}
               </tbody>
               <tfoot>
-                <tr
-                  style={{
-                    backgroundColor: '#f1f5f9',
-                    fontWeight: 700,
-                    borderTop: '2px solid #0f172a',
-                  }}
-                >
-                  <td
-                    colSpan={2}
-                    style={{ padding: '8px', border: '1px solid #cbd5e1', textAlign: 'right' }}
-                  >
+                <tr className="border-t-2 border-ink-950 bg-raised font-bold">
+                  <td colSpan={2} className="border border-border-strong p-2 text-right">
                     Total:
                   </td>
-                  <td style={{ padding: '8px', border: '1px solid #cbd5e1', textAlign: 'right' }}>
+                  <td className="border border-border-strong p-2 text-right">
                     {slip.totals.received_qty ?? 0}
                   </td>
-                  <td
-                    style={{
-                      padding: '8px',
-                      border: '1px solid #cbd5e1',
-                      textAlign: 'right',
-                      color: '#15803d',
-                    }}
-                  >
+                  <td className="border border-border-strong p-2 text-right text-success-fg">
                     {slip.totals.send_new_qty ?? 0}
                   </td>
-                  <td
-                    style={{
-                      padding: '8px',
-                      border: '1px solid #cbd5e1',
-                      textAlign: 'right',
-                      color: '#0369a1',
-                    }}
-                  >
+                  <td className="border border-border-strong p-2 text-right text-info-fg">
                     {slip.totals.send_repaired_qty ?? 0}
                   </td>
-                  <td
-                    style={{
-                      padding: '8px',
-                      border: '1px solid #cbd5e1',
-                      textAlign: 'right',
-                      color: '#d97706',
-                    }}
-                  >
+                  <td className="border border-border-strong p-2 text-right text-warning-fg">
                     {slip.totals.issue_cn_qty ?? 0}
                   </td>
-                  <td
-                    style={{
-                      padding: '8px',
-                      border: '1px solid #cbd5e1',
-                      textAlign: 'right',
-                      color: '#b91c1c',
-                    }}
-                  >
+                  <td className="border border-border-strong p-2 text-right text-danger-fg">
                     {slip.totals.not_allowed_qty ?? 0}
                   </td>
-                  <td
-                    style={{
-                      padding: '8px',
-                      border: '1px solid #cbd5e1',
-                      textAlign: 'right',
-                      color: '#7c3aed',
-                    }}
-                  >
+                  <td className="border border-border-strong p-2 text-right text-pending-fg">
                     {slip.totals.pending_bp_qty ?? 0}
                   </td>
-                  <td style={{ padding: '8px', border: '1px solid #cbd5e1' }} />
+                  <td className="border border-border-strong p-2" />
                 </tr>
               </tfoot>
             </table>
@@ -462,42 +254,19 @@ export function ReplacementSlipPrintPage({ gsId, onBack }: Props) {
 
           {/* Signatures */}
           <div
+            className="mt-14 grid gap-6 text-center"
+            // Dynamic geometry: one column per configured signature block (print template).
             style={{
-              marginTop: '3.5rem',
-              display: 'grid',
               gridTemplateColumns: `repeat(${String(slip.signature_blocks.length || 3)}, 1fr)`,
-              gap: '1.5rem',
-              textAlign: 'center',
             }}
           >
             {slip.signature_blocks.map((block: SignatureBlock) => (
-              <div
-                key={block.role}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                }}
-              >
-                <div
-                  style={{
-                    borderTop: '1px dashed #64748b',
-                    width: '80%',
-                    paddingTop: '0.5rem',
-                    minHeight: '40px',
-                  }}
-                />
-                <div style={{ fontWeight: 700, fontSize: '10pt', color: '#0f172a' }}>
+              <div key={block.role} className="flex flex-col items-center">
+                <div className="min-h-[40px] w-4/5 border-t border-dashed border-foreground-muted pt-2" />
+                <div className="text-[10pt] font-bold text-ink-950">
                   {block.name || '________________'}
                 </div>
-                <div
-                  style={{
-                    fontSize: '8.5pt',
-                    color: '#64748b',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
-                  }}
-                >
+                <div className="text-[8.5pt] uppercase tracking-[0.05em] text-foreground-muted">
                   {block.role}
                 </div>
               </div>
@@ -505,17 +274,7 @@ export function ReplacementSlipPrintPage({ gsId, onBack }: Props) {
           </div>
 
           {/* Footer note */}
-          <footer
-            style={{
-              marginTop: '2.5rem',
-              paddingTop: '0.75rem',
-              borderTop: '1px solid #e2e8f0',
-              display: 'flex',
-              justifyContent: 'space-between',
-              fontSize: '8pt',
-              color: '#94a3b8',
-            }}
-          >
+          <footer className="mt-10 flex justify-between border-t border-border pt-3 text-[8pt] text-foreground-muted">
             <span>Computer-generated Replacement Slip (RMS)</span>
             <span>Page 1 of 1</span>
           </footer>
@@ -525,7 +284,7 @@ export function ReplacementSlipPrintPage({ gsId, onBack }: Props) {
       <style>{`
         @media print {
           body {
-            background-color: #ffffff !important;
+            background-color: white !important;
             margin: 0 !important;
             padding: 0 !important;
           }

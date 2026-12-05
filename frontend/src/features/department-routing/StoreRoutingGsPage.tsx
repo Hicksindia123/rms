@@ -75,7 +75,7 @@ function rowsFor(it: StoreRoutingItem): Row[] {
   }));
 }
 
-const card = 'rounded-xl border border-border bg-white p-3 shadow-sm sm:p-4';
+const card = 'rounded-card border border-border bg-surface p-3 shadow-xs sm:p-4';
 
 interface UndoProps {
   undoing: { id: string; reason: string } | null;
@@ -89,7 +89,7 @@ interface UndoProps {
 /** Routed lines of an item; Q32: the store may undo its own "Issue to Store" lines. */
 const RoutedLines: React.FC<{ item: StoreRoutingItem; undo: UndoProps }> = ({ item, undo }) =>
   item.routed.length === 0 ? null : (
-    <ul className="mt-2 list-none space-y-1 p-0 text-xs text-ink-600" aria-label="Routed">
+    <ul className="mt-2 list-none space-y-1 p-0 text-xs text-ink-700" aria-label="Routed">
       {item.routed.map((l) => {
         const canUndo = item.undoable_line_ids.includes(l.id);
         const open = undo.undoing?.id === l.id;
@@ -128,7 +128,7 @@ const RoutedLines: React.FC<{ item: StoreRoutingItem; undo: UndoProps }> = ({ it
                   onChange={(e) => {
                     undo.onReason(e.target.value);
                   }}
-                  className="min-h-[44px] flex-1 rounded-lg border border-border-strong bg-white px-3 text-xs text-ink-900"
+                  className="min-h-[44px] flex-1 rounded-control border border-border-strong bg-surface px-3 text-xs text-ink-900"
                 />
                 <Button
                   type="button"
@@ -401,7 +401,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
       {result ? (
         <div
           role="status"
-          className="rounded-xl border border-success-border bg-success-soft p-4 text-sm text-success-fg"
+          className="rounded-card border border-success-border bg-success-soft p-4 text-sm text-success-fg"
         >
           <p className="flex items-center gap-2 font-semibold">
             <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> Routing saved for{' '}
@@ -451,10 +451,10 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                 setStoreId(s.store_id);
                 setQty({});
               }}
-              className={`min-h-[44px] rounded-lg px-4 text-sm font-semibold ${
+              className={`min-h-[44px] rounded-control px-4 text-sm font-semibold ${
                 activeStore?.store_id === s.store_id
                   ? 'bg-brand-600 text-white'
-                  : 'border border-border-strong bg-white text-ink-700'
+                  : 'border border-border-strong bg-surface text-ink-700'
               }`}
             >
               {s.store_name}
@@ -478,7 +478,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
       ) : null}
 
       {suggestedRows.length > 0 ? (
-        <div className="flex flex-col gap-2 rounded-xl border border-brand-200 bg-brand-50/60 p-3 text-sm text-brand-900 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 rounded-card border border-brand-200 bg-brand-50/60 p-3 text-sm text-brand-900 sm:flex-row sm:items-center sm:justify-between">
           <span className="flex items-center gap-2">
             <Wand2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             Each condition has a suggested department. Use them, then change any quantity you want.
@@ -545,7 +545,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                           const used = sums.row[r.key] ?? 0;
                           const rowOver = used > r.free;
                           return (
-                            <fieldset key={r.key} className="rounded-lg bg-ink-50 p-3">
+                            <fieldset key={r.key} className="rounded-control bg-raised p-3">
                               <legend className="sr-only">
                                 {r.label} of item {it.line_no}
                               </legend>
@@ -570,7 +570,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                               {r.defaultDept ? (
                                 <button
                                   type="button"
-                                  className="mt-2 min-h-[44px] w-full rounded-lg border border-dashed border-brand-300 px-3 text-left text-xs font-medium text-brand-700 hover:bg-brand-50"
+                                  className="mt-2 min-h-[44px] w-full rounded-control border border-dashed border-brand-300 px-3 text-left text-xs font-medium text-brand-700 hover:bg-brand-50"
                                   onClick={() => {
                                     if (r.defaultDept) routeRowTo(r, r.defaultDept);
                                   }}
@@ -619,7 +619,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                         onChange={(e) => {
                                           setCell(cellKey, e.target.value);
                                         }}
-                                        className="min-h-[44px] w-20 shrink-0 rounded-lg border border-border-strong bg-white px-2 text-right text-sm font-semibold text-ink-900 focus:border-brand-500 focus:outline-none"
+                                        className="min-h-[44px] w-20 shrink-0 rounded-control border border-border-strong bg-surface px-2 text-right text-sm font-semibold text-ink-900 focus:border-brand-500 focus:outline-none"
                                       />
                                     </div>
                                   );
@@ -686,9 +686,9 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
       ) : null}
 
       {editItems.length > 0 ? (
-        <div className="rounded-xl border border-border bg-white p-4">
+        <div className="rounded-card border border-border bg-surface p-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <span className="flex items-center gap-1.5 text-xs text-ink-600">
+            <span className="flex items-center gap-1.5 text-xs text-ink-700">
               <ShieldCheck className="h-4 w-4 shrink-0 text-success-fg" aria-hidden="true" />
               Routing {total} pcs. Saving issues the goods (DIN) and moves the stock.
             </span>

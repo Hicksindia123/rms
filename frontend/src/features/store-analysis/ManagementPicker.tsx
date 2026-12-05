@@ -28,7 +28,7 @@ export const ManagementPicker: React.FC<Props> = ({ rows, proposals, picks, onCh
 
   if (rows.length === 0) {
     return (
-      <p className="m-0 rounded-xl bg-ink-50 p-4 text-sm text-foreground-muted">
+      <p className="m-0 rounded-card bg-raised p-4 text-sm text-foreground-muted">
         No pieces are free to send right now.
       </p>
     );
@@ -44,8 +44,8 @@ export const ManagementPicker: React.FC<Props> = ({ rows, proposals, picks, onCh
           <li
             key={r.key}
             className={cn(
-              'rounded-2xl border p-3 transition-colors sm:p-4',
-              active ? 'border-brand-200 bg-brand-50/50 shadow-sm' : 'border-border bg-white',
+              'rounded-card border p-3 transition-colors sm:p-4',
+              active ? 'border-brand-200 bg-brand-50/50 shadow-xs' : 'border-border bg-surface',
             )}
             data-testid={`mgmt-pick-${r.key}`}
           >
@@ -89,10 +89,10 @@ export const ManagementPicker: React.FC<Props> = ({ rows, proposals, picks, onCh
                           set(r.key, { proposal: o.code });
                         }}
                         className={cn(
-                          'min-h-[44px] rounded-xl border px-4 text-sm font-semibold transition-all',
+                          'min-h-[44px] rounded-card border px-4 text-sm font-semibold transition-all',
                           on
-                            ? 'border-brand-600 bg-brand-600 text-white shadow-md shadow-brand-600/20'
-                            : 'border-border bg-white text-ink-700 hover:border-brand-300 hover:text-brand-700',
+                            ? 'border-brand-600 bg-brand-600 text-white shadow-elev-sm shadow-brand-600/20'
+                            : 'border-border bg-surface text-ink-700 hover:border-brand-300 hover:text-brand-700',
                         )}
                       >
                         {o.label}

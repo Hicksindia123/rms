@@ -6,10 +6,10 @@
  * outcome sends them. A store user sees only its own stores; `gsId` narrows the page to one GS.
  */
 import React, { useEffect, useState } from 'react';
-import { Building2, CheckCircle2, Printer, RefreshCw } from 'lucide-react';
+import { Building2, CheckCircle2, PackageOpen, Printer, RefreshCw, X } from 'lucide-react';
 
-import { Button, EmptyState, ErrorState, LoadingState } from '@/components/ui';
-import { PageHeader } from '@/components/erp';
+import { Button, Callout, EmptyState, ErrorState, IconButton, LoadingState } from '@/components/ui';
+import { PageHeader, QueueLayout } from '@/components/erp';
 import { toApiError, type ApiError } from '@/lib/api/client';
 import { formatDateTime } from '@/features/goods-slips/format';
 import { StatusChip } from '@/features/goods-slips/display';
@@ -80,44 +80,60 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6" data-testid="store-receiving">
-      <PageHeader
-        title="Receive from Departments"
-        subtitle="Goods your Intermediate Store sent to departments. Record what came back, the outcome and the condition; partial receipts are allowed."
-        actions={
-          <Button type="button" variant="outline" className="min-h-[44px]" onClick={load}>
-            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh
+    <QueueLayout
+      testId="store-receiving"
+      header={
+        <PageHeader
+          title="Receive from Departments"
+          icon={<PackageOpen size={20} />}
+          subtitle="Goods your Intermediate Store sent to departments. Record what came back, the outcome and the condition; partial receipts are allowed."
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              onClick={load}
+              leftIcon={<RefreshCw size={16} aria-hidden="true" />}
+            >
+              Refresh
+            </Button>
+          }
+        />
+      }
+      toolbar={
+        gsId ? (
+          <Button type="button" variant="outline" onClick={onShowAll}>
+            Show all goods slips
           </Button>
-        }
-      />
-      {gsId ? (
-        <Button type="button" variant="outline" className="min-h-[44px]" onClick={onShowAll}>
-          Show all goods slips
-        </Button>
-      ) : null}
-
-      {done ? (
-        <div
-          role="status"
-          className="flex items-start justify-between gap-3 rounded-xl border border-success-border bg-success-soft p-3 text-sm font-medium text-success-fg"
-        >
-          <span className="break-words">{done}</span>
-          <button
-            type="button"
-            aria-label="Dismiss"
-            onClick={() => {
-              setDone(null);
-            }}
-            className="min-h-[44px] min-w-[44px] rounded-lg hover:bg-success-soft"
-          >
-            ✕
-          </button>
-        </div>
-      ) : null}
-      {openError ? (
-        <ErrorState error={openError} title="Could not open the Department Issue Note" />
-      ) : null}
-
+        ) : undefined
+      }
+      notice={
+        done || openError ? (
+          <>
+            {done ? (
+              <Callout
+                tone="success"
+                role="status"
+                actions={
+                  <IconButton
+                    type="button"
+                    aria-label="Dismiss"
+                    icon={<X className="h-4 w-4" aria-hidden="true" />}
+                    onClick={() => {
+                      setDone(null);
+                    }}
+                  />
+                }
+              >
+                <span className="break-words font-medium">{done}</span>
+              </Callout>
+            ) : null}
+            {openError ? (
+              <ErrorState error={openError} title="Could not open the Department Issue Note" />
+            ) : null}
+          </>
+        ) : undefined
+      }
+    >
       {loading ? (
         <LoadingState label="Loading goods at departments…" />
       ) : error ? (
@@ -132,7 +148,7 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
           {rows.map((r) => (
             <li
               key={r.gs_id}
-              className="space-y-3 rounded-xl border border-border bg-white p-4 shadow-sm"
+              className="space-y-3 rounded-card border border-border bg-surface p-4 shadow-elev-sm"
             >
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
@@ -141,13 +157,13 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
                     onClick={() => {
                       onOpenGs(r.gs_id);
                     }}
-                    className="min-h-[44px] font-semibold text-brand-700 hover:underline"
+                    className="min-h-[44px] rounded-control font-mono font-semibold text-brand-700 hover:underline focus-visible:shadow-focus focus-visible:outline-none"
                   >
                     {r.gs_no}
                   </button>
                   <StatusChip status={r.status} />
                 </div>
-                <div className="break-words text-sm text-ink-600">
+                <div className="break-words text-sm text-ink-700">
                   {r.party_name ?? '—'}
                   {r.station_name ? ` · ${r.station_name}` : ''}
                 </div>
@@ -161,7 +177,7 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
                 {r.dins.map((d) => (
                   <li
                     key={d.id}
-                    className="flex flex-col gap-3 rounded-lg bg-ink-50 p-3 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 rounded-control bg-raised p-3 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -172,7 +188,7 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
                         </span>
                         <span className="text-xs text-foreground-muted">{d.store_code}</span>
                       </div>
-                      <div className="text-xs text-ink-600">
+                      <div className="text-xs tabular-nums text-ink-700">
                         Sent {d.qty_sent} · Received {d.qty_received} ·{' '}
                         <span className="font-semibold text-warning-fg">
                           Pending {d.qty_pending}
@@ -187,23 +203,25 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
                       <Button
                         type="button"
                         variant="outline"
-                        className="min-h-[44px] flex-1 sm:flex-none"
+                        className="flex-1 sm:flex-none"
+                        leftIcon={<Printer className="h-4 w-4" aria-hidden="true" />}
                         onClick={() => {
                           onOpenPrint(d.id);
                         }}
                       >
-                        <Printer className="h-4 w-4" aria-hidden="true" /> DIN
+                        DIN
                       </Button>
                       {d.is_mine ? (
                         <Button
                           type="button"
-                          className="min-h-[44px] flex-1 sm:flex-none"
+                          variant="primary"
+                          className="flex-1 sm:flex-none"
                           disabled={opening !== null}
+                          leftIcon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
                           onClick={() => {
                             openReceive(d);
                           }}
                         >
-                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                           {opening === d.id ? 'Opening…' : 'Receive'}
                         </Button>
                       ) : null}
@@ -230,6 +248,6 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
           }}
         />
       ) : null}
-    </div>
+    </QueueLayout>
   );
 };

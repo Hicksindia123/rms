@@ -43,7 +43,7 @@ export const ApprovalStamp: React.FC<{ gsId: string; stamp: Stamp }> = ({ gsId, 
     <section
       aria-label="Management approval"
       data-testid="approval-stamp"
-      className={`rounded-xl border-2 p-4 text-sm ${
+      className={`rounded-card border-2 p-4 text-sm ${
         valid
           ? 'border-success bg-success-soft text-success-fg'
           : 'border-warning bg-warning-soft text-warning-fg'

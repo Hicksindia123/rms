@@ -9,7 +9,19 @@ import {
   Store,
   Clock,
   ListChecks,
+  X,
 } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  LoadingState,
+} from '@/components/ui';
+import { PageHeader, QueueLayout } from '@/components/erp';
 import type { RmRoutingQueueItemOut, GsRoutingState } from './types';
 import { departmentRoutingApi, routingErrorMessage } from './api';
 import { RmRoutingPlanModal } from './RmRoutingPlanModal';
@@ -121,41 +133,37 @@ export const RmRoutingQueuePage: React.FC<RmRoutingQueuePageProps> = ({
   );
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 max-w-7xl mx-auto">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="rounded-lg bg-brand-50 p-2 text-brand-600">
-              <Building2 className="h-5 w-5" />
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-ink-900">
-              RM Department Routing Queue
-            </h1>
-          </div>
-          <p className="text-xs sm:text-sm text-foreground-muted mt-1">
-            Goods slips held at the intermediate store: plan where each condition goes. The Store
-            Manager issues the planned pieces to the departments.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={reloadQueue}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-border-strong bg-white px-3 py-2 text-xs font-medium text-ink-700 shadow-sm hover:bg-ink-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Search and Filters */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-foreground-muted" />
+    <QueueLayout
+      header={
+        <PageHeader
+          title="RM Department Routing Queue"
+          icon={<Building2 size={20} />}
+          subtitle="Goods slips held at the intermediate store: plan where each condition goes. The Store Manager issues the planned pieces to the departments."
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              onClick={reloadQueue}
+              disabled={loading}
+              leftIcon={
+                <RefreshCw
+                  size={16}
+                  aria-hidden="true"
+                  className={loading ? 'animate-spin motion-reduce:animate-none' : ''}
+                />
+              }
+            >
+              Refresh
+            </Button>
+          }
+        />
+      }
+      toolbar={
+        <div className="relative w-full sm:max-w-md">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-muted"
+            aria-hidden="true"
+          />
           <input
             type="text"
             placeholder="Search by GS number or party name..."
@@ -163,169 +171,169 @@ export const RmRoutingQueuePage: React.FC<RmRoutingQueuePageProps> = ({
             onChange={(e) => {
               setSearchTerm(e.target.value);
             }}
-            className="w-full rounded-lg border border-border-strong bg-white pl-9 pr-4 py-2 text-xs text-ink-900 shadow-sm focus:border-brand-500 focus:outline-none"
+            className="min-h-[44px] w-full rounded-input border border-border-strong bg-surface pl-9 pr-4 text-sm text-ink-900 focus:border-brand-500 focus:shadow-focus focus:outline-none"
           />
         </div>
-      </div>
-
-      {actionError && (
-        <div
-          role="alert"
-          className="flex items-start justify-between gap-3 rounded-xl border border-danger-border bg-danger-soft p-4 text-xs font-medium text-danger-fg"
-        >
-          <span className="break-words">{actionError}</span>
-          <button
-            type="button"
-            aria-label="Dismiss error"
-            onClick={() => {
-              setActionError(null);
-            }}
-            className="min-h-[44px] min-w-[44px] rounded-lg text-danger-fg hover:bg-danger-soft"
+      }
+      notice={
+        actionError ? (
+          <Callout
+            tone="danger"
+            role="alert"
+            actions={
+              <IconButton
+                type="button"
+                aria-label="Dismiss error"
+                icon={<X className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => {
+                  setActionError(null);
+                }}
+              />
+            }
           >
-            ✕
-          </button>
-        </div>
-      )}
-
-      {/* Main Queue List */}
+            <span className="break-words">{actionError}</span>
+          </Callout>
+        ) : null
+      }
+    >
       {loading ? (
-        <div className="rounded-xl border border-border bg-white p-12 text-center text-foreground-muted animate-pulse">
-          Loading intermediate store routing queue...
-        </div>
+        <LoadingState label="Loading intermediate store routing queue..." />
       ) : error ? (
-        <div
-          role="alert"
-          className="flex flex-col items-center gap-3 rounded-xl border border-danger-border bg-danger-soft p-6 text-center text-xs font-semibold text-danger-fg"
-        >
-          <span className="break-words">{error}</span>
-          <button
-            type="button"
-            onClick={reloadQueue}
-            className="min-h-[44px] rounded-lg border border-danger-border bg-white px-4 text-xs font-semibold text-danger-fg hover:bg-danger-soft"
-          >
-            Retry
-          </button>
-        </div>
+        <ErrorState
+          error={{ message: error }}
+          onRetry={reloadQueue}
+          title="Could not load the routing queue"
+        />
       ) : filteredQueue.length === 0 ? (
-        <div className="rounded-xl border border-border bg-white p-12 text-center text-foreground-muted">
-          <Store className="mx-auto h-10 w-10 text-foreground-muted mb-2" />
-          <h3 className="text-sm font-semibold text-ink-900">No Goods Slips Awaiting Routing</h3>
-          <p className="text-xs text-foreground-muted mt-1">
-            Goods slips approved by RM and accepted by the intermediate store will appear here for
-            department dispatch.
-          </p>
-        </div>
+        <EmptyState
+          icon={<Store className="h-6 w-6" aria-hidden="true" />}
+          title="No Goods Slips Awaiting Routing"
+          hint="Goods slips approved by RM and accepted by the intermediate store will appear here for department dispatch."
+        />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {filteredQueue.map((item) => (
-            <div
-              key={item.gs_id}
-              className="rounded-xl border border-border bg-white shadow-sm overflow-hidden"
-            >
-              <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
+            <Card key={item.gs_id} as="div" className="overflow-hidden">
+              <div className="flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-ink-900">{item.gs_no}</span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 border border-brand-200">
-                      <Store className="h-3 w-3" />
-                      Held at Intermediate Store
+                    <span className="break-all font-mono text-sm font-semibold text-ink-950">
+                      {item.gs_no}
                     </span>
+                    <Badge variant="info">
+                      <Store className="h-3 w-3" aria-hidden="true" />
+                      Held at Intermediate Store
+                    </Badge>
                     {item.active_routings_count > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-fg border border-warning-border">
-                        <Clock className="h-3 w-3" />
+                      <Badge variant="warning">
+                        <Clock className="h-3 w-3" aria-hidden="true" />
                         {item.active_routings_count} active routing note
                         {item.active_routings_count > 1 ? 's' : ''}
-                      </span>
+                      </Badge>
                     )}
                   </div>
-                  <div className="text-xs text-foreground-muted mt-1">
+                  <div className="mt-1 text-sm text-foreground-muted">
                     Party:{' '}
-                    <span className="font-medium text-ink-700">{item.party_name || '—'}</span>
+                    <span className="font-medium text-ink-800">{item.party_name || '—'}</span>
                     {' • '}Held since {new Date(item.held_since).toLocaleDateString()}
                   </div>
                   {item.planned_qty ? (
-                    <div className="text-xs text-warning-fg mt-1">
+                    <div className="mt-1 text-sm text-warning-fg">
                       {item.planned_qty} pcs planned, waiting for the store issue
                     </div>
                   ) : null}
                 </div>
 
                 {/* Quantities breakdown */}
-                <div className="grid grid-cols-3 gap-2 sm:gap-4 text-center text-xs">
-                  <div className="rounded-lg bg-ink-50 p-2 sm:px-3">
-                    <span className="text-[10px] text-foreground-muted block font-medium">
+                <div className="grid grid-cols-3 gap-2 text-center text-xs sm:gap-3">
+                  <div className="rounded-control bg-raised p-2 sm:px-3">
+                    <span className="block text-[10px] font-medium text-foreground-muted">
                       Counted
                     </span>
-                    <span className="font-bold text-ink-900">{item.total_counted_qty}</span>
+                    <span className="font-bold tabular-nums text-ink-950">
+                      {item.total_counted_qty}
+                    </span>
                   </div>
-                  <div className="rounded-lg bg-brand-50/60 p-2 sm:px-3">
-                    <span className="text-[10px] text-brand-600 block font-medium">In Store</span>
-                    <span className="font-bold text-brand-900">{item.in_store_qty}</span>
+                  <div className="rounded-control bg-brand-50 p-2 sm:px-3">
+                    <span className="block text-[10px] font-medium text-brand-700">In Store</span>
+                    <span className="font-bold tabular-nums text-brand-700">
+                      {item.in_store_qty}
+                    </span>
                   </div>
-                  <div className="rounded-lg bg-warning-soft/60 p-2 sm:px-3">
-                    <span className="text-[10px] text-warning-fg block font-medium">At Dept</span>
-                    <span className="font-bold text-warning-fg">{item.at_departments_qty}</span>
+                  <div className="rounded-control bg-warning-soft p-2 sm:px-3">
+                    <span className="block text-[10px] font-medium text-warning-fg">At Dept</span>
+                    <span className="font-bold tabular-nums text-warning-fg">
+                      {item.at_departments_qty}
+                    </span>
                   </div>
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center gap-2 self-end sm:self-center">
-                  <button
+                <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
+                    leftIcon={
+                      <ShieldCheck className="h-4 w-4 text-success-fg" aria-hidden="true" />
+                    }
                     onClick={() => {
                       handleToggleReconciliation(item.gs_id);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border-strong bg-white px-3 py-1.5 text-xs font-medium text-ink-700 shadow-sm hover:bg-ink-50"
                   >
-                    <ShieldCheck className="h-3.5 w-3.5 text-success-fg" />
                     <span>
                       {selectedReconGsId === item.gs_id ? 'Hide Recon' : 'Reconciliation'}
                     </span>
-                  </button>
+                  </Button>
 
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<Eye className="h-4 w-4" aria-hidden="true" />}
                     onClick={() => {
                       onOpenGs(item.gs_id);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border-strong bg-white px-3 py-1.5 text-xs font-medium text-ink-700 shadow-sm hover:bg-ink-50"
                   >
-                    <Eye className="h-3.5 w-3.5" />
                     <span>GS Details</span>
-                  </button>
+                  </Button>
 
                   {onOpenFinalActions ? (
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
+                      leftIcon={
+                        <ListChecks className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                      }
                       onClick={() => {
                         onOpenFinalActions(item.gs_id);
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-border-strong bg-white px-3 py-1.5 text-xs font-medium text-ink-700 shadow-sm hover:bg-ink-50"
                     >
-                      <ListChecks className="h-3.5 w-3.5 text-brand-600" />
                       <span>Final Actions</span>
-                    </button>
+                    </Button>
                   ) : null}
 
                   {canPlan ? (
-                    <button
+                    <Button
                       type="button"
+                      variant="primary"
+                      size="sm"
                       disabled={loadingDispatchGs}
+                      leftIcon={<Send className="h-4 w-4" aria-hidden="true" />}
                       onClick={() => {
                         handleOpenDispatch(item.gs_id);
                       }}
-                      className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      <Send className="h-3.5 w-3.5" />
                       <span>Plan Routing</span>
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               </div>
 
               {/* Inline Reconciliation Panel if opened */}
               {selectedReconGsId === item.gs_id && (
-                <div className="p-4 sm:p-5 border-t border-border bg-ink-50/30">
+                <div className="border-t border-border bg-raised p-4 sm:p-5">
                   <DepartmentReconciliationPanel
                     reconciliation={reconData}
                     loading={loadingRecon}
@@ -336,7 +344,7 @@ export const RmRoutingQueuePage: React.FC<RmRoutingQueuePageProps> = ({
                   />
                 </div>
               )}
-            </div>
+            </Card>
           ))}
         </div>
       )}
@@ -355,6 +363,6 @@ export const RmRoutingQueuePage: React.FC<RmRoutingQueuePageProps> = ({
           }}
         />
       )}
-    </div>
+    </QueueLayout>
   );
 };

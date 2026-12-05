@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Printer } from 'lucide-react';
+import { Button, ErrorState, LoadingState } from '@/components/ui';
 import type { DepartmentRoutingOut } from './types';
 import { departmentRoutingApi, routingErrorMessage } from './api';
 
@@ -45,25 +46,26 @@ export const DepartmentIssueNotePrintPage: React.FC<DepartmentIssueNotePrintPage
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <div className="text-sm text-foreground-muted animate-pulse">
-          Loading Department Issue Note...
-        </div>
+        <LoadingState label="Loading Department Issue Note..." />
       </div>
     );
   }
 
   if (error || !routing) {
     return (
-      <div className="p-6 max-w-xl mx-auto text-center space-y-4">
-        <div className="text-sm text-danger-fg font-medium">{error || 'Routing not found'}</div>
-        <button
+      <div className="mx-auto max-w-xl space-y-4 p-6">
+        <ErrorState
+          error={{ message: error || 'Routing not found' }}
+          title="Could not load the Department Issue Note"
+        />
+        <Button
           type="button"
+          variant="outline"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-ink-100 hover:bg-ink-200"
+          leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
         >
-          <ArrowLeft className="h-4 w-4" />
           <span>Back</span>
-        </button>
+        </Button>
       </div>
     );
   }
@@ -71,30 +73,30 @@ export const DepartmentIssueNotePrintPage: React.FC<DepartmentIssueNotePrintPage
   const totalQtySent = routing.lines.reduce((sum, l) => sum + l.qty_sent, 0);
 
   return (
-    <div className="min-h-screen bg-ink-100 p-4 sm:p-8 print:bg-white print:p-0">
-      {/* Non-printed Toolbar */}
-      <div className="mx-auto max-w-4xl mb-4 flex items-center justify-between print:hidden">
-        <button
+    <div className="min-h-screen bg-sunken p-4 sm:p-8 print:bg-white print:p-0">
+      {/* Non-printed Toolbar (DEC-79: kit buttons; the sheet below keeps its print structure) */}
+      <div className="no-print mx-auto mb-4 flex max-w-4xl flex-wrap items-center justify-between gap-2 print:hidden">
+        <Button
           type="button"
+          variant="ghost"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-600 hover:text-ink-900"
+          leftIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
         >
-          <ArrowLeft className="h-4 w-4" />
           <span>Back to Details</span>
-        </button>
+        </Button>
 
-        <button
+        <Button
           type="button"
+          variant="primary"
           onClick={handlePrint}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-brand-700"
+          leftIcon={<Printer className="h-4 w-4" aria-hidden="true" />}
         >
-          <Printer className="h-4 w-4" />
           <span>Print Issue Note</span>
-        </button>
+        </Button>
       </div>
 
       {/* Printable Sheet */}
-      <div className="mx-auto max-w-4xl rounded-2xl bg-white p-6 sm:p-10 shadow-lg border border-border print:shadow-none print:border-none print:p-6 print:m-0 text-ink-900">
+      <div className="mx-auto max-w-4xl rounded-card border border-border bg-surface p-6 text-ink-900 shadow-elev-md sm:p-10 print:m-0 print:border-none print:bg-white print:p-6 print:shadow-none">
         {/* Document Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start gap-4 pb-6 border-b-2 border-ink-900">
           <div>
@@ -154,7 +156,7 @@ export const DepartmentIssueNotePrintPage: React.FC<DepartmentIssueNotePrintPage
         </div>
 
         {routing.remarks && (
-          <div className="py-3 px-3.5 my-4 bg-ink-50 rounded-lg text-xs italic text-ink-600 border border-border">
+          <div className="my-4 rounded-control border border-border bg-raised px-3.5 py-3 text-xs italic text-ink-700">
             <span className="font-semibold not-italic">Remarks:</span> {routing.remarks}
           </div>
         )}
@@ -162,7 +164,7 @@ export const DepartmentIssueNotePrintPage: React.FC<DepartmentIssueNotePrintPage
         {/* Lines Table */}
         <div className="mt-4">
           <table className="w-full text-left text-xs border border-border">
-            <thead className="bg-ink-50 text-ink-600 font-bold uppercase text-[11px] border-b border-border">
+            <thead className="border-b border-border bg-raised text-[11px] font-bold uppercase text-ink-700">
               <tr>
                 <th className="py-2.5 px-3 w-12 text-center">#</th>
                 <th className="py-2.5 px-3">Item Description</th>
@@ -171,7 +173,7 @@ export const DepartmentIssueNotePrintPage: React.FC<DepartmentIssueNotePrintPage
                 <th className="py-2.5 px-3">Notes / Instructions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-ink-200">
+            <tbody className="divide-y divide-border tabular-nums">
               {routing.lines.map((ln) => (
                 <tr key={ln.id}>
                   <td className="py-2.5 px-3 text-center font-mono text-foreground-muted">
@@ -185,13 +187,13 @@ export const DepartmentIssueNotePrintPage: React.FC<DepartmentIssueNotePrintPage
                       </div>
                     )}
                   </td>
-                  <td className="py-2.5 px-3 text-ink-600">{ln.source_bucket_label || '—'}</td>
+                  <td className="py-2.5 px-3 text-ink-700">{ln.source_bucket_label || '—'}</td>
                   <td className="py-2.5 px-3 text-right font-black text-sm">{ln.qty_sent}</td>
                   <td className="py-2.5 px-3 text-foreground-muted italic">{ln.notes || '—'}</td>
                 </tr>
               ))}
             </tbody>
-            <tfoot className="bg-ink-50 font-bold border-t-2 border-ink-900">
+            <tfoot className="border-t-2 border-ink-900 bg-raised font-bold tabular-nums">
               <tr>
                 <td
                   colSpan={3}

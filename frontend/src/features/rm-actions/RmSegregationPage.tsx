@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeft,
   CheckCircle2,
   Clock,
   History,
@@ -12,12 +11,30 @@ import {
   Unlock,
 } from 'lucide-react';
 
-import { Badge, Button, ErrorState, LoadingState, StickyActionBar } from '@/components/ui';
+import { PageHeader } from '@/components/erp';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  Drawer,
+  ErrorState,
+  Input,
+  LoadingState,
+  Modal,
+  StickyActionBar,
+  Textarea,
+} from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
 
 import { rmActionsApi } from './api';
 import type { RmActionsResponse } from './types';
+
+// 56x48 px stepper target (unchanged size); disabled = dimmed + not-allowed cursor as before.
+const STEPPER_BTN =
+  'flex min-h-[48px] min-w-[56px] items-center justify-center rounded-control border border-border-strong bg-raised text-ink-800 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 focus-visible:shadow-focus focus-visible:outline-none';
 
 interface Props {
   gsId: string;
@@ -138,6 +155,11 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
     }
   };
 
+  const closeOverrideModal = () => {
+    setShowOverrideModal(false);
+    setActiveOverrideItemId(null);
+  };
+
   if (loading && !data) {
     return <LoadingState label="Loading RM segregation details…" />;
   }
@@ -151,145 +173,88 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
   return (
     <div className="page">
       {/* Header bar */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          flexWrap: 'wrap',
-          marginBottom: '1rem',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <Button type="button" variant="ghost" onClick={onBack}>
-            <ArrowLeft size={16} aria-hidden="true" /> Back
-          </Button>
-          <div>
-            <h1 className="page__title" style={{ margin: 0 }}>
-              RM Item Segregation
-            </h1>
-            <p className="page__subtitle" style={{ margin: 0 }}>
-              Step-3 a) Replacement Manager action allocation & segregation
-            </p>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <Badge variant="neutral">GS: {data.gs_no}</Badge>
-          <Badge variant="info">Revision #{String(data.current_revision_no)}</Badge>
-          {data.has_open_pendency && (
-            <Badge variant="warning">
-              <Clock size={12} style={{ marginRight: '0.25rem', verticalAlign: 'middle' }} />
-              Pending (BP) Held
-            </Badge>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setHistoryOpen(true);
-            }}
-          >
-            <History size={14} style={{ marginRight: '0.25rem' }} /> History (
-            {String(data.revision_history.length)})
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              onOpenSlip(data.gs_id);
-            }}
-          >
-            <Printer size={14} style={{ marginRight: '0.25rem' }} /> Print Replacement Slip
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="RM Item Segregation"
+        subtitle="Step-3 a) Replacement Manager action allocation & segregation"
+        back={{ label: 'Back', onClick: onBack }}
+        actions={
+          <>
+            <Badge variant="neutral">GS: {data.gs_no}</Badge>
+            <Badge variant="info">Revision #{String(data.current_revision_no)}</Badge>
+            {data.has_open_pendency && (
+              <Badge variant="warning">
+                <Clock size={12} aria-hidden="true" className="mr-1 inline align-middle" />
+                Pending (BP) Held
+              </Badge>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              leftIcon={<History size={14} aria-hidden="true" />}
+              onClick={() => {
+                setHistoryOpen(true);
+              }}
+            >
+              History ({String(data.revision_history.length)})
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              leftIcon={<Printer size={14} aria-hidden="true" />}
+              onClick={() => {
+                onOpenSlip(data.gs_id);
+              }}
+            >
+              Print Replacement Slip
+            </Button>
+          </>
+        }
+      />
 
       {/* Post-handover reason alert */}
       {data.requires_reason_for_revision && (
-        <div
-          style={{
-            padding: '1rem',
-            backgroundColor: '#eef3ff',
-            border: '1px solid #bfd0ff',
-            borderRadius: '8px',
-            marginBottom: '1.25rem',
-          }}
+        <Callout
+          tone="info"
+          className="mb-5"
+          icon={<AlertTriangle size={18} aria-hidden="true" />}
+          title="Post-Handover Revision (Technical Return / Discrepancy)"
         >
-          <div
-            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}
-          >
-            <AlertTriangle size={18} color="#2a47f0" />
-            <strong style={{ color: '#212fad' }}>
-              Post-Handover Revision (Technical Return / Discrepancy)
-            </strong>
-          </div>
-          <p style={{ margin: 0, fontSize: '0.875rem', color: '#212e88', marginBottom: '0.5rem' }}>
+          <p className="m-0 mb-2">
             Handover to store has occurred. Revising actions now requires a mandatory reason and
             will notify Accounts and Store teams if CN or replacement piece counts change.
           </p>
-          <input
+          <Input
             type="text"
             placeholder="Reason for revision (mandatory post-handover)..."
             value={revisionReason}
             onChange={(e) => {
               setRevisionReason(e.target.value);
             }}
-            style={{
-              width: '100%',
-              padding: '0.5rem 0.75rem',
-              borderRadius: '6px',
-              border: '1px solid #93b0ff',
-              fontSize: '0.875rem',
-            }}
           />
-        </div>
+        </Callout>
       )}
 
       {/* Success & Error alerts */}
       {actionSuccess && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            padding: '0.75rem 1rem',
-            backgroundColor: '#f0fdf4',
-            border: '1px solid #bbf7d0',
-            borderRadius: '6px',
-            color: '#166534',
-            marginBottom: '1rem',
-          }}
-        >
-          <CheckCircle2 size={16} />
+        <Callout tone="success" className="mb-4">
           <span>{actionSuccess}</span>
-        </div>
+        </Callout>
       )}
 
       {saveError && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            padding: '0.75rem 1rem',
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            borderRadius: '6px',
-            color: '#991b1b',
-            marginBottom: '1rem',
-          }}
+        <Callout
+          tone="danger"
+          className="mb-4"
+          icon={<AlertTriangle size={16} aria-hidden="true" />}
         >
-          <AlertTriangle size={16} />
           <span>{saveError}</span>
-        </div>
+        </Callout>
       )}
 
       {/* Main Segregation Cards per Item */}
-      <div style={{ display: 'grid', gap: '1.5rem' }}>
+      <div className="grid gap-6">
         {data.lines.map((line) => {
           const lineTotal = getLineTotal(line.gs_item_id);
           const isReconciled = lineTotal === line.received_qty;
@@ -298,55 +263,31 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
           const pendingVal = getAllocation(line.gs_item_id, 'PENDING_BP');
 
           return (
-            <div
+            <Card
+              as="div"
               key={line.gs_item_id}
               data-testid="rm-line"
               data-line-no={line.line_no}
-              style={{
-                backgroundColor: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: '8px',
-                padding: '1.25rem',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-              }}
+              className="p-5"
             >
               {/* Line Header */}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'flex-start',
-                  flexWrap: 'wrap',
-                  gap: '0.75rem',
-                  borderBottom: '1px solid #f1f5f9',
-                  paddingBottom: '0.75rem',
-                  marginBottom: '1rem',
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <span
-                      style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        backgroundColor: '#f1f5f9',
-                        padding: '0.15rem 0.4rem',
-                        borderRadius: '4px',
-                      }}
-                    >
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-xs bg-raised px-1.5 py-0.5 text-xs font-bold text-ink-800">
                       Line #{String(line.line_no)}
                     </span>
-                    <strong style={{ fontSize: '1rem', color: '#0f172a' }}>
+                    <strong className="break-words text-body text-ink-950">
                       {line.product_name}
                     </strong>
-                    <span style={{ fontSize: '0.8125rem', color: '#64748b' }}>
-                      ({line.product_code})
-                    </span>
+                    <span className="text-sm text-foreground-muted">({line.product_code})</span>
                   </div>
-                  <div style={{ fontSize: '0.8125rem', color: '#475569', marginTop: '0.25rem' }}>
+                  <div className="mt-1 text-sm text-ink-700">
                     Received Qty: <strong>{line.received_qty}</strong> &bull; Allowed Qty:{' '}
                     <strong>{line.allowed_qty}</strong> &bull; Rejected Qty:{' '}
-                    <strong style={{ color: line.not_allowed_qty > 0 ? '#b91c1c' : '#475569' }}>
+                    <strong
+                      className={line.not_allowed_qty > 0 ? 'text-danger-fg' : 'text-ink-700'}
+                    >
                       {line.not_allowed_qty}
                     </strong>
                   </div>
@@ -355,35 +296,29 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
                 {/* Inspection Rejection Banner & DEC-33 Override */}
                 {line.not_allowed_qty > 0 && (
                   <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                      backgroundColor: isUnlocked ? '#f0fdf4' : '#fffbeb',
-                      border: `1px solid ${isUnlocked ? '#bbf7d0' : '#fde68a'}`,
-                      borderRadius: '6px',
-                      padding: '0.4rem 0.75rem',
-                      fontSize: '0.8125rem',
-                    }}
+                    className={cn(
+                      'flex flex-wrap items-center gap-2 rounded-control border px-3 py-1.5 text-sm',
+                      isUnlocked
+                        ? 'border-success-border bg-success-soft'
+                        : 'border-warning-border bg-warning-soft',
+                    )}
                   >
                     {isUnlocked ? (
                       <>
-                        <Unlock size={14} color="#16a34a" />
-                        <span style={{ color: '#166534', fontWeight: 600 }}>
-                          RM Override Active
-                        </span>
+                        <Unlock size={14} aria-hidden="true" className="text-success" />
+                        <span className="font-semibold text-success-fg">RM Override Active</span>
                       </>
                     ) : (
                       <>
-                        <Lock size={14} color="#d97706" />
-                        <span style={{ color: '#b45309' }}>
+                        <Lock size={14} aria-hidden="true" className="text-warning" />
+                        <span className="text-warning-fg">
                           Locked: {line.not_allowed_qty} rejected at inspection
                         </span>
                         <Button
                           type="button"
                           variant="ghost"
                           size="sm"
-                          style={{ color: '#2a47f0', padding: '0.2rem 0.4rem', height: 'auto' }}
+                          className="text-brand-600"
                           onClick={() => {
                             setActiveOverrideItemId(line.gs_item_id);
                             setShowOverrideModal(true);
@@ -398,26 +333,12 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
               </div>
 
               {/* Inspection breakdown details */}
-              <div
-                style={{
-                  display: 'flex',
-                  gap: '0.5rem',
-                  flexWrap: 'wrap',
-                  marginBottom: '1rem',
-                  fontSize: '0.75rem',
-                  color: '#64748b',
-                }}
-              >
+              <div className="mb-4 flex flex-wrap gap-2 text-xs text-foreground-muted">
                 <span>Inspection allocations:</span>
                 {line.allocations.map((alloc) => (
                   <span
                     key={alloc.condition_code}
-                    style={{
-                      backgroundColor: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      padding: '0.15rem 0.4rem',
-                      borderRadius: '4px',
-                    }}
+                    className="rounded-xs border border-border bg-raised px-1.5 py-0.5"
                   >
                     {alloc.condition_label || alloc.condition_code}: <strong>{alloc.qty}</strong>
                   </span>
@@ -425,14 +346,7 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
               </div>
 
               {/* Action Steppers Grid (Mobile-first, 56px touch targets) */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                  gap: '1rem',
-                  marginBottom: '1rem',
-                }}
-              >
+              <div className="mb-4 grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">
                 {data.options.map((opt) => {
                   const val = getAllocation(line.gs_item_id, opt.code);
                   const isNotAllowedOpt = opt.code === 'NOT_ALLOWED';
@@ -441,38 +355,22 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
                   return (
                     <div
                       key={opt.code}
-                      style={{
-                        border: '1px solid #e2e8f0',
-                        borderRadius: '6px',
-                        padding: '0.75rem',
-                        backgroundColor: isLockedField ? '#f8fafc' : '#ffffff',
-                      }}
+                      className={cn(
+                        'rounded-control border border-border p-3',
+                        isLockedField ? 'bg-raised' : 'bg-surface',
+                      )}
                     >
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          marginBottom: '0.5rem',
-                        }}
-                      >
-                        <span style={{ fontWeight: 600, fontSize: '0.875rem' }}>{opt.label}</span>
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="text-sm font-semibold text-ink-900">{opt.label}</span>
                         {isLockedField && (
                           <span title="Locked from inspection rejection count">
-                            <Lock size={12} color="#94a3b8" />
+                            <Lock size={12} aria-hidden="true" className="text-foreground-muted" />
                           </span>
                         )}
                       </div>
 
                       {/* 56px Stepper */}
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '0.5rem',
-                        }}
-                      >
+                      <div className="flex items-center justify-between gap-2">
                         <button
                           type="button"
                           disabled={isLockedField || val <= 0}
@@ -480,30 +378,12 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
                             updateQty(line.gs_item_id, opt.code, -1);
                           }}
                           aria-label={`Decrease ${opt.label}`}
-                          style={{
-                            minWidth: '56px',
-                            minHeight: '48px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            backgroundColor: '#f1f5f9',
-                            border: '1px solid #cbd5e1',
-                            borderRadius: '6px',
-                            cursor: isLockedField || val <= 0 ? 'not-allowed' : 'pointer',
-                            opacity: isLockedField || val <= 0 ? 0.4 : 1,
-                          }}
+                          className={STEPPER_BTN}
                         >
-                          <Minus size={18} />
+                          <Minus size={18} aria-hidden="true" />
                         </button>
 
-                        <div
-                          style={{
-                            fontWeight: 700,
-                            fontSize: '1.25rem',
-                            minWidth: '40px',
-                            textAlign: 'center',
-                          }}
-                        >
+                        <div className="min-w-[40px] text-center text-xl font-bold tabular-nums text-ink-950">
                           {val}
                         </div>
 
@@ -514,23 +394,9 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
                             updateQty(line.gs_item_id, opt.code, 1);
                           }}
                           aria-label={`Increase ${opt.label}`}
-                          style={{
-                            minWidth: '56px',
-                            minHeight: '48px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            backgroundColor: '#f1f5f9',
-                            border: '1px solid #cbd5e1',
-                            borderRadius: '6px',
-                            cursor:
-                              isLockedField || lineTotal >= line.received_qty
-                                ? 'not-allowed'
-                                : 'pointer',
-                            opacity: isLockedField || lineTotal >= line.received_qty ? 0.4 : 1,
-                          }}
+                          className={STEPPER_BTN}
                         >
-                          <Plus size={18} />
+                          <Plus size={18} aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -540,28 +406,14 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
 
               {/* Pending Reason Input if PENDING_BP > 0 */}
               {pendingVal > 0 && (
-                <div
-                  style={{
-                    marginTop: '0.75rem',
-                    padding: '0.75rem',
-                    backgroundColor: '#faf5ff',
-                    border: '1px solid #e9d5ff',
-                    borderRadius: '6px',
-                  }}
-                >
+                <div className="mt-3 rounded-control border border-pending-border bg-pending-soft p-3">
                   <label
                     htmlFor={`pending-reason-${line.gs_item_id}`}
-                    style={{
-                      display: 'block',
-                      fontSize: '0.8125rem',
-                      fontWeight: 600,
-                      color: '#6b21a8',
-                      marginBottom: '0.25rem',
-                    }}
+                    className="mb-1 block text-sm font-semibold text-pending-fg"
                   >
                     Pendency (BP) Reason &mdash; {pendingVal} piece(s) held for technical review:
                   </label>
-                  <input
+                  <Input
                     id={`pending-reason-${line.gs_item_id}`}
                     type="text"
                     placeholder="e.g. Sent to Repair Team for internal diagnosis..."
@@ -573,36 +425,19 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
                         [line.gs_item_id]: val,
                       }));
                     }}
-                    style={{
-                      width: '100%',
-                      padding: '0.4rem 0.6rem',
-                      borderRadius: '4px',
-                      border: '1px solid #d8b4fe',
-                      fontSize: '0.8125rem',
-                    }}
                   />
                 </div>
               )}
 
               {/* Line Reconciliation Status */}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginTop: '0.75rem',
-                  paddingTop: '0.5rem',
-                  borderTop: '1px solid #f1f5f9',
-                  fontSize: '0.8125rem',
-                }}
-              >
-                <span style={{ color: '#64748b' }}>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-sm">
+                <span className="text-foreground-muted">
                   Line total: <strong>{lineTotal}</strong> of <strong>{line.received_qty}</strong>{' '}
                   allocated
                 </span>
                 {isReconciled ? (
                   <Badge variant="success">
-                    <CheckCircle2 size={12} style={{ marginRight: '0.25rem' }} /> Reconciled
+                    <CheckCircle2 size={12} aria-hidden="true" className="mr-1 inline" /> Reconciled
                   </Badge>
                 ) : lineTotal > line.received_qty ? (
                   <Badge variant="danger">Over-allocated by +{lineTotal - line.received_qty}</Badge>
@@ -612,193 +447,91 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
                   </Badge>
                 )}
               </div>
-            </div>
+            </Card>
           );
         })}
       </div>
 
-      {/* Override Rejection Modal (DEC-33) */}
-      {showOverrideModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-            padding: '1rem',
-          }}
-        >
-          <div
-            style={{
-              backgroundColor: '#fff',
-              borderRadius: '8px',
-              padding: '1.5rem',
-              maxWidth: '480px',
-              width: '100%',
-              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
-            }}
-          >
-            <h2 style={{ margin: '0 0 0.5rem 0', fontSize: '1.125rem', fontWeight: 700 }}>
-              Override Inspection Rejections
-            </h2>
-            <p style={{ fontSize: '0.875rem', color: '#475569', marginBottom: '1rem' }}>
-              Goods rejected by Inward Verification are locked to &quot;Not Allowed&quot;. As
-              Replacement Manager, you may unlock and reallocate them to allowed actions (Send New,
-              Send Repaired, CN) only by providing a documented commercial goodwill or policy
-              override reason.
-            </p>
-            <label
-              htmlFor="rm-override-reason"
-              style={{
-                display: 'block',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                marginBottom: '0.25rem',
+      {/* Override Rejection Modal (DEC-33). Escape / backdrop / X call the same handler as Cancel. */}
+      <Modal
+        isOpen={showOverrideModal}
+        onClose={closeOverrideModal}
+        title="Override Inspection Rejections"
+        footer={
+          <>
+            <Button type="button" variant="ghost" onClick={closeOverrideModal}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={overrideReason.trim().length < 5}
+              onClick={() => {
+                if (activeOverrideItemId) {
+                  setOverrideUnlocked((prev) => ({ ...prev, [activeOverrideItemId]: true }));
+                }
+                setShowOverrideModal(false);
               }}
             >
-              RM Override Reason (mandatory)
-            </label>
-            <textarea
-              id="rm-override-reason"
-              rows={3}
-              placeholder="e.g. Verified commercial goodwill approval from Director; allow CN replacement."
-              value={overrideReason}
-              onChange={(e) => {
-                setOverrideReason(e.target.value);
-              }}
-              style={{
-                width: '100%',
-                padding: '0.5rem',
-                borderRadius: '6px',
-                border: '1px solid #cbd5e1',
-                fontSize: '0.875rem',
-                marginBottom: '1rem',
-              }}
-            />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setShowOverrideModal(false);
-                  setActiveOverrideItemId(null);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                disabled={overrideReason.trim().length < 5}
-                onClick={() => {
-                  if (activeOverrideItemId) {
-                    setOverrideUnlocked((prev) => ({ ...prev, [activeOverrideItemId]: true }));
-                  }
-                  setShowOverrideModal(false);
-                }}
-              >
-                Confirm & Unlock
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+              Confirm & Unlock
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0 mb-4 text-sm text-ink-700">
+          Goods rejected by Inward Verification are locked to &quot;Not Allowed&quot;. As
+          Replacement Manager, you may unlock and reallocate them to allowed actions (Send New, Send
+          Repaired, CN) only by providing a documented commercial goodwill or policy override
+          reason.
+        </p>
+        <label
+          htmlFor="rm-override-reason"
+          className="mb-1 block text-sm font-semibold text-ink-900"
+        >
+          RM Override Reason (mandatory)
+        </label>
+        <Textarea
+          id="rm-override-reason"
+          rows={3}
+          placeholder="e.g. Verified commercial goodwill approval from Director; allow CN replacement."
+          value={overrideReason}
+          onChange={(e) => {
+            setOverrideReason(e.target.value);
+          }}
+        />
+      </Modal>
 
-      {/* History Drawer */}
-      {historyOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            zIndex: 1000,
-            display: 'flex',
-            justifyContent: 'flex-end',
-          }}
-          onClick={() => {
-            setHistoryOpen(false);
-          }}
-        >
-          <div
-            style={{
-              width: '100%',
-              maxWidth: '420px',
-              backgroundColor: '#fff',
-              height: '100%',
-              padding: '1.5rem',
-              overflowY: 'auto',
-              boxShadow: '-4px 0 12px rgba(0,0,0,0.15)',
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '1rem',
-              }}
-            >
-              <h2 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 700 }}>Revision History</h2>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setHistoryOpen(false);
-                }}
+      {/* History Drawer. The kit's Close (X) button, Escape and the backdrop all close it. */}
+      <Drawer
+        isOpen={historyOpen}
+        onClose={() => {
+          setHistoryOpen(false);
+        }}
+        title="Revision History"
+      >
+        {data.revision_history.length === 0 ? (
+          <p className="m-0 text-foreground-muted">No past revisions saved yet.</p>
+        ) : (
+          <div className="grid gap-4">
+            {data.revision_history.map((rev) => (
+              <div
+                key={rev.revision_no}
+                className="rounded-control border border-border bg-raised p-3"
               >
-                Close
-              </Button>
-            </div>
-            {data.revision_history.length === 0 ? (
-              <p style={{ color: '#64748b' }}>No past revisions saved yet.</p>
-            ) : (
-              <div style={{ display: 'grid', gap: '1rem' }}>
-                {data.revision_history.map((rev) => (
-                  <div
-                    key={rev.revision_no}
-                    style={{
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '6px',
-                      padding: '0.75rem',
-                      backgroundColor: '#f8fafc',
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>
-                      Revision #{String(rev.revision_no)}
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>
-                      By {rev.decided_by_name} on {new Date(rev.decided_at).toLocaleString()}
-                    </div>
-                    {rev.reason && (
-                      <div
-                        style={{
-                          fontSize: '0.8125rem',
-                          color: '#334155',
-                          marginTop: '0.35rem',
-                          fontStyle: 'italic',
-                        }}
-                      >
-                        &quot;{rev.reason}&quot;
-                      </div>
-                    )}
-                  </div>
-                ))}
+                <div className="text-sm font-semibold text-ink-900">
+                  Revision #{String(rev.revision_no)}
+                </div>
+                <div className="mt-1 text-xs text-foreground-muted">
+                  By {rev.decided_by_name} on {new Date(rev.decided_at).toLocaleString()}
+                </div>
+                {rev.reason && (
+                  <div className="mt-1.5 text-sm italic text-ink-800">&quot;{rev.reason}&quot;</div>
+                )}
               </div>
-            )}
+            ))}
           </div>
-        </div>
-      )}
+        )}
+      </Drawer>
 
       {/* Kit sticky bar (DEC-79): sits above the phone bottom navigation (--bottom-bar-h) and
           inside the content column on desktop; the fixed bar was covered by the bottom nav. */}
