@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ArrowLeft, Printer } from 'lucide-react';
 
+import { DocumentLayout } from '@/components/erp';
 import { Button, ErrorState, LoadingState } from '@/components/ui';
 import { toApiError, type ApiError } from '@/lib/api/client';
 import { formatDateTime, humanize } from '@/features/goods-slips/format';
@@ -73,18 +74,14 @@ export function TransferNotePrintPage({ transferId, onBack }: Props) {
     }
   };
   const toolbar = (
-    <div
-      className="no-print"
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        gap: '0.75rem',
-        flexWrap: 'wrap',
-        marginBottom: '1rem',
-      }}
-    >
-      <Button type="button" variant="ghost" onClick={onBack}>
-        <ArrowLeft size={16} aria-hidden="true" /> Transfer
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={onBack}
+        leftIcon={<ArrowLeft size={16} aria-hidden="true" />}
+      >
+        Transfer
       </Button>
       <Button
         type="button"
@@ -94,25 +91,24 @@ export function TransferNotePrintPage({ transferId, onBack }: Props) {
         onClick={() => {
           void print();
         }}
+        leftIcon={<Printer size={16} aria-hidden="true" />}
       >
-        <Printer size={16} aria-hidden="true" /> Print / Save as PDF
+        Print / Save as PDF
       </Button>
-    </div>
+    </>
   );
   if (error) {
     return (
-      <div className="page">
-        {toolbar}
+      <DocumentLayout toolbar={toolbar} sheetLabel="Transfer Note">
         <ErrorState error={error} onRetry={reload} title="Could not load the Transfer Note" />
-      </div>
+      </DocumentLayout>
     );
   }
   if (loading || !data) {
     return (
-      <div className="page">
-        {toolbar}
+      <DocumentLayout toolbar={toolbar} sheetLabel="Transfer Note">
         <LoadingState label="Preparing Transfer Note…" />
-      </div>
+      </DocumentLayout>
     );
   }
   const t = data.transfer;
@@ -127,80 +123,75 @@ export function TransferNotePrintPage({ transferId, onBack }: Props) {
     : [];
 
   return (
-    <div className="page">
-      {toolbar}
-      {printError ? <ErrorState error={printError} title="Print not logged" /> : null}
-      <article className="print-note" aria-label="Transfer Note">
-        {data.watermark ? (
-          <div
-            className="print-note__watermark"
-            data-watermark={data.watermark}
-            aria-hidden="true"
-          />
+    <DocumentLayout
+      toolbar={toolbar}
+      sheetLabel="Transfer Note"
+      sheetClassName="print-note"
+      notice={printError ? <ErrorState error={printError} title="Print not logged" /> : undefined}
+    >
+      {data.watermark ? (
+        <div className="print-note__watermark" data-watermark={data.watermark} aria-hidden="true" />
+      ) : null}
+      <header className="mb-4 text-center">
+        <h1 className="m-0 text-lg font-bold">{layoutText(layout.header_title)}</h1>
+        {layout.header_subtitle ? (
+          <p className="m-0 mt-1">{layoutText(layout.header_subtitle)}</p>
         ) : null}
-        <header style={{ textAlign: 'center', marginBottom: '1rem' }}>
-          <h1 style={{ fontSize: '1.125rem', margin: 0 }}>{layoutText(layout.header_title)}</h1>
-          {layout.header_subtitle ? (
-            <p style={{ margin: '0.25rem 0 0' }}>{layoutText(layout.header_subtitle)}</p>
-          ) : null}
-        </header>
-        {noteSections(layout).map((s) => (
-          <section key={s.id || s.title} style={{ marginBottom: '1rem' }}>
-            <h2 style={{ fontSize: '0.9375rem', margin: '0 0 0.5rem' }}>{s.title}</h2>
-            {s.id === 'lines' ? (
-              <div style={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label={s.title}>
-                <table className="print-note__table">
-                  <thead>
-                    <tr>
+      </header>
+      {noteSections(layout).map((s) => (
+        <section key={s.id || s.title} className="mb-4">
+          <h2 className="m-0 mb-2 text-[0.9375rem] font-semibold">{s.title}</h2>
+          {s.id === 'lines' ? (
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={s.title}>
+              <table className="print-note__table">
+                <thead>
+                  <tr>
+                    {s.fields.map((f) => (
+                      <th key={f} scope="col">
+                        {label(f)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {t.lines.map((l) => (
+                    <tr key={l.lot_id}>
                       {s.fields.map((f) => (
-                        <th key={f} scope="col">
-                          {label(f)}
-                        </th>
+                        <td key={f}>{lineValue(l, f)}</td>
                       ))}
                     </tr>
-                  </thead>
-                  <tbody>
-                    {t.lines.map((l) => (
-                      <tr key={l.lot_id}>
-                        {s.fields.map((f) => (
-                          <td key={f}>{lineValue(l, f)}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <dl className="kv">
-                {s.fields.map((f) => (
-                  <div key={f}>
-                    <dt>{label(f)}</dt>
-                    <dd>{headerValue(t, f) || '—'}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-          </section>
-        ))}
-        <div className="print-note__signatures">
-          {signatures.map((sig, i) => (
-            <div key={sig.label ?? String(i)} className="print-note__signature">
-              <span>{sig.label ?? ''}</span>
-              <span style={{ fontSize: '0.8125rem' }}>
-                {i === 0 ? (t.initiated_by_name ?? '') : (t.accepted_by_name ?? '')}
-              </span>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
-        </div>
-        {layout.footer_text ? (
-          <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '1rem' }}>
-            {layoutText(layout.footer_text)}
-          </p>
-        ) : null}
-        <p style={{ fontSize: '0.75rem', color: '#475569' }}>
-          Template v{String(data.template_version)} · print #{String(data.print_count)}
-        </p>
-      </article>
-    </div>
+          ) : (
+            <dl className="kv">
+              {s.fields.map((f) => (
+                <div key={f}>
+                  <dt>{label(f)}</dt>
+                  <dd>{headerValue(t, f) || '—'}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+      ))}
+      <div className="print-note__signatures">
+        {signatures.map((sig, i) => (
+          <div key={sig.label ?? String(i)} className="print-note__signature">
+            <span>{sig.label ?? ''}</span>
+            <span className="text-[0.8125rem]">
+              {i === 0 ? (t.initiated_by_name ?? '') : (t.accepted_by_name ?? '')}
+            </span>
+          </div>
+        ))}
+      </div>
+      {layout.footer_text ? (
+        <p className="mt-4 text-xs text-foreground-muted">{layoutText(layout.footer_text)}</p>
+      ) : null}
+      <p className="text-xs text-ink-700">
+        Template v{String(data.template_version)} · print #{String(data.print_count)}
+      </p>
+    </DocumentLayout>
   );
 }

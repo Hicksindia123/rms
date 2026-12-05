@@ -138,6 +138,24 @@
     padding: 0;
   }
 }
+/* DEC-79 Phase 4: a .print-note inside the Document archetype sheet (DocumentLayout) takes the
+   sheet's paper look on screen and stays edge to edge in print. */
+.doc-sheet.print-note {
+  border-radius: 4px;
+  padding: 1rem;
+}
+@media (min-width: 640px) {
+  .doc-sheet.print-note {
+    padding: 2.5rem;
+  }
+}
+@media print {
+  .doc-sheet.print-note {
+    border: none;
+    padding: 0;
+    box-shadow: none;
+  }
+}
 /* --- print layout: A4 landscape, header with branding, page numbers in the page margin ---- */
 .report-print__toolbar {
   display: flex;
