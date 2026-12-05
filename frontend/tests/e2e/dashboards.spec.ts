@@ -67,12 +67,13 @@ async function widgetsLoaded(page: Page, expected: number): Promise<void> {
 }
 
 for (const [label, email] of ROLE_USERS) {
-  test(`${label} lands on a role dashboard with every widget loaded`, async ({ browser }) => {
+  test(`${label} opens a role dashboard with every widget loaded`, async ({ browser }) => {
     const body = await api<DashboardBody>(email, 'GET', '/dashboard');
     expect(body.role, `${label} has a role`).not.toBeNull();
     expect(body.widgets.length, `${label} has widgets`).toBeGreaterThan(0);
 
-    const d = await asUser(browser, email, '/');
+    // Users land on My Work since AMD-22; the role dashboard is one click away at #/dashboard.
+    const d = await asUser(browser, email, '/dashboard');
     devices.push(d);
     const { page } = d;
     await page.evaluate(() => {

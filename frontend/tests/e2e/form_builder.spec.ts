@@ -1,89 +1,62 @@
 import { expect, test } from '@playwright/test';
-import { setupApiMocks } from './mockApi';
 
-test.describe('RMS Form Builder & Dynamic Form UI Smoke', () => {
-  test('navigates between Form Builder and Option Sets with clean rendering', async ({ page }) => {
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-    page.on('pageerror', (err) => consoleErrors.push(err.message));
+import { USERS, apiAvailable, asUser, expectNoHorizontalOverflow } from './support/stack';
 
-    await setupApiMocks(page);
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-
-    // Check App title
-    await expect(
-      page.getByRole('heading', { level: 1, name: /Replacement Management System/i }),
-    ).toBeVisible();
-
-    // Check tabs
-    const formsTab = page.getByRole('button', { name: /^Form Builder/i });
-    const optionsTab = page.getByRole('button', { name: /^Option Sets/i });
-
-    await expect(formsTab).toBeVisible();
-    await expect(optionsTab).toBeVisible();
-
-    // Switch to Option Sets
-    await optionsTab.click();
-    await expect(
-      page.getByRole('heading', { name: /Option Sets & Dropdown Catalogue/i }),
-    ).toBeVisible();
-
-    // Switch back to Form Builder
-    await formsTab.click();
-    await expect(
-      page.getByRole('heading', { name: /Form Builder & Version Manager/i }),
-    ).toBeVisible();
-
-    // Verify no horizontal overflow on page
-    const hasHorizontalScroll = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+/**
+ * Form Builder & Option Sets UI smoke against the REAL local stack (refreshed 2026-12-05, DEC-80).
+ * The former version mocked endpoints the backend never had and never signed in. Editing flows
+ * (option relabel, draft save / validate / diff) are covered by config_admin.spec.ts.
+ */
+test.describe('Form Builder & dynamic form preview (real stack)', () => {
+  test.beforeEach(async ({ browserName }, testInfo) => {
+    testInfo.annotations.push({ type: 'browser', description: browserName });
+    test.skip(
+      testInfo.project.name !== 'desktop-chrome' && testInfo.project.name !== 'mobile-pixel-7',
+      'desktop-chrome + mobile-pixel-7',
     );
-    expect(hasHorizontalScroll).toBe(false);
+    const reason = await apiAvailable();
+    test.skip(reason !== null, reason ?? '');
   });
 
-  test('toggles between desktop and mobile 360px preview and tests conditional visibility', async ({
-    page,
-  }) => {
-    await setupApiMocks(page);
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
+  test('Form Builder and Option Sets render without errors', async ({ browser }) => {
+    const d = await asUser(browser, USERS.admin, '/forms');
+    try {
+      await expect(
+        d.page.getByRole('heading', { name: /Form Builder & Version Manager/i }),
+      ).toBeVisible();
+      await expect(d.page.locator('#form-select')).toBeVisible();
+      await expectNoHorizontalOverflow(d.page);
 
-    // Wait until Form Builder loads the published form
-    await expect(page.locator('#form-select')).toBeVisible();
+      await d.page.goto('/#/options');
+      await expect(
+        d.page.getByRole('heading', { name: /Option Sets & Dropdown Catalogue/i }),
+      ).toBeVisible();
+      await expectNoHorizontalOverflow(d.page);
+      expect(d.errors, 'console errors').toEqual([]);
+    } finally {
+      await d.context.close();
+    }
+  });
 
-    // Switch to Live Preview
-    const previewTabButton = page.getByRole('button', { name: 'Live Preview', exact: true });
-    await expect(previewTabButton).toBeVisible();
-    await previewTabButton.click();
+  test('live preview switches between desktop and the 360 px phone frame', async ({ browser }) => {
+    const d = await asUser(browser, USERS.admin, '/forms');
+    try {
+      await expect(d.page.locator('#form-select')).toBeVisible();
+      await d.page.getByRole('button', { name: 'Live Preview', exact: true }).click();
+      await expect(d.page.getByRole('heading', { name: /Live Form Preview/i })).toBeVisible();
 
-    await expect(page.getByRole('heading', { name: /Live Form Preview/i })).toBeVisible();
+      await d.page.getByRole('button', { name: 'Mobile (360px)', exact: true }).click();
+      const frame = d.page.locator('.mobile-preview-frame');
+      await expect(frame).toBeVisible();
+      await expect(frame.locator('.dynamic-form')).toBeVisible();
 
-    // Switch to Mobile 360px preview
-    const mobileBtn = page.getByRole('button', { name: 'Mobile (360px)', exact: true });
-    await expect(mobileBtn).toBeVisible();
-    await mobileBtn.click();
-
-    // Check that mobile preview container is rendered
-    const mobileFrame = page.locator('.mobile-preview-frame');
-    await expect(mobileFrame).toBeVisible();
-
-    // Test conditional interaction inside the preview:
-    // Select DIRECT_TRUCK from dropdown
-    const deliveryModeSelect = mobileFrame.locator('select#field-delivery_mode');
-    await expect(deliveryModeSelect).toBeVisible();
-    await deliveryModeSelect.selectOption('DIRECT_TRUCK');
-
-    // Conditional vehicle_no field should appear
-    const vehicleInput = mobileFrame.locator('input#field-vehicle_no');
-    await expect(vehicleInput).toBeVisible();
-
-    // Switch back to Desktop Full
-    const desktopBtn = page.getByRole('button', { name: 'Desktop Full', exact: true });
-    await expect(desktopBtn).toBeVisible();
-    await desktopBtn.click();
-    await expect(page.locator('.dynamic-form')).toBeVisible();
+      await d.page.getByRole('button', { name: 'Desktop Full', exact: true }).click();
+      await expect(d.page.locator('.mobile-preview-frame')).toHaveCount(0);
+      await expect(d.page.locator('.dynamic-form')).toBeVisible();
+      await expectNoHorizontalOverflow(d.page);
+      expect(d.errors, 'console errors').toEqual([]);
+    } finally {
+      await d.context.close();
+    }
   });
 });

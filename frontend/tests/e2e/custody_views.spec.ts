@@ -124,7 +124,14 @@ test.describe('Custody screens responsive (P3-01)', () => {
       };
 
       const aman = await open(USERS.aman, `/gs/${gsId}/handover`);
-      await expect(aman.getByText('Pending (BP)')).toBeVisible();
+      // Held-back reason label comes from the ACTION library (DB config, rule e): "Pending (BP)"
+      // was relabelled "Pending"; match either so an admin relabel does not break the check.
+      await expect(
+        aman
+          .getByRole('region', { name: 'Held back' })
+          .getByText(/^Pending( \(BP\))?$/)
+          .first(),
+      ).toBeVisible();
       await expect(aman.getByText(/Display flicker/)).toBeVisible();
       await check(aman, 'handover', vp.label);
 
