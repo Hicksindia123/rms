@@ -202,6 +202,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted" />
               <input
                 type="text"
+                aria-label="Search stock"
                 placeholder="Search product code, name, GS..."
                 value={searchQuery}
                 onChange={(e) => {
@@ -247,6 +248,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
                     <th className="p-3 w-10 text-center">
                       <input
                         type="checkbox"
+                        aria-label="Select all lots"
                         checked={
                           filteredCandidates.length > 0 &&
                           filteredCandidates.every((c) => selectedLots[c.lot_id] !== undefined)
@@ -291,6 +293,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
                         <td className="p-3 text-center">
                           <input
                             type="checkbox"
+                            aria-label={`Select ${lot.product_name}${lot.gs_no ? ` (${lot.gs_no})` : ''}`}
                             checked={isSelected}
                             onChange={() => {
                               toggleSelectLot(lot);
@@ -326,6 +329,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
                           <input
                             type="number"
                             min={1}
+                            aria-label={`Issue quantity for ${lot.product_name}`}
                             max={lot.available_qty}
                             value={issueQty}
                             disabled={!isSelected}
@@ -354,6 +358,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
                   </div>
                   <input
                     type="text"
+                    aria-label="Issue notes"
                     placeholder="Issue notes / remarks (optional)..."
                     value={notes}
                     onChange={(e) => {
