@@ -200,7 +200,7 @@ export function RmCnDecisionPage({ gsId, onBack, onSubmitted }: Props) {
                 </Badge>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            <p className="text-xs sm:text-sm text-foreground-muted mt-0.5">
               Party: <span className="font-medium text-foreground">{prefill.party_name}</span> •
               Finalize commercial resolution per line
             </p>
@@ -210,8 +210,8 @@ export function RmCnDecisionPage({ gsId, onBack, onSubmitted }: Props) {
 
       {/* CSR Notice */}
       {prefill.is_csr && (
-        <div className="p-3.5 rounded-lg border border-sky-200 bg-sky-50 dark:bg-sky-950/20 dark:border-sky-800 text-sky-900 dark:text-sky-300 flex items-start gap-3">
-          <Info className="w-5 h-5 text-sky-600 mt-0.5 shrink-0" />
+        <div className="p-3.5 rounded-lg border border-info-border bg-info-soft text-info-fg flex items-start gap-3">
+          <Info className="w-5 h-5 text-info-fg mt-0.5 shrink-0" />
           <div className="text-xs sm:text-sm space-y-1">
             <div className="font-semibold">CSR Goods Slip Resolution</div>
             <p>
@@ -224,13 +224,13 @@ export function RmCnDecisionPage({ gsId, onBack, onSubmitted }: Props) {
 
       {/* Messages */}
       {error && (
-        <div className="p-3.5 rounded-lg border border-red-200 bg-red-50 text-red-800 dark:bg-red-950/20 dark:border-red-800 dark:text-red-300 flex items-start gap-2 text-sm">
+        <div className="p-3.5 rounded-lg border border-danger-border bg-danger-soft text-danger-fg flex items-start gap-2 text-sm">
           <XCircle className="w-4 h-4 mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
       )}
       {successMsg && (
-        <div className="p-3.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/20 dark:border-emerald-800 dark:text-emerald-300 flex items-start gap-2 text-sm">
+        <div className="p-3.5 rounded-lg border border-success-border bg-success-soft text-success-fg flex items-start gap-2 text-sm">
           <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
           <span>{successMsg}</span>
         </div>
@@ -239,7 +239,7 @@ export function RmCnDecisionPage({ gsId, onBack, onSubmitted }: Props) {
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
         {/* Item Cards */}
         <div className="space-y-4">
-          <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          <div className="text-xs font-bold uppercase tracking-wider text-foreground-muted">
             Line Items Decision
           </div>
 
@@ -256,8 +256,8 @@ export function RmCnDecisionPage({ gsId, onBack, onSubmitted }: Props) {
                 key={`${line.gs_item_id}-${line.planned_action_code}`}
                 className={`p-4 rounded-xl border transition-all ${
                   isLineDivergent
-                    ? 'border-amber-300 bg-amber-50/30 dark:border-amber-700/50 dark:bg-amber-950/10'
-                    : 'border-border bg-card'
+                    ? 'border-warning-border bg-warning-soft/30'
+                    : 'border-border bg-surface'
                 } shadow-sm space-y-4`}
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -266,13 +266,13 @@ export function RmCnDecisionPage({ gsId, onBack, onSubmitted }: Props) {
                       <Package className="w-4 h-4 text-primary" />
                       {line.item_name}
                     </div>
-                    <div className="text-xs text-muted-foreground font-mono">
+                    <div className="text-xs text-foreground-muted font-mono">
                       SKU: {line.sku || 'N/A'} • Received: {line.received_qty} pcs
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground">Planned Action:</span>
+                    <span className="text-xs text-foreground-muted">Planned Action:</span>
                     <Badge variant="neutral" className="text-xs font-medium">
                       {line.planned_action_name || line.planned_action_code} (
                       {line.planned_action_qty} pcs)
@@ -289,27 +289,25 @@ export function RmCnDecisionPage({ gsId, onBack, onSubmitted }: Props) {
                     }}
                     className={`flex items-center justify-between p-3 rounded-lg border text-left transition-all ${
                       line.decision === 'ALLOW_CN'
-                        ? 'border-emerald-500 bg-emerald-50 text-emerald-950 ring-2 ring-emerald-400 dark:bg-emerald-950/30 dark:text-emerald-100'
-                        : 'border-border bg-background hover:bg-muted text-foreground'
+                        ? 'border-success bg-success-soft text-success-fg ring-2 ring-success'
+                        : 'border-border bg-background hover:bg-raised text-foreground'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
                       <FileCheck2
                         className={`w-5 h-5 ${
-                          line.decision === 'ALLOW_CN'
-                            ? 'text-emerald-600'
-                            : 'text-muted-foreground'
+                          line.decision === 'ALLOW_CN' ? 'text-success-fg' : 'text-foreground-muted'
                         }`}
                       />
                       <div>
                         <div className="font-semibold text-sm">Allow Credit Note</div>
-                        <div className="text-xs text-muted-foreground">
+                        <div className="text-xs text-foreground-muted">
                           Commercial credit note authorized
                         </div>
                       </div>
                     </div>
                     {line.decision === 'ALLOW_CN' && (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <CheckCircle2 className="w-4 h-4 text-success-fg" />
                     )}
                   </button>
 
@@ -320,27 +318,27 @@ export function RmCnDecisionPage({ gsId, onBack, onSubmitted }: Props) {
                     }}
                     className={`flex items-center justify-between p-3 rounded-lg border text-left transition-all ${
                       line.decision === 'DENY_CN_SEND_REPLACEMENT'
-                        ? 'border-indigo-500 bg-indigo-50 text-indigo-950 ring-2 ring-indigo-400 dark:bg-indigo-950/30 dark:text-indigo-100'
-                        : 'border-border bg-background hover:bg-muted text-foreground'
+                        ? 'border-brand-500 bg-brand-50 text-brand-950 ring-2 ring-brand-400'
+                        : 'border-border bg-background hover:bg-raised text-foreground'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
                       <Send
                         className={`w-5 h-5 ${
                           line.decision === 'DENY_CN_SEND_REPLACEMENT'
-                            ? 'text-indigo-600'
-                            : 'text-muted-foreground'
+                            ? 'text-brand-600'
+                            : 'text-foreground-muted'
                         }`}
                       />
                       <div>
                         <div className="font-semibold text-sm">Send Replacement</div>
-                        <div className="text-xs text-muted-foreground">
+                        <div className="text-xs text-foreground-muted">
                           Deny CN, fulfill via dispatch
                         </div>
                       </div>
                     </div>
                     {line.decision === 'DENY_CN_SEND_REPLACEMENT' && (
-                      <CheckCircle2 className="w-4 h-4 text-indigo-600" />
+                      <CheckCircle2 className="w-4 h-4 text-brand-600" />
                     )}
                   </button>
                 </div>
@@ -349,7 +347,7 @@ export function RmCnDecisionPage({ gsId, onBack, onSubmitted }: Props) {
                 <div className="flex items-center justify-between pt-2 border-t text-sm">
                   <label
                     htmlFor={`qty-${line.gs_item_id}-${line.planned_action_code}`}
-                    className="text-xs font-medium text-muted-foreground"
+                    className="text-xs font-medium text-foreground-muted"
                   >
                     Authorized Quantity:
                   </label>
@@ -365,13 +363,13 @@ export function RmCnDecisionPage({ gsId, onBack, onSubmitted }: Props) {
                       }}
                       className="w-20 px-2 py-1 text-right font-mono text-sm border rounded bg-background text-foreground"
                     />
-                    <span className="text-xs text-muted-foreground">/ {line.received_qty} pcs</span>
+                    <span className="text-xs text-foreground-muted">/ {line.received_qty} pcs</span>
                   </div>
                 </div>
 
                 {/* Individual Line Divergence Warning */}
                 {isLineDivergent && (
-                  <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 p-2 rounded">
+                  <div className="flex items-center gap-2 text-xs text-warning-fg bg-warning-soft p-2 rounded">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                     <span>
                       Diverges from planned RM action ({line.planned_action_name}). Deviation reason
@@ -386,12 +384,12 @@ export function RmCnDecisionPage({ gsId, onBack, onSubmitted }: Props) {
 
         {/* Global Deviation Section */}
         {hasDeviation && (
-          <div className="p-4 rounded-xl border border-amber-300 bg-amber-50/70 dark:bg-amber-950/20 dark:border-amber-800 space-y-3">
-            <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-semibold text-sm">
-              <AlertTriangle className="w-4 h-4 text-amber-600" />
+          <div className="p-4 rounded-xl border border-warning-border bg-warning-soft/70 space-y-3">
+            <div className="flex items-center gap-2 text-warning-fg font-semibold text-sm">
+              <AlertTriangle className="w-4 h-4 text-warning-fg" />
               Deviation Reason Required
             </div>
-            <p className="text-xs text-amber-800 dark:text-amber-300">
+            <p className="text-xs text-warning-fg">
               One or more items diverge from the planned RM action. Please provide a clear
               commercial or technical justification for this change.
             </p>
@@ -403,7 +401,7 @@ export function RmCnDecisionPage({ gsId, onBack, onSubmitted }: Props) {
                 setDeviationReason(e.target.value);
               }}
               placeholder="e.g. Technical servicing revealed unrepairable PCB damage; converting Send Repaired plan to Allow Credit Note upon customer agreement."
-              className="w-full text-sm p-2.5 rounded-lg border border-amber-300 bg-background text-foreground focus:ring-2 focus:ring-amber-500"
+              className="w-full text-sm p-2.5 rounded-lg border border-warning-border bg-background text-foreground focus:ring-2 focus:ring-warning"
             />
           </div>
         )}

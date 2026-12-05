@@ -146,10 +146,7 @@ export function DispatchSlipsPage({ onOpenGs }: Props) {
       </div>
 
       {notice ? (
-        <p
-          role="status"
-          className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
-        >
+        <p role="status" className="mt-3 rounded-lg bg-success-soft p-3 text-sm text-success-fg">
           {notice}
         </p>
       ) : null}
@@ -183,10 +180,7 @@ export function DispatchSlipsPage({ onOpenGs }: Props) {
         ) : (
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {slips.map((s) => (
-              <li
-                key={s.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-              >
+              <li key={s.id} className="rounded-xl border border-border bg-white p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="m-0 flex flex-wrap items-center gap-2 font-semibold">
@@ -198,7 +192,7 @@ export function DispatchSlipsPage({ onOpenGs }: Props) {
                     <p className="m-0 text-sm">
                       <button
                         type="button"
-                        className="min-h-[44px] border-0 bg-transparent p-0 text-left text-sky-700 underline dark:text-sky-300"
+                        className="min-h-[44px] border-0 bg-transparent p-0 text-left text-info-fg underline"
                         onClick={() => {
                           onOpenGs(s.gs_id);
                         }}
@@ -207,13 +201,13 @@ export function DispatchSlipsPage({ onOpenGs }: Props) {
                       </button>
                       {s.party_name ? ` · ${s.party_name}` : ''}
                     </p>
-                    <p className="m-0 text-xs text-slate-500">
+                    <p className="m-0 text-xs text-foreground-muted">
                       {s.ac_slip_no} v{s.ac_version_no} · generated {formatDateTime(s.generated_at)}
                       {s.generated_by_name ? ` · ${s.generated_by_name}` : ''} · printed{' '}
                       {s.print_count}×
                     </p>
                     {s.status === 'DISPATCHED' ? (
-                      <p className="m-0 text-xs text-slate-500">
+                      <p className="m-0 text-xs text-foreground-muted">
                         Dispatched {formatDate(s.dispatch_date)} via {s.transporter}
                         {s.docket_no ? ` · docket ${s.docket_no}` : ''}
                         {s.vehicle_no ? ` · vehicle ${s.vehicle_no}` : ''}
@@ -254,13 +248,13 @@ export function DispatchSlipsPage({ onOpenGs }: Props) {
                   {s.lines.map((ln) => (
                     <li
                       key={ln.id}
-                      className="flex flex-wrap justify-between gap-x-3 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/50"
+                      className="flex flex-wrap justify-between gap-x-3 rounded-lg bg-ink-50 px-3 py-2"
                     >
                       <span className="min-w-0" style={{ wordBreak: 'break-word' }}>
                         #{ln.line_no} {ln.product_name}
                         {ln.condition_label ? ` · ${ln.condition_label}` : ''} · {ln.action_label}
                       </span>
-                      <span className="text-xs text-slate-600 dark:text-slate-300">
+                      <span className="text-xs text-ink-600">
                         {ln.qty} pc(s) · Challan {ln.challan_no} ({formatDate(ln.challan_date)})
                       </span>
                     </li>
@@ -381,7 +375,7 @@ export function DispatchSlipsPage({ onOpenGs }: Props) {
             />
           </div>
           {formIssue ? (
-            <p className="m-0 text-xs text-amber-700 dark:text-amber-300" role="status">
+            <p className="m-0 text-xs text-warning-fg" role="status">
               {formIssue}
             </p>
           ) : null}

@@ -218,7 +218,7 @@ export function FinalActionsPage({ gsId, onBack }: Props) {
 
       {round > 1 && !data.is_finalised ? (
         <div
-          className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+          className="mt-3 rounded-xl border border-warning-border bg-warning-soft p-4 text-sm text-warning-fg"
           role="status"
         >
           <p className="m-0 font-semibold">
@@ -245,7 +245,7 @@ export function FinalActionsPage({ gsId, onBack }: Props) {
 
       {data.current_slip ? (
         <div
-          className="mt-3 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+          className="mt-3 flex flex-col gap-3 rounded-xl border border-success-border bg-success-soft p-4 text-sm text-success-fg sm:flex-row sm:items-center sm:justify-between"
           role="status"
         >
           <div className="flex items-start gap-2">
@@ -294,10 +294,7 @@ export function FinalActionsPage({ gsId, onBack }: Props) {
       ) : null}
 
       {notice ? (
-        <p
-          role="status"
-          className="mt-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950/40 dark:text-sky-200"
-        >
+        <p role="status" className="mt-3 rounded-lg bg-info-soft p-3 text-sm text-info-fg">
           {notice}
         </p>
       ) : null}
@@ -308,8 +305,8 @@ export function FinalActionsPage({ gsId, onBack }: Props) {
       ) : null}
 
       {revising ? (
-        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/40">
-          <p className="m-0 flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-200">
+        <div className="mt-3 rounded-xl border border-warning-border bg-warning-soft p-4">
+          <p className="m-0 flex items-center gap-2 text-sm font-semibold text-warning-fg">
             <AlertTriangle size={16} aria-hidden="true" /> Revising finalised actions supersedes{' '}
             {data.current_slip?.slip_no} v{data.current_slip?.version_no}. Accounts is notified.
           </p>
@@ -329,7 +326,7 @@ export function FinalActionsPage({ gsId, onBack }: Props) {
       ) : null}
 
       {data.lines.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-500">
+        <p className="mt-4 text-sm text-foreground-muted">
           {round > 1 ? 'No pieces are waiting in Pending.' : 'This goods slip has no item lines.'}
         </p>
       ) : (
@@ -348,8 +345,8 @@ export function FinalActionsPage({ gsId, onBack }: Props) {
       )}
 
       {data.on_final_action_flow && data.can_edit ? (
-        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] mt-4 flex flex-col gap-2 border-t border-slate-200 bg-white/95 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-950/95">
-          <p className="m-0 text-xs text-slate-500">
+        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] mt-4 flex flex-col gap-2 border-t border-border bg-white/95 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="m-0 text-xs text-foreground-muted">
             {locked
               ? 'Actions are finalised. Use Revise to change them.'
               : balanced
@@ -384,7 +381,10 @@ export function FinalActionsPage({ gsId, onBack }: Props) {
       ) : null}
 
       {!data.is_finalised && data.finalise_blockers.length > 0 && data.can_edit ? (
-        <ul className="mt-2 list-disc pl-5 text-xs text-slate-500" aria-label="Before finalising">
+        <ul
+          className="mt-2 list-disc pl-5 text-xs text-foreground-muted"
+          aria-label="Before finalising"
+        >
           {data.finalise_blockers.map((b) => (
             <li key={b}>{b}</li>
           ))}
@@ -408,10 +408,7 @@ export function FinalActionsPage({ gsId, onBack }: Props) {
           {showHistory ? (
             <ol className="mt-2 flex flex-col gap-2">
               {data.revisions.map((r) => (
-                <li
-                  key={r.revision_no}
-                  className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800"
-                >
+                <li key={r.revision_no} className="rounded-lg border border-border p-3 text-sm">
                   <p className="m-0 font-semibold">
                     Revision {r.revision_no}
                     {(r.round_no ?? 1) > 1 ? ` (round ${String(r.round_no)})` : ''} ·{' '}
@@ -419,7 +416,7 @@ export function FinalActionsPage({ gsId, onBack }: Props) {
                     {r.decided_by_name ? ` · ${r.decided_by_name}` : ''}
                   </p>
                   {r.reason ? (
-                    <p className="m-0 text-xs text-slate-500">Reason: {r.reason}</p>
+                    <p className="m-0 text-xs text-foreground-muted">Reason: {r.reason}</p>
                   ) : null}
                   <p className="m-0 mt-1 text-xs">
                     {r.lines
@@ -506,7 +503,7 @@ function LineCard({
   );
   return (
     <article
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      className="rounded-xl border border-border bg-white p-4 shadow-sm"
       aria-label={`Line ${String(line.line_no)}`}
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -515,7 +512,7 @@ function LineCard({
             #{line.line_no} {line.product_name}
           </p>
           {line.product_code ? (
-            <p className="m-0 text-xs text-slate-500">{line.product_code}</p>
+            <p className="m-0 text-xs text-foreground-muted">{line.product_code}</p>
           ) : null}
         </div>
         <Badge variant={balanced ? 'success' : 'warning'}>
@@ -524,23 +521,23 @@ function LineCard({
       </header>
 
       <dl className="mt-2 grid grid-cols-3 gap-2 text-center text-xs">
-        <div className="rounded-lg bg-slate-50 p-2 dark:bg-slate-800/50">
-          <dt className="text-slate-500">Counted</dt>
+        <div className="rounded-lg bg-ink-50 p-2">
+          <dt className="text-foreground-muted">Counted</dt>
           <dd className="m-0 font-bold">{line.counted_qty}</dd>
         </div>
-        <div className="rounded-lg bg-amber-50 p-2 dark:bg-amber-950/30">
-          <dt className="text-amber-700 dark:text-amber-300">At dept</dt>
+        <div className="rounded-lg bg-warning-soft p-2">
+          <dt className="text-warning-fg">At dept</dt>
           <dd className="m-0 font-bold">{line.at_departments_qty}</dd>
         </div>
-        <div className="rounded-lg bg-sky-50 p-2 dark:bg-sky-950/30">
-          <dt className="text-sky-700 dark:text-sky-300">{reaction ? 'Pending' : 'Available'}</dt>
+        <div className="rounded-lg bg-info-soft p-2">
+          <dt className="text-info-fg">{reaction ? 'Pending' : 'Available'}</dt>
           <dd className="m-0 font-bold">{line.available_qty}</dd>
         </div>
       </dl>
 
       {line.outcomes.length > 0 ? (
         <p className="mt-2 flex flex-wrap gap-1 text-xs">
-          <span className="text-slate-500">Back from departments:</span>
+          <span className="text-foreground-muted">Back from departments:</span>
           {line.outcomes.map((o) => (
             <Badge key={o.outcome_code} variant={o.is_wastage ? 'danger' : 'info'}>
               {o.outcome_label} {o.qty}
@@ -551,7 +548,7 @@ function LineCard({
 
       {(line.current_conditions ?? []).some((c) => c.current_qty > 0) ? (
         <p className="mt-2 flex flex-wrap gap-1 text-xs">
-          <span className="text-slate-500">Current condition:</span>
+          <span className="text-foreground-muted">Current condition:</span>
           {(line.current_conditions ?? [])
             .filter((c) => c.current_qty > 0)
             .map((c) => (
@@ -564,7 +561,7 @@ function LineCard({
       ) : null}
 
       {line.allowed_actions.length === 0 && line.current_actions.length === 0 ? (
-        <p className="mt-3 text-sm text-rose-700">
+        <p className="mt-3 text-sm text-danger-fg">
           No actions are configured for this product (Admin → Item Field Profiles).
         </p>
       ) : (
@@ -612,9 +609,7 @@ function GroupInputs({
   ];
   return (
     <section
-      className={
-        single ? 'mt-3' : 'mt-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700'
-      }
+      className={single ? 'mt-3' : 'mt-3 rounded-lg border border-border p-3'}
       aria-label={single ? undefined : `Line ${String(line.line_no)}${where}`}
     >
       {!single ? (
@@ -634,12 +629,12 @@ function GroupInputs({
             <label
               key={c.code}
               htmlFor={id}
-              className="flex min-h-[44px] items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-1 text-sm dark:border-slate-700"
+              className="flex min-h-[44px] items-center justify-between gap-2 rounded-lg border border-border px-3 py-1 text-sm"
             >
               <span className="min-w-0">
                 {c.label}
                 {!c.allowed ? (
-                  <span className="block text-xs text-rose-600">No longer in the profile</span>
+                  <span className="block text-xs text-danger-fg">No longer in the profile</span>
                 ) : null}
               </span>
               <input
@@ -648,7 +643,7 @@ function GroupInputs({
                 inputMode="numeric"
                 pattern="[0-9]*"
                 aria-label={`${c.label} qty, line ${String(line.line_no)}${where}`}
-                className="h-11 w-20 rounded-md border border-slate-300 bg-white px-2 text-right text-base dark:border-slate-600 dark:bg-slate-800"
+                className="h-11 w-20 rounded-md border border-border-strong bg-white px-2 text-right text-base"
                 value={String(row[c.code] ?? 0)}
                 disabled={!editable || (!c.allowed && (row[c.code] ?? 0) === 0)}
                 onFocus={(e) => {
@@ -663,7 +658,7 @@ function GroupInputs({
         })}
       </div>
       {issue && editable ? (
-        <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300" role="status">
+        <p className="mt-2 text-xs font-medium text-warning-fg" role="status">
           {issue}
         </p>
       ) : null}
@@ -688,7 +683,7 @@ function SlipVersions({
         Replacement Slip – A/c Actions
       </h2>
       {slips.length === 0 ? (
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-foreground-muted">
           No slip yet. It is generated when the actions are finalised.
         </p>
       ) : (
@@ -696,7 +691,7 @@ function SlipVersions({
           {slips.map((s) => (
             <li
               key={s.id}
-              className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3 text-sm sm:flex-row sm:items-center sm:justify-between dark:border-slate-800"
+              className="flex flex-col gap-2 rounded-lg border border-border p-3 text-sm sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
                 <p className="m-0 flex flex-wrap items-center gap-2 font-semibold">
@@ -709,7 +704,7 @@ function SlipVersions({
                   ) : null}
                   {s.is_completed ? <Badge variant="info">Accounts completed</Badge> : null}
                 </p>
-                <p className="m-0 text-xs text-slate-500">
+                <p className="m-0 text-xs text-foreground-muted">
                   {formatDateTime(s.finalised_at)}
                   {s.finalised_by_name ? ` · ${s.finalised_by_name}` : ''} · revision{' '}
                   {s.revision_no} · {s.total_qty} pc(s) · printed {s.print_count}×
@@ -718,7 +713,9 @@ function SlipVersions({
                   {s.action_totals.map((t) => `${t.action_label} ${String(t.qty)}`).join(' · ')}
                 </p>
                 {s.supersede_reason ? (
-                  <p className="m-0 text-xs text-slate-500">Superseded: {s.supersede_reason}</p>
+                  <p className="m-0 text-xs text-foreground-muted">
+                    Superseded: {s.supersede_reason}
+                  </p>
                 ) : null}
               </div>
               {canPrint ? (

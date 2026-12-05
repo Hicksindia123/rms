@@ -74,13 +74,13 @@ export function DispatchQueuePage() {
             <Truck className="w-6 h-6 text-primary" />
             Replacement Dispatch Queue
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+          <p className="text-xs sm:text-sm text-foreground-muted mt-0.5">
             Dispatch fresh replacements (SEND_NEW) and serviced stock (SEND_REPAIRED) to dealers.
           </p>
         </div>
 
         {/* Tab switchers */}
-        <div className="flex items-center gap-2 bg-muted p-1 rounded-lg">
+        <div className="flex items-center gap-2 bg-raised p-1 rounded-lg">
           <Button
             variant={activeTab === 'queue' ? 'primary' : 'ghost'}
             size="sm"
@@ -106,9 +106,9 @@ export function DispatchQueuePage() {
 
       {/* Success banner */}
       {successMsg && (
-        <div className="p-4 rounded-lg bg-emerald-50/70 border border-emerald-200 text-emerald-900 dark:bg-emerald-950/20 dark:border-emerald-900/50 dark:text-emerald-300 flex items-center justify-between">
+        <div className="p-4 rounded-lg bg-success-soft/70 border border-success-border text-success-fg flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="w-5 h-5 text-success-fg" />
             <span className="text-sm font-medium">{successMsg}</span>
           </div>
           <Button
@@ -131,7 +131,7 @@ export function DispatchQueuePage() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <div className="relative flex-1 sm:w-64">
-                <Search className="w-4 h-4 absolute left-3 top-2.5 text-muted-foreground" />
+                <Search className="w-4 h-4 absolute left-3 top-2.5 text-foreground-muted" />
                 <input
                   type="text"
                   placeholder="Search GS, dealer, product..."
@@ -139,12 +139,12 @@ export function DispatchQueuePage() {
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
                   }}
-                  className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded-md border border-input bg-background"
+                  className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded-md border border-border-strong bg-background"
                 />
               </div>
 
               {/* Type filter */}
-              <div className="flex items-center gap-1 bg-muted p-0.5 rounded-md">
+              <div className="flex items-center gap-1 bg-raised p-0.5 rounded-md">
                 {(['ALL', 'SEND_NEW', 'SEND_REPAIRED'] as const).map((t) => (
                   <Button
                     key={t}
@@ -176,27 +176,27 @@ export function DispatchQueuePage() {
               onRetry={reloadQueue}
             />
           ) : filteredQueue.length === 0 ? (
-            <div className="p-12 text-center border rounded-lg bg-card text-muted-foreground space-y-2">
-              <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-500 stroke-1" />
+            <div className="p-12 text-center border rounded-lg bg-surface text-foreground-muted space-y-2">
+              <CheckCircle2 className="w-10 h-10 mx-auto text-success-fg stroke-1" />
               <div className="font-semibold text-foreground">No Pending Replacements in Queue</div>
               <p className="text-xs max-w-sm mx-auto">
                 All planned replacement actions for open goods slips have been fully dispatched.
               </p>
             </div>
           ) : (
-            <div className="border rounded-lg overflow-hidden bg-card shadow-sm">
+            <div className="border rounded-lg overflow-hidden bg-surface shadow-sm">
               <table className="w-full text-left text-xs sm:text-sm border-collapse">
                 <thead>
-                  <tr className="bg-muted/50 border-b">
-                    <th className="p-3 font-semibold text-muted-foreground">Goods Slip / Party</th>
-                    <th className="p-3 font-semibold text-muted-foreground">Product</th>
-                    <th className="p-3 font-semibold text-muted-foreground">Action Type</th>
-                    <th className="p-3 font-semibold text-muted-foreground text-center">Planned</th>
-                    <th className="p-3 font-semibold text-muted-foreground text-center">
+                  <tr className="bg-raised/50 border-b">
+                    <th className="p-3 font-semibold text-foreground-muted">Goods Slip / Party</th>
+                    <th className="p-3 font-semibold text-foreground-muted">Product</th>
+                    <th className="p-3 font-semibold text-foreground-muted">Action Type</th>
+                    <th className="p-3 font-semibold text-foreground-muted text-center">Planned</th>
+                    <th className="p-3 font-semibold text-foreground-muted text-center">
                       Dispatched
                     </th>
-                    <th className="p-3 font-semibold text-muted-foreground text-center">Pending</th>
-                    <th className="p-3 font-semibold text-muted-foreground text-right w-28">
+                    <th className="p-3 font-semibold text-foreground-muted text-center">Pending</th>
+                    <th className="p-3 font-semibold text-foreground-muted text-right w-28">
                       Action
                     </th>
                   </tr>
@@ -207,15 +207,15 @@ export function DispatchQueuePage() {
                     return (
                       <tr
                         key={`${item.gs_item_id}:${item.action_code}`}
-                        className="hover:bg-muted/10 transition-colors"
+                        className="hover:bg-raised/10 transition-colors"
                       >
                         <td className="p-3">
                           <div className="font-mono font-bold text-foreground">{item.gs_no}</div>
-                          <div className="text-xs text-muted-foreground">{item.party_name}</div>
+                          <div className="text-xs text-foreground-muted">{item.party_name}</div>
                         </td>
                         <td className="p-3">
                           <div className="font-medium text-foreground">{item.product_name}</div>
-                          <div className="font-mono text-xs text-muted-foreground">
+                          <div className="font-mono text-xs text-foreground-muted">
                             {item.product_code}
                           </div>
                         </td>
@@ -227,7 +227,7 @@ export function DispatchQueuePage() {
                             {item.action_code}
                           </Badge>
                           {isRepaired && (
-                            <div className="text-[10px] text-muted-foreground mt-0.5">
+                            <div className="text-[10px] text-foreground-muted mt-0.5">
                               Repaired Stock:{' '}
                               <strong className="text-foreground">
                                 {item.available_repaired_qty}
@@ -237,7 +237,7 @@ export function DispatchQueuePage() {
                           )}
                         </td>
                         <td className="p-3 text-center font-mono">{item.planned_qty}</td>
-                        <td className="p-3 text-center font-mono text-muted-foreground">
+                        <td className="p-3 text-center font-mono text-foreground-muted">
                           {item.dispatched_qty}
                         </td>
                         <td className="p-3 text-center font-mono font-bold text-primary">
@@ -269,7 +269,7 @@ export function DispatchQueuePage() {
       {activeTab === 'register' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
+            <h2 className="text-sm font-semibold text-foreground-muted uppercase tracking-wider">
               Dispatched Replacement Register
             </h2>
             <Button
@@ -292,37 +292,37 @@ export function DispatchQueuePage() {
               onRetry={reloadRegister}
             />
           ) : !dispatchRegister || dispatchRegister.length === 0 ? (
-            <div className="p-12 text-center border rounded-lg bg-card text-muted-foreground">
+            <div className="p-12 text-center border rounded-lg bg-surface text-foreground-muted">
               No replacements dispatched yet.
             </div>
           ) : (
-            <div className="border rounded-lg overflow-hidden bg-card shadow-sm">
+            <div className="border rounded-lg overflow-hidden bg-surface shadow-sm">
               <table className="w-full text-left text-xs sm:text-sm border-collapse">
                 <thead>
-                  <tr className="bg-muted/50 border-b">
-                    <th className="p-3 font-semibold text-muted-foreground">Dispatch No</th>
-                    <th className="p-3 font-semibold text-muted-foreground">Date</th>
-                    <th className="p-3 font-semibold text-muted-foreground">Goods Slip / Party</th>
-                    <th className="p-3 font-semibold text-muted-foreground">Type</th>
-                    <th className="p-3 font-semibold text-muted-foreground">
+                  <tr className="bg-raised/50 border-b">
+                    <th className="p-3 font-semibold text-foreground-muted">Dispatch No</th>
+                    <th className="p-3 font-semibold text-foreground-muted">Date</th>
+                    <th className="p-3 font-semibold text-foreground-muted">Goods Slip / Party</th>
+                    <th className="p-3 font-semibold text-foreground-muted">Type</th>
+                    <th className="p-3 font-semibold text-foreground-muted">
                       Transporter & Docket
                     </th>
-                    <th className="p-3 font-semibold text-muted-foreground text-right">
+                    <th className="p-3 font-semibold text-foreground-muted text-right">
                       Total Pcs
                     </th>
-                    <th className="p-3 font-semibold text-muted-foreground">Dispatched By</th>
+                    <th className="p-3 font-semibold text-foreground-muted">Dispatched By</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {dispatchRegister.map((d) => (
-                    <tr key={d.id} className="hover:bg-muted/10 transition-colors">
+                    <tr key={d.id} className="hover:bg-raised/10 transition-colors">
                       <td className="p-3 font-mono font-bold text-foreground">{d.dispatch_no}</td>
-                      <td className="p-3 text-muted-foreground">
+                      <td className="p-3 text-foreground-muted">
                         {new Date(d.dispatched_at).toLocaleDateString()}
                       </td>
                       <td className="p-3">
                         <div className="font-mono text-foreground font-medium">{d.gs_no}</div>
-                        <div className="text-xs text-muted-foreground">{d.party_name}</div>
+                        <div className="text-xs text-foreground-muted">{d.party_name}</div>
                       </td>
                       <td className="p-3">
                         <Badge
@@ -335,13 +335,13 @@ export function DispatchQueuePage() {
                       <td className="p-3">
                         <div className="font-medium text-foreground">{d.transporter}</div>
                         {d.docket_no && (
-                          <div className="text-xs font-mono text-muted-foreground">
+                          <div className="text-xs font-mono text-foreground-muted">
                             Docket: {d.docket_no}
                           </div>
                         )}
                       </td>
                       <td className="p-3 text-right font-mono font-bold">{d.total_qty}</td>
-                      <td className="p-3 text-muted-foreground text-xs">{d.dispatched_by_name}</td>
+                      <td className="p-3 text-foreground-muted text-xs">{d.dispatched_by_name}</td>
                     </tr>
                   ))}
                 </tbody>

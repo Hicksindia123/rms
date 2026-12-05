@@ -121,22 +121,22 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
       data-rms-overlay=""
       className="fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm overscroll-contain"
     >
-      <div className="bg-card text-card-foreground border rounded-xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90dvh]">
+      <div className="bg-surface text-ink-950 border rounded-xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90dvh]">
         {/* Modal Header */}
-        <div className="p-4 border-b flex items-center justify-between bg-muted/30">
+        <div className="p-4 border-b flex items-center justify-between bg-raised/30">
           <div>
             <h2 className="text-base font-bold flex items-center gap-2 text-foreground">
               <Truck className="w-5 h-5 text-primary" />
               Dispatch Replacement ({item.action_code})
             </h2>
-            <div className="text-xs text-muted-foreground mt-0.5">
+            <div className="text-xs text-foreground-muted mt-0.5">
               Goods Slip: <strong className="text-foreground">{item.gs_no}</strong> • Party:{' '}
               <strong className="text-foreground">{item.party_name}</strong>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="rounded-lg p-1 text-foreground-muted hover:bg-raised hover:text-foreground"
           >
             <X className="w-5 h-5" />
           </button>
@@ -145,16 +145,16 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
         {/* Modal Form */}
         <form onSubmit={(e) => void handleSubmit(e)} className="p-5 space-y-4 overflow-y-auto">
           {error && (
-            <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2">
+            <div className="p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger-fg text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {/* Item Info Box */}
-          <div className="p-3 rounded-lg bg-muted/40 border space-y-1 text-xs sm:text-sm">
+          <div className="p-3 rounded-lg bg-raised/40 border space-y-1 text-xs sm:text-sm">
             <div className="font-semibold text-foreground">{item.product_name}</div>
-            <div className="font-mono text-xs text-muted-foreground">{item.product_code}</div>
+            <div className="font-mono text-xs text-foreground-muted">{item.product_code}</div>
             <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
               <div>
                 Planned: <strong className="text-foreground font-mono">{item.planned_qty}</strong>{' '}
@@ -172,12 +172,12 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
 
           {/* Dispatch Info Notice */}
           {isSendRepaired ? (
-            <div className="p-3 rounded-lg bg-teal-50/60 border border-teal-200 text-teal-900 dark:bg-teal-950/20 dark:border-teal-900/50 dark:text-teal-300 text-xs">
+            <div className="p-3 rounded-lg bg-success-soft/60 border border-success-border text-success-fg text-xs">
               <strong>SEND_REPAIRED:</strong> Consumes FUNCTIONAL_REPAIRED stock from Intermediate
               or Main Store into DISPATCHED location.
             </div>
           ) : (
-            <div className="p-3 rounded-lg bg-blue-50/60 border border-blue-200 text-blue-900 dark:bg-blue-950/20 dark:border-blue-900/50 dark:text-blue-300 text-xs">
+            <div className="p-3 rounded-lg bg-brand-50/60 border border-brand-200 text-brand-900 text-xs">
               <strong>SEND_NEW:</strong> Dispatched from fresh Main Store stock outside the RMS
               returned-goods ledger. No lot is consumed.
             </div>
@@ -186,7 +186,7 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
           {/* Quantity */}
           <div>
             <label className="block text-xs font-semibold text-foreground mb-1">
-              Dispatch Quantity (Pcs) <span className="text-destructive">*</span>
+              Dispatch Quantity (Pcs) <span className="text-danger-fg">*</span>
             </label>
             <input
               type="number"
@@ -195,16 +195,16 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
               onChange={(e) => {
                 setDispatchQty(parseInt(e.target.value) || 1);
               }}
-              className="w-full px-3 py-1.5 text-sm rounded-md border border-input bg-background font-mono font-bold"
+              className="w-full px-3 py-1.5 text-sm rounded-md border border-border-strong bg-background font-mono font-bold"
               required
             />
           </div>
 
           {/* Over-dispatch warning */}
           {isOverdispatch && (
-            <div className="p-3 rounded-lg bg-amber-50/80 border border-amber-300 text-amber-900 dark:bg-amber-950/20 dark:border-amber-900/50 dark:text-amber-300 text-xs space-y-1">
+            <div className="p-3 rounded-lg bg-warning-soft/80 border border-warning-border text-warning-fg text-xs space-y-1">
               <div className="flex items-center gap-1 font-semibold">
-                <AlertTriangle className="w-4 h-4 text-amber-600" />
+                <AlertTriangle className="w-4 h-4 text-warning-fg" />
                 Over-Dispatch Warning
               </div>
               <p>
@@ -217,7 +217,7 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
                 onChange={(e) => {
                   setOverrideReason(e.target.value);
                 }}
-                className="w-full mt-1.5 p-2 rounded border border-amber-300 bg-background text-foreground text-xs"
+                className="w-full mt-1.5 p-2 rounded border border-warning-border bg-background text-foreground text-xs"
                 rows={2}
                 required
               />
@@ -228,14 +228,14 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
           {isSendRepaired && (
             <div>
               <label className="block text-xs font-semibold text-foreground mb-1">
-                Source Repaired Lot <span className="text-destructive">*</span>
+                Source Repaired Lot <span className="text-danger-fg">*</span>
               </label>
               {loadingLots ? (
-                <div className="text-xs text-muted-foreground">
+                <div className="text-xs text-foreground-muted">
                   Loading available repaired lots...
                 </div>
               ) : candidateLots.length === 0 ? (
-                <div className="p-3 rounded bg-destructive/10 border border-destructive/20 text-destructive text-xs">
+                <div className="p-3 rounded bg-danger/10 border border-danger/20 text-danger-fg text-xs">
                   No FUNCTIONAL_REPAIRED lots with stock found for this product. Technical servicing
                   must complete first.
                 </div>
@@ -245,7 +245,7 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
                   onChange={(e) => {
                     setSelectedLotId(e.target.value);
                   }}
-                  className="w-full px-3 py-1.5 text-xs rounded-md border border-input bg-background"
+                  className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
                   required
                 >
                   {candidateLots.map((lot) => (
@@ -263,7 +263,7 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-foreground mb-1">
-                Transporter / Courier <span className="text-destructive">*</span>
+                Transporter / Courier <span className="text-danger-fg">*</span>
               </label>
               <input
                 type="text"
@@ -271,7 +271,7 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
                 onChange={(e) => {
                   setTransporter(e.target.value);
                 }}
-                className="w-full px-3 py-1.5 text-xs rounded-md border border-input bg-background"
+                className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
                 required
               />
             </div>
@@ -286,7 +286,7 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
                 onChange={(e) => {
                   setDocketNo(e.target.value);
                 }}
-                className="w-full px-3 py-1.5 text-xs rounded-md border border-input bg-background"
+                className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
               />
             </div>
           </div>
@@ -303,7 +303,7 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
                 onChange={(e) => {
                   setVehicleNo(e.target.value);
                 }}
-                className="w-full px-3 py-1.5 text-xs rounded-md border border-input bg-background"
+                className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
               />
             </div>
             <div>
@@ -317,7 +317,7 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
                 onChange={(e) => {
                   setRefDocNo(e.target.value);
                 }}
-                className="w-full px-3 py-1.5 text-xs rounded-md border border-input bg-background"
+                className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
               />
             </div>
           </div>
@@ -332,7 +332,7 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
               onChange={(e) => {
                 setRefDocDate(e.target.value);
               }}
-              className="w-full px-3 py-1.5 text-xs rounded-md border border-input bg-background"
+              className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
             />
           </div>
 
@@ -347,7 +347,7 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
               onChange={(e) => {
                 setNotes(e.target.value);
               }}
-              className="w-full px-3 py-1.5 text-xs rounded-md border border-input bg-background"
+              className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
             />
           </div>
 

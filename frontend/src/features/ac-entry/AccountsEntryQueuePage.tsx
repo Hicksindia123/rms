@@ -112,7 +112,7 @@ export function AccountsEntryQueuePage({ onOpen, onOpenGs }: Props) {
                 <li key={h.gs_id}>
                   <button
                     type="button"
-                    className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm hover:border-sky-400 dark:border-slate-800 dark:bg-slate-900"
+                    className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-border bg-white p-4 text-left shadow-sm hover:border-info"
                     onClick={() => {
                       onOpenGs(h.gs_id);
                     }}
@@ -127,7 +127,7 @@ export function AccountsEntryQueuePage({ onOpen, onOpenGs }: Props) {
                           {h.party_name}
                         </p>
                       ) : null}
-                      <p className="m-0 text-xs text-slate-500">
+                      <p className="m-0 text-xs text-foreground-muted">
                         {h.total_qty} pc(s), all Not Allowed · no Accounts entry · since{' '}
                         {formatDateTime(h.since)}
                       </p>
@@ -135,7 +135,7 @@ export function AccountsEntryQueuePage({ onOpen, onOpenGs }: Props) {
                     <ChevronRight
                       size={18}
                       aria-hidden="true"
-                      className="shrink-0 text-slate-400"
+                      className="shrink-0 text-foreground-muted"
                     />
                   </button>
                 </li>
@@ -159,7 +159,7 @@ export function AccountsEntryQueuePage({ onOpen, onOpenGs }: Props) {
               <li key={q.ac_action_slip_id}>
                 <button
                   type="button"
-                  className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm hover:border-sky-400 dark:border-slate-800 dark:bg-slate-900"
+                  className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-border bg-white p-4 text-left shadow-sm hover:border-info"
                   onClick={() => {
                     onOpen(q.gs_id);
                   }}
@@ -174,7 +174,7 @@ export function AccountsEntryQueuePage({ onOpen, onOpenGs }: Props) {
                         {q.party_name}
                       </p>
                     ) : null}
-                    <p className="m-0 text-xs text-slate-500">
+                    <p className="m-0 text-xs text-foreground-muted">
                       {q.slip_no} v{q.version_no}
                       {(q.round_no ?? 1) > 1
                         ? ` · Pending re-action (round ${String(q.round_no)})`
@@ -207,7 +207,11 @@ export function AccountsEntryQueuePage({ onOpen, onOpenGs }: Props) {
                       ) : null}
                     </p>
                   </div>
-                  <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-slate-400" />
+                  <ChevronRight
+                    size={18}
+                    aria-hidden="true"
+                    className="shrink-0 text-foreground-muted"
+                  />
                 </button>
               </li>
             ))}

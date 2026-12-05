@@ -280,7 +280,7 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
 
       {data.is_completed ? (
         <div
-          className="mt-3 flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+          className="mt-3 flex flex-col gap-3 rounded-xl border border-success-border bg-success-soft p-4 text-sm text-success-fg sm:flex-row sm:items-center sm:justify-between"
           role="status"
         >
           <div className="flex items-start gap-2">
@@ -342,14 +342,14 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
       ) : null}
 
       {data.per_gs && data.ac_action_slip_id ? (
-        <div className="mt-3 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 text-sm sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900">
+        <div className="mt-3 flex flex-col gap-2 rounded-xl border border-border bg-white p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="m-0 font-semibold">
               {slipTitle} {data.slip_no} v{data.version_no}
             </p>
             {data.management_stamp ? (
               <p
-                className="m-0 mt-1 text-xs text-emerald-800 dark:text-emerald-300"
+                className="m-0 mt-1 text-xs text-success-fg"
                 style={{ wordBreak: 'break-word' }}
                 data-testid="ac-stamp"
               >
@@ -371,10 +371,7 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
       ) : null}
 
       {notice ? (
-        <p
-          role="status"
-          className="mt-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950/40 dark:text-sky-200"
-        >
+        <p role="status" className="mt-3 rounded-lg bg-info-soft p-3 text-sm text-info-fg">
           {notice}
         </p>
       ) : null}
@@ -399,7 +396,7 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
         </>
       ) : data.lines.length > 0 ? (
         <>
-          <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
+          <p className="mt-4 text-sm text-ink-600">
             {data.lines_complete} of {data.lines_needing_data} line(s) needing data are entered
             {data.shipping_lines > 0
               ? ` · ${String(data.shipping_lines)} line(s) ship goods`
@@ -421,8 +418,8 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
       ) : null}
 
       {editable ? (
-        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] mt-4 flex flex-col gap-2 border-t border-slate-200 bg-white/95 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-950/95">
-          <p className="m-0 text-xs text-slate-500">
+        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] mt-4 flex flex-col gap-2 border-t border-border bg-white/95 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="m-0 text-xs text-foreground-muted">
             {issues.length > 0
               ? issues[0]
               : dirty
@@ -459,7 +456,10 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
       ) : null}
 
       {!data.is_completed && data.complete_blockers.length > 0 ? (
-        <ul className="mt-2 list-disc pl-5 text-xs text-slate-500" aria-label="Before completing">
+        <ul
+          className="mt-2 list-disc pl-5 text-xs text-foreground-muted"
+          aria-label="Before completing"
+        >
           {data.complete_blockers.map((b) => (
             <li key={b}>{b}</li>
           ))}
@@ -536,7 +536,7 @@ function EntryLineCard({
   const id = (f: string) => `ac-${line.id}-${f}`;
   const field = (f: keyof LineDraft, label: string, type: 'text' | 'date' | 'decimal') => (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id(f)} className="text-xs font-medium text-slate-600 dark:text-slate-300">
+      <label htmlFor={id(f)} className="text-xs font-medium text-ink-600">
         {label}
       </label>
       <Input
@@ -557,7 +557,7 @@ function EntryLineCard({
 
   return (
     <article
-      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      className="rounded-xl border border-border bg-white p-4 shadow-sm"
       aria-label={`Line ${String(line.line_no)}${line.condition_label ? ` ${line.condition_label}` : ''} ${line.action_label}`}
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -565,7 +565,7 @@ function EntryLineCard({
           <p className="m-0 font-semibold" style={{ wordBreak: 'break-word' }}>
             #{line.line_no} {line.product_name}
           </p>
-          <p className="m-0 text-xs text-slate-500">
+          <p className="m-0 text-xs text-foreground-muted">
             {line.product_code ? `${line.product_code} · ` : ''}
             {line.condition_label ? `${line.condition_label} · ` : ''}
             {line.action_label} · {line.qty} pc(s)
@@ -596,7 +596,7 @@ function EntryLineCard({
         </fieldset>
       ) : null}
       {line.entered_at ? (
-        <p className="m-0 mt-2 text-xs text-slate-500">
+        <p className="m-0 mt-2 text-xs text-foreground-muted">
           Last entered {formatDateTime(line.entered_at)}
           {line.entered_by_name ? ` · ${line.entered_by_name}` : ''}
         </p>
@@ -620,10 +620,7 @@ function GsEntryCard({
 }) {
   const field = (f: keyof GsEntryDraft, label: string, type: 'text' | 'date' | 'decimal') => (
     <div className="flex flex-col gap-1">
-      <label
-        htmlFor={`ac-gs-${f}`}
-        className="text-xs font-medium text-slate-600 dark:text-slate-300"
-      >
+      <label htmlFor={`ac-gs-${f}`} className="text-xs font-medium text-ink-600">
         {label}
       </label>
       <Input
@@ -644,7 +641,7 @@ function GsEntryCard({
   const complete = gsDraftComplete(entry, draft);
   return (
     <article
-      className="mt-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+      className="mt-4 rounded-xl border border-border bg-white p-4 shadow-sm"
       aria-label="Accounts entry of the goods slip"
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -669,7 +666,7 @@ function GsEntryCard({
         </fieldset>
       ) : null}
       {entry.entered_at ? (
-        <p className="m-0 mt-2 text-xs text-slate-500">
+        <p className="m-0 mt-2 text-xs text-foreground-muted">
           Last entered {formatDateTime(entry.entered_at)}
           {entry.entered_by_name ? ` · ${entry.entered_by_name}` : ''}
         </p>
@@ -691,13 +688,13 @@ function ReadOnlyLines({ lines }: { lines: AcEntryLine[] }) {
   const pcs = lines.reduce((s, l) => s + l.qty, 0);
   return (
     <section
-      className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+      className="mt-4 overflow-hidden rounded-2xl border border-border bg-white shadow-sm"
       aria-label="Action sheet"
       data-testid="action-sheet"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-indigo-50 to-white px-4 py-3">
-        <h2 className="m-0 text-sm font-semibold text-slate-900">Action sheet</h2>
-        <span className="text-xs font-medium text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-gradient-to-r from-brand-50 to-white px-4 py-3">
+        <h2 className="m-0 text-sm font-semibold text-ink-900">Action sheet</h2>
+        <span className="text-xs font-medium text-foreground-muted">
           {lines.length} line(s) · {pcs} pcs
         </span>
       </div>
@@ -705,10 +702,10 @@ function ReadOnlyLines({ lines }: { lines: AcEntryLine[] }) {
         {[...totals.values()].map((t) => (
           <span
             key={t.label}
-            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-700"
+            className="inline-flex items-center gap-2 rounded-full border border-border bg-ink-50 px-3 py-1 text-xs font-semibold text-ink-700"
           >
             {t.label}
-            <span className="rounded-full bg-indigo-600 px-2 py-0.5 font-mono text-[11px] text-white">
+            <span className="rounded-full bg-brand-600 px-2 py-0.5 font-mono text-[11px] text-white">
               {t.qty}
             </span>
           </span>
@@ -717,31 +714,35 @@ function ReadOnlyLines({ lines }: { lines: AcEntryLine[] }) {
       <div className="hidden px-4 pb-4 pt-3 md:block">
         <table className="w-full border-collapse text-sm">
           <thead>
-            <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
-              <th className="border-b border-slate-200 py-2 pr-3 font-semibold">#</th>
-              <th className="border-b border-slate-200 py-2 pr-3 font-semibold">Item</th>
-              <th className="border-b border-slate-200 py-2 pr-3 font-semibold">Condition</th>
-              <th className="border-b border-slate-200 py-2 pr-3 font-semibold">Action</th>
-              <th className="border-b border-slate-200 py-2 text-right font-semibold">Qty</th>
+            <tr className="text-left text-xs uppercase tracking-wide text-foreground-muted">
+              <th className="border-b border-border py-2 pr-3 font-semibold">#</th>
+              <th className="border-b border-border py-2 pr-3 font-semibold">Item</th>
+              <th className="border-b border-border py-2 pr-3 font-semibold">Condition</th>
+              <th className="border-b border-border py-2 pr-3 font-semibold">Action</th>
+              <th className="border-b border-border py-2 text-right font-semibold">Qty</th>
             </tr>
           </thead>
           <tbody>
             {lines.map((l) => (
-              <tr key={l.id} className="hover:bg-slate-50">
-                <td className="border-b border-slate-100 py-2 pr-3 text-slate-400">{l.line_no}</td>
-                <td className="border-b border-slate-100 py-2 pr-3">
-                  <span className="font-medium text-slate-900">{l.product_name}</span>
+              <tr key={l.id} className="hover:bg-ink-50">
+                <td className="border-b border-border py-2 pr-3 text-foreground-muted">
+                  {l.line_no}
+                </td>
+                <td className="border-b border-border py-2 pr-3">
+                  <span className="font-medium text-ink-900">{l.product_name}</span>
                   {l.product_code ? (
-                    <span className="block font-mono text-xs text-slate-500">{l.product_code}</span>
+                    <span className="block font-mono text-xs text-foreground-muted">
+                      {l.product_code}
+                    </span>
                   ) : null}
                 </td>
-                <td className="border-b border-slate-100 py-2 pr-3 text-slate-600">
+                <td className="border-b border-border py-2 pr-3 text-ink-600">
                   {l.condition_label ?? '—'}
                 </td>
-                <td className="border-b border-slate-100 py-2 pr-3 font-medium text-slate-800">
+                <td className="border-b border-border py-2 pr-3 font-medium text-ink-800">
                   {l.action_label}
                 </td>
-                <td className="border-b border-slate-100 py-2 text-right font-mono font-semibold">
+                <td className="border-b border-border py-2 text-right font-mono font-semibold">
                   {l.qty}
                 </td>
               </tr>
@@ -753,16 +754,16 @@ function ReadOnlyLines({ lines }: { lines: AcEntryLine[] }) {
         {lines.map((l) => (
           <li
             key={l.id}
-            className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm"
+            className="flex items-start justify-between gap-3 rounded-xl border border-border bg-white p-3 text-sm"
           >
             <div className="min-w-0">
               <p className="m-0 font-medium" style={{ wordBreak: 'break-word' }}>
                 #{l.line_no} {l.product_name}
               </p>
-              <p className="m-0 text-xs text-slate-500">
+              <p className="m-0 text-xs text-foreground-muted">
                 {l.product_code ? `${l.product_code} · ` : ''}
                 {l.condition_label ? `${l.condition_label} · ` : ''}
-                <span className="font-semibold text-slate-700">{l.action_label}</span>
+                <span className="font-semibold text-ink-700">{l.action_label}</span>
               </p>
             </div>
             <span className="shrink-0 font-mono font-semibold">{l.qty} pcs</span>
