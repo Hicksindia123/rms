@@ -34,8 +34,8 @@ export function GateDocumentsList({ documents }: { documents: GateDocument[] }) 
 
   if (documents.length === 0) return <span>—</span>;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-      <ul style={{ margin: 0, paddingLeft: '1.1rem' }} data-testid="gs-gate-documents">
+    <div className="flex flex-col gap-2">
+      <ul className="m-0 pl-[1.1rem]" data-testid="gs-gate-documents">
         {documents.map((d) => (
           <li key={d.id}>
             <strong>{d.doc_type_label}</strong>
@@ -44,7 +44,7 @@ export function GateDocumentsList({ documents }: { documents: GateDocument[] }) 
               .map((p) => ` · ${String(p)}`)
               .join('')}
             {d.files.length > 0 ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
+              <div className="flex flex-wrap gap-1">
                 {d.files.map((f, i) => (
                   <Button
                     key={f.id}

@@ -54,9 +54,9 @@ export function DistributorPicker({
   if (selection?.kind === 'provisional') {
     return (
       <div className="gate-doc">
-        <p style={{ margin: 0 }}>
+        <p className="m-0">
           <strong>{selection.name}</strong>{' '}
-          <span style={{ color: 'var(--color-muted)' }}>(provisional, admin review)</span>
+          <span className="text-foreground-muted">(provisional, admin review)</span>
         </p>
         <Button
           type="button"
@@ -88,7 +88,7 @@ export function DistributorPicker({
             setName(e.target.value);
           }}
         />
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <div className="flex flex-wrap gap-2">
           <Button
             type="button"
             variant="primary"
@@ -125,7 +125,7 @@ export function DistributorPicker({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+    <div className="flex flex-col gap-1">
       <AsyncCombobox
         // Re-mount per station so the list reloads for the new filter.
         key={`${stateId}|${stationId}`}
@@ -169,9 +169,10 @@ export function DistributorPicker({
             setCreating(true);
             onSelect(null);
           }}
-          style={{ alignSelf: 'flex-start' }}
+          className="self-start"
+          leftIcon={<Plus size={16} aria-hidden="true" />}
         >
-          <Plus size={16} aria-hidden="true" /> Party not found? Create provisional party
+          Party not found? Create provisional party
         </Button>
       ) : null}
     </div>

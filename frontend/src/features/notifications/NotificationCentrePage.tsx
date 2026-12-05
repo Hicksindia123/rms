@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Bell } from 'lucide-react';
 import { REALTIME_SUBSCRIBE_STATES } from '@supabase/supabase-js';
 
+import { PageHeader, RegisterLayout } from '@/components/erp';
 import { Badge, Button, EmptyState, ErrorState, LoadingState } from '@/components/ui';
 import { formatDateTime } from '@/features/goods-slips/format';
 import { toApiError, type ApiError } from '@/lib/api/client';
@@ -111,31 +113,34 @@ export function NotificationCentrePage({
   };
 
   return (
-    <div className="page">
-      <div className="notif-head">
-        <div>
-          <h1 className="page__title">Notifications</h1>
-          <p className="page__subtitle">
-            {data ? `${String(data.unread_count)} unread` : 'Your alerts and workflow updates.'}
-          </p>
-        </div>
-        <div className="notif-head__actions">
-          <Button type="button" variant="ghost" onClick={onPreferences}>
-            Preferences
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            disabled={!data || data.unread_count === 0}
-            onClick={() => {
-              act(notificationsApi.readAll());
-            }}
-          >
-            Mark all read
-          </Button>
-        </div>
-      </div>
-
+    <RegisterLayout
+      header={
+        <PageHeader
+          title="Notifications"
+          icon={<Bell size={20} />}
+          subtitle={
+            data ? `${String(data.unread_count)} unread` : 'Your alerts and workflow updates.'
+          }
+          actions={
+            <>
+              <Button type="button" variant="ghost" onClick={onPreferences}>
+                Preferences
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={!data || data.unread_count === 0}
+                onClick={() => {
+                  act(notificationsApi.readAll());
+                }}
+              >
+                Mark all read
+              </Button>
+            </>
+          }
+        />
+      }
+    >
       <div className="notif-filters" role="group" aria-label="Filters">
         <label className="notif-filters__check">
           <input
@@ -239,7 +244,7 @@ export function NotificationCentrePage({
               </li>
             ))}
           </ul>
-          <p className="page__subtitle" style={{ marginTop: '0.75rem' }}>
+          <p className="m-0 mt-3 text-sm text-foreground-muted">
             Showing {data.items.length} of {data.total}
           </p>
           {data.items.length < data.total && limit < 100 ? (
@@ -255,6 +260,6 @@ export function NotificationCentrePage({
           ) : null}
         </>
       )}
-    </div>
+    </RegisterLayout>
   );
 }

@@ -112,7 +112,7 @@ function RoleEditor({
   }
 
   return (
-    <section className="card flex flex-col gap-3">
+    <section className="card flex flex-col gap-3 p-4 sm:p-5">
       <h2 className="m-0 flex items-center justify-between gap-2 text-body font-semibold text-ink-950">
         <span>Journey per role</span>
       </h2>
@@ -277,7 +277,7 @@ function StepCatalogue({
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   return (
-    <section className="card flex flex-col gap-3">
+    <section className="card flex flex-col gap-3 p-4 sm:p-5">
       <h2 className="m-0 flex items-center justify-between gap-2 text-body font-semibold text-ink-950">
         <span>Steps and tools</span>
         <Badge variant="info">{config.steps.length}</Badge>

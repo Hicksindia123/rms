@@ -140,7 +140,7 @@ export function NotificationBell({
             ) : null}
           </div>
           {error ? (
-            <p role="alert" className="form-control__error" style={{ padding: '0 0.75rem' }}>
+            <p role="alert" className="form-control__error px-3">
               {error.message}
               {error.requestId ? ` (Request ID: ${error.requestId})` : ''}{' '}
               <Button type="button" size="sm" variant="ghost" onClick={load}>

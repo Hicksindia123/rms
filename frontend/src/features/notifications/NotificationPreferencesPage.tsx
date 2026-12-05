@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
-import { Lock } from 'lucide-react';
+import { BellRing, Lock } from 'lucide-react';
 
-import { Button, ErrorState, LoadingState } from '@/components/ui';
+import { PageFrame, PageHeader } from '@/components/erp';
+import { Button, Callout, ErrorState, LoadingState, StickyActionBar } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError, type ApiError } from '@/lib/api/client';
 
@@ -22,17 +23,17 @@ export function NotificationPreferencesPage() {
 
   if (query.error) {
     return (
-      <div className="page page--narrow">
+      <PageFrame width="narrow">
         <ErrorState error={query.error} onRetry={query.reload} title="Could not load preferences" />
-      </div>
+      </PageFrame>
     );
   }
   const data = query.data;
   if (!data) {
     return (
-      <div className="page page--narrow">
+      <PageFrame width="narrow">
         <LoadingState label="Loading preferences…" />
-      </div>
+      </PageFrame>
     );
   }
 
@@ -66,22 +67,23 @@ export function NotificationPreferencesPage() {
   };
 
   return (
-    <div className="page page--narrow">
-      <h1 className="page__title">Notification preferences</h1>
-      <p className="page__subtitle">
-        In-app notifications are always delivered. Choose which events also reach you by email.
-      </p>
+    <PageFrame width="narrow">
+      <PageHeader
+        title="Notification preferences"
+        icon={<BellRing size={20} />}
+        subtitle="In-app notifications are always delivered. Choose which events also reach you by email."
+      />
 
       {data.email_channel.enabled ? null : (
-        <p className="banner" role="status" data-testid="email-disabled-banner">
+        <Callout tone="warning" role="status" data-testid="email-disabled-banner">
           Email is disabled on this server (SMTP is not configured). Your choices are saved and
           apply once an administrator configures email.
-        </p>
+        </Callout>
       )}
 
-      <section className="dash-card" style={{ margin: '1rem 0' }}>
+      <section className="dash-card">
         <h2 className="dash-card__title">Email delivery</h2>
-        <p className="dash-muted" style={{ margin: '0.25rem 0 0.75rem' }}>
+        <p className="m-0 text-sm text-foreground-muted">
           Address: {data.email_address ?? 'no email address on your profile'}
         </p>
         <fieldset className="notif-mode">
@@ -110,7 +112,7 @@ export function NotificationPreferencesPage() {
       </section>
 
       {[...byCategory.entries()].map(([category, items]) => (
-        <section key={category} className="dash-card" style={{ marginBottom: '1rem' }}>
+        <section key={category} className="dash-card">
           <h2 className="dash-card__title">
             {category.charAt(0) + category.slice(1).toLowerCase()}
           </h2>
@@ -121,7 +123,7 @@ export function NotificationPreferencesPage() {
                 : (draft[item.event_type] ?? item.email_enabled);
               return (
                 <li key={item.event_type} className="notif-prefs__row">
-                  <label className="notif-filters__check" style={{ flex: 1 }}>
+                  <label className="notif-filters__check flex-1">
                     <input
                       type="checkbox"
                       checked={checked}
@@ -162,12 +164,18 @@ export function NotificationPreferencesPage() {
       ))}
 
       {saveError ? <ErrorState error={saveError} title="Could not save preferences" /> : null}
-      {saved ? (
-        <p role="status" className="dash-chip" style={{ background: 'var(--color-success-bg)' }}>
-          Preferences saved.
-        </p>
-      ) : null}
-      <div className="sticky-submit">
+      <StickyActionBar
+        label="Preference actions"
+        summary={
+          saved ? (
+            <span role="status" className="font-medium text-success-fg">
+              Preferences saved.
+            </span>
+          ) : dirty ? (
+            'You have unsaved changes.'
+          ) : undefined
+        }
+      >
         <Button
           type="button"
           variant="primary"
@@ -176,7 +184,7 @@ export function NotificationPreferencesPage() {
         >
           {saving ? 'Saving…' : 'Save preferences'}
         </Button>
-      </div>
-    </div>
+      </StickyActionBar>
+    </PageFrame>
   );
 }

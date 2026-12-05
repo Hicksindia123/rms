@@ -816,10 +816,7 @@ function Confirmation({
           <CheckCircle2 size={36} aria-hidden="true" />
         </span>
         <h1 className="page__title">Goods slip created</h1>
-        <p
-          className="gs-no-big font-mono text-ink-950"
-          data-testid="created-gs-no"
-        >
+        <p className="gs-no-big font-mono text-ink-950" data-testid="created-gs-no">
           {gs.gs_no}
         </p>
         <p className="m-0 text-sm text-foreground-muted">

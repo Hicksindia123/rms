@@ -49,20 +49,11 @@ export function PartyPicker({
   if (creating) {
     const stationOptions = stations.get(draft.stateId).map((s) => ({ value: s.id, label: s.name }));
     return (
-      <div
-        style={{
-          border: '1px solid var(--color-border)',
-          borderRadius: '0.5rem',
-          padding: '0.75rem',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '0.5rem',
-        }}
-      >
+      <div className="flex flex-col gap-2 rounded-control border border-border bg-surface p-3">
         {selection?.kind === 'provisional' ? (
-          <p style={{ margin: 0 }}>
+          <p className="m-0">
             <strong>{selection.name}</strong>{' '}
-            <span style={{ color: 'var(--color-muted)' }}>(provisional, admin review)</span>
+            <span className="text-foreground-muted">(provisional, admin review)</span>
           </p>
         ) : (
           <>
@@ -109,7 +100,7 @@ export function PartyPicker({
             ) : null}
           </>
         )}
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <div className="flex flex-wrap gap-2">
           {selection?.kind !== 'provisional' ? (
             <Button
               type="button"
@@ -154,7 +145,7 @@ export function PartyPicker({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+    <div className="flex flex-col gap-2">
       <AsyncCombobox
         id={id}
         name="party"
@@ -186,9 +177,10 @@ export function PartyPicker({
           setCreating(true);
           onSelect(null);
         }}
-        style={{ alignSelf: 'flex-start' }}
+        className="self-start"
+        leftIcon={<Plus size={16} aria-hidden="true" />}
       >
-        <Plus size={16} aria-hidden="true" /> Party not found? Create provisional party
+        Party not found? Create provisional party
       </Button>
     </div>
   );

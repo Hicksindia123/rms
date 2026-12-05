@@ -44,22 +44,29 @@ interface Flags {
   has_rejections: boolean;
 }
 
+// Tones from the status tokens (DEC-79): pending = violet, warning = amber, danger = red.
 const FLAG_ICONS = [
-  { key: 'missing_documentation', Icon: FileWarning, color: 'var(--color-warning)' },
-  { key: 'has_open_pendency', Icon: Clock, color: '#7c3aed' },
-  { key: 'has_discrepancy', Icon: AlertTriangle, color: 'var(--color-warning)' },
-  { key: 'has_hazard', Icon: ShieldAlert, color: 'var(--color-danger)' },
-  { key: 'has_rejections', Icon: XCircle, color: 'var(--color-danger)' },
+  { key: 'missing_documentation', Icon: FileWarning, tone: 'text-warning-fg' },
+  { key: 'has_open_pendency', Icon: Clock, tone: 'text-pending-fg' },
+  { key: 'has_discrepancy', Icon: AlertTriangle, tone: 'text-warning-fg' },
+  { key: 'has_hazard', Icon: ShieldAlert, tone: 'text-danger-fg' },
+  { key: 'has_rejections', Icon: XCircle, tone: 'text-danger-fg' },
 ] as const;
 
 export function FlagIcons({ flags }: { flags: Flags }) {
   const active = FLAG_ICONS.filter((f) => flags[f.key]);
   if (active.length === 0) return null;
   return (
-    <span style={{ display: 'inline-flex', gap: '0.25rem', verticalAlign: 'middle' }}>
-      {active.map(({ key, Icon, color }) => (
-        <span key={key} title={humanize(key)} role="img" aria-label={humanize(key)}>
-          <Icon size={16} color={color} aria-hidden="true" />
+    <span className="inline-flex gap-1 align-middle">
+      {active.map(({ key, Icon, tone }) => (
+        <span
+          key={key}
+          title={humanize(key)}
+          role="img"
+          aria-label={humanize(key)}
+          className={`inline-flex ${tone}`}
+        >
+          <Icon size={16} aria-hidden="true" />
         </span>
       ))}
     </span>
