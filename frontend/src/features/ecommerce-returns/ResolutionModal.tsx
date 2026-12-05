@@ -96,7 +96,7 @@ export const ResolutionModal: React.FC<Props> = ({
       <div className="space-y-4">
         {intro}
         <p className="form-control__label m-0">
-          Portal shows <span className="text-red-600">*</span>
+          Portal shows <span className="text-danger-fg">*</span>
         </p>
         <RadioGroup
           id="portal-resolution"
@@ -109,7 +109,7 @@ export const ResolutionModal: React.FC<Props> = ({
         />
         <div>
           <label htmlFor="resolution-qty" className="form-control__label">
-            Qty <span className="text-red-600">*</span>
+            Qty <span className="text-danger-fg">*</span>
           </label>
           <Input
             id="resolution-qty"
@@ -123,7 +123,7 @@ export const ResolutionModal: React.FC<Props> = ({
               setQty(e.target.value);
             }}
           />
-          <p className="m-0 mt-1 text-xs text-slate-500">
+          <p className="m-0 mt-1 text-xs text-foreground-muted">
             {code === REFUND
               ? `Accounts issues a credit note for ${String(Number.isInteger(n) ? n : 0)} pc(s).`
               : code
@@ -213,7 +213,7 @@ export const FollowUpModal: React.FC<{
       <div className="space-y-4">
         <div>
           <label htmlFor="follow-up-note" className="form-control__label">
-            What happened <span className="text-red-600">*</span>
+            What happened <span className="text-danger-fg">*</span>
           </label>
           <Textarea
             id="follow-up-note"

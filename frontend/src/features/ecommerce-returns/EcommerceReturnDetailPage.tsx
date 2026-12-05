@@ -119,25 +119,25 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
       />
 
       {r.status === 'VOIDED' ? (
-        <p className="rounded-lg border border-slate-300 bg-slate-50 p-3 text-sm dark:border-slate-700 dark:bg-slate-900">
+        <p className="rounded-lg border border-border-strong bg-ink-50 p-3 text-sm">
           Voided {formatDateTime(r.voided_at)}: “{r.void_reason}”
         </p>
       ) : null}
       {r.status === 'IN_CHECKING' ? (
-        <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-100">
+        <p className="rounded-lg border border-info-border bg-info-soft p-3 text-sm text-info-fg">
           Waiting for the E-Commerce Executive to check the portal (Free Replacement / Refund).
         </p>
       ) : null}
       {r.status === 'PENDING_UNBOXING' ? (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+        <p className="rounded-lg border border-warning-border bg-warning-soft p-3 text-sm text-warning-fg">
           Waiting for the unboxing user.
         </p>
       ) : null}
 
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-900">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-xl border border-border bg-white p-4 sm:grid-cols-2">
         {facts.map(([k, v]) => (
           <div key={k} className="min-w-0">
-            <dt className="text-xs text-slate-500">{k}</dt>
+            <dt className="text-xs text-foreground-muted">{k}</dt>
             <dd className="m-0 break-words">{v}</dd>
           </div>
         ))}
@@ -149,13 +149,13 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
         <h2 className="text-base font-semibold">Files</h2>
         {viewError ? <ErrorState error={viewError} title="Could not open the file" /> : null}
         {live.length === 0 ? (
-          <p className="text-sm text-slate-500">No file uploaded.</p>
+          <p className="text-sm text-foreground-muted">No file uploaded.</p>
         ) : (
           <ul className="m-0 list-none space-y-2 p-0">
             {live.map((m) => (
               <li
                 key={m.id}
-                className="flex min-h-[44px] flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+                className="flex min-h-[44px] flex-wrap items-center gap-2 rounded-lg border border-border bg-white px-3 py-2"
               >
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {m.kind === 'PACKAGE_VIDEO' ? 'Package opening video' : 'Image'}
@@ -173,7 +173,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
                     <Eye className="h-4 w-4" aria-hidden="true" /> View
                   </Button>
                 ) : (
-                  <span className="text-sm text-amber-700">Not uploaded</span>
+                  <span className="text-sm text-warning-fg">Not uploaded</span>
                 )}
               </li>
             ))}
@@ -182,7 +182,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
       </section>
 
       {r.ticket ? (
-        <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+        <section className="space-y-2 rounded-xl border border-border bg-white p-4">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="m-0 text-base font-semibold">Platform ticket</h2>
             {r.status !== 'VOIDED' ? <SlaChip ticket={r.ticket} /> : null}
@@ -193,7 +193,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
               Raised {formatDateTime(r.ticket.raised_at)} by {r.ticket.assigned_handler_name ?? '—'}
             </p>
           ) : (
-            <p className="m-0 text-sm text-slate-500">Not raised yet.</p>
+            <p className="m-0 text-sm text-foreground-muted">Not raised yet.</p>
           )}
           {r.ticket.response_label ? (
             <p className="m-0 text-sm">
@@ -212,7 +212,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
 
       {r.resolution_code ? (
         <section
-          className="space-y-1 rounded-xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900"
+          className="space-y-1 rounded-xl border border-border bg-white p-4 text-sm"
           data-testid="ecom-resolution"
         >
           <h2 className="m-0 text-base font-semibold">Portal resolution</h2>
@@ -220,7 +220,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
             <strong>{r.resolution_label}</strong> · Qty {r.resolution_qty}
             {r.resolution_note ? ` · “${r.resolution_note}”` : ''}
           </p>
-          <p className="m-0 text-xs text-slate-500">
+          <p className="m-0 text-xs text-foreground-muted">
             {formatDateTime(r.resolved_at)}
             {r.resolved_by_name ? ` by ${r.resolved_by_name}` : ''}
           </p>
@@ -229,7 +229,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
 
       {r.settlement ? (
         <section
-          className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900"
+          className="space-y-2 rounded-xl border border-border bg-white p-4 text-sm"
           data-testid="ecom-settlement"
         >
           <h2 className="m-0 text-base font-semibold">Unboxing and settlement</h2>
@@ -238,7 +238,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
             {onOpenSheet ? (
               <button
                 type="button"
-                className="min-h-[44px] border-0 bg-transparent p-0 font-semibold text-indigo-700 underline dark:text-indigo-300"
+                className="min-h-[44px] border-0 bg-transparent p-0 font-semibold text-brand-700 underline"
                 onClick={() => {
                   onOpenSheet(r.settlement?.action_sheet_id ?? '');
                 }}
@@ -257,7 +257,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
             Wastage {r.settlement.wastage_qty}
             {r.settlement.unbox_note ? ` · “${r.settlement.unbox_note}”` : ''}
           </p>
-          <p className="m-0 text-xs text-slate-500">
+          <p className="m-0 text-xs text-foreground-muted">
             Unboxed {formatDateTime(r.settlement.unboxed_at)}
             {r.settlement.unboxed_by_name ? ` by ${r.settlement.unboxed_by_name}` : ''}
           </p>
@@ -285,7 +285,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
         <ol className="m-0 list-none space-y-1 p-0 text-sm">
           {r.events.map((e, i) => (
             <li key={`${e.created_at}-${String(i)}`} className="break-words">
-              <span className="text-slate-500">{formatDateTime(e.created_at)}</span> ·{' '}
+              <span className="text-foreground-muted">{formatDateTime(e.created_at)}</span> ·{' '}
               {e.event_code.replace(/_/g, ' ').toLowerCase()}
               {e.actor_name ? ` · ${e.actor_name}` : ''}
             </li>
@@ -361,7 +361,7 @@ function VoidModal({
       }
     >
       <label htmlFor="ecom-void-reason" className="form-control__label">
-        Reason <span className="text-red-600">*</span>
+        Reason <span className="text-danger-fg">*</span>
       </label>
       <Textarea
         id="ecom-void-reason"
@@ -444,7 +444,7 @@ function FinishDraft({ ret, onChanged }: { ret: EcomReturn; onChanged: (r: EcomR
 
   return (
     <section
-      className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-950"
+      className="space-y-3 rounded-xl border border-warning-border bg-warning-soft p-4"
       data-testid="ecom-finish-draft"
     >
       <h2 className="m-0 text-base font-semibold">Finish this return</h2>

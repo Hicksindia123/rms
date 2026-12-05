@@ -115,13 +115,13 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
   return (
     <div className="space-y-6 max-w-7xl mx-auto p-4 sm:p-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-            <Wrench className="w-6 h-6 text-indigo-600" />
+          <h1 className="text-2xl font-bold tracking-tight text-ink-900 flex items-center gap-2">
+            <Wrench className="w-6 h-6 text-brand-600" />
             Stage-4: Dismantling & Parts Recovery
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-foreground-muted mt-1">
             Dismantle non-good DMT units into TIP, BODY, WIRE, PCB.
           </p>
         </div>
@@ -142,7 +142,7 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200 gap-4">
+      <div className="flex border-b border-border gap-4">
         <button
           type="button"
           onClick={() => {
@@ -152,8 +152,8 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
           style={{ minHeight: 44 }}
           className={`pb-2 px-1 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${
             activeTab === 'queue'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
+              ? 'border-brand-600 text-brand-600'
+              : 'border-transparent text-foreground-muted hover:text-ink-700'
           }`}
         >
           <Boxes className="w-4 h-4" />
@@ -168,8 +168,8 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
           style={{ minHeight: 44 }}
           className={`pb-2 px-1 text-sm font-semibold border-b-2 transition-colors flex items-center gap-2 ${
             activeTab === 'batches'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
+              ? 'border-brand-600 text-brand-600'
+              : 'border-transparent text-foreground-muted hover:text-ink-700'
           }`}
         >
           <Layers className="w-4 h-4" />
@@ -187,9 +187,9 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
       )}
 
       {createSuccess && (
-        <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center justify-between">
+        <div className="p-4 rounded-lg bg-success-soft border border-success-border text-success-fg text-sm flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CheckCircle className="w-5 h-5 text-emerald-600" />
+            <CheckCircle className="w-5 h-5 text-success-fg" />
             <span>{createSuccess}</span>
           </div>
           <button
@@ -197,7 +197,7 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
             onClick={() => {
               setCreateSuccess(null);
             }}
-            className="text-emerald-700 hover:text-emerald-900 font-bold"
+            className="text-success-fg hover:text-success-fg font-bold"
           >
             &times;
           </button>
@@ -209,12 +209,12 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
         <div className="space-y-6">
           {/* Disposal Route Required Banner (DEC-18) */}
           {disposalLots.length > 0 && (
-            <div className="p-4 rounded-lg bg-amber-50 border border-amber-300 space-y-3">
+            <div className="p-4 rounded-lg bg-warning-soft border border-warning-border space-y-3">
               <div className="flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <AlertTriangle className="w-5 h-5 text-warning-fg shrink-0 mt-0.5" />
                 <div>
-                  <h3 className="text-sm font-semibold text-amber-900">Disposal route required</h3>
-                  <p className="text-xs text-amber-800 mt-1">
+                  <h3 className="text-sm font-semibold text-warning-fg">Disposal route required</h3>
+                  <p className="text-xs text-warning-fg mt-1">
                     The following {disposalLots.length} lot(s) are non-good units from categories
                     that do NOT support dismantling (e.g. Prismatic, Enclosed Oval). They are
                     excluded from the dismantling queue and must follow separate
@@ -222,9 +222,9 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
                   </p>
                 </div>
               </div>
-              <div className="overflow-x-auto border border-amber-200 rounded-md bg-white">
+              <div className="overflow-x-auto border border-warning-border rounded-md bg-white">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-amber-100 text-amber-900 font-semibold border-b border-amber-200">
+                  <thead className="bg-warning-soft text-warning-fg font-semibold border-b border-warning-border">
                     <tr>
                       <th className="p-2">Product</th>
                       <th className="p-2">Category</th>
@@ -233,22 +233,22 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
                       <th className="p-2">GS No</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-amber-100 text-slate-700">
+                  <tbody className="divide-y divide-warning-soft text-ink-700">
                     {disposalLots.map((lot) => (
-                      <tr key={lot.lot_id} className="hover:bg-amber-50/50">
-                        <td className="p-2 font-medium text-slate-900">
+                      <tr key={lot.lot_id} className="hover:bg-warning-soft/50">
+                        <td className="p-2 font-medium text-ink-900">
                           {lot.product_name ?? 'Unknown'}
                         </td>
                         <td className="p-2">
-                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-800">
+                          <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-warning-soft text-warning-fg">
                             {lot.category_code ?? 'NON-DMT'}
                           </span>
                         </td>
                         <td className="p-2">{lot.condition_class}</td>
-                        <td className="p-2 text-right font-mono font-bold text-amber-950">
+                        <td className="p-2 text-right font-mono font-bold text-warning-fg">
                           {lot.qty}
                         </td>
-                        <td className="p-2 font-mono text-slate-500">{lot.gs_no ?? '—'}</td>
+                        <td className="p-2 font-mono text-foreground-muted">{lot.gs_no ?? '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -262,22 +262,22 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
             {/* Table of Available Lots */}
             <div className="lg:col-span-2 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-base font-semibold text-ink-900">
                   Non-Good DMT Units (In Non-Functional Store)
                 </h2>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-foreground-muted">
                   {dismantleableLots.length} lot(s) available
                 </span>
               </div>
 
               {dismantleableLots.length === 0 ? (
-                <div className="p-8 text-center border-2 border-dashed border-slate-200 rounded-lg text-slate-500 text-sm">
+                <div className="p-8 text-center border-2 border-dashed border-border rounded-lg text-foreground-muted text-sm">
                   No DMT non-good units currently waiting in Non-Functional Store.
                 </div>
               ) : (
-                <div className="border border-slate-200 rounded-lg overflow-x-auto bg-white shadow-sm">
+                <div className="border border-border rounded-lg overflow-x-auto bg-white shadow-sm">
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200 text-xs uppercase tracking-wider">
+                    <thead className="bg-ink-50 text-ink-700 font-semibold border-b border-border text-xs uppercase tracking-wider">
                       <tr>
                         <th className="p-3 w-10 text-center">Select</th>
                         <th className="p-3">Product</th>
@@ -286,7 +286,7 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
                         <th className="p-3 w-28 text-right">Batch Qty</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                    <tbody className="divide-y divide-ink-100 text-ink-700">
                       {dismantleableLots.map((lot) => {
                         const isSelected = selectedLots[lot.lot_id] !== undefined;
                         const qtyVal = selectedLots[lot.lot_id] ?? lot.qty;
@@ -295,7 +295,7 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
                           <tr
                             key={lot.lot_id}
                             className={`transition-colors ${
-                              isSelected ? 'bg-indigo-50/60' : 'hover:bg-slate-50'
+                              isSelected ? 'bg-brand-50/60' : 'hover:bg-ink-50'
                             }`}
                           >
                             <td className="p-3 text-center">
@@ -311,24 +311,24 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
                                   onChange={() => {
                                     toggleLotSelection(lot);
                                   }}
-                                  className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 cursor-pointer"
+                                  className="w-4 h-4 text-brand-600 rounded border-border-strong focus:ring-brand-500 cursor-pointer"
                                 />
                               </label>
                             </td>
                             <td className="p-3">
-                              <div className="font-medium text-slate-900">
+                              <div className="font-medium text-ink-900">
                                 {lot.product_name ?? 'DMT Model'}
                               </div>
-                              <div className="text-xs text-slate-500 font-mono">
+                              <div className="text-xs text-foreground-muted font-mono">
                                 Lot: {lot.lot_id.slice(0, 8)} | GS: {lot.gs_no ?? '—'}
                               </div>
                             </td>
                             <td className="p-3">
-                              <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800">
+                              <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-danger-soft text-danger-fg">
                                 {lot.condition_class}
                               </span>
                             </td>
-                            <td className="p-3 text-right font-mono font-bold text-slate-900">
+                            <td className="p-3 text-right font-mono font-bold text-ink-900">
                               {lot.qty}
                             </td>
                             <td className="p-3 text-right">
@@ -341,10 +341,10 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
                                   onChange={(e) => {
                                     updateLotQty(lot.lot_id, lot.qty, parseInt(e.target.value, 10));
                                   }}
-                                  className="w-20 px-2 py-1 text-right text-sm border border-indigo-400 rounded focus:ring-2 focus:ring-indigo-500 font-mono font-bold"
+                                  className="w-20 px-2 py-1 text-right text-sm border border-brand-400 rounded focus:ring-2 focus:ring-brand-500 font-mono font-bold"
                                 />
                               ) : (
-                                <span className="text-slate-400 text-xs">—</span>
+                                <span className="text-foreground-muted text-xs">—</span>
                               )}
                             </td>
                           </tr>
@@ -358,15 +358,15 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
 
             {/* Batch Creation Sidebar */}
             <div className="space-y-4">
-              <div className="p-5 bg-white border border-slate-200 rounded-lg shadow-sm space-y-4">
-                <h3 className="text-base font-semibold text-slate-900 flex items-center gap-2">
-                  <Plus className="w-4 h-4 text-indigo-600" />
+              <div className="p-5 bg-white border border-border rounded-lg shadow-sm space-y-4">
+                <h3 className="text-base font-semibold text-ink-900 flex items-center gap-2">
+                  <Plus className="w-4 h-4 text-brand-600" />
                   Create Dismantling Batch
                 </h3>
 
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label className="block text-xs font-medium text-ink-700 mb-1">
                       Storage Method
                     </label>
                     <Select
@@ -385,23 +385,23 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
                         },
                       ]}
                     />
-                    <p className="text-xs text-slate-500 mt-1">
+                    <p className="text-xs text-foreground-muted mt-1">
                       {storageMethod === 'PARTITIONED_CONTAINER'
                         ? 'Parts will be stored in designated compartments of a partitioned bin.'
                         : 'Parts will be stored in individual dedicated bins for TIP, BODY, WIRE, PCB.'}
                     </p>
                   </div>
 
-                  <div className="p-3 bg-slate-50 rounded border border-slate-200 text-xs space-y-1">
+                  <div className="p-3 bg-ink-50 rounded border border-border text-xs space-y-1">
                     <div className="flex justify-between">
-                      <span className="text-slate-500">Selected Lots:</span>
-                      <span className="font-semibold text-slate-800">
+                      <span className="text-foreground-muted">Selected Lots:</span>
+                      <span className="font-semibold text-ink-800">
                         {Object.keys(selectedLots).length}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-500">Total Units to Dismantle:</span>
-                      <span className="font-mono font-bold text-indigo-600 text-sm">
+                      <span className="text-foreground-muted">Total Units to Dismantle:</span>
+                      <span className="font-mono font-bold text-brand-600 text-sm">
                         {totalSelectedUnits}
                       </span>
                     </div>
@@ -439,18 +439,18 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
       {activeTab === 'batches' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">Dismantling Batches Register</h2>
-            <span className="text-xs text-slate-500">{batches.length} batch(es)</span>
+            <h2 className="text-base font-semibold text-ink-900">Dismantling Batches Register</h2>
+            <span className="text-xs text-foreground-muted">{batches.length} batch(es)</span>
           </div>
 
           {batches.length === 0 ? (
-            <div className="p-8 text-center border-2 border-dashed border-slate-200 rounded-lg text-slate-500 text-sm">
+            <div className="p-8 text-center border-2 border-dashed border-border rounded-lg text-foreground-muted text-sm">
               No dismantling batches found. Create one from the queue.
             </div>
           ) : (
-            <div className="border border-slate-200 rounded-lg overflow-x-auto bg-white shadow-sm">
+            <div className="border border-border rounded-lg overflow-x-auto bg-white shadow-sm">
               <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200 text-xs uppercase tracking-wider">
+                <thead className="bg-ink-50 text-ink-700 font-semibold border-b border-border text-xs uppercase tracking-wider">
                   <tr>
                     <th className="p-3">Batch No</th>
                     <th className="p-3">Technician</th>
@@ -461,13 +461,13 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
                     <th className="p-3 text-right">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
+                <tbody className="divide-y divide-ink-100 text-ink-700">
                   {batches.map((b) => (
-                    <tr key={b.id} className="hover:bg-slate-50">
-                      <td className="p-3 font-mono font-bold text-slate-900">{b.batch_no}</td>
-                      <td className="p-3 font-medium text-slate-800">{b.technician_name}</td>
+                    <tr key={b.id} className="hover:bg-ink-50">
+                      <td className="p-3 font-mono font-bold text-ink-900">{b.batch_no}</td>
+                      <td className="p-3 font-medium text-ink-800">{b.technician_name}</td>
                       <td className="p-3 text-xs">
-                        <span className="inline-flex px-2 py-0.5 rounded font-medium bg-slate-100 text-slate-700">
+                        <span className="inline-flex px-2 py-0.5 rounded font-medium bg-ink-100 text-ink-700">
                           {b.storage_method_code === 'PARTITIONED_CONTAINER'
                             ? 'Partitioned Bin'
                             : 'Dedicated Bins'}
@@ -488,12 +488,12 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
                       </td>
                       <td className="p-3 text-center">
                         <div className="flex flex-col items-center">
-                          <span className="font-mono text-xs font-bold text-slate-900">
+                          <span className="font-mono text-xs font-bold text-ink-900">
                             {b.total_dismantled_qty} / {b.total_input_qty}
                           </span>
-                          <div className="w-24 bg-slate-200 rounded-full h-1.5 mt-1 overflow-hidden">
+                          <div className="w-24 bg-ink-200 rounded-full h-1.5 mt-1 overflow-hidden">
                             <div
-                              className="bg-indigo-600 h-1.5 rounded-full transition-all"
+                              className="bg-brand-600 h-1.5 rounded-full transition-all"
                               style={{
                                 width: `${String(
                                   Math.min(
@@ -509,7 +509,7 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
                           </div>
                         </div>
                       </td>
-                      <td className="p-3 text-right text-xs text-slate-500">
+                      <td className="p-3 text-right text-xs text-foreground-muted">
                         {new Date(b.created_at).toLocaleDateString()}
                       </td>
                       <td className="p-3 text-right">
@@ -534,7 +534,7 @@ export function DismantlingQueuePage({ onRecover }: DismantlingQueuePageProps) {
                             onClick={() => {
                               onRecover(b.id);
                             }}
-                            className="inline-flex items-center gap-1 text-xs py-1 text-slate-500"
+                            className="inline-flex items-center gap-1 text-xs py-1 text-foreground-muted"
                           >
                             View
                           </Button>

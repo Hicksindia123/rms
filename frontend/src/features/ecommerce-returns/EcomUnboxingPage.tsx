@@ -196,7 +196,7 @@ export const EcomUnboxingPage: React.FC<Props> = ({ canEdit, onOpen, onOpenSheet
                   className="space-y-3"
                   aria-label={`Returns of ${formatDate(day)}`}
                 >
-                  <h2 className="m-0 text-sm font-semibold text-slate-600 dark:text-slate-300">
+                  <h2 className="m-0 text-sm font-semibold text-ink-600">
                     {formatDate(day)} · {list.length} order(s)
                   </h2>
                   <ul className="m-0 list-none space-y-3 p-0">
@@ -206,10 +206,8 @@ export const EcomUnboxingPage: React.FC<Props> = ({ canEdit, onOpen, onOpenSheet
                       return (
                         <li
                           key={r.return_id}
-                          className={`space-y-3 rounded-xl border bg-white p-4 shadow-sm dark:bg-slate-900 ${
-                            problem
-                              ? 'border-red-300 dark:border-red-800'
-                              : 'border-slate-200 dark:border-slate-800'
+                          className={`space-y-3 rounded-xl border bg-white p-4 shadow-sm ${
+                            problem ? 'border-danger-border' : 'border-border'
                           }`}
                           data-testid={`unbox-${r.return_no}`}
                         >
@@ -242,22 +240,22 @@ export const EcomUnboxingPage: React.FC<Props> = ({ canEdit, onOpen, onOpenSheet
                                     <Badge variant="info">Qty Issue CN {r.cn_qty}</Badge>
                                   ) : null}
                                 </div>
-                                <div className="break-words text-sm text-slate-600 dark:text-slate-300">
+                                <div className="break-words text-sm text-ink-600">
                                   {r.return_no} · {r.product_text} · Received {r.qty}
                                 </div>
                                 {r.resolution_note ? (
-                                  <div className="break-words text-xs text-slate-500">
+                                  <div className="break-words text-xs text-foreground-muted">
                                     “{r.resolution_note}”
                                   </div>
                                 ) : null}
                                 {r.store_name ? (
-                                  <div className="text-xs text-slate-500">
+                                  <div className="text-xs text-foreground-muted">
                                     Store: {r.store_name}
                                   </div>
                                 ) : null}
                               </div>
                               <ChevronRight
-                                className="h-5 w-5 shrink-0 text-slate-400"
+                                className="h-5 w-5 shrink-0 text-foreground-muted"
                                 aria-hidden="true"
                               />
                             </button>
@@ -299,7 +297,7 @@ export const EcomUnboxingPage: React.FC<Props> = ({ canEdit, onOpen, onOpenSheet
                                   />
                                 </div>
                               ) : (
-                                <p className="m-0 text-sm text-slate-600 dark:text-slate-300">
+                                <p className="m-0 text-sm text-ink-600">
                                   Not our product: all {r.qty} piece(s) are recorded as{' '}
                                   {label('WASTAGE', 'wastage')}.
                                 </p>
@@ -357,12 +355,12 @@ export const EcomUnboxingPage: React.FC<Props> = ({ canEdit, onOpen, onOpenSheet
       {error ? <ErrorState error={error} title="Could not create the action sheet" /> : null}
 
       {canEdit && data && rows.length > 0 ? (
-        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] z-20 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-xl shadow-slate-900/10 backdrop-blur sm:bottom-3 sm:p-4 dark:border-slate-800 dark:bg-slate-950/95">
+        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] z-20 rounded-2xl border border-border bg-white/95 p-3 shadow-xl shadow-ink-900/10 backdrop-blur sm:bottom-3 sm:p-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <p className="m-0 flex-1 text-sm">
               <strong>{activeLabel}</strong> · {chosen.length} order(s) · Qty Issue CN {cnTotal}
               {problems.length > 0 ? (
-                <span className="text-red-600"> · fix {problems.length} order(s)</span>
+                <span className="text-danger-fg"> · fix {problems.length} order(s)</span>
               ) : null}
             </p>
             <Button
@@ -413,7 +411,7 @@ function QtyField({
 }) {
   return (
     <div className="space-y-1" data-testid={testId}>
-      <span className="block text-xs font-medium text-slate-600 dark:text-slate-300">{label}</span>
+      <span className="block text-xs font-medium text-ink-600">{label}</span>
       <QtyStepper value={value} max={max} tone={tone} label={label} onChange={onChange} />
     </div>
   );
@@ -436,13 +434,15 @@ function RepairSection({
         <Wrench className="h-4 w-4" aria-hidden="true" /> At repair ({repairs.length})
       </h2>
       {repairs.length === 0 ? (
-        <p className="m-0 text-sm text-slate-500">No E-Commerce piece is at a repair department.</p>
+        <p className="m-0 text-sm text-foreground-muted">
+          No E-Commerce piece is at a repair department.
+        </p>
       ) : (
         <ul className="m-0 list-none space-y-2 p-0">
           {repairs.map((r) => (
             <li
               key={r.repair_id}
-              className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center dark:border-slate-800 dark:bg-slate-900"
+              className="flex flex-col gap-2 rounded-xl border border-border bg-white p-3 sm:flex-row sm:items-center"
               data-testid={`repair-${r.return_no}`}
             >
               <button
@@ -455,7 +455,7 @@ function RepairSection({
                 <div className="font-semibold">
                   {r.platform_label} · Order {r.order_id}
                 </div>
-                <div className="break-words text-sm text-slate-600 dark:text-slate-300">
+                <div className="break-words text-sm text-ink-600">
                   {r.product_text} · {r.qty_sent} pc(s) at {r.location_name} since{' '}
                   {formatDateTime(r.sent_at)}
                 </div>
@@ -539,7 +539,7 @@ function RepairBackModal({
       }
     >
       <div className="space-y-4">
-        <p className="m-0 text-sm text-slate-600 dark:text-slate-300">
+        <p className="m-0 text-sm text-ink-600">
           {row.qty_sent} pc(s) sent to {row.location_name}. OK pieces go to the store (the store
           acknowledges them); the rest are scrapped.
         </p>

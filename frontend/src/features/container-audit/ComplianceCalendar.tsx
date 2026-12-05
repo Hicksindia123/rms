@@ -84,7 +84,7 @@ export function ComplianceCalendar() {
   return (
     <div className="space-y-6">
       {/* Calendar Header */}
-      <div className="flex items-center justify-between bg-card border border-border rounded-xl p-4">
+      <div className="flex items-center justify-between bg-surface border border-border rounded-xl p-4">
         <h2 className="font-bold text-lg text-foreground">{formatMonthYear(currentDate)}</h2>
         <div className="flex items-center gap-2">
           <Button
@@ -102,21 +102,21 @@ export function ComplianceCalendar() {
       </div>
 
       {/* Status Legend */}
-      <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-muted-foreground px-1">
+      <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-foreground-muted px-1">
         <div className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-emerald-500 inline-block" />
+          <span className="w-3 h-3 rounded-full bg-success inline-block" />
           <span>Confirmed On-Time</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-amber-500 inline-block" />
+          <span className="w-3 h-3 rounded-full bg-warning inline-block" />
           <span>Late Confirmation</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-destructive inline-block" />
+          <span className="w-3 h-3 rounded-full bg-danger inline-block" />
           <span>Missed Day</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-muted-foreground/30 inline-block" />
+          <span className="w-3 h-3 rounded-full bg-foreground-muted/30 inline-block" />
           <span>Pending / Uncounted</span>
         </div>
       </div>
@@ -126,9 +126,9 @@ export function ComplianceCalendar() {
       ) : error ? (
         <ErrorState error={error} onRetry={reload} title="Failed to load compliance calendar." />
       ) : (
-        <div className="bg-card border border-border rounded-xl p-4 sm:p-6">
+        <div className="bg-surface border border-border rounded-xl p-4 sm:p-6">
           {/* Weekday headers */}
-          <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-muted-foreground pb-2 border-b border-border">
+          <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-foreground-muted pb-2 border-b border-border">
             <span>Mon</span>
             <span>Tue</span>
             <span>Wed</span>
@@ -145,7 +145,7 @@ export function ComplianceCalendar() {
                 return (
                   <div
                     key={`empty-${String(idx)}`}
-                    className="h-16 sm:h-20 rounded-lg bg-muted/10"
+                    className="h-16 sm:h-20 rounded-lg bg-raised/10"
                   />
                 );
               }
@@ -154,18 +154,18 @@ export function ComplianceCalendar() {
               const status = dayData?.status;
               const isConfirmed = dayData?.confirmed;
 
-              let bgClass = 'bg-background hover:bg-accent/40 border-border';
-              let badgeColor = 'bg-muted-foreground/20 text-muted-foreground';
+              let bgClass = 'bg-background hover:bg-raised/40 border-border';
+              let badgeColor = 'bg-foreground-muted/20 text-foreground-muted';
 
               if (status === 'CONFIRMED') {
-                bgClass = 'bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20';
-                badgeColor = 'bg-emerald-500 text-white';
+                bgClass = 'bg-success/10 border-success/30 hover:bg-success/20';
+                badgeColor = 'bg-success text-white';
               } else if (status === 'LATE') {
-                bgClass = 'bg-amber-500/10 border-amber-500/30 hover:bg-amber-500/20';
-                badgeColor = 'bg-amber-500 text-white';
+                bgClass = 'bg-warning/10 border-warning/30 hover:bg-warning/20';
+                badgeColor = 'bg-warning text-white';
               } else if (status === 'MISSED') {
-                bgClass = 'bg-destructive/10 border-destructive/30 hover:bg-destructive/20';
-                badgeColor = 'bg-destructive text-destructive-foreground';
+                bgClass = 'bg-danger/10 border-danger/30 hover:bg-danger/20';
+                badgeColor = 'bg-danger text-white';
               }
 
               const isSelected = selectedDay?.audit_date === cell.dateStr;
@@ -203,7 +203,7 @@ export function ComplianceCalendar() {
                   </div>
 
                   {dayData && isConfirmed ? (
-                    <div className="text-[10px] text-muted-foreground hidden sm:block truncate">
+                    <div className="text-[10px] text-foreground-muted hidden sm:block truncate">
                       {String(dayData.total_containers_counted)} pcs (
                       {String(dayData.total_sellable_packaging_qty)} pkg)
                     </div>
@@ -217,7 +217,7 @@ export function ComplianceCalendar() {
 
       {/* Selected Day Details Card */}
       {selectedDay && (
-        <div className="bg-card border border-border rounded-xl p-5 shadow-sm space-y-3">
+        <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold text-foreground">
               Audit Details for {selectedDay.audit_date}
@@ -239,28 +239,28 @@ export function ComplianceCalendar() {
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div className="bg-background border border-border rounded p-2.5">
-              <span className="text-muted-foreground block">Confirmed</span>
+              <span className="text-foreground-muted block">Confirmed</span>
               <span className="font-semibold text-foreground">
                 {selectedDay.confirmed ? 'Yes' : 'No'}
               </span>
             </div>
 
             <div className="bg-background border border-border rounded p-2.5">
-              <span className="text-muted-foreground block">DMT Pieces Counted</span>
+              <span className="text-foreground-muted block">DMT Pieces Counted</span>
               <span className="font-semibold text-foreground">
                 {selectedDay.total_containers_counted} pcs
               </span>
             </div>
 
             <div className="bg-background border border-border rounded p-2.5">
-              <span className="text-muted-foreground block">Sellable Packaging</span>
+              <span className="text-foreground-muted block">Sellable Packaging</span>
               <span className="font-semibold text-foreground">
                 {selectedDay.total_sellable_packaging_qty} pcs
               </span>
             </div>
 
             <div className="bg-background border border-border rounded p-2.5">
-              <span className="text-muted-foreground block">Late Entry</span>
+              <span className="text-foreground-muted block">Late Entry</span>
               <span className="font-semibold text-foreground">
                 {selectedDay.is_late ? 'Yes' : 'No'}
               </span>
@@ -268,7 +268,7 @@ export function ComplianceCalendar() {
           </div>
 
           {selectedDay.remarks && (
-            <p className="text-xs text-muted-foreground bg-background border border-border rounded p-2.5">
+            <p className="text-xs text-foreground-muted bg-background border border-border rounded p-2.5">
               <span className="font-medium text-foreground">Remarks: </span>
               {selectedDay.remarks}
             </p>

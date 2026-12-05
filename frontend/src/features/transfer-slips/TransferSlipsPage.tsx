@@ -39,16 +39,15 @@ interface Props {
   onOpenSlip: (slipId: string) => void;
 }
 
-const card =
-  'rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900';
+const card = 'rounded-xl border border-border bg-white shadow-sm';
 const field =
-  'min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
+  'min-h-[44px] w-full rounded-lg border border-border-strong bg-white px-3 text-sm text-ink-900';
 
 function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div
       role="alert"
-      className="flex flex-col items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-sm font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+      className="flex flex-col items-center gap-3 rounded-xl border border-danger-border bg-danger-soft p-4 text-center text-sm font-medium text-danger-fg"
     >
       <span className="break-words">{message}</span>
       {onRetry ? (
@@ -74,17 +73,17 @@ function openQtyByStore(gs: PendingGs): Map<string, { name: string; qty: number 
 
 const GsItems: React.FC<{ gs: PendingGs }> = ({ gs }) => (
   <ul
-    className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-xs dark:divide-slate-800 dark:border-slate-800"
+    className="divide-y divide-ink-100 rounded-lg border border-border text-xs"
     data-testid="pending-gs-items"
   >
     {gs.lines.map((ln) => (
       <li key={ln.item_id} className="px-3 py-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="min-w-0 font-semibold text-slate-900 dark:text-slate-100 break-words">
+          <span className="min-w-0 font-semibold text-ink-900 break-words">
             #{ln.line_no} {ln.product_code ? `${ln.product_code} · ` : ''}
             {ln.product_name}
           </span>
-          <span className="shrink-0 text-slate-600 dark:text-slate-300">
+          <span className="shrink-0 text-ink-600">
             Doc {ln.documented_qty} · Physical <b>{ln.received_qty}</b>
           </span>
         </div>
@@ -94,7 +93,7 @@ const GsItems: React.FC<{ gs: PendingGs }> = ({ gs }) => (
           {ln.buckets.map((b) => (
             <span
               key={`${ln.item_id}-${b.field_code ?? b.label}`}
-              className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              className="rounded-full bg-ink-100 px-2 py-0.5 text-ink-700"
             >
               {b.label}: {b.qty}
             </span>
@@ -155,7 +154,7 @@ const EditRequestModal: React.FC<{
       }
     >
       <div className="space-y-3 text-sm">
-        <p className="text-slate-600 dark:text-slate-300">
+        <p className="text-ink-600">
           Management and Super Admin are notified. This goods slip stays off the transfer slips
           until they edit it or reject the request.
         </p>
@@ -170,7 +169,7 @@ const EditRequestModal: React.FC<{
           }}
           rows={4}
           maxLength={2000}
-          className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+          className="w-full rounded-lg border border-border-strong bg-white p-3 text-sm text-ink-900"
         />
         {error ? <ErrorBox message={error} /> : null}
       </div>
@@ -309,7 +308,7 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
 
   if (loading && rows.length === 0) {
     return (
-      <div role="status" className={`${card} p-10 text-center text-slate-400 animate-pulse`}>
+      <div role="status" className={`${card} p-10 text-center text-foreground-muted animate-pulse`}>
         Loading goods slips pending a transfer slip…
       </div>
     );
@@ -319,7 +318,7 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
   return (
     <div className="space-y-4 pb-24">
       <div className={`${card} grid grid-cols-1 gap-3 p-3 sm:grid-cols-4`}>
-        <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label className="text-xs font-medium text-ink-600">
           Party
           <select
             className={field}
@@ -336,7 +335,7 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
             ))}
           </select>
         </label>
-        <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label className="text-xs font-medium text-ink-600">
           Store involved
           <select
             className={field}
@@ -353,7 +352,7 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
             ))}
           </select>
         </label>
-        <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label className="text-xs font-medium text-ink-600">
           Locked from
           <input
             type="date"
@@ -364,7 +363,7 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
             }}
           />
         </label>
-        <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label className="text-xs font-medium text-ink-600">
           Locked to
           <input
             type="date"
@@ -378,12 +377,12 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
       </div>
 
       {visible.length === 0 ? (
-        <div className={`${card} p-10 text-center text-slate-500`}>
-          <Inbox className="mx-auto mb-2 h-10 w-10 text-slate-400" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+        <div className={`${card} p-10 text-center text-foreground-muted`}>
+          <Inbox className="mx-auto mb-2 h-10 w-10 text-foreground-muted" aria-hidden="true" />
+          <h3 className="text-sm font-semibold text-ink-900">
             {rows.length === 0 ? 'No goods slip is waiting for a transfer slip' : 'No match'}
           </h3>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-xs text-foreground-muted">
             {rows.length === 0
               ? 'Goods slips appear here when the Replacement Executive locks the categorisation.'
               : 'Change the filters to see more goods slips.'}
@@ -427,7 +426,7 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          className="font-mono text-sm font-bold text-indigo-700 underline-offset-2 hover:underline dark:text-indigo-300"
+                          className="font-mono text-sm font-bold text-brand-700 underline-offset-2 hover:underline"
                           onClick={() => {
                             onOpenGs(gs.gs_id);
                           }}
@@ -439,12 +438,12 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
                           <Badge variant="neutral">Partly on slips</Badge>
                         ) : null}
                       </div>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 break-words">
+                      <p className="text-xs text-ink-600 break-words">
                         {gs.party_name ?? '—'}
                         {gs.station_name ? ` · ${gs.station_name}` : ''}
                         {gs.state_name ? `, ${gs.state_name}` : ''}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-foreground-muted">
                         {gs.cartons ?? '—'} carton(s) · received {formatDate(gs.received_date)} ·
                         locked {formatDateTime(gs.locked_at)} · <b>{gs.physical_qty} pc</b>
                       </p>
@@ -456,7 +455,7 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
                         ))}
                       </div>
                       {gs.open_edit_request ? (
-                        <p className="text-xs text-amber-700 dark:text-amber-300 break-words">
+                        <p className="text-xs text-warning-fg break-words">
                           Edit request by {gs.open_edit_request.requested_by_name ?? '—'}:{' '}
                           {gs.open_edit_request.reason}
                         </p>
@@ -519,9 +518,7 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
           <div
             className={`${card} flex flex-wrap items-center justify-between gap-2 p-3 shadow-lg`}
           >
-            <span className="text-sm text-slate-700 dark:text-slate-200">
-              {chosen.length} goods slip(s) selected
-            </span>
+            <span className="text-sm text-ink-700">{chosen.length} goods slip(s) selected</span>
             <Button
               type="button"
               variant="primary"
@@ -570,15 +567,15 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
         }
       >
         <div className="space-y-3 text-sm">
-          <p className="text-slate-600 dark:text-slate-300">
+          <p className="text-ink-600">
             One slip per Intermediate Store, covering the {chosen.length} selected goods slip(s).
             The goods move to “in transit” until the store acknowledges its slip.
           </p>
-          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+          <ul className="divide-y divide-ink-100 rounded-lg border border-border">
             {plan.map(([code, p]) => (
               <li key={code} className="flex items-center justify-between gap-2 px-3 py-2">
                 <span className="font-medium">{p.name}</span>
-                <span className="text-slate-600 dark:text-slate-300">
+                <span className="text-ink-600">
                   {p.gs} GS · {p.qty} pc
                 </span>
               </li>
@@ -610,11 +607,11 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
           {result?.slips.map((s) => (
             <li
               key={s.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 dark:border-slate-800"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3"
             >
               <span className="min-w-0">
                 <span className="block font-mono font-bold">{s.slip_no}</span>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-foreground-muted">
                   {s.store.name} · {s.relevant_qty} pc · {s.gs_count} GS
                 </span>
               </span>
@@ -717,7 +714,7 @@ export const SlipsTab: React.FC<{
           setQuery(q);
         }}
       >
-        <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label className="text-xs font-medium text-ink-600">
           Status
           <select
             className={field}
@@ -733,7 +730,7 @@ export const SlipsTab: React.FC<{
             <option value="VOIDED">Voided</option>
           </select>
         </label>
-        <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label className="text-xs font-medium text-ink-600">
           Slip or GS number
           <input
             className={field}
@@ -749,7 +746,10 @@ export const SlipsTab: React.FC<{
         </Button>
       </form>
       {loading ? (
-        <div role="status" className={`${card} p-10 text-center text-slate-400 animate-pulse`}>
+        <div
+          role="status"
+          className={`${card} p-10 text-center text-foreground-muted animate-pulse`}
+        >
           Loading transfer slips…
         </div>
       ) : error ? (
@@ -760,8 +760,8 @@ export const SlipsTab: React.FC<{
           }}
         />
       ) : items.length === 0 ? (
-        <div className={`${card} p-10 text-center text-sm text-slate-500`}>
-          <Inbox className="mx-auto mb-2 h-10 w-10 text-slate-400" aria-hidden="true" />
+        <div className={`${card} p-10 text-center text-sm text-foreground-muted`}>
+          <Inbox className="mx-auto mb-2 h-10 w-10 text-foreground-muted" aria-hidden="true" />
           No transfer slips found.
         </div>
       ) : (
@@ -773,21 +773,21 @@ export const SlipsTab: React.FC<{
                 onClick={() => {
                   onOpenSlip(s.id);
                 }}
-                className={`${card} block w-full p-3 text-left hover:border-indigo-300 sm:p-4`}
+                className={`${card} block w-full p-3 text-left hover:border-brand-300 sm:p-4`}
               >
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-sm font-bold">{s.slip_no}</span>
                   <SlipStatusBadge status={s.status} />
                 </span>
-                <span className="mt-1 block text-xs text-slate-600 dark:text-slate-300 break-words">
+                <span className="mt-1 block text-xs text-ink-600 break-words">
                   {s.store.name} · {s.gs_nos.join(', ')}
                 </span>
-                <span className="mt-1 block text-xs text-slate-500">
+                <span className="mt-1 block text-xs text-foreground-muted">
                   {s.relevant_qty} pc for the store · {s.grand_total_qty} pc in total ·{' '}
                   {formatDateTime(s.generated_at)} · {s.generated_by_name ?? '—'}
                 </span>
                 {s.discrepancy_count > 0 ? (
-                  <span className="mt-1 block text-xs font-semibold text-amber-700 dark:text-amber-400">
+                  <span className="mt-1 block text-xs font-semibold text-warning-fg">
                     {s.discrepancy_count} discrepancy report(s)
                   </span>
                 ) : null}
@@ -809,7 +809,7 @@ export const SlipsTab: React.FC<{
           >
             Previous
           </Button>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-foreground-muted">
             Page {page} of {pages}
           </span>
           <Button
@@ -841,9 +841,7 @@ export const TransferSlipsPage: React.FC<Props> = (props) => {
         setTab(id);
       }}
       className={`min-h-[44px] flex-1 rounded-lg px-4 text-sm font-semibold sm:flex-none ${
-        tab === id
-          ? 'bg-indigo-600 text-white'
-          : 'bg-white text-slate-700 border border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'
+        tab === id ? 'bg-brand-600 text-white' : 'bg-white text-ink-700 border border-border-strong'
       }`}
     >
       {label}

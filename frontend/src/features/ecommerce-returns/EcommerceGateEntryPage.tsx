@@ -338,18 +338,16 @@ function EcomForm({
     const failed = draft.items.some((it) => it.state === 'failed');
     return (
       <section className="space-y-4" aria-live="polite" data-testid="ecom-uploading">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
-          <p className="m-0 text-sm text-slate-600 dark:text-slate-300">Recorded as</p>
+        <div className="rounded-xl border border-border bg-white p-4">
+          <p className="m-0 text-sm text-ink-600">Recorded as</p>
           <p className="m-0 text-lg font-semibold">{draft.ret.return_no}</p>
-          <p className="m-0 text-sm text-slate-600 dark:text-slate-300">
-            Uploading files… keep this page open.
-          </p>
+          <p className="m-0 text-sm text-ink-600">Uploading files… keep this page open.</p>
         </div>
         <ul className="m-0 list-none space-y-2 p-0">
           {draft.items.map((it, i) => (
             <li
               key={it.ticket.media.id}
-              className="flex min-h-[44px] flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900"
+              className="flex min-h-[44px] flex-wrap items-center gap-2 rounded-lg border border-border bg-white px-3 py-2"
             >
               <span className="min-w-0 flex-1 truncate text-sm">
                 {it.ticket.media.kind === 'PACKAGE_VIDEO' ? 'Video: ' : 'Image: '}
@@ -357,9 +355,9 @@ function EcomForm({
               </span>
               <span className="text-sm" data-testid={`upload-state-${String(i)}`}>
                 {it.state === 'done' ? (
-                  <CheckCircle2 className="inline h-4 w-4 text-green-600" aria-label="Uploaded" />
+                  <CheckCircle2 className="inline h-4 w-4 text-success-fg" aria-label="Uploaded" />
                 ) : it.state === 'failed' ? (
-                  <span className="text-red-700">Failed: {it.error}</span>
+                  <span className="text-danger-fg">Failed: {it.error}</span>
                 ) : it.state === 'removed' ? (
                   'Removed'
                 ) : (
@@ -395,7 +393,7 @@ function EcomForm({
             <RefreshCw className="h-4 w-4" aria-hidden="true" /> Retry
           </Button>
         ) : null}
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-foreground-muted">
           If you leave now, the return stays “{draft.ret.status_label}” and can be finished from
           E-Commerce Returns.
         </p>
@@ -448,7 +446,7 @@ function EcomForm({
 
       <div>
         <label htmlFor="ecom-entry-date" className="form-control__label">
-          Date <span className="text-red-600">*</span>
+          Date <span className="text-danger-fg">*</span>
         </label>
         <Input
           id="ecom-entry-date"
@@ -466,7 +464,7 @@ function EcomForm({
 
       <div>
         <label htmlFor="ecom-platform" className="form-control__label">
-          Platform <span className="text-red-600">*</span>
+          Platform <span className="text-danger-fg">*</span>
         </label>
         <Select
           id="ecom-platform"
@@ -484,7 +482,7 @@ function EcomForm({
 
       <div>
         <label htmlFor="ecom-order-id" className="form-control__label">
-          Order ID <span className="text-red-600">*</span>
+          Order ID <span className="text-danger-fg">*</span>
         </label>
         <Input
           id="ecom-order-id"
@@ -500,7 +498,7 @@ function EcomForm({
         />
         {matches.length > 0 ? (
           <div
-            className="mt-2 flex gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+            className="mt-2 flex gap-2 rounded-lg border border-warning-border bg-warning-soft p-3 text-sm text-warning-fg"
             role="status"
             data-testid="order-repeat-warning"
           >
@@ -519,7 +517,7 @@ function EcomForm({
 
       <div>
         <span className="form-control__label">
-          Product Type <span className="text-red-600">*</span>
+          Product Type <span className="text-danger-fg">*</span>
         </span>
         <RadioGroup
           id="ecom-product-type"
@@ -538,7 +536,7 @@ function EcomForm({
         <div>
           <span className="form-control__label">
             {labelOf(cfg.product_types, 'COMPANY_PRODUCT', 'Product')}{' '}
-            <span className="text-red-600">*</span>
+            <span className="text-danger-fg">*</span>
           </span>
           <AsyncCombobox
             id="ecom-product"
@@ -556,7 +554,7 @@ function EcomForm({
       {productType === 'DIFFERENT_PRODUCT' ? (
         <div>
           <label htmlFor="ecom-different-desc" className="form-control__label">
-            Different Product Name <span className="text-red-600">*</span>
+            Different Product Name <span className="text-danger-fg">*</span>
           </label>
           <Input
             id="ecom-different-desc"
@@ -575,7 +573,7 @@ function EcomForm({
 
       <div>
         <label htmlFor="ecom-qty" className="form-control__label">
-          Qty <span className="text-red-600">*</span>
+          Qty <span className="text-danger-fg">*</span>
         </label>
         <Input
           id="ecom-qty"
@@ -594,7 +592,7 @@ function EcomForm({
 
       <div>
         <span className="form-control__label">
-          QC Status <span className="text-red-600">*</span>
+          QC Status <span className="text-danger-fg">*</span>
         </span>
         <RadioGroup
           id="ecom-qc-routing"
@@ -667,9 +665,9 @@ function Success({
   return (
     <div className="page page--narrow space-y-4" data-testid="ecom-success">
       <PageHeader title="E-Commerce Return recorded" />
-      <div className="space-y-2 rounded-xl border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-950">
+      <div className="space-y-2 rounded-xl border border-success-border bg-success-soft p-4">
         <p className="m-0 flex items-center gap-2 text-lg font-semibold">
-          <CheckCircle2 className="h-5 w-5 text-green-600" aria-hidden="true" />
+          <CheckCircle2 className="h-5 w-5 text-success-fg" aria-hidden="true" />
           {ret.return_no}
         </p>
         <p className="m-0 text-sm">

@@ -77,7 +77,7 @@ export const EcomActionSheetsPage: React.FC<Props> = ({ onOpen }) => {
             <li key={r.id}>
               <button
                 type="button"
-                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-border bg-white p-4 text-left shadow-sm"
                 data-testid={`sheet-${r.sheet_no}`}
                 onClick={() => {
                   onOpen(r.id);
@@ -91,14 +91,19 @@ export const EcomActionSheetsPage: React.FC<Props> = ({ onOpen }) => {
                       {r.status_label}
                     </Badge>
                   </div>
-                  <div className="text-sm text-slate-600 dark:text-slate-300">
+                  <div className="text-sm text-ink-600">
                     {r.orders} order(s) · Qty Received {r.total_received} · Qty Issue CN{' '}
                     {r.total_cn_qty}
                     {r.cn_no ? ` · CN ${r.cn_no}` : ''}
                   </div>
-                  <div className="text-xs text-slate-500">{formatDateTime(r.created_at)}</div>
+                  <div className="text-xs text-foreground-muted">
+                    {formatDateTime(r.created_at)}
+                  </div>
                 </div>
-                <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
+                <ChevronRight
+                  className="h-5 w-5 shrink-0 text-foreground-muted"
+                  aria-hidden="true"
+                />
               </button>
             </li>
           ))}

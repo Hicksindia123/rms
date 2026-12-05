@@ -104,7 +104,7 @@ export const EcommerceReturnsPage: React.FC<Props> = ({ onOpen, onNew }) => {
                 onClick={() => {
                   onOpen(r.id);
                 }}
-                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900"
+                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-border bg-white p-4 text-left shadow-sm hover:border-brand-300"
               >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -114,14 +114,17 @@ export const EcommerceReturnsPage: React.FC<Props> = ({ onOpen, onNew }) => {
                       <SlaChip ticket={r.ticket} />
                     ) : null}
                   </div>
-                  <div className="break-words text-sm text-slate-600 dark:text-slate-300">
+                  <div className="break-words text-sm text-ink-600">
                     {r.platform_label} · Order {r.order_id} · {formatDate(r.entry_date)}
                   </div>
-                  <div className="break-words text-sm text-slate-600 dark:text-slate-300">
+                  <div className="break-words text-sm text-ink-600">
                     {r.product_text} · Qty {r.qty} · {r.qc_routing_label}
                   </div>
                 </div>
-                <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
+                <ChevronRight
+                  className="h-5 w-5 shrink-0 text-foreground-muted"
+                  aria-hidden="true"
+                />
               </button>
             </li>
           ))}

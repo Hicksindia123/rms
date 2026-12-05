@@ -209,7 +209,7 @@ export function DailyAuditPage() {
             <ShieldCheck className="w-6 h-6 text-primary" />
             Daily DMT Container Register
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+          <p className="text-xs sm:text-sm text-foreground-muted mt-1">
             Mandatory daily count of all active DMT containers & sellable packaging separation.
           </p>
         </div>
@@ -242,8 +242,8 @@ export function DailyAuditPage() {
           role="alert"
           className={`p-3.5 rounded-lg border text-sm font-medium flex items-center gap-2.5 ${
             actionMessage.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-              : 'bg-destructive/10 border-destructive/30 text-destructive'
+              ? 'bg-success/10 border-success/30 text-success-fg'
+              : 'bg-danger/10 border-danger/30 text-danger-fg'
           }`}
         >
           {actionMessage.type === 'success' ? (
@@ -260,11 +260,11 @@ export function DailyAuditPage() {
       ) : (
         <>
           {/* Day Status Strip */}
-          <div className="bg-card border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-surface border border-border rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <label
                 htmlFor="audit-date"
-                className="text-xs font-semibold uppercase text-muted-foreground"
+                className="text-xs font-semibold uppercase text-foreground-muted"
               >
                 Audit Date:
               </label>
@@ -280,12 +280,12 @@ export function DailyAuditPage() {
                   setLateReason('');
                   setAuditDate(e.target.value);
                 }}
-                className="bg-background border border-input rounded-md px-2.5 py-1 text-sm font-medium focus:ring-1 focus:ring-primary"
+                className="bg-background border border-border-strong rounded-md px-2.5 py-1 text-sm font-medium focus:ring-1 focus:ring-primary"
               />
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">Day Status:</span>
+              <span className="text-xs text-foreground-muted">Day Status:</span>
               <Badge
                 variant={
                   data?.day.status === 'CONFIRMED'
@@ -300,7 +300,7 @@ export function DailyAuditPage() {
                 {data?.day.status ?? 'PENDING'}
               </Badge>
               {data?.day.confirmed_at ? (
-                <span className="text-xs text-muted-foreground hidden sm:inline">
+                <span className="text-xs text-foreground-muted hidden sm:inline">
                   (Confirmed by {data.day.confirmed_by_name ?? 'Verifier'})
                 </span>
               ) : null}
@@ -309,7 +309,7 @@ export function DailyAuditPage() {
 
           {/* Barcode Search / Quick Jump */}
           <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground-muted" />
             <input
               type="text"
               placeholder="Scan or enter container barcode / code to quick-jump..."
@@ -317,7 +317,7 @@ export function DailyAuditPage() {
               onChange={(e) => {
                 setBarcodeSearch(e.target.value);
               }}
-              className="w-full pl-10 pr-4 py-2.5 bg-card border border-input rounded-lg text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+              className="w-full pl-10 pr-4 py-2.5 bg-surface border border-border-strong rounded-lg text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
             />
             {barcodeSearch ? (
               <button
@@ -325,7 +325,7 @@ export function DailyAuditPage() {
                 onClick={() => {
                   setBarcodeSearch('');
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-foreground-muted hover:text-foreground"
               >
                 Clear
               </button>
@@ -352,7 +352,7 @@ export function DailyAuditPage() {
                 return (
                   <div
                     key={container.container_id}
-                    className={`bg-card border rounded-xl p-4 sm:p-5 transition-colors ${
+                    className={`bg-surface border rounded-xl p-4 sm:p-5 transition-colors ${
                       barcodeSearch &&
                       container.container_barcode
                         .toLowerCase()
@@ -374,20 +374,20 @@ export function DailyAuditPage() {
                           </Badge>
                         </div>
                         {container.container_name ? (
-                          <p className="text-xs text-muted-foreground mt-0.5">
+                          <p className="text-xs text-foreground-muted mt-0.5">
                             {container.container_name}
                           </p>
                         ) : null}
                       </div>
 
                       {/* Yesterday Reference Count */}
-                      <div className="text-right text-xs text-muted-foreground bg-muted/40 px-2.5 py-1 rounded">
+                      <div className="text-right text-xs text-foreground-muted bg-raised/40 px-2.5 py-1 rounded">
                         <span>Yesterday: </span>
                         <span className="font-semibold text-foreground">
                           {String(container.yesterday_counted_qty ?? 0)} pcs
                         </span>
                         {container.yesterday_sellable_packaging_qty !== null ? (
-                          <span className="ml-1 text-emerald-500">
+                          <span className="ml-1 text-success-fg">
                             ({String(container.yesterday_sellable_packaging_qty)} pkg)
                           </span>
                         ) : null}
@@ -399,7 +399,7 @@ export function DailyAuditPage() {
                       {/* Counted Quantity Stepper */}
                       <div>
                         <label className="block text-xs font-medium text-foreground mb-1.5">
-                          Counted DMT Pieces <span className="text-destructive">*</span>
+                          Counted DMT Pieces <span className="text-danger-fg">*</span>
                         </label>
                         <div className="flex items-center gap-1.5">
                           <button
@@ -408,7 +408,7 @@ export function DailyAuditPage() {
                             onClick={() => {
                               updateLine(container.container_id, 'counted_qty', count - 1);
                             }}
-                            className="w-12 h-11 flex items-center justify-center rounded-lg bg-muted border border-input text-foreground hover:bg-accent disabled:opacity-40 transition-colors"
+                            className="w-12 h-11 flex items-center justify-center rounded-lg bg-raised border border-border-strong text-foreground hover:bg-raised disabled:opacity-40 transition-colors"
                             aria-label={`Decrease count for ${container.container_code}`}
                           >
                             <Minus className="w-4 h-4" />
@@ -421,7 +421,7 @@ export function DailyAuditPage() {
                             onChange={(e) => {
                               updateLine(container.container_id, 'counted_qty', e.target.value);
                             }}
-                            className="flex-1 h-11 text-center bg-background border border-input rounded-lg font-bold text-lg text-foreground focus:ring-2 focus:ring-primary/50"
+                            className="flex-1 h-11 text-center bg-background border border-border-strong rounded-lg font-bold text-lg text-foreground focus:ring-2 focus:ring-primary/50"
                           />
                           <button
                             type="button"
@@ -429,7 +429,7 @@ export function DailyAuditPage() {
                             onClick={() => {
                               updateLine(container.container_id, 'counted_qty', count + 1);
                             }}
-                            className="w-12 h-11 flex items-center justify-center rounded-lg bg-muted border border-input text-foreground hover:bg-accent disabled:opacity-40 transition-colors"
+                            className="w-12 h-11 flex items-center justify-center rounded-lg bg-raised border border-border-strong text-foreground hover:bg-raised disabled:opacity-40 transition-colors"
                             aria-label={`Increase count for ${container.container_code}`}
                           >
                             <Plus className="w-4 h-4" />
@@ -453,7 +453,7 @@ export function DailyAuditPage() {
                                 packaging - 1,
                               );
                             }}
-                            className="w-12 h-11 flex items-center justify-center rounded-lg bg-muted border border-input text-foreground hover:bg-accent disabled:opacity-40 transition-colors"
+                            className="w-12 h-11 flex items-center justify-center rounded-lg bg-raised border border-border-strong text-foreground hover:bg-raised disabled:opacity-40 transition-colors"
                             aria-label={`Decrease sellable packaging for ${container.container_code}`}
                           >
                             <Minus className="w-4 h-4" />
@@ -470,7 +470,7 @@ export function DailyAuditPage() {
                                 e.target.value,
                               );
                             }}
-                            className="flex-1 h-11 text-center bg-background border border-input rounded-lg font-bold text-lg text-foreground focus:ring-2 focus:ring-primary/50"
+                            className="flex-1 h-11 text-center bg-background border border-border-strong rounded-lg font-bold text-lg text-foreground focus:ring-2 focus:ring-primary/50"
                           />
                           <button
                             type="button"
@@ -482,7 +482,7 @@ export function DailyAuditPage() {
                                 packaging + 1,
                               );
                             }}
-                            className="w-12 h-11 flex items-center justify-center rounded-lg bg-muted border border-input text-foreground hover:bg-accent disabled:opacity-40 transition-colors"
+                            className="w-12 h-11 flex items-center justify-center rounded-lg bg-raised border border-border-strong text-foreground hover:bg-raised disabled:opacity-40 transition-colors"
                             aria-label={`Increase sellable packaging for ${container.container_code}`}
                           >
                             <Plus className="w-4 h-4" />
@@ -501,7 +501,7 @@ export function DailyAuditPage() {
                         onChange={(e) => {
                           updateLine(container.container_id, 'remarks', e.target.value);
                         }}
-                        className="w-full text-xs px-3 py-1.5 bg-background border border-input rounded-md text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary"
+                        className="w-full text-xs px-3 py-1.5 bg-background border border-border-strong rounded-md text-foreground placeholder:text-foreground-muted focus:ring-1 focus:ring-primary"
                       />
                     </div>
                   </div>
@@ -512,9 +512,9 @@ export function DailyAuditPage() {
 
           {/* Past Date Late Reason Requirement */}
           {isPastDate && !isConfirmed && (
-            <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 space-y-2">
-              <label className="block text-xs font-bold text-amber-400 uppercase tracking-wide">
-                Late Entry Reason <span className="text-destructive">*</span>
+            <div className="bg-warning/10 border border-warning/30 rounded-xl p-4 space-y-2">
+              <label className="block text-xs font-bold text-warning-fg uppercase tracking-wide">
+                Late Entry Reason <span className="text-danger-fg">*</span>
               </label>
               <textarea
                 rows={2}
@@ -523,15 +523,15 @@ export function DailyAuditPage() {
                 onChange={(e) => {
                   setLateReason(e.target.value);
                 }}
-                className="w-full p-2.5 text-sm bg-background border border-amber-500/40 rounded-lg text-foreground focus:ring-2 focus:ring-amber-500"
+                className="w-full p-2.5 text-sm bg-background border border-warning/40 rounded-lg text-foreground focus:ring-2 focus:ring-warning"
               />
             </div>
           )}
 
           {/* General Audit Notes */}
           {!isConfirmed && (
-            <div className="bg-card border border-border rounded-xl p-4 space-y-2">
-              <label className="block text-xs font-semibold text-muted-foreground uppercase">
+            <div className="bg-surface border border-border rounded-xl p-4 space-y-2">
+              <label className="block text-xs font-semibold text-foreground-muted uppercase">
                 Overall Audit Observations / Notes (optional)
               </label>
               <textarea
@@ -541,7 +541,7 @@ export function DailyAuditPage() {
                 onChange={(e) => {
                   setGeneralRemarks(e.target.value);
                 }}
-                className="w-full p-2.5 text-sm bg-background border border-input rounded-lg text-foreground focus:ring-1 focus:ring-primary"
+                className="w-full p-2.5 text-sm bg-background border border-border-strong rounded-lg text-foreground focus:ring-1 focus:ring-primary"
               />
             </div>
           )}

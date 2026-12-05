@@ -26,15 +26,13 @@ interface Props {
   backLabel?: string;
 }
 
-const card =
-  'rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900';
-const textarea =
-  'w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
+const card = 'rounded-xl border border-border bg-white shadow-sm';
+const textarea = 'w-full rounded-lg border border-border-strong bg-white p-3 text-sm text-ink-900';
 
 const LineRow: React.FC<{ ln: SlipLine; muted?: boolean }> = ({ ln, muted }) => (
   <li
     className={`flex items-start justify-between gap-3 px-3 py-2 text-xs ${
-      muted ? 'text-slate-400 line-through dark:text-slate-500' : ''
+      muted ? 'text-foreground-muted line-through' : ''
     }`}
   >
     <span className="min-w-0 break-words">
@@ -115,14 +113,14 @@ const AcknowledgeModal: React.FC<{
     >
       <div className="space-y-3 text-sm">
         {ack ? (
-          <p className="text-slate-700 dark:text-slate-200">
+          <p className="text-ink-700">
             You confirm that <strong>{slip.store.name}</strong> received all{' '}
             <strong>{slip.relevant_qty} pc</strong> of this slip ({slip.gs_count} goods slip
             {slip.gs_count === 1 ? '' : 's'}). The goods move into the store; this cannot be undone.
             If anything is missing or different, cancel and report a discrepancy instead.
           </p>
         ) : (
-          <p className="text-slate-700 dark:text-slate-200">
+          <p className="text-ink-700">
             The Replacement Manager and Management are alerted. No quantity changes; the slip stays
             open until you acknowledge it.
           </p>
@@ -143,7 +141,7 @@ const AcknowledgeModal: React.FC<{
         {error ? (
           <div
             role="alert"
-            className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 break-words"
+            className="rounded-lg bg-danger-soft p-3 text-xs text-danger-fg break-words"
           >
             {error}
           </div>
@@ -198,7 +196,7 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
         {back}
         <div
           role="alert"
-          className="flex flex-col items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+          className="flex flex-col items-center gap-3 rounded-xl border border-danger-border bg-danger-soft p-4 text-sm text-danger-fg"
         >
           <span className="break-words">{error}</span>
           <Button
@@ -217,7 +215,7 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
   }
   if (!slip) {
     return (
-      <div role="status" className="p-10 text-center text-slate-400 animate-pulse">
+      <div role="status" className="p-10 text-center text-foreground-muted animate-pulse">
         Loading transfer slip…
       </div>
     );
@@ -260,18 +258,18 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
       <div className="flex flex-wrap items-center gap-2">
         <SlipStatusBadge status={slip.status} />
         {slip.void_reason ? (
-          <span className="text-xs text-slate-500 break-words">{slip.void_reason}</span>
+          <span className="text-xs text-foreground-muted break-words">{slip.void_reason}</span>
         ) : null}
       </div>
       {pdfError ? (
-        <div role="alert" className="rounded-lg bg-rose-50 p-3 text-xs text-rose-700">
+        <div role="alert" className="rounded-lg bg-danger-soft p-3 text-xs text-danger-fg">
           {pdfError}
         </div>
       ) : null}
       {notice ? (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+          className="flex items-start gap-2 rounded-lg bg-success-soft p-3 text-sm text-success-fg"
         >
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="break-words">{notice}</span>
@@ -281,10 +279,10 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
       {slip.can_acknowledge ? (
         <section
           aria-label="Acknowledge receipt"
-          className={`${card} space-y-3 border-indigo-200 p-3 sm:p-4 dark:border-indigo-900`}
+          className={`${card} space-y-3 border-brand-200 p-3 sm:p-4`}
           data-testid="slip-ack-panel"
         >
-          <p className="text-sm text-slate-700 dark:text-slate-200">
+          <p className="text-sm text-ink-700">
             Check the goods against this slip: <strong>{slip.relevant_qty} pc</strong> for{' '}
             {slip.store.name}. Acknowledge only when everything is received.
           </p>
@@ -317,33 +315,26 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
 
       {slip.acknowledged_at ? (
         <section className={`${card} p-3 text-sm`} aria-label="Acknowledgement">
-          <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+          <p className="font-semibold text-success-fg">
             Acknowledged by {slip.acknowledged_by_name ?? '—'} ·{' '}
             {formatDateTime(slip.acknowledged_at)}
           </p>
           {slip.acknowledge_remarks ? (
-            <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 break-words">
-              {slip.acknowledge_remarks}
-            </p>
+            <p className="mt-1 text-xs text-ink-600 break-words">{slip.acknowledge_remarks}</p>
           ) : null}
         </section>
       ) : null}
 
       {slip.discrepancies.length ? (
         <section aria-labelledby="slip-discrepancies" className="space-y-2">
-          <h2
-            id="slip-discrepancies"
-            className="text-sm font-bold text-amber-700 dark:text-amber-400"
-          >
+          <h2 id="slip-discrepancies" className="text-sm font-bold text-warning-fg">
             Discrepancies reported
           </h2>
-          <ul className={`${card} divide-y divide-slate-100 dark:divide-slate-800`}>
+          <ul className={`${card} divide-y divide-ink-100`}>
             {slip.discrepancies.map((d) => (
               <li key={d.id} className="px-3 py-2 text-xs">
-                <span className="block break-words text-slate-800 dark:text-slate-100">
-                  {d.remark}
-                </span>
-                <span className="text-slate-500">
+                <span className="block break-words text-ink-800">{d.remark}</span>
+                <span className="text-foreground-muted">
                   {d.reported_by_name ?? '—'} · {formatDateTime(d.reported_at)}
                 </span>
               </li>
@@ -353,7 +344,7 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
       ) : null}
 
       <section aria-labelledby="slip-relevant" className="space-y-3">
-        <h2 id="slip-relevant" className="text-sm font-bold text-slate-900 dark:text-slate-100">
+        <h2 id="slip-relevant" className="text-sm font-bold text-ink-900">
           Items for this store
         </h2>
         {slip.goods_slips.map((g) => {
@@ -361,17 +352,17 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
           const conditions = byCondition(rel);
           return (
             <div key={g.gs_id} className={`${card} overflow-hidden`}>
-              <div className="border-b border-slate-100 p-3 dark:border-slate-800">
+              <div className="border-b border-border p-3">
                 <button
                   type="button"
-                  className="min-h-[44px] font-mono text-sm font-bold text-indigo-700 hover:underline dark:text-indigo-300"
+                  className="min-h-[44px] font-mono text-sm font-bold text-brand-700 hover:underline"
                   onClick={() => {
                     onOpenGs(g.gs_id);
                   }}
                 >
                   {g.gs_no}
                 </button>
-                <p className="text-xs text-slate-600 dark:text-slate-300 break-words">
+                <p className="text-xs text-ink-600 break-words">
                   {g.party_name ?? '—'}
                   {g.station_name ? ` · ${g.station_name}` : ''}
                   {g.state_name ? `, ${g.state_name}` : ''} · {g.cartons ?? '—'} carton(s) ·
@@ -385,7 +376,7 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
                     {conditions.map((c) => (
                       <li
                         key={c.label}
-                        className="m-0 list-none rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        className="m-0 list-none rounded-full bg-ink-100 px-2 py-0.5 text-[11px] font-semibold text-ink-700"
                       >
                         {c.label}: {c.qty}
                       </li>
@@ -394,15 +385,15 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
                 ) : null}
               </div>
               {rel.length ? (
-                <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                <ul className="divide-y divide-ink-100">
                   {rel.map((ln) => (
                     <LineRow key={ln.id} ln={ln} />
                   ))}
                 </ul>
               ) : (
-                <p className="px-3 py-2 text-xs text-slate-500">No items for this store.</p>
+                <p className="px-3 py-2 text-xs text-foreground-muted">No items for this store.</p>
               )}
-              <div className="flex justify-between bg-slate-50 px-3 py-2 text-xs font-bold dark:bg-slate-800/60">
+              <div className="flex justify-between bg-ink-50 px-3 py-2 text-xs font-bold">
                 <span>Subtotal {g.gs_no}</span>
                 <span>{g.relevant_qty}</span>
               </div>
@@ -413,7 +404,7 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
 
       {others.length ? (
         <section aria-labelledby="slip-others" className="space-y-2">
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-medium text-slate-700 dark:text-slate-200">
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-medium text-ink-700">
             <input
               type="checkbox"
               className="h-5 w-5"
@@ -426,10 +417,10 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
           </label>
           {showOthers ? (
             <>
-              <h2 id="slip-others" className="text-sm font-bold text-slate-500">
+              <h2 id="slip-others" className="text-sm font-bold text-foreground-muted">
                 Other items of these goods slips (other stores)
               </h2>
-              <ul className={`${card} divide-y divide-slate-100 dark:divide-slate-800`}>
+              <ul className={`${card} divide-y divide-ink-100`}>
                 {others.map((ln) => (
                   <LineRow key={ln.id} ln={ln} muted />
                 ))}
@@ -439,7 +430,7 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
         </section>
       ) : null}
 
-      <section className={`${card} divide-y divide-slate-100 text-sm dark:divide-slate-800`}>
+      <section className={`${card} divide-y divide-ink-100 text-sm`}>
         <div className="flex justify-between px-3 py-2 font-bold">
           <span>Total relevant qty (this store)</span>
           <span data-testid="slip-relevant-qty">{slip.relevant_qty}</span>

@@ -98,7 +98,7 @@ export const EcomStoreReceiptsPage: React.FC<Props> = ({ onOpen }) => {
       </div>
       {done ? (
         <p
-          className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100"
+          className="rounded-lg border border-success-border bg-success-soft p-3 text-sm text-success-fg"
           role="status"
         >
           {done}
@@ -155,7 +155,7 @@ export const EcomStoreReceiptsPage: React.FC<Props> = ({ onOpen }) => {
             {rows.map((r) => (
               <li
                 key={r.id}
-                className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+                className="flex items-start gap-3 rounded-xl border border-border bg-white p-4 shadow-sm"
                 data-testid={`receipt-${r.return_no}`}
               >
                 {r.can_acknowledge ? (
@@ -185,10 +185,10 @@ export const EcomStoreReceiptsPage: React.FC<Props> = ({ onOpen }) => {
                       {r.source === 'REPAIR' ? 'Repaired' : r.source_label}
                     </Badge>
                   </div>
-                  <div className="break-words text-sm text-slate-600 dark:text-slate-300">
+                  <div className="break-words text-sm text-ink-600">
                     {r.platform_label} · Order {r.order_id} · {r.return_no}
                   </div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-foreground-muted">
                     {r.store_name} · from {r.from_location_name} · issued{' '}
                     {formatDateTime(r.created_at)}
                     {r.acknowledged_at

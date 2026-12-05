@@ -51,7 +51,7 @@ export const PortalCheckPage: React.FC<Props> = ({ canEdit, onOpen }) => {
           {query.data.rows.map((r) => (
             <li
               key={r.return_id}
-              className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+              className="space-y-2 rounded-xl border border-border bg-white p-4 shadow-sm"
               data-testid={`portal-${r.return_no}`}
             >
               <button
@@ -63,19 +63,22 @@ export const PortalCheckPage: React.FC<Props> = ({ canEdit, onOpen }) => {
               >
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="font-semibold">{r.return_no}</div>
-                  <div className="break-words text-sm text-slate-600 dark:text-slate-300">
+                  <div className="break-words text-sm text-ink-600">
                     {r.platform_label} · Order {r.order_id} · {formatDate(r.entry_date)}
                   </div>
-                  <div className="break-words text-sm text-slate-600 dark:text-slate-300">
+                  <div className="break-words text-sm text-ink-600">
                     {r.product_text} · Qty {r.qty}
                   </div>
                   {r.submitted_at ? (
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-foreground-muted">
                       Waiting since {formatDateTime(r.submitted_at)}
                     </div>
                   ) : null}
                 </div>
-                <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
+                <ChevronRight
+                  className="h-5 w-5 shrink-0 text-foreground-muted"
+                  aria-hidden="true"
+                />
               </button>
               {canEdit ? (
                 <Button
@@ -98,7 +101,7 @@ export const PortalCheckPage: React.FC<Props> = ({ canEdit, onOpen }) => {
         <ResolutionModal
           title={`Portal check · ${checking.return_no}`}
           intro={
-            <p className="m-0 text-sm text-slate-600 dark:text-slate-300">
+            <p className="m-0 text-sm text-ink-600">
               {checking.platform_label} · Order {checking.order_id} · {checking.product_text} · Qty{' '}
               {checking.qty}
             </p>

@@ -175,13 +175,13 @@ export function ScrapRegisterPage() {
   return (
     <div className="space-y-6 max-w-7xl mx-auto p-4 sm:p-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-            <Trash2 className="w-6 h-6 text-red-600" />
+          <h1 className="text-2xl font-bold tracking-tight text-ink-900 flex items-center gap-2">
+            <Trash2 className="w-6 h-6 text-danger-fg" />
             Scrap & Safe Disposal Register
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-foreground-muted mt-1">
             Track and authorize scrap disposal with manifest verification for hazardous waste.
           </p>
         </div>
@@ -211,9 +211,9 @@ export function ScrapRegisterPage() {
       )}
 
       {disposeSuccess && (
-        <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center justify-between">
+        <div className="p-4 rounded-lg bg-success-soft border border-success-border text-success-fg text-sm flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CheckCircle className="w-5 h-5 text-emerald-600" />
+            <CheckCircle className="w-5 h-5 text-success-fg" />
             <span>{disposeSuccess}</span>
           </div>
           <button
@@ -223,7 +223,7 @@ export function ScrapRegisterPage() {
               setDisposeSuccess(null);
             }}
             style={{ minWidth: 44, minHeight: 44 }}
-            className="text-emerald-700 hover:text-emerald-900 font-bold"
+            className="text-success-fg hover:text-success-fg font-bold"
           >
             &times;
           </button>
@@ -233,12 +233,12 @@ export function ScrapRegisterPage() {
       {/* Stock awaiting disposal (DEC-11 / DEC-18) */}
       <section
         aria-labelledby="awaiting-disposal-heading"
-        className="space-y-3 p-4 bg-white border border-slate-200 rounded-lg shadow-sm"
+        className="space-y-3 p-4 bg-white border border-border rounded-lg shadow-sm"
       >
-        <h2 id="awaiting-disposal-heading" className="text-base font-semibold text-slate-900">
+        <h2 id="awaiting-disposal-heading" className="text-base font-semibold text-ink-900">
           Stock awaiting disposal
         </h2>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-foreground-muted">
           Mercury-hazard stock in quarantine and non-good stock that cannot be dismantled. Mark it
           as scrap, then dispose of it below with the manifest.
         </p>
@@ -251,35 +251,35 @@ export function ScrapRegisterPage() {
           />
         )}
         {disposable.length === 0 ? (
-          <p className="text-sm text-slate-500">No stock is waiting for disposal.</p>
+          <p className="text-sm text-foreground-muted">No stock is waiting for disposal.</p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2" aria-label="Stock awaiting disposal">
             {disposable.map((lot) => (
               <li
                 key={lot.lot_id}
                 data-testid={`disposable-${lot.lot_id}`}
-                className="p-3 border border-slate-200 rounded-lg space-y-2"
+                className="p-3 border border-border rounded-lg space-y-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono font-bold text-slate-900">{lot.gs_no ?? '-'}</span>
+                  <span className="font-mono font-bold text-ink-900">{lot.gs_no ?? '-'}</span>
                   {lot.hazard ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-red-100 text-red-800">
-                      <AlertTriangle className="w-3 h-3 text-red-600" />
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-danger-soft text-danger-fg">
+                      <AlertTriangle className="w-3 h-3 text-danger-fg" />
                       HAZARDOUS
                     </span>
                   ) : (
                     <Badge variant="warning">{lot.condition_class}</Badge>
                   )}
                 </div>
-                <div className="text-sm text-slate-700">{lot.product_name ?? '-'}</div>
-                <div className="text-xs text-slate-500">
+                <div className="text-sm text-ink-700">{lot.product_name ?? '-'}</div>
+                <div className="text-xs text-foreground-muted">
                   {lot.location_code} - {String(lot.qty)} pcs
                 </div>
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="w-28">
                     <label
                       htmlFor={`mark-qty-${lot.lot_id}`}
-                      className="block text-xs font-semibold text-slate-700 mb-1"
+                      className="block text-xs font-semibold text-ink-700 mb-1"
                     >
                       Pieces to scrap
                     </label>
@@ -314,10 +314,10 @@ export function ScrapRegisterPage() {
       </section>
 
       {/* Filters Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white border border-slate-200 rounded-lg shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white border border-border rounded-lg shadow-sm">
         <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-slate-500" />
-          <span className="text-xs font-semibold text-slate-700 uppercase tracking-wide">
+          <Filter className="w-4 h-4 text-foreground-muted" />
+          <span className="text-xs font-semibold text-ink-700 uppercase tracking-wide">
             Status:
           </span>
           {(['ALL', 'MARKED', 'DISPOSED'] as const).map((st) => (
@@ -331,8 +331,8 @@ export function ScrapRegisterPage() {
               style={{ minHeight: 44 }}
               className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
                 statusFilter === st
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  ? 'bg-brand-600 text-white'
+                  : 'bg-ink-100 text-ink-700 hover:bg-ink-200'
               }`}
             >
               {st === 'ALL' ? 'All Records' : st}
@@ -341,7 +341,7 @@ export function ScrapRegisterPage() {
         </div>
 
         <label
-          className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer"
+          className="flex items-center gap-2 text-xs font-semibold text-ink-700 cursor-pointer"
           style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
         >
           <input
@@ -350,7 +350,7 @@ export function ScrapRegisterPage() {
             onChange={(e) => {
               setHazardousOnly(e.target.checked);
             }}
-            className="w-4 h-4 text-red-600 rounded border-slate-300 focus:ring-red-500"
+            className="w-4 h-4 text-danger-fg rounded border-border-strong focus:ring-danger"
           />
           <span>Hazardous Waste Only</span>
         </label>
@@ -360,13 +360,13 @@ export function ScrapRegisterPage() {
       {loading && filteredRecords.length === 0 ? (
         <LoadingState label="Loading scrap register..." />
       ) : filteredRecords.length === 0 ? (
-        <div className="p-12 text-center border-2 border-dashed border-slate-200 rounded-lg text-slate-500 text-sm">
+        <div className="p-12 text-center border-2 border-dashed border-border rounded-lg text-foreground-muted text-sm">
           No scrap records found matching the current filters.
         </div>
       ) : (
-        <div className="border border-slate-200 rounded-lg overflow-x-auto bg-white shadow-sm">
+        <div className="border border-border rounded-lg overflow-x-auto bg-white shadow-sm">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200 text-xs uppercase tracking-wider">
+            <thead className="bg-ink-50 text-ink-700 font-semibold border-b border-border text-xs uppercase tracking-wider">
               <tr>
                 <th className="p-3">Batch / Source</th>
                 <th className="p-3 text-right">Pieces</th>
@@ -378,38 +378,38 @@ export function ScrapRegisterPage() {
                 <th className="p-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
+            <tbody className="divide-y divide-ink-100 text-ink-700">
               {filteredRecords.map((scrap) => (
-                <tr key={scrap.id} className="hover:bg-slate-50">
+                <tr key={scrap.id} className="hover:bg-ink-50">
                   <td className="p-3">
-                    <div className="font-mono font-bold text-slate-900">
+                    <div className="font-mono font-bold text-ink-900">
                       {scrap.batch_no ?? 'Direct Scrap'}
                     </div>
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-foreground-muted">
                       {new Date(scrap.created_at).toLocaleDateString()}
                     </div>
                   </td>
-                  <td className="p-3 text-right font-mono font-bold text-slate-900">
+                  <td className="p-3 text-right font-mono font-bold text-ink-900">
                     {scrap.qty_pieces}
                   </td>
-                  <td className="p-3 text-right font-mono text-slate-700">
+                  <td className="p-3 text-right font-mono text-ink-700">
                     {scrap.weight_kg !== null && scrap.weight_kg !== undefined
                       ? scrap.weight_kg.toFixed(3)
                       : '—'}
                   </td>
                   <td className="p-3">
                     {scrap.hazardous ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-red-100 text-red-800">
-                        <AlertTriangle className="w-3 h-3 text-red-600" />
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-danger-soft text-danger-fg">
+                        <AlertTriangle className="w-3 h-3 text-danger-fg" />
                         HAZARDOUS
                       </span>
                     ) : (
-                      <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">
+                      <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-ink-100 text-ink-700">
                         Standard
                       </span>
                     )}
                   </td>
-                  <td className="p-3 text-xs text-slate-600 max-w-xs truncate">
+                  <td className="p-3 text-xs text-ink-600 max-w-xs truncate">
                     {scrap.remarks ?? '—'}
                   </td>
                   <td className="p-3">
@@ -417,7 +417,7 @@ export function ScrapRegisterPage() {
                       {scrap.disposal_status}
                     </Badge>
                   </td>
-                  <td className="p-3 font-mono text-xs text-slate-700">
+                  <td className="p-3 font-mono text-xs text-ink-700">
                     {scrap.manifest_ref ?? '—'}
                   </td>
                   <td className="p-3 text-right">
@@ -435,7 +435,7 @@ export function ScrapRegisterPage() {
                         Dispose
                       </Button>
                     ) : (
-                      <div className="text-xs text-slate-500">
+                      <div className="text-xs text-foreground-muted">
                         Disposed by {scrap.disposed_by_name ?? 'SPM'}
                       </div>
                     )}
@@ -458,30 +458,30 @@ export function ScrapRegisterPage() {
         {selectedScrap && (
           <div className="space-y-4">
             {disposeError && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs">
+              <div className="p-3 rounded-lg bg-danger-soft border border-danger-border text-danger-fg text-xs">
                 {disposeError}
               </div>
             )}
 
-            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs space-y-1.5">
+            <div className="p-3 bg-ink-50 rounded-lg border border-border text-xs space-y-1.5">
               <div className="flex justify-between">
-                <span className="text-slate-500">Source Batch:</span>
-                <span className="font-mono font-bold text-slate-800">
+                <span className="text-foreground-muted">Source Batch:</span>
+                <span className="font-mono font-bold text-ink-800">
                   {selectedScrap.batch_no ?? 'Direct Scrap'}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Pieces / Weight:</span>
-                <span className="font-mono font-bold text-slate-800">
+                <span className="text-foreground-muted">Pieces / Weight:</span>
+                <span className="font-mono font-bold text-ink-800">
                   {String(selectedScrap.qty_pieces)} pcs{' '}
                   {selectedScrap.weight_kg ? `(${selectedScrap.weight_kg.toFixed(3)} kg)` : ''}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Waste Class:</span>
+                <span className="text-foreground-muted">Waste Class:</span>
                 <span
                   className={`font-bold ${
-                    selectedScrap.hazardous ? 'text-red-700' : 'text-slate-800'
+                    selectedScrap.hazardous ? 'text-danger-fg' : 'text-ink-800'
                   }`}
                 >
                   {selectedScrap.hazardous ? 'Hazardous Waste' : 'General Scrap'}
@@ -490,9 +490,9 @@ export function ScrapRegisterPage() {
             </div>
 
             {selectedScrap.hazardous && (
-              <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1">
+              <div className="p-3 rounded-lg bg-warning-soft border border-warning-border text-xs text-warning-fg space-y-1">
                 <div className="flex items-center gap-1.5 font-bold">
-                  <AlertTriangle className="w-4 h-4 text-amber-700" />
+                  <AlertTriangle className="w-4 h-4 text-warning-fg" />
                   Compliance Requirement
                 </div>
                 <p>
@@ -505,7 +505,7 @@ export function ScrapRegisterPage() {
             <div>
               <label
                 htmlFor="scrap-manifest-ref"
-                className="block text-xs font-semibold text-slate-700 mb-1"
+                className="block text-xs font-semibold text-ink-700 mb-1"
               >
                 Manifest Reference Number {selectedScrap.hazardous ? '*' : '(Optional)'}
               </label>
@@ -518,7 +518,7 @@ export function ScrapRegisterPage() {
                 placeholder="e.g. HAZ-MAN-2026-9042"
                 required={selectedScrap.hazardous}
               />
-              <p className="text-[11px] text-slate-500 mt-1">
+              <p className="text-[11px] text-foreground-muted mt-1">
                 {selectedScrap.hazardous
                   ? 'Mandatory for hazardous scrap compliance.'
                   : 'Optional external tracking reference.'}

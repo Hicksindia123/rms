@@ -84,15 +84,15 @@ export const EcomActionSheetPage: React.FC<Props> = ({
         </header>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
           <div>
-            <dt className="text-xs text-slate-500">Sheet No</dt>
+            <dt className="text-xs text-foreground-muted">Sheet No</dt>
             <dd className="m-0 font-semibold">{s.sheet_no}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">Date</dt>
+            <dt className="text-xs text-foreground-muted">Date</dt>
             <dd className="m-0">{formatDate(s.created_at.slice(0, 10))}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">Status</dt>
+            <dt className="text-xs text-foreground-muted">Status</dt>
             <dd className="m-0">
               <Badge variant={s.status === 'COMPLETED' ? 'success' : 'warning'}>
                 {s.status_label}
@@ -100,7 +100,7 @@ export const EcomActionSheetPage: React.FC<Props> = ({
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500">Prepared by</dt>
+            <dt className="text-xs text-foreground-muted">Prepared by</dt>
             <dd className="m-0">{s.created_by_name ?? '—'}</dd>
           </div>
         </dl>
@@ -108,10 +108,7 @@ export const EcomActionSheetPage: React.FC<Props> = ({
         {/* Phones: one card per order. Wider screens and print: the table. */}
         <ul className="m-0 list-none space-y-2 p-0 sm:hidden print:hidden" aria-label="Orders">
           {s.lines.map((l) => (
-            <li
-              key={l.return_id}
-              className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700"
-            >
+            <li key={l.return_id} className="rounded-lg border border-border p-3 text-sm">
               <button
                 type="button"
                 className="min-h-[44px] w-full border-0 bg-transparent p-0 text-left"
@@ -120,14 +117,12 @@ export const EcomActionSheetPage: React.FC<Props> = ({
                 }}
               >
                 <div className="font-semibold break-words">Order {l.order_id}</div>
-                <div className="break-words text-slate-600 dark:text-slate-300">
-                  {l.product_text}
-                </div>
+                <div className="break-words text-ink-600">{l.product_text}</div>
                 <div>
                   Qty Received <strong>{l.qty_received}</strong> · Qty Issue CN{' '}
                   <strong>{l.cn_qty}</strong>
                 </div>
-                <div className="text-xs text-slate-500">
+                <div className="text-xs text-foreground-muted">
                   {l.resolution_label} {l.resolution_qty} · Store {l.good_qty} · Repair{' '}
                   {l.repair_qty} · Wastage {l.wastage_qty} · {l.status_label}
                 </div>
@@ -155,7 +150,7 @@ export const EcomActionSheetPage: React.FC<Props> = ({
                   <td className="break-all">
                     <button
                       type="button"
-                      className="border-0 bg-transparent p-0 text-left font-semibold text-indigo-700 underline dark:text-indigo-300 print:text-black print:no-underline"
+                      className="border-0 bg-transparent p-0 text-left font-semibold text-brand-700 underline print:text-black print:no-underline"
                       onClick={() => {
                         onOpenReturn(l.return_id);
                       }}
@@ -263,7 +258,7 @@ function IssueCnForm({ sheet, onDone }: { sheet: ActionSheet; onDone: (s: Action
 
   return (
     <section
-      className="no-print space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-700 dark:bg-amber-950"
+      className="no-print space-y-3 rounded-xl border border-warning-border bg-warning-soft p-4"
       data-testid="sheet-issue-cn"
     >
       <h2 className="m-0 text-base font-semibold">
@@ -272,7 +267,7 @@ function IssueCnForm({ sheet, onDone }: { sheet: ActionSheet; onDone: (s: Action
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
           <label htmlFor="cn-no" className="form-control__label">
-            CN No <span className="text-red-600">*</span>
+            CN No <span className="text-danger-fg">*</span>
           </label>
           <Input
             id="cn-no"
@@ -285,7 +280,7 @@ function IssueCnForm({ sheet, onDone }: { sheet: ActionSheet; onDone: (s: Action
         </div>
         <div>
           <label htmlFor="cn-date" className="form-control__label">
-            CN Date <span className="text-red-600">*</span>
+            CN Date <span className="text-danger-fg">*</span>
           </label>
           <Input
             id="cn-date"
@@ -299,7 +294,7 @@ function IssueCnForm({ sheet, onDone }: { sheet: ActionSheet; onDone: (s: Action
         </div>
         <div>
           <label htmlFor="cn-value" className="form-control__label">
-            CN Value (₹) <span className="text-red-600">*</span>
+            CN Value (₹) <span className="text-danger-fg">*</span>
           </label>
           <Input
             id="cn-value"

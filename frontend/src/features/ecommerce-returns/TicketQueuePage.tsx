@@ -116,10 +116,8 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
             return (
               <li
                 key={t.id}
-                className={`space-y-2 rounded-xl border bg-white p-4 shadow-sm dark:bg-slate-900 ${
-                  t.sla_state === 'OVERDUE'
-                    ? 'border-red-400 dark:border-red-700'
-                    : 'border-slate-200 dark:border-slate-800'
+                className={`space-y-2 rounded-xl border bg-white p-4 shadow-sm ${
+                  t.sla_state === 'OVERDUE' ? 'border-danger' : 'border-border'
                 }`}
                 data-testid={`ticket-${r.return_no}`}
               >
@@ -136,13 +134,13 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
                       <EcomStatusChip status={r.status} label={r.status_label} />
                       {state === 'OPEN' ? <SlaChip ticket={t} /> : null}
                     </div>
-                    <div className="break-words text-sm text-slate-600 dark:text-slate-300">
+                    <div className="break-words text-sm text-ink-600">
                       {r.platform_label} · Order {r.order_id} · {formatDate(r.entry_date)}
                     </div>
-                    <div className="break-words text-sm text-slate-600 dark:text-slate-300">
+                    <div className="break-words text-sm text-ink-600">
                       {r.product_text} · Qty {r.qty}
                     </div>
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-foreground-muted">
                       Due {formatDateTime(t.sla_due_at)}
                       {t.raised_at
                         ? ` · raised ${formatDateTime(t.raised_at)} by ${t.assigned_handler_name ?? '—'}`
@@ -151,7 +149,10 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
                       {t.claim_amount ? ` ₹${t.claim_amount}` : ''}
                     </div>
                     {t.follow_up_count > 0 ? (
-                      <div className="text-xs text-slate-500" data-testid="ticket-follow-ups">
+                      <div
+                        className="text-xs text-foreground-muted"
+                        data-testid="ticket-follow-ups"
+                      >
                         {t.follow_up_count} follow-up(s)
                         {t.last_follow_up_at
                           ? ` · last ${formatDateTime(t.last_follow_up_at)}`
@@ -160,7 +161,10 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
                       </div>
                     ) : null}
                   </div>
-                  <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
+                  <ChevronRight
+                    className="h-5 w-5 shrink-0 text-foreground-muted"
+                    aria-hidden="true"
+                  />
                 </button>
                 {canEdit && state === 'OPEN' ? (
                   <div className="flex flex-col gap-2 sm:flex-row">
@@ -228,7 +232,7 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
         <ResolutionModal
           title={`Close ticket · ${closing.return_no}`}
           intro={
-            <p className="m-0 text-sm text-slate-600 dark:text-slate-300">
+            <p className="m-0 text-sm text-ink-600">
               {closing.platform_label} · Order {closing.order_id} · {closing.product_text} · Qty{' '}
               {closing.qty}. Check the order on the portal and record what it shows.
             </p>
@@ -370,7 +374,7 @@ function ResponseModal({
         {code === 'REJECTED' ? (
           <div>
             <label htmlFor="ticket-remark" className="form-control__label">
-              Rejection remark <span className="text-red-600">*</span>
+              Rejection remark <span className="text-danger-fg">*</span>
             </label>
             <Textarea
               id="ticket-remark"
@@ -386,7 +390,7 @@ function ResponseModal({
         {code === 'CLAIM_RECEIVED' ? (
           <div>
             <label htmlFor="ticket-amount" className="form-control__label">
-              Claim amount (₹) <span className="text-red-600">*</span>
+              Claim amount (₹) <span className="text-danger-fg">*</span>
             </label>
             <Input
               id="ticket-amount"
@@ -402,7 +406,7 @@ function ResponseModal({
           </div>
         ) : null}
         {code === 'PENDING' ? (
-          <p className="m-0 text-sm text-slate-600 dark:text-slate-300">
+          <p className="m-0 text-sm text-ink-600">
             The ticket stays open; update it when the platform answers.
           </p>
         ) : null}
