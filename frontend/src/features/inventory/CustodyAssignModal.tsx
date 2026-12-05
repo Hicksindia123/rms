@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { Button, Input, Modal, RadioGroup, Textarea } from '@/components/ui';
+import { Button, Callout, Input, Modal, RadioGroup, Textarea } from '@/components/ui';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 import { inventoryApi } from './api';
 import { gsRef, itemTitle, validAssignmentOptions } from './rules';
@@ -66,7 +66,7 @@ export function CustodyAssignModal({ row, options, onClose, onDone, onOpenTransf
               <Button
                 type="button"
                 variant="secondary"
-                style={{ minHeight: 44 }}
+
                 onClick={() => {
                   if (result.transfer_id) onOpenTransfer(result.transfer_id);
                 }}
@@ -74,19 +74,19 @@ export function CustodyAssignModal({ row, options, onClose, onDone, onOpenTransf
                 Open transfer
               </Button>
             ) : null}
-            <Button type="button" variant="primary" style={{ minHeight: 44 }} onClick={onClose}>
+            <Button type="button" variant="primary" onClick={onClose}>
               Done
             </Button>
           </>
         ) : (
           <>
-            <Button type="button" variant="secondary" style={{ minHeight: 44 }} onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
             <Button
               type="button"
               variant="primary"
-              style={{ minHeight: 44 }}
+
               disabled={busy || !code || !qtyValid}
               onClick={submit}
             >
@@ -96,28 +96,20 @@ export function CustodyAssignModal({ row, options, onClose, onDone, onOpenTransf
         )
       }
     >
-      <p style={{ marginTop: 0 }}>
+      <p className="mt-0">
         <strong>{itemTitle(row)}</strong> · {gsRef(row)} · {row.location_name} ({row.qty})
       </p>
       {result ? (
-        <div
-          role="status"
-          style={{
-            padding: '0.75rem',
-            borderRadius: 8,
-            background: 'var(--color-success-bg)',
-            color: 'var(--color-fg)',
-          }}
-        >
+        <Callout tone="success" role="status">
           {result.outcome === 'ALREADY_IN_PLACE'
             ? `Recorded: ${String(result.qty)} already with the right custodian (${result.to_location_name}).`
             : `Transfer ${result.transfer_no ?? ''} started to ${result.to_location_name}. The stock is in transit until the custodian accepts it.`}
-        </div>
+        </Callout>
       ) : valid.length === 0 ? (
         <p>No custody assignment applies to this lot.</p>
       ) : (
-        <div style={{ display: 'grid', gap: '1rem' }}>
-          <fieldset style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+        <div className="grid gap-4">
+          <fieldset className="m-0 min-w-0 border-0 p-0">
             <legend className="form-label">Assign to</legend>
             <RadioGroup
               name="custody_assignment"
@@ -164,10 +156,10 @@ export function CustodyAssignModal({ row, options, onClose, onDone, onOpenTransf
         </div>
       )}
       {error ? (
-        <p role="alert" className="form-error">
+        <Callout tone="danger" role="alert" className="mt-4">
           {error.message}
           {error.requestId ? ` (Request ID: ${error.requestId})` : ''}
-        </p>
+        </Callout>
       ) : null}
     </Modal>
   );

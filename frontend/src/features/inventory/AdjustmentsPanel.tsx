@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 
 import { DataView, type DataViewColumn } from '@/components/erp';
-import { Badge, Button, Modal, Select, Textarea } from '@/components/ui';
+import { Badge, Button, Callout, Modal, Select, Textarea } from '@/components/ui';
 import { formatDateTime, humanize } from '@/features/goods-slips/format';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
@@ -33,12 +33,12 @@ export function AdjustmentsPanel({ reloadToken }: { reloadToken: number }) {
 
   const actions = (a: Adjustment) =>
     a.can_decide ? (
-      <span style={{ display: 'inline-flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+      <span className="inline-flex flex-wrap gap-2">
         <Button
           type="button"
           size="sm"
           variant="primary"
-          style={{ minHeight: 44 }}
+
           onClick={() => {
             setDecision({ adjustment: a, kind: 'approve', key: newIdempotencyKey() });
           }}
@@ -49,7 +49,7 @@ export function AdjustmentsPanel({ reloadToken }: { reloadToken: number }) {
           type="button"
           size="sm"
           variant="danger"
-          style={{ minHeight: 44 }}
+
           onClick={() => {
             setDecision({ adjustment: a, kind: 'reject', key: newIdempotencyKey() });
           }}
@@ -120,16 +120,16 @@ export function AdjustmentsPanel({ reloadToken }: { reloadToken: number }) {
         {...(data ? { total: data.total } : {})}
         onPageChange={setPage}
         renderCard={(a) => (
-          <div style={{ display: 'grid', gap: '0.375rem' }}>
+          <div className="grid gap-1.5">
             <strong>{a.product_name ?? (a.part_type ? `Part · ${a.part_type}` : '—')}</strong>
-            <span style={{ color: 'var(--color-muted)', fontSize: '0.875rem' }}>
+            <span className="text-sm text-foreground-muted">
               {a.gs_no ?? '—'} · {a.location_name}
             </span>
             <span>
               {a.system_qty} → {a.counted_qty} ({formatDelta(a.delta)}) <StatusBadge a={a} />
             </span>
-            <span style={{ fontSize: '0.875rem' }}>{a.reason}</span>
-            <span style={{ color: 'var(--color-muted)', fontSize: '0.8125rem' }}>
+            <span className="text-sm">{a.reason}</span>
+            <span className="text-xs text-foreground-muted">
               {a.requested_by_name ?? '—'} · {formatDateTime(a.requested_at)}
             </span>
             {actions(a)}
@@ -195,13 +195,13 @@ function DecisionModal({
       title={kind === 'approve' ? 'Approve stock adjustment' : 'Reject stock adjustment'}
       footer={
         <>
-          <Button type="button" variant="secondary" style={{ minHeight: 44 }} onClick={onClose}>
+          <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button
             type="button"
             variant={kind === 'approve' ? 'primary' : 'danger'}
-            style={{ minHeight: 44 }}
+
             disabled={busy || (needsRemarks && remarks.trim() === '')}
             onClick={submit}
           >
@@ -210,7 +210,7 @@ function DecisionModal({
         </>
       }
     >
-      <p style={{ marginTop: 0 }}>
+      <p className="mt-0">
         {a.location_name}: {a.system_qty} → {a.counted_qty} ({formatDelta(a.delta)}). Current system
         quantity {a.current_qty}.
       </p>
@@ -228,10 +228,10 @@ function DecisionModal({
         }}
       />
       {error ? (
-        <p role="alert" className="form-error">
+        <Callout tone="danger" role="alert" className="mt-4">
           {error.message}
           {error.requestId ? ` (Request ID: ${error.requestId})` : ''}
-        </p>
+        </Callout>
       ) : null}
     </Modal>
   );

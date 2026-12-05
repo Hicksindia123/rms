@@ -88,41 +88,28 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
   };
 
   return (
-    <div
-      className="rule-builder"
-      style={{
-        border: '1px solid var(--color-border)',
-        borderRadius: 'var(--radius-md)',
-        padding: '0.875rem',
-        backgroundColor: '#fafafa',
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '0.75rem',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>Rule Logic:</span>
+    <div className="rule-builder min-w-0 rounded-card border border-border bg-raised p-3.5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold text-ink-900">Rule Logic:</span>
           {rulesList.length > 1 && (
-            <select
-              value={groupType}
-              onChange={(e) => {
-                handleGroupTypeChange(e.target.value as 'all' | 'any');
-              }}
-              className="select"
-              style={{ padding: '0.25rem 0.5rem', width: 'auto', fontSize: '0.8125rem' }}
-            >
-              <option value="all">Match ALL conditions (AND)</option>
-              <option value="any">Match ANY condition (OR)</option>
-            </select>
+            // Wrapper sizes the control: the legacy `.select` rule (width 100%) beats utilities.
+            <div className="w-full sm:w-auto">
+              <select
+                value={groupType}
+                onChange={(e) => {
+                  handleGroupTypeChange(e.target.value as 'all' | 'any');
+                }}
+                className="select"
+              >
+                <option value="all">Match ALL conditions (AND)</option>
+                <option value="any">Match ANY condition (OR)</option>
+              </select>
+            </div>
           )}
         </div>
 
-        <div style={{ display: 'flex', gap: '0.25rem' }}>
+        <div className="flex gap-1">
           <button
             type="button"
             className={`btn btn--sm ${mode === 'visual' ? 'btn--primary' : 'btn--ghost'}`}
@@ -149,20 +136,20 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
       {mode === 'visual' ? (
         <div>
           {rulesList.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '1rem', color: 'var(--color-fg-muted)' }}>
-              <p style={{ margin: 0, fontSize: '0.875rem' }}>No conditions set (always active).</p>
+            <div className="p-4 text-center text-foreground-muted">
+              <p className="m-0 text-sm">No conditions set (always active).</p>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={handleAddCondition}
-                style={{ marginTop: '0.5rem' }}
+                className="mt-2"
               >
                 + Add Condition
               </Button>
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <div className="flex flex-col gap-2">
               {rulesList.map((cond, idx) => {
                 const isContext = Boolean(cond.context);
                 const operand = cond.context || cond.field || '';
@@ -171,158 +158,153 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
                 const isUnary = op === 'empty' || op === 'not_empty';
 
                 return (
+                  // Each control sits in a sizing wrapper (the legacy control rules set width 100%):
+                  // full width (stacked) on phones, compact widths in one row from 640 px.
                   <div
                     key={idx}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.375rem',
-                      flexWrap: 'wrap',
-                      background: '#fff',
-                      padding: '0.5rem',
-                      borderRadius: 'var(--radius-sm)',
-                      border: '1px solid var(--color-border)',
-                    }}
+                    className="flex flex-wrap items-center gap-1.5 rounded-xs border border-border bg-surface p-2"
                   >
-                    <select
-                      value={isContext ? 'context' : 'field'}
-                      onChange={(e) => {
-                        const becomesContext = e.target.value === 'context';
-                        if (becomesContext) {
-                          handleUpdateCondition(idx, {
-                            context: 'product_category.code',
-                            op,
-                            value: val,
-                          });
-                        } else {
-                          handleUpdateCondition(idx, {
-                            field: availableFields[0] || 'field_key',
-                            op,
-                            value: val,
-                          });
-                        }
-                      }}
-                      className="select"
-                      style={{ width: '90px', fontSize: '0.8125rem' }}
-                    >
-                      <option value="field">Field</option>
-                      <option value="context">Context</option>
-                    </select>
-
-                    {isContext ? (
-                      <input
-                        type="text"
-                        value={operand}
-                        onChange={(e) => {
-                          handleUpdateCondition(idx, {
-                            context: e.target.value,
-                            op,
-                            value: val,
-                          });
-                        }}
-                        placeholder="context.path"
-                        className="input"
-                        style={{ width: '150px', fontSize: '0.8125rem' }}
-                      />
-                    ) : availableFields.length > 0 ? (
+                    <div className="w-full sm:w-[110px] sm:shrink-0">
                       <select
-                        value={operand}
+                        value={isContext ? 'context' : 'field'}
                         onChange={(e) => {
+                          const becomesContext = e.target.value === 'context';
+                          if (becomesContext) {
+                            handleUpdateCondition(idx, {
+                              context: 'product_category.code',
+                              op,
+                              value: val,
+                            });
+                          } else {
+                            handleUpdateCondition(idx, {
+                              field: availableFields[0] || 'field_key',
+                              op,
+                              value: val,
+                            });
+                          }
+                        }}
+                        className="select"
+                      >
+                        <option value="field">Field</option>
+                        <option value="context">Context</option>
+                      </select>
+                    </div>
+
+                    <div className="w-full sm:w-[160px] sm:shrink-0">
+                      {isContext ? (
+                        <input
+                          type="text"
+                          value={operand}
+                          onChange={(e) => {
+                            handleUpdateCondition(idx, {
+                              context: e.target.value,
+                              op,
+                              value: val,
+                            });
+                          }}
+                          placeholder="context.path"
+                          className="input"
+                        />
+                      ) : availableFields.length > 0 ? (
+                        <select
+                          value={operand}
+                          onChange={(e) => {
+                            handleUpdateCondition(idx, {
+                              field: e.target.value,
+                              op,
+                              value: val,
+                            });
+                          }}
+                          className="select"
+                        >
+                          {availableFields.map((f) => (
+                            <option key={f} value={f}>
+                              {f}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          value={operand}
+                          onChange={(e) => {
+                            handleUpdateCondition(idx, {
+                              field: e.target.value,
+                              op,
+                              value: val,
+                            });
+                          }}
+                          placeholder="field_key"
+                          className="input"
+                        />
+                      )}
+                    </div>
+
+                    <div className="w-full sm:w-[130px] sm:shrink-0">
+                      <select
+                        value={op}
+                        onChange={(e) => {
+                          const newOp = e.target.value as Rule['op'];
                           handleUpdateCondition(idx, {
-                            field: e.target.value,
-                            op,
+                            ...(isContext ? { context: operand } : { field: operand }),
+                            op: newOp,
                             value: val,
                           });
                         }}
                         className="select"
-                        style={{ width: '150px', fontSize: '0.8125rem' }}
                       >
-                        {availableFields.map((f) => (
-                          <option key={f} value={f}>
-                            {f}
-                          </option>
-                        ))}
+                        <option value="eq">== (eq)</option>
+                        <option value="neq">!= (neq)</option>
+                        <option value="in">in list</option>
+                        <option value="nin">not in</option>
+                        <option value="gt">&gt; (gt)</option>
+                        <option value="gte">&gt;= (gte)</option>
+                        <option value="lt">&lt; (lt)</option>
+                        <option value="lte">&lt;= (lte)</option>
+                        <option value="empty">is empty</option>
+                        <option value="not_empty">not empty</option>
                       </select>
-                    ) : (
-                      <input
-                        type="text"
-                        value={operand}
-                        onChange={(e) => {
-                          handleUpdateCondition(idx, {
-                            field: e.target.value,
-                            op,
-                            value: val,
-                          });
-                        }}
-                        placeholder="field_key"
-                        className="input"
-                        style={{ width: '150px', fontSize: '0.8125rem' }}
-                      />
-                    )}
-
-                    <select
-                      value={op}
-                      onChange={(e) => {
-                        const newOp = e.target.value as Rule['op'];
-                        handleUpdateCondition(idx, {
-                          ...(isContext ? { context: operand } : { field: operand }),
-                          op: newOp,
-                          value: val,
-                        });
-                      }}
-                      className="select"
-                      style={{ width: '100px', fontSize: '0.8125rem' }}
-                    >
-                      <option value="eq">== (eq)</option>
-                      <option value="neq">!= (neq)</option>
-                      <option value="in">in list</option>
-                      <option value="nin">not in</option>
-                      <option value="gt">&gt; (gt)</option>
-                      <option value="gte">&gt;= (gte)</option>
-                      <option value="lt">&lt; (lt)</option>
-                      <option value="lte">&lt;= (lte)</option>
-                      <option value="empty">is empty</option>
-                      <option value="not_empty">not empty</option>
-                    </select>
+                    </div>
 
                     {!isUnary && (
-                      <input
-                        type="text"
-                        value={
-                          Array.isArray(val)
-                            ? val.join(', ')
-                            : typeof val === 'string'
-                              ? val
-                              : typeof val === 'number' || typeof val === 'boolean'
-                                ? String(val)
-                                : ''
-                        }
-                        onChange={(e) => {
-                          const raw = e.target.value;
-                          let parsedVal: unknown = raw;
-                          if (op === 'in' || op === 'nin') {
-                            parsedVal = raw.split(',').map((s) => s.trim());
+                      <div className="min-w-[100px] flex-1">
+                        <input
+                          type="text"
+                          value={
+                            Array.isArray(val)
+                              ? val.join(', ')
+                              : typeof val === 'string'
+                                ? val
+                                : typeof val === 'number' || typeof val === 'boolean'
+                                  ? String(val)
+                                  : ''
                           }
-                          handleUpdateCondition(idx, {
-                            ...(isContext ? { context: operand } : { field: operand }),
-                            op,
-                            value: parsedVal,
-                          });
-                        }}
-                        placeholder={op === 'in' || op === 'nin' ? 'A, B, C' : 'value'}
-                        className="input"
-                        style={{ flex: 1, minWidth: '100px', fontSize: '0.8125rem' }}
-                      />
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            let parsedVal: unknown = raw;
+                            if (op === 'in' || op === 'nin') {
+                              parsedVal = raw.split(',').map((s) => s.trim());
+                            }
+                            handleUpdateCondition(idx, {
+                              ...(isContext ? { context: operand } : { field: operand }),
+                              op,
+                              value: parsedVal,
+                            });
+                          }}
+                          placeholder={op === 'in' || op === 'nin' ? 'A, B, C' : 'value'}
+                          className="input"
+                        />
+                      </div>
                     )}
 
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="danger-soft"
                       size="sm"
+                      className="btn--icon"
                       onClick={() => {
                         handleRemoveCondition(idx);
                       }}
-                      style={{ color: 'var(--color-danger)', padding: '0 0.5rem' }}
                       title="Remove condition"
                     >
                       ✕
@@ -331,7 +313,7 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
                 );
               })}
 
-              <div style={{ marginTop: '0.5rem' }}>
+              <div className="mt-2">
                 <Button type="button" variant="outline" size="sm" onClick={handleAddCondition}>
                   + Add Condition
                 </Button>
@@ -340,7 +322,7 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
           )}
         </div>
       ) : (
-        <div>
+        <div className="[&_.textarea]:font-mono">
           <textarea
             value={jsonText}
             onChange={(e) => {
@@ -348,19 +330,14 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
             }}
             rows={5}
             className="textarea"
-            style={{
-              fontFamily: 'monospace',
-              fontSize: '0.8125rem',
-              width: '100%',
-            }}
             placeholder='{"field": "delivery_mode", "op": "eq", "value": "DIRECT_TRUCK"}'
           />
           {jsonError && (
-            <p style={{ color: 'var(--color-danger)', fontSize: '0.75rem', marginTop: '0.25rem' }}>
+            <p role="alert" className="m-0 mt-1 text-xs text-danger-fg">
               {jsonError}
             </p>
           )}
-          <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.5rem' }}>
+          <div className="mt-2 flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="primary" onClick={handleJsonApply}>
               Apply JSON
             </Button>

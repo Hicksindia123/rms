@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Check, Minus, Plus, AlertTriangle, Battery, Sparkles, CheckCircle } from 'lucide-react';
+import { PageFrame, PageHeader } from '@/components/erp';
 import {
-  ArrowLeft,
-  Check,
-  Minus,
-  Plus,
-  AlertTriangle,
-  Battery,
-  Sparkles,
-  CheckCircle,
-} from 'lucide-react';
-import { Button, LoadingState, ErrorState, Badge } from '@/components/ui';
+  Badge,
+  Button,
+  Card,
+  ErrorState,
+  IconButton,
+  Input,
+  LoadingState,
+  QtyStepper,
+  Select,
+  StickyActionBar,
+  type ErrorLike,
+} from '@/components/ui';
+import { toApiError } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
 import { servicingApi } from './api';
 import { batteryApi } from '@/features/inventory/batteries/api';
 import type { BatchDetail, BatchLine, LineReceivePayload } from './types';
@@ -27,7 +33,7 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
   const [activeLineId, setActiveLineId] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorLike | null>(null);
 
   // Per line form state
   const [qtyReceiving, setQtyReceiving] = useState<number>(0);
@@ -97,7 +103,8 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
         }
       } catch (err: unknown) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load batch');
+          console.error('Loading technician batch failed', { batchId, err });
+          setError(err instanceof Error ? toApiError(err) : { message: 'Failed to load batch' });
         }
       } finally {
         if (!cancelled) {
@@ -112,7 +119,7 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
   }, [batchId, initLineState]);
 
   if (loading) return <LoadingState />;
-  if (error && !batch) return <ErrorState error={{ message: error }} />;
+  if (error && !batch) return <ErrorState error={error} />;
   if (!batch) return null;
 
   const activeLine = batch.lines.find((ln) => ln.id === activeLineId);
@@ -161,27 +168,31 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
     if (!activeLine) return;
 
     if (!meterMatches) {
-      setError(
-        `Classification total (${String(totalAllocated)}) must equal receiving quantity (${String(qtyReceiving)})`,
-      );
+      setError({
+        message: `Classification total (${String(totalAllocated)}) must equal receiving quantity (${String(qtyReceiving)})`,
+      });
       return;
     }
 
     // G-10 guard check
     if (activeLine.supports_battery && batteryCheckCode === 'BATTERY_REPLACED') {
       if (!piecesChecked || piecesChecked <= 0 || !batteriesInstalled || batteriesInstalled <= 0) {
-        setError('BATTERY_REPLACED requires pieces checked > 0 and batteries installed > 0');
+        setError({
+          message: 'BATTERY_REPLACED requires pieces checked > 0 and batteries installed > 0',
+        });
         return;
       }
       if (!selectedBatteryTypeId) {
-        setError('Please select the battery type installed');
+        setError({ message: 'Please select the battery type installed' });
         return;
       }
     }
 
     // DEC-16 check
     if (isDirtyOrScratched && !cleaningCode) {
-      setError('Cleaning & scratch treatment result is mandatory for dirty/scratched pieces');
+      setError({
+        message: 'Cleaning & scratch treatment result is mandatory for dirty/scratched pieces',
+      });
       return;
     }
 
@@ -230,57 +241,40 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
         onCompleted();
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to record technician receiving');
+      console.error('Recording technician receiving failed', { batchId: batch.id, err });
+      setError(
+        err instanceof Error
+          ? toApiError(err)
+          : { message: 'Failed to record technician receiving' },
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
+  const radioLabel = 'flex min-h-[44px] cursor-pointer items-center gap-2';
+  const radioInput = 'h-5 w-5 shrink-0 accent-brand-600';
+
   return (
-    <div
-      style={{
-        maxWidth: '800px',
-        margin: '0 auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '1.25rem',
-      }}
-    >
-      {/* Top Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onBack}
-            style={{
-              minHeight: '44px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-            }}
-          >
-            <ArrowLeft size={16} />
-            Board
-          </Button>
-          <div>
-            <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700, color: '#0f172a' }}>
-              Receive Batch: {batch.batch_no}
-            </h1>
-            <p style={{ margin: '0.125rem 0 0', color: '#64748b', fontSize: '0.8125rem' }}>
-              Technician: <strong>{batch.technician_name}</strong> | Coordinator:{' '}
-              <strong>{batch.entry_by_name}</strong>
-            </p>
-          </div>
-        </div>
+    <PageFrame width="narrow">
+      <PageHeader
+        title={`Receive Batch: ${batch.batch_no}`}
+        back={{ label: 'Board', onClick: onBack }}
+        subtitle={
+          <>
+            Technician: <strong>{batch.technician_name}</strong> | Coordinator:{' '}
+            <strong>{batch.entry_by_name}</strong>
+          </>
+        }
+        actions={
+          <Badge variant={batch.status === 'COMPLETED' ? 'success' : 'info'}>{batch.status}</Badge>
+        }
+      />
 
-        <Badge variant={batch.status === 'COMPLETED' ? 'success' : 'info'}>{batch.status}</Badge>
-      </div>
-
-      {error && <ErrorState error={{ message: error }} />}
+      {error && <ErrorState error={error} />}
 
       {/* Batch Lines Selector */}
-      <div style={{ display: 'flex', gap: '0.5rem', overflowX: 'auto', paddingBottom: '0.25rem' }}>
+      <div role="group" aria-label="Batch lines" className="flex gap-2 overflow-x-auto pb-1">
         {batch.lines.map((ln) => {
           const isSelected = ln.id === activeLineId;
           const isDone = ln.qty_received >= ln.qty_allotted;
@@ -288,27 +282,22 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
             <button
               key={ln.id}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => {
                 initLineState(ln);
               }}
-              style={{
-                minHeight: '44px',
-                padding: '0.5rem 1rem',
-                borderRadius: '6px',
-                border: isSelected ? '2px solid #2a47f0' : '1px solid #cbd5e1',
-                backgroundColor: isSelected ? '#eef3ff' : '#fff',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                whiteSpace: 'nowrap',
-                fontWeight: isSelected ? 700 : 500,
-                color: isSelected ? '#212fad' : '#334155',
-              }}
+              className={cn(
+                'flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-control border px-4 py-2 transition-colors focus-visible:shadow-focus focus-visible:outline-none',
+                isSelected
+                  ? 'border-brand-600 bg-brand-50 font-bold text-brand-700 ring-1 ring-brand-600'
+                  : 'border-border-strong bg-surface font-medium text-ink-800 hover:bg-raised',
+              )}
             >
-              {isDone ? <CheckCircle size={16} color="#16a34a" /> : null}
+              {isDone ? (
+                <CheckCircle size={16} aria-hidden="true" className="shrink-0 text-success" />
+              ) : null}
               <span>{ln.product_name}</span>
-              <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+              <span className="text-xs text-foreground-muted">
                 ({ln.qty_received}/{ln.qty_allotted})
               </span>
             </button>
@@ -317,64 +306,33 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
       </div>
 
       {!activeLine || unreceived <= 0 ? (
-        <div
-          style={{
-            backgroundColor: '#fff',
-            borderRadius: '8px',
-            padding: '3rem 1.5rem',
-            textAlign: 'center',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-          }}
-        >
-          <CheckCircle size={48} color="#16a34a" style={{ margin: '0 auto 1rem' }} />
-          <h2 style={{ margin: '0 0 0.5rem', color: '#0f172a' }}>All lines received!</h2>
-          <p style={{ margin: '0 0 1.5rem', color: '#64748b', fontSize: '0.875rem' }}>
+        <Card className="px-6 py-12 text-center">
+          <CheckCircle size={48} aria-hidden="true" className="mx-auto mb-4 text-success" />
+          <h2 className="m-0 mb-2 font-display text-h2 font-bold text-ink-950">
+            All lines received!
+          </h2>
+          <p className="m-0 mb-6 text-sm text-foreground-muted">
             Batch {batch.batch_no} is fully processed and stock movements are completed.
           </p>
-          <Button
-            type="button"
-            variant="primary"
-            onClick={onCompleted}
-            style={{ minHeight: '44px' }}
-          >
+          <Button type="button" variant="primary" onClick={onCompleted}>
             Back to Technician Board
           </Button>
-        </div>
+        </Card>
       ) : (
         <form
           onSubmit={(e) => {
             void handleSubmit(e);
           }}
-          style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}
+          className="flex flex-col gap-5"
         >
           {/* Active Line Card */}
-          <div
-            style={{
-              backgroundColor: '#fff',
-              borderRadius: '8px',
-              padding: '1.25rem',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1rem',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-start',
-                flexWrap: 'wrap',
-                gap: '0.5rem',
-              }}
-            >
-              <div>
-                <h2 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 700, color: '#0f172a' }}>
+          <Card className="flex flex-col gap-4 p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="m-0 break-words font-display text-h3 font-bold text-ink-950">
                   {activeLine.product_name} ({activeLine.product_code})
                 </h2>
-                <div
-                  style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.35rem' }}
-                >
+                <div className="mt-1.5 flex flex-wrap gap-2">
                   <Badge variant="neutral">Category: {activeLine.category_code}</Badge>
                   {activeLine.source_condition_code && (
                     <Badge variant="warning">Source: {activeLine.source_condition_code}</Badge>
@@ -387,127 +345,50 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
               </div>
 
               {/* Receiving Qty Stepper */}
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'flex-end',
-                  gap: '0.25rem',
-                }}
-              >
-                <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
-                  RECEIVING QTY
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem' }}>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      handleQtyReceivingChange(qtyReceiving - 1);
-                    }}
-                    disabled={qtyReceiving <= 1}
-                    style={{ minWidth: '44px', minHeight: '44px', padding: 0 }}
-                  >
-                    <Minus size={18} />
-                  </Button>
-                  <span
-                    style={{
-                      fontSize: '1.25rem',
-                      fontWeight: 700,
-                      minWidth: '44px',
-                      textAlign: 'center',
-                    }}
-                  >
-                    {qtyReceiving}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                      handleQtyReceivingChange(qtyReceiving + 1);
-                    }}
-                    disabled={qtyReceiving >= unreceived}
-                    style={{ minWidth: '44px', minHeight: '44px', padding: 0 }}
-                  >
-                    <Plus size={18} />
-                  </Button>
-                </div>
-                <div style={{ fontSize: '0.6875rem', color: '#94a3b8' }}>
-                  Max unreceived: {unreceived}
-                </div>
+              <div className="flex flex-col items-start gap-1 sm:items-end">
+                <div className="text-overline uppercase text-foreground-muted">RECEIVING QTY</div>
+                <QtyStepper
+                  value={qtyReceiving}
+                  min={1}
+                  max={unreceived}
+                  label="Receiving quantity"
+                  onChange={handleQtyReceivingChange}
+                />
+                <div className="text-xs text-foreground-muted">Max unreceived: {unreceived}</div>
               </div>
             </div>
 
             {/* Evaluation note if requires_evaluation */}
             {activeLine.requires_evaluation && (
-              <div
-                style={{
-                  backgroundColor: '#fffbeb',
-                  border: '1px solid #fef3c7',
-                  borderRadius: '6px',
-                  padding: '0.75rem',
-                }}
-              >
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '0.8125rem',
-                    fontWeight: 600,
-                    color: '#92400e',
-                    marginBottom: '0.25rem',
-                  }}
-                >
+              <div className="rounded-control border border-warning-border bg-warning-soft p-3">
+                <label htmlFor="receive-evaluation-notes" className="form-label text-warning-fg">
                   Evaluation Note (Required for capillary / EO evaluation):
                 </label>
-                <input
+                <Input
+                  id="receive-evaluation-notes"
                   type="text"
                   value={evaluationNotes}
                   onChange={(e) => {
                     setEvaluationNotes(e.target.value);
                   }}
                   placeholder="Record evaluation findings"
-                  style={{
-                    width: '100%',
-                    minHeight: '44px',
-                    padding: '0.5rem',
-                    borderRadius: '6px',
-                    border: '1px solid #fde68a',
-                  }}
                 />
               </div>
             )}
-          </div>
+          </Card>
 
           {/* Conditional Battery Section (DEC-15, G-10) */}
           {activeLine.supports_battery && (
-            <div
-              style={{
-                backgroundColor: '#fff',
-                borderRadius: '8px',
-                padding: '1.25rem',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '1rem',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Battery size={20} color="#2a47f0" />
-                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#0f172a' }}>
+            <Card className="flex flex-col gap-4 p-5">
+              <div className="flex items-center gap-2">
+                <Battery size={20} aria-hidden="true" className="shrink-0 text-brand-600" />
+                <h3 className="m-0 text-body font-bold text-ink-950">
                   Battery Check & Replacement
                 </h3>
               </div>
 
-              <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    minHeight: '44px',
-                    cursor: 'pointer',
-                  }}
-                >
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                <label className={radioLabel}>
                   <input
                     type="radio"
                     name="battery_check"
@@ -518,22 +399,12 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
                       setPiecesChecked(qtyReceiving);
                       setBatteriesInstalled(0);
                     }}
-                    style={{ width: '20px', height: '20px' }}
+                    className={radioInput}
                   />
-                  <span style={{ fontSize: '0.9375rem', fontWeight: 600 }}>
-                    Battery OK (Passed)
-                  </span>
+                  <span className="font-semibold text-ink-900">Battery OK (Passed)</span>
                 </label>
 
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    minHeight: '44px',
-                    cursor: 'pointer',
-                  }}
-                >
+                <label className={radioLabel}>
                   <input
                     type="radio"
                     name="battery_check"
@@ -544,9 +415,9 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
                       setPiecesChecked(qtyReceiving);
                       setBatteriesInstalled(qtyReceiving);
                     }}
-                    style={{ width: '20px', height: '20px' }}
+                    className={radioInput}
                   />
-                  <span style={{ fontSize: '0.9375rem', fontWeight: 600, color: '#2a47f0' }}>
+                  <span className="font-semibold text-brand-700">
                     Battery Replaced (Deducts Stock)
                   </span>
                 </label>
@@ -554,18 +425,11 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
 
               {batteryCheckCode === 'BATTERY_OK' && (
                 <div>
-                  <label
-                    style={{
-                      display: 'block',
-                      fontSize: '0.8125rem',
-                      fontWeight: 600,
-                      color: '#475569',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
+                  <label htmlFor="receive-pieces-checked" className="form-label">
                     Pieces Checked (at least 1)
                   </label>
-                  <input
+                  <Input
+                    id="receive-pieces-checked"
                     type="number"
                     min={1}
                     max={qtyReceiving}
@@ -573,41 +437,19 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
                     onChange={(e) => {
                       setPiecesChecked(parseInt(e.target.value) || 0);
                     }}
-                    style={{
-                      width: '120px',
-                      minHeight: '44px',
-                      padding: '0.5rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                    }}
+                    className="max-w-[120px]"
                   />
                 </div>
               )}
 
               {batteryCheckCode === 'BATTERY_REPLACED' && (
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                    gap: '1rem',
-                    backgroundColor: '#f0f9ff',
-                    padding: '1rem',
-                    borderRadius: '6px',
-                  }}
-                >
+                <div className="grid grid-cols-1 gap-4 rounded-control border border-info-border bg-info-soft p-4 sm:grid-cols-3">
                   <div>
-                    <label
-                      style={{
-                        display: 'block',
-                        fontSize: '0.8125rem',
-                        fontWeight: 600,
-                        color: '#0369a1',
-                        marginBottom: '0.25rem',
-                      }}
-                    >
+                    <label htmlFor="receive-pieces-checked" className="form-label text-info-fg">
                       Pieces Checked (min 1)
                     </label>
-                    <input
+                    <Input
+                      id="receive-pieces-checked"
                       type="number"
                       min={1}
                       max={qtyReceiving}
@@ -615,121 +457,67 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
                       onChange={(e) => {
                         setPiecesChecked(parseInt(e.target.value) || 0);
                       }}
-                      style={{
-                        width: '100%',
-                        minHeight: '44px',
-                        padding: '0.5rem',
-                        borderRadius: '6px',
-                        border: '1px solid #bae6fd',
-                      }}
                       required
                     />
                   </div>
 
                   <div>
                     <label
-                      style={{
-                        display: 'block',
-                        fontSize: '0.8125rem',
-                        fontWeight: 600,
-                        color: '#0369a1',
-                        marginBottom: '0.25rem',
-                      }}
+                      htmlFor="receive-batteries-installed"
+                      className="form-label text-info-fg"
                     >
                       Batteries Installed (min 1)
                     </label>
-                    <input
+                    <Input
+                      id="receive-batteries-installed"
                       type="number"
                       min={1}
                       value={batteriesInstalled}
                       onChange={(e) => {
                         setBatteriesInstalled(parseInt(e.target.value) || 0);
                       }}
-                      style={{
-                        width: '100%',
-                        minHeight: '44px',
-                        padding: '0.5rem',
-                        borderRadius: '6px',
-                        border: '1px solid #bae6fd',
-                      }}
                       required
                     />
                   </div>
 
                   <div>
-                    <label
-                      style={{
-                        display: 'block',
-                        fontSize: '0.8125rem',
-                        fontWeight: 600,
-                        color: '#0369a1',
-                        marginBottom: '0.25rem',
-                      }}
-                    >
+                    <label htmlFor="receive-battery-type" className="form-label text-info-fg">
                       Battery Type
                     </label>
-                    <select
+                    <Select
+                      id="receive-battery-type"
                       value={selectedBatteryTypeId}
                       onChange={(e) => {
                         setSelectedBatteryTypeId(e.target.value);
                       }}
-                      style={{
-                        width: '100%',
-                        minHeight: '44px',
-                        padding: '0.5rem',
-                        borderRadius: '6px',
-                        border: '1px solid #bae6fd',
-                        backgroundColor: '#fff',
-                      }}
+                      placeholder=""
+                      options={batteryTypes.map((bt) => ({
+                        value: bt.id,
+                        label: `${bt.code} - ${bt.name}`,
+                      }))}
                       required
-                    >
-                      {batteryTypes.map((bt) => (
-                        <option key={bt.id} value={bt.id}>
-                          {bt.code} - {bt.name}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                 </div>
               )}
-            </div>
+            </Card>
           )}
 
           {/* Conditional Cleaning Section (DEC-16, DEC-17) */}
-          <div
-            style={{
-              backgroundColor: '#fff',
-              borderRadius: '8px',
-              padding: '1.25rem',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1rem',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Sparkles size={20} color="#059669" />
-              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#0f172a' }}>
-                Cleaning & Scratch Treatment
-              </h3>
+          <Card className="flex flex-col gap-4 p-5">
+            <div className="flex items-center gap-2">
+              <Sparkles size={20} aria-hidden="true" className="shrink-0 text-success" />
+              <h3 className="m-0 text-body font-bold text-ink-950">Cleaning & Scratch Treatment</h3>
             </div>
 
             {isDirtyOrScratched && (
-              <div style={{ fontSize: '0.8125rem', color: '#b45309', fontWeight: 600 }}>
+              <div className="text-sm font-semibold text-warning-fg">
                 * Mandatory because source lot is dirty / scratched
               </div>
             )}
 
-            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  minHeight: '44px',
-                  cursor: 'pointer',
-                }}
-              >
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              <label className={radioLabel}>
                 <input
                   type="radio"
                   name="cleaning_code"
@@ -738,22 +526,12 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
                   onChange={() => {
                     handleCleaningChange('CLEANED_SELLABLE');
                   }}
-                  style={{ width: '20px', height: '20px' }}
+                  className={radioInput}
                 />
-                <span style={{ fontSize: '0.9375rem', fontWeight: 600 }}>
-                  Cleaned OK / Sellable
-                </span>
+                <span className="font-semibold text-ink-900">Cleaned OK / Sellable</span>
               </label>
 
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  minHeight: '44px',
-                  cursor: 'pointer',
-                }}
-              >
+              <label className={radioLabel}>
                 <input
                   type="radio"
                   name="cleaning_code"
@@ -762,361 +540,197 @@ export function ReceiveBatchPage({ batchId, onBack, onCompleted }: Props) {
                   onChange={() => {
                     handleCleaningChange('PERMANENT_SCRATCHES');
                   }}
-                  style={{ width: '20px', height: '20px' }}
+                  className={radioInput}
                 />
-                <span style={{ fontSize: '0.9375rem', fontWeight: 600, color: '#dc2626' }}>
+                <span className="font-semibold text-danger-fg">
                   Permanent Scratches (Forces NON_SELLABLE)
                 </span>
               </label>
             </div>
-          </div>
+          </Card>
 
           {/* Classification Allocations with Reconciliation Meter */}
-          <div
-            style={{
-              backgroundColor: '#fff',
-              borderRadius: '8px',
-              padding: '1.25rem',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1rem',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '0.5rem',
-              }}
-            >
-              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#0f172a' }}>
+          <Card className="flex flex-col gap-4 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="m-0 text-body font-bold text-ink-950">
                 Post-Servicing Classification Allocations
               </h3>
 
               {/* Reconciliation Meter */}
               <div
-                style={{
-                  padding: '0.375rem 0.75rem',
-                  borderRadius: '20px',
-                  fontWeight: 700,
-                  fontSize: '0.875rem',
-                  backgroundColor: meterMatches ? '#dcfce7' : '#fee2e2',
-                  color: meterMatches ? '#15803d' : '#b91c1c',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                }}
+                className={cn(
+                  'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-bold tabular-nums',
+                  meterMatches
+                    ? 'border-success-border bg-success-soft text-success-fg'
+                    : 'border-danger-border bg-danger-soft text-danger-fg',
+                )}
               >
-                {meterMatches ? <Check size={16} /> : <AlertTriangle size={16} />}
+                {meterMatches ? (
+                  <Check size={16} aria-hidden="true" className="shrink-0" />
+                ) : (
+                  <AlertTriangle size={16} aria-hidden="true" className="shrink-0" />
+                )}
                 Allocated: {totalAllocated} / Receiving: {qtyReceiving}
               </div>
             </div>
 
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                gap: '1rem',
-              }}
-            >
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {/* FUNCTIONAL_REPAIRED */}
-              <div style={{ border: '1px solid #e2e8f0', borderRadius: '6px', padding: '0.75rem' }}>
-                <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.875rem' }}>
-                  Functional Repaired
-                </div>
-                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                  Returns to Sahil (Intermediate)
-                </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    marginTop: '0.5rem',
-                  }}
-                >
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={
-                      cleaningCode === 'PERMANENT_SCRATCHES' || allocFunctionalRepaired <= 0
-                    }
-                    onClick={() => {
-                      setAllocFunctionalRepaired(Math.max(0, allocFunctionalRepaired - 1));
-                    }}
-                    style={{ minWidth: '44px', minHeight: '44px', padding: 0 }}
-                  >
-                    <Minus size={18} />
-                  </Button>
-                  <span
-                    style={{
-                      fontSize: '1.25rem',
-                      fontWeight: 700,
-                      minWidth: '40px',
-                      textAlign: 'center',
-                    }}
-                  >
-                    {allocFunctionalRepaired}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={cleaningCode === 'PERMANENT_SCRATCHES'}
-                    onClick={() => {
-                      setAllocFunctionalRepaired(allocFunctionalRepaired + 1);
-                    }}
-                    style={{ minWidth: '44px', minHeight: '44px', padding: 0 }}
-                  >
-                    <Plus size={18} />
-                  </Button>
-                </div>
-              </div>
+              <AllocationStepper
+                title="Functional Repaired"
+                hint="Returns to Sahil (Intermediate)"
+                value={allocFunctionalRepaired}
+                decDisabled={cleaningCode === 'PERMANENT_SCRATCHES' || allocFunctionalRepaired <= 0}
+                incDisabled={cleaningCode === 'PERMANENT_SCRATCHES'}
+                onDec={() => {
+                  setAllocFunctionalRepaired(Math.max(0, allocFunctionalRepaired - 1));
+                }}
+                onInc={() => {
+                  setAllocFunctionalRepaired(allocFunctionalRepaired + 1);
+                }}
+              />
 
               {/* FUNCTIONAL_GOOD */}
-              <div style={{ border: '1px solid #e2e8f0', borderRadius: '6px', padding: '0.75rem' }}>
-                <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.875rem' }}>
-                  Functional Good
-                </div>
-                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                  Returns to Sahil (Intermediate)
-                </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    marginTop: '0.5rem',
-                  }}
-                >
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={cleaningCode === 'PERMANENT_SCRATCHES' || allocFunctionalGood <= 0}
-                    onClick={() => {
-                      setAllocFunctionalGood(Math.max(0, allocFunctionalGood - 1));
-                    }}
-                    style={{ minWidth: '44px', minHeight: '44px', padding: 0 }}
-                  >
-                    <Minus size={18} />
-                  </Button>
-                  <span
-                    style={{
-                      fontSize: '1.25rem',
-                      fontWeight: 700,
-                      minWidth: '40px',
-                      textAlign: 'center',
-                    }}
-                  >
-                    {allocFunctionalGood}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={cleaningCode === 'PERMANENT_SCRATCHES'}
-                    onClick={() => {
-                      setAllocFunctionalGood(allocFunctionalGood + 1);
-                    }}
-                    style={{ minWidth: '44px', minHeight: '44px', padding: 0 }}
-                  >
-                    <Plus size={18} />
-                  </Button>
-                </div>
-              </div>
+              <AllocationStepper
+                title="Functional Good"
+                hint="Returns to Sahil (Intermediate)"
+                value={allocFunctionalGood}
+                decDisabled={cleaningCode === 'PERMANENT_SCRATCHES' || allocFunctionalGood <= 0}
+                incDisabled={cleaningCode === 'PERMANENT_SCRATCHES'}
+                onDec={() => {
+                  setAllocFunctionalGood(Math.max(0, allocFunctionalGood - 1));
+                }}
+                onInc={() => {
+                  setAllocFunctionalGood(allocFunctionalGood + 1);
+                }}
+              />
 
               {/* NON_GOOD */}
-              <div style={{ border: '1px solid #e2e8f0', borderRadius: '6px', padding: '0.75rem' }}>
-                <div style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.875rem' }}>
-                  Non-Good (Dismantle Queue)
-                </div>
-                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                  Moves to Non-Functional Store
-                </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    marginTop: '0.5rem',
-                  }}
-                >
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={cleaningCode === 'PERMANENT_SCRATCHES' || allocNonGood <= 0}
-                    onClick={() => {
-                      setAllocNonGood(Math.max(0, allocNonGood - 1));
-                    }}
-                    style={{ minWidth: '44px', minHeight: '44px', padding: 0 }}
-                  >
-                    <Minus size={18} />
-                  </Button>
-                  <span
-                    style={{
-                      fontSize: '1.25rem',
-                      fontWeight: 700,
-                      minWidth: '40px',
-                      textAlign: 'center',
-                    }}
-                  >
-                    {allocNonGood}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={cleaningCode === 'PERMANENT_SCRATCHES'}
-                    onClick={() => {
-                      setAllocNonGood(allocNonGood + 1);
-                    }}
-                    style={{ minWidth: '44px', minHeight: '44px', padding: 0 }}
-                  >
-                    <Plus size={18} />
-                  </Button>
-                </div>
-              </div>
+              <AllocationStepper
+                title="Non-Good (Dismantle Queue)"
+                hint="Moves to Non-Functional Store"
+                value={allocNonGood}
+                decDisabled={cleaningCode === 'PERMANENT_SCRATCHES' || allocNonGood <= 0}
+                incDisabled={cleaningCode === 'PERMANENT_SCRATCHES'}
+                onDec={() => {
+                  setAllocNonGood(Math.max(0, allocNonGood - 1));
+                }}
+                onInc={() => {
+                  setAllocNonGood(allocNonGood + 1);
+                }}
+              />
 
               {/* NON_SELLABLE */}
-              <div style={{ border: '1px solid #e2e8f0', borderRadius: '6px', padding: '0.75rem' }}>
-                <div style={{ fontWeight: 600, color: '#b91c1c', fontSize: '0.875rem' }}>
-                  Non-Sellable
-                </div>
-                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>SPM / Scrap Store</div>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    marginTop: '0.5rem',
-                  }}
-                >
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={cleaningCode === 'PERMANENT_SCRATCHES' || allocNonSellable <= 0}
-                    onClick={() => {
-                      setAllocNonSellable(Math.max(0, allocNonSellable - 1));
-                    }}
-                    style={{ minWidth: '44px', minHeight: '44px', padding: 0 }}
-                  >
-                    <Minus size={18} />
-                  </Button>
-                  <span
-                    style={{
-                      fontSize: '1.25rem',
-                      fontWeight: 700,
-                      minWidth: '40px',
-                      textAlign: 'center',
-                    }}
-                  >
-                    {allocNonSellable}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={cleaningCode === 'PERMANENT_SCRATCHES'}
-                    onClick={() => {
-                      setAllocNonSellable(allocNonSellable + 1);
-                    }}
-                    style={{ minWidth: '44px', minHeight: '44px', padding: 0 }}
-                  >
-                    <Plus size={18} />
-                  </Button>
-                </div>
-              </div>
+              <AllocationStepper
+                title="Non-Sellable"
+                hint="SPM / Scrap Store"
+                danger
+                value={allocNonSellable}
+                decDisabled={cleaningCode === 'PERMANENT_SCRATCHES' || allocNonSellable <= 0}
+                incDisabled={cleaningCode === 'PERMANENT_SCRATCHES'}
+                onDec={() => {
+                  setAllocNonSellable(Math.max(0, allocNonSellable - 1));
+                }}
+                onInc={() => {
+                  setAllocNonSellable(allocNonSellable + 1);
+                }}
+              />
             </div>
-          </div>
+          </Card>
 
           {/* Remarks */}
-          <div
-            style={{
-              backgroundColor: '#fff',
-              borderRadius: '8px',
-              padding: '1.25rem',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-            }}
-          >
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                color: '#475569',
-                marginBottom: '0.375rem',
-              }}
-            >
+          <Card className="p-5">
+            <label htmlFor="receive-technician-remarks" className="form-label">
               Technician Remarks / Observations (Optional)
             </label>
-            <input
+            <Input
+              id="receive-technician-remarks"
               type="text"
               value={technicianRemarks}
               onChange={(e) => {
                 setTechnicianRemarks(e.target.value);
               }}
               placeholder="e.g. Battery terminal cleaned, switch contact refitted"
-              style={{
-                width: '100%',
-                minHeight: '44px',
-                padding: '0.5rem',
-                borderRadius: '6px',
-                border: '1px solid #cbd5e1',
-              }}
             />
-          </div>
+          </Card>
 
           {/* Action Bar */}
-          <div
-            style={{
-              backgroundColor: '#fff',
-              borderRadius: '8px',
-              padding: '1.25rem',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '1rem',
-            }}
+          <StickyActionBar
+            label="Receiving actions"
+            summary={
+              <>
+                Confirm receiving: <strong>{qtyReceiving} pcs</strong>
+                {activeLine.supports_battery && batteryCheckCode === 'BATTERY_REPLACED' && (
+                  <span> ({batteriesInstalled} batteries to deduct)</span>
+                )}
+              </>
+            }
           >
-            <div style={{ fontSize: '0.875rem', color: '#475569' }}>
-              Confirm receiving: <strong>{qtyReceiving} pcs</strong>
-              {activeLine.supports_battery && batteryCheckCode === 'BATTERY_REPLACED' && (
-                <span> ({batteriesInstalled} batteries to deduct)</span>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.75rem' }}>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={onBack}
-                disabled={submitting}
-                style={{ minHeight: '44px' }}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={submitting || !meterMatches}
-                style={{
-                  minHeight: '44px',
-                  minWidth: '160px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.5rem',
-                  fontWeight: 600,
-                }}
-              >
-                <Check size={18} />
-                {submitting ? 'Confirming...' : 'Confirm Receiving'}
-              </Button>
-            </div>
-          </div>
+            <Button type="button" variant="secondary" onClick={onBack} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={submitting || !meterMatches}
+              leftIcon={<Check size={18} aria-hidden="true" />}
+            >
+              {submitting ? 'Confirming...' : 'Confirm Receiving'}
+            </Button>
+          </StickyActionBar>
         </form>
       )}
+    </PageFrame>
+  );
+}
+
+/** One classification bucket: − / count / + (unbounded upward; the meter enforces the total). */
+function AllocationStepper({
+  title,
+  hint,
+  value,
+  danger = false,
+  decDisabled,
+  incDisabled,
+  onDec,
+  onInc,
+}: {
+  title: string;
+  hint: string;
+  value: number;
+  danger?: boolean;
+  decDisabled: boolean;
+  incDisabled: boolean;
+  onDec: () => void;
+  onInc: () => void;
+}) {
+  return (
+    <div className="rounded-control border border-border p-3">
+      <div className={cn('text-sm font-semibold', danger ? 'text-danger-fg' : 'text-ink-950')}>
+        {title}
+      </div>
+      <div className="text-xs text-foreground-muted">{hint}</div>
+      <div className="mt-2 flex items-center gap-2">
+        <IconButton
+          type="button"
+          variant="secondary"
+          aria-label={`Decrease ${title}`}
+          icon={<Minus size={18} aria-hidden="true" />}
+          disabled={decDisabled}
+          onClick={onDec}
+        />
+        <span className="min-w-[40px] text-center font-display text-h3 font-bold tabular-nums text-ink-950">
+          {value}
+        </span>
+        <IconButton
+          type="button"
+          variant="secondary"
+          aria-label={`Increase ${title}`}
+          icon={<Plus size={18} aria-hidden="true" />}
+          disabled={incDisabled}
+          onClick={onInc}
+        />
+      </div>
     </div>
   );
 }

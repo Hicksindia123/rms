@@ -1,9 +1,26 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Plus, RefreshCw, CheckCircle, Clock, User, Layers } from 'lucide-react';
-import { Button, Badge, LoadingState, ErrorState } from '@/components/ui';
+import { PageFrame, PageHeader } from '@/components/erp';
+import { Badge, Button, Card, ErrorState, LoadingState, Progress } from '@/components/ui';
+import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { servicingApi } from './api';
 import type { BatchSummary } from './types';
+
+const BOARD_COLUMNS: Array<{ status: BatchSummary['status']; title: string }> = [
+  { status: 'ALLOTTED', title: 'Allotted (active)' },
+  { status: 'PARTIALLY_RECEIVED', title: 'Partially received' },
+  { status: 'COMPLETED', title: 'Completed' },
+  { status: 'CANCELLED', title: 'Cancelled' },
+];
+
+/** Static class names (Tailwind JIT) for 1-4 board columns on desktop. */
+const BOARD_GRID: Record<number, string> = {
+  1: '',
+  2: 'lg:grid-cols-2',
+  3: 'lg:grid-cols-3',
+  4: 'lg:grid-cols-2 xl:grid-cols-4',
+};
 
 interface Props {
   canAllot: boolean;
@@ -26,327 +43,237 @@ export function TechnicianBoardPage({ canAllot, onAllot, onReceive }: Props) {
   const partialCount = batches.filter((b) => b.status === 'PARTIALLY_RECEIVED').length;
   const completedCount = batches.filter((b) => b.status === 'COMPLETED').length;
 
+  const filters: Array<{ id: string; label: string; count: number; tone: string }> = [
+    { id: 'ALL', label: 'TOTAL BATCHES', count: batches.length, tone: 'text-ink-950' },
+    { id: 'ALLOTTED', label: 'ALLOTTED (ACTIVE)', count: allottedCount, tone: 'text-info-fg' },
+    {
+      id: 'PARTIALLY_RECEIVED',
+      label: 'PARTIALLY RECEIVED',
+      count: partialCount,
+      tone: 'text-warning-fg',
+    },
+    { id: 'COMPLETED', label: 'COMPLETED', count: completedCount, tone: 'text-success-fg' },
+  ];
+
+  // Board columns (archetype C): one per status that has batches — side by side on desktop,
+  // stacked on phones. Grouping only; the list and its order within a status are unchanged.
+  const columns = BOARD_COLUMNS.map((col) => ({
+    ...col,
+    items: batches.filter((b) => b.status === col.status),
+  })).filter((col) => col.items.length > 0);
+
   return (
-    <div
-      style={{
-        maxWidth: '1200px',
-        margin: '0 auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '1.25rem',
-      }}
-    >
-      {/* Header */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          backgroundColor: '#fff',
-          padding: '1.25rem',
-          borderRadius: '8px',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
-        }}
-      >
-        <div>
-          <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 700, color: '#0f172a' }}>
-            Technician Servicing Board
-          </h1>
-          <p style={{ margin: '0.25rem 0 0 0', color: '#64748b', fontSize: '0.875rem' }}>
-            Allotment and receiving results for technician servicing (Raj Kumar Ji)
-          </p>
-        </div>
-
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              reload();
-            }}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              minHeight: '44px',
-            }}
-          >
-            <RefreshCw size={16} />
-            Refresh
-          </Button>
-
-          {canAllot && (
+    <PageFrame>
+      <PageHeader
+        title="Technician Servicing Board"
+        subtitle="Allotment and receiving results for technician servicing (Raj Kumar Ji)"
+        actions={
+          <>
             <Button
               type="button"
-              variant="primary"
-              onClick={onAllot}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                minHeight: '44px',
-                fontWeight: 600,
+              variant="secondary"
+              onClick={() => {
+                reload();
               }}
+              leftIcon={<RefreshCw size={16} aria-hidden="true" />}
             >
-              <Plus size={18} />
-              Allot Batch
+              Refresh
             </Button>
-          )}
-        </div>
-      </div>
 
-      {/* KPI Cards */}
+            {canAllot && (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={onAllot}
+                leftIcon={<Plus size={18} aria-hidden="true" />}
+              >
+                Allot Batch
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {/* KPI tiles double as the status filter (radio semantics: one filter at a time). */}
       <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: '1rem',
-        }}
+        role="radiogroup"
+        aria-label="Filter batches by status"
+        className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
       >
-        <div
-          onClick={() => {
-            setStatusFilter('ALL');
-          }}
-          style={{
-            cursor: 'pointer',
-            backgroundColor: '#fff',
-            padding: '1rem',
-            borderRadius: '8px',
-            border: statusFilter === 'ALL' ? '2px solid #3f63fb' : '1px solid #e2e8f0',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-          }}
-        >
-          <div style={{ color: '#64748b', fontSize: '0.8125rem', fontWeight: 600 }}>
-            TOTAL BATCHES
-          </div>
-          <div
-            style={{ fontSize: '1.75rem', fontWeight: 700, color: '#0f172a', marginTop: '0.25rem' }}
-          >
-            {batches.length}
-          </div>
-        </div>
-
-        <div
-          onClick={() => {
-            setStatusFilter('ALLOTTED');
-          }}
-          style={{
-            cursor: 'pointer',
-            backgroundColor: '#fff',
-            padding: '1rem',
-            borderRadius: '8px',
-            border: statusFilter === 'ALLOTTED' ? '2px solid #3f63fb' : '1px solid #e2e8f0',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-          }}
-        >
-          <div style={{ color: '#0284c7', fontSize: '0.8125rem', fontWeight: 600 }}>
-            ALLOTTED (ACTIVE)
-          </div>
-          <div
-            style={{ fontSize: '1.75rem', fontWeight: 700, color: '#0284c7', marginTop: '0.25rem' }}
-          >
-            {allottedCount}
-          </div>
-        </div>
-
-        <div
-          onClick={() => {
-            setStatusFilter('PARTIALLY_RECEIVED');
-          }}
-          style={{
-            cursor: 'pointer',
-            backgroundColor: '#fff',
-            padding: '1rem',
-            borderRadius: '8px',
-            border:
-              statusFilter === 'PARTIALLY_RECEIVED' ? '2px solid #3f63fb' : '1px solid #e2e8f0',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-          }}
-        >
-          <div style={{ color: '#d97706', fontSize: '0.8125rem', fontWeight: 600 }}>
-            PARTIALLY RECEIVED
-          </div>
-          <div
-            style={{ fontSize: '1.75rem', fontWeight: 700, color: '#d97706', marginTop: '0.25rem' }}
-          >
-            {partialCount}
-          </div>
-        </div>
-
-        <div
-          onClick={() => {
-            setStatusFilter('COMPLETED');
-          }}
-          style={{
-            cursor: 'pointer',
-            backgroundColor: '#fff',
-            padding: '1rem',
-            borderRadius: '8px',
-            border: statusFilter === 'COMPLETED' ? '2px solid #3f63fb' : '1px solid #e2e8f0',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-          }}
-        >
-          <div style={{ color: '#16a34a', fontSize: '0.8125rem', fontWeight: 600 }}>COMPLETED</div>
-          <div
-            style={{ fontSize: '1.75rem', fontWeight: 700, color: '#16a34a', marginTop: '0.25rem' }}
-          >
-            {completedCount}
-          </div>
-        </div>
+        {filters.map((f) => {
+          const selected = statusFilter === f.id;
+          return (
+            <button
+              key={f.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => {
+                setStatusFilter(f.id);
+              }}
+              className={cn(
+                'min-h-[44px] rounded-card border bg-surface p-4 text-left shadow-xs transition-[box-shadow,border-color] duration-150 focus-visible:shadow-focus focus-visible:outline-none motion-reduce:transition-none',
+                selected
+                  ? 'border-brand-600 ring-1 ring-brand-600'
+                  : 'border-border hover:border-border-strong',
+              )}
+            >
+              <span className={cn('block text-overline uppercase', f.tone)}>{f.label}</span>
+              <span
+                className={cn('mt-1 block font-display text-h2 font-bold tabular-nums', f.tone)}
+              >
+                {f.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Main Content Area */}
       {loading ? (
         <LoadingState />
       ) : error ? (
-        <ErrorState error={error} />
+        <ErrorState error={error} onRetry={reload} />
       ) : batches.length === 0 ? (
-        <div
-          style={{
-            backgroundColor: '#fff',
-            padding: '3rem 1.5rem',
-            borderRadius: '8px',
-            textAlign: 'center',
-            color: '#64748b',
-          }}
-        >
-          <Layers size={40} style={{ color: '#94a3b8', margin: '0 auto 1rem' }} />
-          <h3 style={{ margin: '0 0 0.5rem', color: '#1e293b' }}>No technician batches found</h3>
-          <p style={{ margin: '0 0 1.25rem', fontSize: '0.875rem' }}>
+        <Card className="px-6 py-12 text-center text-foreground-muted">
+          <Layers size={40} aria-hidden="true" className="mx-auto mb-4 text-foreground-muted" />
+          <h3 className="m-0 mb-2 text-h3 font-semibold text-ink-900">
+            No technician batches found
+          </h3>
+          <p className="m-0 mb-5 text-sm">
             {statusFilter !== 'ALL'
               ? `No batches matching status "${statusFilter}".`
               : 'Pick lots from Intermediate Store to allot the first batch to Raj Kumar Ji.'}
           </p>
           {canAllot && (
-            <Button type="button" variant="primary" onClick={onAllot} style={{ minHeight: '44px' }}>
-              <Plus size={16} style={{ marginRight: '0.5rem' }} />
+            <Button
+              type="button"
+              variant="primary"
+              onClick={onAllot}
+              leftIcon={<Plus size={16} aria-hidden="true" />}
+            >
               Allot Batch Now
             </Button>
           )}
-        </div>
+        </Card>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
-          {batches.map((batch) => {
-            const isPending = batch.status === 'ALLOTTED' || batch.status === 'PARTIALLY_RECEIVED';
-            return (
-              <div
-                key={batch.id}
-                style={{
-                  backgroundColor: '#fff',
-                  borderRadius: '8px',
-                  padding: '1.25rem',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
-                  border: isPending ? '1px solid #cbd5e1' : '1px solid #f1f5f9',
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: '1rem',
-                }}
-              >
-                {/* Left info */}
-                <div
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '0.375rem',
-                    minWidth: '240px',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                    <span style={{ fontSize: '1.125rem', fontWeight: 700, color: '#0f172a' }}>
-                      {batch.batch_no}
-                    </span>
-                    <Badge
-                      variant={
-                        batch.status === 'COMPLETED'
-                          ? 'success'
-                          : batch.status === 'PARTIALLY_RECEIVED'
-                            ? 'warning'
-                            : batch.status === 'CANCELLED'
-                              ? 'danger'
-                              : 'info'
-                      }
-                    >
-                      {batch.status}
-                    </Badge>
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '1rem',
-                      fontSize: '0.875rem',
-                      color: '#475569',
-                    }}
+        <div className={cn('grid grid-cols-1 items-start gap-4', BOARD_GRID[columns.length])}>
+          {columns.map((col) => (
+            <section
+              key={col.status}
+              aria-label={col.title}
+              className="flex min-w-0 flex-col gap-3 rounded-card bg-sunken p-3"
+            >
+              <h2 className="m-0 flex items-center justify-between gap-2 px-1 text-overline uppercase text-foreground-muted">
+                <span>{col.title}</span>
+                <span className="tabular-nums">{col.items.length}</span>
+              </h2>
+              {col.items.map((batch) => {
+                const isPending =
+                  batch.status === 'ALLOTTED' || batch.status === 'PARTIALLY_RECEIVED';
+                return (
+                  <Card
+                    key={batch.id}
+                    as="article"
+                    className={cn(
+                      'flex flex-col gap-3 p-4',
+                      isPending ? 'border-border-strong' : 'border-border',
+                    )}
                   >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                      <User size={15} style={{ color: '#64748b' }} />
-                      Technician: <strong>{batch.technician_name}</strong>
-                    </span>
+                    {/* Left info */}
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="break-all font-display text-h3 font-bold text-ink-950">
+                          {batch.batch_no}
+                        </span>
+                        <Badge
+                          variant={
+                            batch.status === 'COMPLETED'
+                              ? 'success'
+                              : batch.status === 'PARTIALLY_RECEIVED'
+                                ? 'warning'
+                                : batch.status === 'CANCELLED'
+                                  ? 'danger'
+                                  : 'info'
+                          }
+                        >
+                          {batch.status}
+                        </Badge>
+                      </div>
 
-                    <span>
-                      Entry: <strong>{batch.entry_by_name}</strong>
-                    </span>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-700">
+                        <span className="inline-flex items-center gap-1.5">
+                          <User
+                            size={15}
+                            aria-hidden="true"
+                            className="shrink-0 text-foreground-muted"
+                          />
+                          Technician: <strong>{batch.technician_name}</strong>
+                        </span>
 
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                      <Clock
-                        size={15}
-                        style={{ color: batch.age_days > 2 ? '#dc2626' : '#64748b' }}
+                        <span>
+                          Entry: <strong>{batch.entry_by_name}</strong>
+                        </span>
+
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock
+                            size={15}
+                            aria-hidden="true"
+                            className={cn(
+                              'shrink-0',
+                              batch.age_days > 2 ? 'text-danger' : 'text-foreground-muted',
+                            )}
+                          />
+                          Age:{' '}
+                          <strong>
+                            {batch.age_days} {batch.age_days === 1 ? 'day' : 'days'}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Progress & counts */}
+                    <div className="flex flex-col gap-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="text-overline uppercase text-foreground-muted">
+                          PROGRESS
+                        </span>
+                        <span className="font-semibold tabular-nums text-ink-950">
+                          {batch.total_qty_received} / {batch.total_qty_allotted} pcs
+                        </span>
+                      </div>
+                      <Progress
+                        value={batch.total_qty_received}
+                        max={batch.total_qty_allotted}
+                        label={`${batch.batch_no} received`}
+                        tone={batch.status === 'COMPLETED' ? 'success' : 'brand'}
                       />
-                      Age:{' '}
-                      <strong>
-                        {batch.age_days} {batch.age_days === 1 ? 'day' : 'days'}
-                      </strong>
-                    </span>
-                  </div>
-                </div>
+                      <div className="text-xs text-foreground-muted">
+                        {batch.line_count} {batch.line_count === 1 ? 'line' : 'lines'}
+                      </div>
+                    </div>
 
-                {/* Progress & counts */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
-                      PROGRESS
-                    </div>
-                    <div style={{ fontSize: '1.125rem', fontWeight: 700, color: '#0f172a' }}>
-                      {batch.total_qty_received} / {batch.total_qty_allotted} pcs
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
-                      {batch.line_count} {batch.line_count === 1 ? 'line' : 'lines'}
-                    </div>
-                  </div>
-
-                  {/* Action button */}
-                  {isPending && (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      onClick={() => {
-                        onReceive(batch.id);
-                      }}
-                      style={{
-                        minHeight: '44px',
-                        minWidth: '120px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '0.5rem',
-                        fontWeight: 600,
-                      }}
-                    >
-                      <CheckCircle size={16} />
-                      Receive
-                    </Button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                    {/* Action button */}
+                    {isPending && (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        className="w-full"
+                        onClick={() => {
+                          onReceive(batch.id);
+                        }}
+                        leftIcon={<CheckCircle size={16} aria-hidden="true" />}
+                      >
+                        Receive
+                      </Button>
+                    )}
+                  </Card>
+                );
+              })}
+            </section>
+          ))}
         </div>
       )}
-    </div>
+    </PageFrame>
   );
 }

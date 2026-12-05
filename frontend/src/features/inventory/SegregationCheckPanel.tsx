@@ -29,31 +29,17 @@ export function SegregationCheckPanel() {
 
   return (
     <section aria-label="Segregation check">
-      <div className="filters" style={{ alignItems: 'center' }}>
+      <div className="filters items-center">
         <div>
           {data ? (
             data.violation_count === 0 ? (
-              <p
-                role="status"
-                style={{ margin: 0, display: 'flex', gap: '0.5rem', alignItems: 'center' }}
-              >
-                <ShieldCheck
-                  size={20}
-                  aria-hidden="true"
-                  style={{ color: 'var(--color-success)' }}
-                />
+              <p role="status" className="m-0 flex items-center gap-2">
+                <ShieldCheck size={20} aria-hidden="true" className="shrink-0 text-success" />
                 No segregation violations · checked {formatDateTime(data.checked_at)}
               </p>
             ) : (
-              <p
-                role="alert"
-                style={{ margin: 0, display: 'flex', gap: '0.5rem', alignItems: 'center' }}
-              >
-                <ShieldAlert
-                  size={20}
-                  aria-hidden="true"
-                  style={{ color: 'var(--color-danger)' }}
-                />
+              <p role="alert" className="m-0 flex items-center gap-2">
+                <ShieldAlert size={20} aria-hidden="true" className="shrink-0 text-danger" />
                 {data.violation_count} violation(s) found · checked{' '}
                 {formatDateTime(data.checked_at)}
               </p>
@@ -72,7 +58,6 @@ export function SegregationCheckPanel() {
           <Button
             type="button"
             variant="primary"
-            style={{ minHeight: 44 }}
             disabled={loading}
             onClick={() => {
               setRunKey((n) => n + 1);
@@ -92,12 +77,12 @@ export function SegregationCheckPanel() {
         emptyTitle="Custody boundary intact"
         emptyHint="Functional stock is only with the Intermediate Store; non-functional stock and parts only with the Spare Parts Manager."
         renderCard={(v) => (
-          <div style={{ display: 'grid', gap: '0.25rem' }}>
+          <div className="grid gap-1">
             <span>
               <Badge variant="danger">{v.guard_ref}</Badge> {humanize(v.rule_code)}
             </span>
             <span>{v.detail}</span>
-            <span style={{ color: 'var(--color-muted)', fontSize: '0.875rem' }}>
+            <span className="text-sm text-foreground-muted">
               {v.gs_no ?? '—'} · Qty {v.qty}
             </span>
           </div>

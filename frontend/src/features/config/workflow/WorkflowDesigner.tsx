@@ -1,6 +1,19 @@
 import { useEffect, useState } from 'react';
 import { GitFork, CheckCircle2, AlertCircle, Plus, Lock } from 'lucide-react';
 import { apiRequest, toApiError } from '@/lib/api/client';
+import { PageFrame } from '@/components/erp';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  Drawer,
+  Field,
+  Input,
+  Modal,
+  Textarea,
+} from '@/components/ui';
+import { cn } from '@/lib/utils';
 
 export interface WorkflowStage {
   id: string;
@@ -176,63 +189,24 @@ export function WorkflowDesigner() {
   const isDraft = workflow?.status === 'DRAFT';
 
   return (
-    <div
-      style={{
-        maxWidth: '1400px',
-        margin: '0 auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '1.5rem',
-      }}
-    >
+    <PageFrame width="wide" gap="lg">
       {/* Top Banner */}
-      <div
-        style={{
-          backgroundColor: '#f8fafc',
-          border: '1px solid #e2e8f0',
-          borderRadius: '8px',
-          padding: '1.25rem 1.5rem',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '8px',
-              backgroundColor: '#eef3ff',
-              color: '#2a47f0',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
+      <div className="flex flex-wrap items-start justify-between gap-4 rounded-card border border-border bg-raised px-4 py-4 sm:px-6 sm:py-5">
+        <div className="flex min-w-0 flex-[1_1_18rem] items-start gap-4">
+          <span
+            className="hidden h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-50 text-brand-600 sm:grid"
+            aria-hidden="true"
           >
             <GitFork size={22} />
-          </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="m-0 font-display text-h3 font-bold text-ink-950">
                 Workflow Designer: RMS Standard (v{workflow?.version_no || 1})
               </h2>
-              <span
-                style={{
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                  backgroundColor: isDraft ? '#fef3c7' : '#dcfce7',
-                  color: isDraft ? '#92400e' : '#15803d',
-                  padding: '0.15rem 0.5rem',
-                  borderRadius: '9999px',
-                }}
-              >
-                {workflow?.status}
-              </span>
+              <Badge variant={isDraft ? 'warning' : 'success'}>{workflow?.status}</Badge>
             </div>
-            <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.875rem', color: '#64748b' }}>
+            <p className="m-0 mt-1 text-sm text-foreground-muted">
               Master Plan §2, §6.5 end-to-end return lifecycle state machine, role assignments, and
               locked system guards.
             </p>
@@ -240,285 +214,139 @@ export function WorkflowDesigner() {
         </div>
 
         {/* View toggles & Action buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <div
-            style={{
-              display: 'flex',
-              border: '1px solid #cbd5e1',
-              borderRadius: '6px',
-              overflow: 'hidden',
-            }}
+            role="group"
+            aria-label="Workflow view"
+            className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-control border border-border bg-raised p-0.5"
           >
-            <button
-              type="button"
-              onClick={() => {
-                setActiveView('columns');
-              }}
-              style={{
-                padding: '0.4rem 0.75rem',
-                border: 'none',
-                backgroundColor: activeView === 'columns' ? '#2236d6' : '#ffffff',
-                color: activeView === 'columns' ? '#ffffff' : '#334155',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Stage Columns
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveView('diagram');
-              }}
-              style={{
-                padding: '0.4rem 0.75rem',
-                border: 'none',
-                backgroundColor: activeView === 'diagram' ? '#2236d6' : '#ffffff',
-                color: activeView === 'diagram' ? '#ffffff' : '#334155',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Visual Diagram
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveView('transitions');
-              }}
-              style={{
-                padding: '0.4rem 0.75rem',
-                border: 'none',
-                backgroundColor: activeView === 'transitions' ? '#2236d6' : '#ffffff',
-                color: activeView === 'transitions' ? '#ffffff' : '#334155',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Transitions List
-            </button>
+            {(
+              [
+                ['columns', 'Stage Columns'],
+                ['diagram', 'Visual Diagram'],
+                ['transitions', 'Transitions List'],
+              ] as const
+            ).map(([view, label]) => (
+              <button
+                key={view}
+                type="button"
+                aria-pressed={activeView === view}
+                onClick={() => {
+                  setActiveView(view);
+                }}
+                className={cn(
+                  'inline-flex min-h-[44px] shrink-0 items-center justify-center whitespace-nowrap rounded-input px-3 text-[0.8125rem] font-semibold transition-colors duration-150 focus-visible:shadow-focus focus-visible:outline-none',
+                  activeView === view
+                    ? 'bg-surface text-ink-950 shadow-elev-sm'
+                    : 'text-foreground-muted hover:bg-surface/60 hover:text-ink-900',
+                )}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           {!isDraft ? (
-            <button
+            <Button
               type="button"
+              variant="primary"
+              leftIcon={<Plus size={16} aria-hidden="true" />}
               onClick={() => {
                 void handleCreateDraft();
               }}
-              style={{
-                padding: '0.5rem 1rem',
-                borderRadius: '6px',
-                border: 'none',
-                backgroundColor: '#2a47f0',
-                color: '#ffffff',
-                fontWeight: 600,
-                fontSize: '0.875rem',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-              }}
             >
-              <Plus size={16} /> Create Draft v{(workflow?.version_no || 1) + 1}
-            </button>
+              Create Draft v{(workflow?.version_no || 1) + 1}
+            </Button>
           ) : (
-            <button
+            <Button
               type="button"
+              variant="primary"
+              leftIcon={<CheckCircle2 size={16} aria-hidden="true" />}
               onClick={() => {
                 setPublishModalOpen(true);
               }}
-              style={{
-                padding: '0.5rem 1rem',
-                borderRadius: '6px',
-                border: 'none',
-                backgroundColor: '#15803d',
-                color: '#ffffff',
-                fontWeight: 600,
-                fontSize: '0.875rem',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-              }}
             >
-              <CheckCircle2 size={16} /> Publish Version {workflow.version_no}
-            </button>
+              Publish Version {workflow.version_no}
+            </Button>
           )}
         </div>
       </div>
 
       {success && (
-        <div
-          style={{
-            padding: '0.75rem 1rem',
-            backgroundColor: '#f0fdf4',
-            border: '1px solid #bbf7d0',
-            borderRadius: '6px',
-            color: '#15803d',
-            fontSize: '0.875rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-          }}
-        >
-          <CheckCircle2 size={16} /> {success}
-        </div>
+        <Callout tone="success" role="status">
+          {success}
+        </Callout>
       )}
       {error && (
-        <div
-          style={{
-            padding: '0.75rem 1rem',
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            borderRadius: '6px',
-            color: '#b91c1c',
-            fontSize: '0.875rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-          }}
-        >
-          <AlertCircle size={16} /> {error}
-        </div>
+        <Callout tone="danger" role="alert" icon={<AlertCircle size={18} aria-hidden="true" />}>
+          {error}
+        </Callout>
       )}
 
-      {/* VIEW 1: STAGE COLUMNS (Desktop horizontal scroll / mobile stacked) */}
+      {/* VIEW 1: STAGE COLUMNS (kanban: scrolls sideways inside its own container from 768 px,
+          stacked on phones) */}
       {activeView === 'columns' && workflow && (
-        <div
-          className="workflow-stage-columns"
-          style={{
-            display: 'flex',
-            gap: '1rem',
-            overflowX: 'auto',
-            paddingBottom: '1rem',
-          }}
-        >
+        <div className="workflow-stage-columns flex min-w-0 flex-col gap-4 md:flex-row md:overflow-x-auto md:pb-4">
           {workflow.stages.map((stage) => {
             const stageSteps = workflow.steps.filter((s) => s.stage_id === stage.id);
             return (
               <div
                 key={stage.id}
-                className="workflow-stage-card"
-                style={{
-                  minWidth: '280px',
-                  maxWidth: '320px',
-                  flex: '0 0 auto',
-                  backgroundColor: '#f8fafc',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '8px',
-                  padding: '1rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.75rem',
-                }}
+                className="workflow-stage-card flex min-w-0 flex-col gap-3 rounded-card border border-border bg-raised p-4 md:w-[300px] md:flex-none"
               >
-                <div style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: '0.5rem' }}>
-                  <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>
+                <div className="border-b border-border pb-2">
+                  <span className="text-overline font-bold text-foreground-muted">
                     STAGE {stage.sort_order}
                   </span>
-                  <h3
-                    style={{
-                      fontSize: '0.9375rem',
-                      fontWeight: 700,
-                      margin: '0.2rem 0 0 0',
-                      color: '#1e293b',
-                    }}
-                  >
+                  <h3 className="m-0 mt-1 text-[0.9375rem] font-bold text-ink-900">
                     {stage.label}
                   </h3>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                <div className="flex flex-col gap-2">
                   {stageSteps.map((step) => {
                     const isSelected = selectedStep?.id === step.id;
                     return (
-                      <div
+                      <button
                         key={step.id}
+                        type="button"
+                        aria-pressed={isSelected}
                         onClick={() => {
                           setSelectedStep(step);
                           setStepLabel(step.label);
                         }}
-                        style={{
-                          backgroundColor: '#ffffff',
-                          border: isSelected ? '2px solid #3f63fb' : '1px solid #cbd5e1',
-                          borderRadius: '6px',
-                          padding: '0.75rem',
-                          cursor: 'pointer',
-                          boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.4rem',
-                        }}
+                        className={cn(
+                          'flex w-full min-w-0 flex-col gap-1.5 rounded-control border bg-surface p-3 text-left shadow-xs transition-[border-color,box-shadow] duration-150 hover:border-border-strong hover:shadow-elev-sm focus-visible:shadow-focus focus-visible:outline-none',
+                          isSelected
+                            ? 'border-brand-600 ring-1 ring-brand-600'
+                            : 'border-border-strong',
+                        )}
                       >
-                        <div
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontSize: '0.75rem',
-                              fontFamily: 'monospace',
-                              fontWeight: 700,
-                              color: '#0f172a',
-                            }}
-                          >
+                        <span className="flex w-full flex-wrap items-center justify-between gap-2">
+                          <span className="break-all font-mono text-xs font-bold text-ink-950">
                             {step.code}
                           </span>
                           {step.requires_approval && (
-                            <span
-                              style={{
-                                fontSize: '0.65rem',
-                                backgroundColor: '#fef3c7',
-                                color: '#92400e',
-                                padding: '0.1rem 0.35rem',
-                                borderRadius: '4px',
-                                fontWeight: 600,
-                              }}
-                            >
-                              Approval Required
-                            </span>
+                            <Badge variant="warning">Approval Required</Badge>
                           )}
-                        </div>
-                        <div style={{ fontSize: '0.875rem', fontWeight: 600, color: '#334155' }}>
-                          {step.label}
-                        </div>
-                        <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                        </span>
+                        <span className="text-sm font-semibold text-ink-800">{step.label}</span>
+                        <span className="text-xs text-foreground-muted">
                           SLA: {step.sla_hours || 4}h | Form: {step.form_code || 'None'}
-                        </div>
+                        </span>
                         {step.assignments.length > 0 && (
-                          <div
-                            style={{
-                              display: 'flex',
-                              gap: '0.3rem',
-                              flexWrap: 'wrap',
-                              marginTop: '0.25rem',
-                            }}
-                          >
+                          <span className="mt-1 flex flex-wrap gap-1">
                             {step.assignments.map((a, i) => (
-                              <span
+                              <Badge
                                 key={i}
-                                style={{
-                                  fontSize: '0.65rem',
-                                  backgroundColor:
-                                    a.assignment_type === 'APPROVE' ? '#fee2e2' : '#e0f2fe',
-                                  color: a.assignment_type === 'APPROVE' ? '#991b1b' : '#0369a1',
-                                  padding: '0.1rem 0.35rem',
-                                  borderRadius: '3px',
-                                  fontWeight: 600,
-                                }}
+                                variant={a.assignment_type === 'APPROVE' ? 'danger' : 'info'}
                               >
                                 {a.role_code} ({a.assignment_type})
-                              </span>
+                              </Badge>
                             ))}
-                          </div>
+                          </span>
                         )}
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -528,150 +356,79 @@ export function WorkflowDesigner() {
         </div>
       )}
 
-      {/* VIEW 2: VISUAL READ-ONLY DIAGRAM (SVG/Flex Layout) */}
+      {/* VIEW 2: VISUAL READ-ONLY DIAGRAM: the canvas scrolls inside its own container so the
+          page never overflows on phones */}
       {activeView === 'diagram' && workflow && (
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            padding: '1.5rem',
-            overflowX: 'auto',
-          }}
-        >
-          <h3 style={{ fontSize: '1rem', fontWeight: 700, margin: '0 0 1rem 0', color: '#0f172a' }}>
+        <Card className="min-w-0 p-4 sm:p-6">
+          <h3 className="m-0 mb-4 text-base font-bold text-ink-950">
             Visual Workflow Transition Flow
           </h3>
-          <div
-            style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', minWidth: '900px' }}
-          >
-            {workflow.stages.map((stage) => {
-              const sSteps = workflow.steps.filter((s) => s.stage_id === stage.id);
-              return (
-                <div
-                  key={stage.id}
-                  style={{ border: '1px solid #e2e8f0', borderRadius: '6px', padding: '1rem' }}
-                >
-                  <div
-                    style={{
-                      fontWeight: 700,
-                      fontSize: '0.875rem',
-                      color: '#64748b',
-                      marginBottom: '0.75rem',
-                    }}
-                  >
-                    STAGE {stage.sort_order}: {stage.label}
-                  </div>
-                  <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-                    {sSteps.map((step) => (
-                      <div
-                        key={step.id}
-                        style={{
-                          backgroundColor: '#f8fafc',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '6px',
-                          padding: '0.6rem 0.9rem',
-                          minWidth: '160px',
-                        }}
-                      >
+          <div className="min-w-0 overflow-x-auto">
+            <div className="flex min-w-[900px] flex-col gap-6">
+              {workflow.stages.map((stage) => {
+                const sSteps = workflow.steps.filter((s) => s.stage_id === stage.id);
+                return (
+                  <div key={stage.id} className="rounded-control border border-border p-4">
+                    <div className="mb-3 text-sm font-bold text-foreground-muted">
+                      STAGE {stage.sort_order}: {stage.label}
+                    </div>
+                    <div className="flex flex-wrap gap-4">
+                      {sSteps.map((step) => (
                         <div
-                          style={{ fontSize: '0.75rem', fontFamily: 'monospace', fontWeight: 700 }}
+                          key={step.id}
+                          className="min-w-[160px] rounded-control border border-border-strong bg-raised px-3.5 py-2.5"
                         >
-                          {step.code}
+                          <div className="font-mono text-xs font-bold text-ink-950">
+                            {step.code}
+                          </div>
+                          <div className="text-[0.8125rem] font-semibold text-ink-800">
+                            {step.label}
+                          </div>
                         </div>
-                        <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#334155' }}>
-                          {step.label}
-                        </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        </div>
+        </Card>
       )}
 
-      {/* VIEW 3: TRANSITIONS LIST */}
+      {/* VIEW 3: TRANSITIONS LIST (the table scrolls inside its card on phones) */}
       {activeView === 'transitions' && workflow && (
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            overflow: 'hidden',
-          }}
-        >
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              textAlign: 'left',
-              fontSize: '0.875rem',
-            }}
-          >
-            <thead
-              style={{
-                backgroundColor: '#f8fafc',
-                borderBottom: '1px solid #e2e8f0',
-                color: '#475569',
-              }}
-            >
+        <Card className="min-w-0 overflow-x-auto">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead className="border-b border-border bg-raised text-ink-700">
               <tr>
-                <th style={{ padding: '0.75rem 1rem' }}>From Step</th>
-                <th style={{ padding: '0.75rem 1rem' }}>To Step</th>
-                <th style={{ padding: '0.75rem 1rem' }}>Condition Rule</th>
-                <th style={{ padding: '0.75rem 1rem' }}>System Guards</th>
+                <th className="px-4 py-3">From Step</th>
+                <th className="px-4 py-3">To Step</th>
+                <th className="px-4 py-3">Condition Rule</th>
+                <th className="px-4 py-3">System Guards</th>
               </tr>
             </thead>
             <tbody>
               {workflow.transitions.map((tr) => (
-                <tr key={tr.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ padding: '0.75rem 1rem', fontFamily: 'monospace', fontWeight: 600 }}>
+                <tr key={tr.id} className="border-b border-border last:border-b-0">
+                  <td className="px-4 py-3 font-mono font-semibold text-ink-900">
                     {tr.from_step_code}
                   </td>
-                  <td
-                    style={{
-                      padding: '0.75rem 1rem',
-                      fontFamily: 'monospace',
-                      fontWeight: 600,
-                      color: '#2a47f0',
-                    }}
-                  >
+                  <td className="px-4 py-3 font-mono font-semibold text-brand-700">
                     {tr.to_step_code}
                   </td>
-                  <td
-                    style={{
-                      padding: '0.75rem 1rem',
-                      fontSize: '0.75rem',
-                      fontFamily: 'monospace',
-                    }}
-                  >
+                  <td className="break-all px-4 py-3 font-mono text-xs text-ink-800">
                     {tr.condition ? JSON.stringify(tr.condition) : 'Always permissible'}
                   </td>
-                  <td style={{ padding: '0.75rem 1rem' }}>
-                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-wrap gap-1.5">
                       {tr.system_guards.length > 0 ? (
                         tr.system_guards.map((g) => (
-                          <span
-                            key={g}
-                            style={{
-                              fontSize: '0.7rem',
-                              fontWeight: 700,
-                              backgroundColor: '#fee2e2',
-                              color: '#b91c1c',
-                              padding: '0.15rem 0.45rem',
-                              borderRadius: '4px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '0.25rem',
-                            }}
-                          >
-                            <Lock size={10} /> {g}
-                          </span>
+                          <Badge key={g} variant="danger" className="font-bold">
+                            <Lock size={10} aria-hidden="true" /> {g}
+                          </Badge>
                         ))
                       ) : (
-                        <span style={{ color: '#475569', fontSize: '0.75rem' }}>None</span>
+                        <span className="text-xs text-ink-700">None</span>
                       )}
                     </div>
                   </td>
@@ -679,308 +436,150 @@ export function WorkflowDesigner() {
               ))}
             </tbody>
           </table>
-        </div>
+        </Card>
       )}
 
-      {/* Step Drawer (Flyout / Bottom on Mobile) */}
-      {selectedStep && (
-        <div
-          style={{
-            position: 'fixed',
-            right: 0,
-            top: 0,
-            bottom: 0,
-            width: '400px',
-            maxWidth: '100vw',
-            backgroundColor: '#ffffff',
-            boxShadow: '-4px 0 12px rgba(0,0,0,0.15)',
-            zIndex: 100,
-            padding: '1.5rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '1.25rem',
-            overflowY: 'auto',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              borderBottom: '1px solid #e2e8f0',
-              paddingBottom: '0.75rem',
-            }}
-          >
-            <h3 style={{ fontSize: '1.125rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
-              Step Details: {selectedStep.code}
-            </h3>
-            <button
+      {/* Step Drawer (side panel on desktop, full screen on phones) */}
+      <Drawer
+        isOpen={selectedStep !== null}
+        onClose={() => {
+          setSelectedStep(null);
+        }}
+        title={selectedStep ? `Step Details: ${selectedStep.code}` : ''}
+        footer={
+          <>
+            {/* The visible ✕ close button is pinned by tests/e2e/workflow_designer.spec.ts. */}
+            <Button
               type="button"
+              variant="secondary"
               onClick={() => {
                 setSelectedStep(null);
               }}
-              style={{
-                border: 'none',
-                background: 'transparent',
-                fontSize: '1.25rem',
-                cursor: 'pointer',
-                color: '#64748b',
-              }}
             >
               ✕
-            </button>
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                color: '#475569',
-                marginBottom: '0.35rem',
-              }}
-            >
-              Step Label
-            </label>
-            <input
-              type="text"
-              disabled={!isDraft}
-              value={stepLabel}
-              onChange={(e) => {
-                setStepLabel(e.target.value);
-              }}
-              style={{
-                width: '100%',
-                padding: '0.5rem',
-                borderRadius: '6px',
-                border: '1px solid #cbd5e1',
-                fontSize: '0.875rem',
-              }}
-            />
+            </Button>
             {isDraft && (
-              <button
+              <Button
                 type="button"
+                variant="primary"
                 disabled={savingStep}
                 onClick={() => {
                   void handleSaveStepLabel();
                 }}
-                style={{
-                  marginTop: '0.5rem',
-                  padding: '0.4rem 0.75rem',
-                  backgroundColor: '#2a47f0',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: '4px',
-                  fontWeight: 600,
-                  fontSize: '0.75rem',
-                  cursor: 'pointer',
-                }}
               >
                 {savingStep ? 'Saving...' : 'Update Step Label'}
-              </button>
+              </Button>
             )}
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                color: '#475569',
-                marginBottom: '0.35rem',
-              }}
-            >
-              Associated Dynamic Form
-            </label>
-            <div
-              style={{
-                padding: '0.5rem',
-                backgroundColor: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: '6px',
-                fontSize: '0.875rem',
-                fontFamily: 'monospace',
-              }}
-            >
-              {selectedStep.form_code || 'None'}
-            </div>
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                color: '#475569',
-                marginBottom: '0.35rem',
-              }}
-            >
-              SLA Target Hours
-            </label>
-            <div
-              style={{
-                padding: '0.5rem',
-                backgroundColor: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: '6px',
-                fontSize: '0.875rem',
-              }}
-            >
-              {selectedStep.sla_hours || 4} hours
-            </div>
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                color: '#475569',
-                marginBottom: '0.35rem',
-              }}
-            >
-              Role Assignments (§3.3)
-            </label>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-              {selectedStep.assignments.map((a, i) => (
-                <div
-                  key={i}
-                  style={{
-                    padding: '0.4rem 0.6rem',
-                    backgroundColor: '#f1f5f9',
-                    borderRadius: '4px',
-                    fontSize: '0.8125rem',
-                    display: 'flex',
-                    justifyContent: 'space-between',
+          </>
+        }
+      >
+        {selectedStep && (
+          <div className="flex flex-col gap-5">
+            <Field label="Step Label">
+              {(control) => (
+                <Input
+                  {...control}
+                  type="text"
+                  disabled={!isDraft}
+                  value={stepLabel}
+                  onChange={(e) => {
+                    setStepLabel(e.target.value);
                   }}
-                >
-                  <span>{a.role_code}</span>
-                  <span
-                    style={{
-                      fontWeight: 600,
-                      color: a.assignment_type === 'APPROVE' ? '#b91c1c' : '#0369a1',
-                    }}
+                />
+              )}
+            </Field>
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-ink-800">Associated Dynamic Form</span>
+              <div className="break-all rounded-input border border-border bg-raised p-2 font-mono text-sm text-ink-900">
+                {selectedStep.form_code || 'None'}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-ink-800">SLA Target Hours</span>
+              <div className="rounded-input border border-border bg-raised p-2 text-sm text-ink-900">
+                {selectedStep.sla_hours || 4} hours
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-ink-800">Role Assignments (§3.3)</span>
+              <div className="flex flex-col gap-1.5">
+                {selectedStep.assignments.map((a, i) => (
+                  <div
+                    key={i}
+                    className="flex justify-between gap-2 rounded-xs bg-raised px-2.5 py-1.5 text-[0.8125rem] text-ink-900"
                   >
-                    {a.assignment_type}
-                  </span>
-                </div>
-              ))}
+                    <span className="min-w-0 break-all">{a.role_code}</span>
+                    <span
+                      className={cn(
+                        'font-semibold',
+                        a.assignment_type === 'APPROVE' ? 'text-danger-fg' : 'text-info-fg',
+                      )}
+                    >
+                      {a.assignment_type}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Drawer>
 
-      {/* Publish Modal */}
-      {publishModalOpen && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 200,
-          }}
-        >
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '8px',
-              padding: '1.5rem',
-              width: '480px',
-              maxWidth: '90vw',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1rem',
-            }}
-          >
-            <h3 style={{ fontSize: '1.125rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
-              Publish Workflow Version {workflow?.version_no}
-            </h3>
-            <p style={{ margin: 0, fontSize: '0.875rem', color: '#64748b' }}>
-              Publishing will freeze this workflow snapshot, retire the previous version, and
-              immediately govern new consignments. A version reason is mandatory.
-            </p>
-
-            <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  color: '#475569',
-                  marginBottom: '0.35rem',
-                }}
-              >
-                Version Notes / Reason (Mandatory)
-              </label>
-              <textarea
+      {/* Publish Modal (data entry: a backdrop click does not discard the reason) */}
+      <Modal
+        isOpen={publishModalOpen}
+        onClose={() => {
+          setPublishModalOpen(false);
+        }}
+        title={`Publish Workflow Version ${String(workflow?.version_no ?? '')}`}
+        closeOnBackdrop={false}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setPublishModalOpen(false);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={publishing}
+              onClick={() => {
+                void handlePublishDraft();
+              }}
+            >
+              {publishing ? 'Publishing...' : 'Confirm & Publish'}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <p className="m-0 text-sm text-foreground-muted">
+            Publishing will freeze this workflow snapshot, retire the previous version, and
+            immediately govern new consignments. A version reason is mandatory.
+          </p>
+          <Field label="Version Notes / Reason (Mandatory)">
+            {(control) => (
+              <Textarea
+                {...control}
                 value={publishReason}
                 onChange={(e) => {
                   setPublishReason(e.target.value);
                 }}
                 rows={3}
                 placeholder="Reason for publishing this workflow version..."
-                style={{
-                  width: '100%',
-                  padding: '0.5rem',
-                  borderRadius: '6px',
-                  border: '1px solid #cbd5e1',
-                  fontSize: '0.875rem',
-                }}
               />
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: '0.5rem',
-                marginTop: '0.5rem',
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setPublishModalOpen(false);
-                }}
-                style={{
-                  padding: '0.5rem 1rem',
-                  borderRadius: '6px',
-                  border: '1px solid #cbd5e1',
-                  backgroundColor: '#ffffff',
-                  cursor: 'pointer',
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={publishing}
-                onClick={() => {
-                  void handlePublishDraft();
-                }}
-                style={{
-                  padding: '0.5rem 1rem',
-                  borderRadius: '6px',
-                  border: 'none',
-                  backgroundColor: '#15803d',
-                  color: '#ffffff',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                {publishing ? 'Publishing...' : 'Confirm & Publish'}
-              </button>
-            </div>
-          </div>
+            )}
+          </Field>
         </div>
-      )}
-    </div>
+      </Modal>
+    </PageFrame>
   );
 }

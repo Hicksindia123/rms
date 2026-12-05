@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { Button, Input, Modal, Textarea } from '@/components/ui';
+import { Button, Callout, Input, Modal, Textarea } from '@/components/ui';
 import { toApiError, type ApiError } from '@/lib/api/client';
 import { inventoryApi } from './api';
 import { formatDelta } from './rules';
@@ -54,18 +54,18 @@ export function AdjustmentRequestModal({ card, balance, onClose, onDone }: Props
       title="Report count difference"
       footer={
         sent ? (
-          <Button type="button" variant="primary" style={{ minHeight: 44 }} onClick={onClose}>
+          <Button type="button" variant="primary" onClick={onClose}>
             Done
           </Button>
         ) : (
           <>
-            <Button type="button" variant="secondary" style={{ minHeight: 44 }} onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
             <Button
               type="button"
               variant="primary"
-              style={{ minHeight: 44 }}
+
               disabled={busy || !valid}
               onClick={submit}
             >
@@ -75,13 +75,13 @@ export function AdjustmentRequestModal({ card, balance, onClose, onDone }: Props
         )
       }
     >
-      <p style={{ marginTop: 0 }}>
+      <p className="mt-0">
         {balance.location_name}: system quantity <strong>{balance.qty}</strong>
       </p>
       {sent ? (
         <p role="status">Sent for approval. The stock changes only when it is approved.</p>
       ) : (
-        <div style={{ display: 'grid', gap: '1rem' }}>
+        <div className="grid gap-4">
           <div>
             <label className="form-label" htmlFor="adj-counted">
               Physically counted
@@ -115,10 +115,10 @@ export function AdjustmentRequestModal({ card, balance, onClose, onDone }: Props
         </div>
       )}
       {error ? (
-        <p role="alert" className="form-error">
+        <Callout tone="danger" role="alert" className="mt-4">
           {error.message}
           {error.requestId ? ` (Request ID: ${error.requestId})` : ''}
-        </p>
+        </Callout>
       ) : null}
     </Modal>
   );

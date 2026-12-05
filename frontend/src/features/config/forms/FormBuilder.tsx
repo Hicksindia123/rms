@@ -11,7 +11,30 @@ import { formsApi, optionsApi } from '@/lib/api/configApi';
 import type { OptionSet } from '../options/types';
 import { DynamicForm } from '@/components/erp/DynamicForm';
 import { RuleBuilder } from './RuleBuilder';
-import { Button, Badge, Modal, Input, Textarea, Select, Checkbox } from '@/components/ui';
+import {
+  Button,
+  Badge,
+  Callout,
+  Card,
+  Checkbox,
+  Field,
+  Input,
+  Modal,
+  Select,
+  Textarea,
+} from '@/components/ui';
+import { PageFrame } from '@/components/erp/layouts/PageFrame';
+import { toApiError } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
+
+/** Error text for the banner: API message (or fallback) + request id, logged with context
+ * (CLAUDE.md j / h: errors show the request id). */
+function errorText(err: unknown, fallback: string): string {
+  const e = toApiError(err);
+  console.error(`[FormBuilder] ${fallback}`, e);
+  const message = e.message || fallback;
+  return e.requestId ? `${message} (Request ID: ${e.requestId})` : message;
+}
 
 export const FormBuilder: React.FC = () => {
   const [forms, setForms] = useState<FormDefinitionSummary[]>([]);
@@ -61,7 +84,7 @@ export const FormBuilder: React.FC = () => {
       })
       .catch((err: unknown) => {
         if (!ignore) {
-          setError((err as Error).message || 'Failed to initialize Form Builder');
+          setError(errorText(err, 'Failed to initialize Form Builder'));
         }
       });
     return () => {
@@ -82,7 +105,7 @@ export const FormBuilder: React.FC = () => {
       })
       .catch((err: unknown) => {
         if (!ignore) {
-          setError((err as Error).message || `Failed to load form ${selectedFormCode}`);
+          setError(errorText(err, `Failed to load form ${selectedFormCode}`));
         }
       });
     return () => {
@@ -102,7 +125,7 @@ export const FormBuilder: React.FC = () => {
       setVersions(vers);
       setSuccessMsg(`Draft v${String(draft.version)} created! You can now edit fields.`);
     } catch (err: unknown) {
-      setError((err as Error).message || 'Failed to create draft');
+      setError(errorText(err, 'Failed to create draft'));
     } finally {
       setIsLoading(false);
     }
@@ -212,7 +235,7 @@ export const FormBuilder: React.FC = () => {
       setCurrentForm(updated);
       setSuccessMsg('Draft fields saved successfully.');
     } catch (err: unknown) {
-      setError((err as Error).message || 'Failed to save draft fields');
+      setError(errorText(err, 'Failed to save draft fields'));
     } finally {
       setIsLoading(false);
     }
@@ -231,7 +254,7 @@ export const FormBuilder: React.FC = () => {
         setError(`Validation failed: ${result.errors.join(', ')}`);
       }
     } catch (err: unknown) {
-      setError((err as Error).message || 'Validation request failed');
+      setError(errorText(err, 'Validation request failed'));
     } finally {
       setIsLoading(false);
     }
@@ -254,7 +277,7 @@ export const FormBuilder: React.FC = () => {
       setChangeNotes('');
       setSuccessMsg(`Form version ${String(published.version)} published successfully!`);
     } catch (err: unknown) {
-      setError((err as Error).message || 'Failed to publish version');
+      setError(errorText(err, 'Failed to publish version'));
     } finally {
       setIsPublishing(false);
     }
@@ -269,7 +292,7 @@ export const FormBuilder: React.FC = () => {
       setDiffResult(diff);
       setIsDiffModalOpen(true);
     } catch (err: unknown) {
-      setError((err as Error).message || 'Failed to calculate diff');
+      setError(errorText(err, 'Failed to calculate diff'));
     } finally {
       setIsLoading(false);
     }
@@ -282,15 +305,12 @@ export const FormBuilder: React.FC = () => {
   }, [currentForm]);
 
   return (
-    <div
-      className="form-builder"
-      style={{ padding: '1rem', width: '100%', maxWidth: '1400px', margin: '0 auto' }}
-    >
-      <header style={{ marginBottom: '1.5rem' }}>
-        <h2 style={{ fontSize: '1.5rem', fontWeight: 700, margin: '0 0 0.5rem 0' }}>
+    <PageFrame width="wide" className="form-builder">
+      <header>
+        <h2 className="m-0 mb-2 font-display text-h2 font-bold text-ink-950">
           Form Builder & Version Manager
         </h2>
-        <p style={{ margin: 0, color: 'var(--color-fg-muted)', fontSize: '0.9375rem' }}>
+        <p className="m-0 text-[0.9375rem] text-foreground-muted">
           Customize workflow step forms, configure conditional visibility, validate drafts, and
           publish version snapshots.
         </p>
@@ -298,62 +318,21 @@ export const FormBuilder: React.FC = () => {
 
       {/* Notifications */}
       {error && (
-        <div
-          role="alert"
-          style={{
-            padding: '0.75rem 1rem',
-            marginBottom: '1rem',
-            backgroundColor: '#fee2e2',
-            color: '#b91c1c',
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid #f87171',
-          }}
-        >
+        <Callout tone="danger" role="alert">
           {error}
-        </div>
+        </Callout>
       )}
       {successMsg && (
-        <div
-          role="alert"
-          style={{
-            padding: '0.75rem 1rem',
-            marginBottom: '1rem',
-            backgroundColor: '#dcfce7',
-            color: '#15803d',
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid #86efac',
-          }}
-        >
+        <Callout tone="success" role="alert">
           {successMsg}
-        </div>
+        </Callout>
       )}
 
       {/* Header controls bar */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          backgroundColor: '#ffffff',
-          padding: '1rem',
-          borderRadius: 'var(--radius-md)',
-          boxShadow: 'var(--shadow-sm)',
-          marginBottom: '1.5rem',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-          <div>
-            <label
-              htmlFor="form-select"
-              style={{
-                display: 'block',
-                fontSize: '0.75rem',
-                fontWeight: 600,
-                color: 'var(--color-fg-muted)',
-              }}
-            >
+      <Card className="flex flex-wrap items-end justify-between gap-4 p-4">
+        <div className="flex min-w-0 flex-wrap items-end gap-3">
+          <div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:min-w-[220px]">
+            <label htmlFor="form-select" className="text-xs font-semibold text-foreground-muted">
               Workflow Step Form:
             </label>
             <select
@@ -364,7 +343,6 @@ export const FormBuilder: React.FC = () => {
                 setSelectedFormCode(e.target.value);
               }}
               disabled={isLoading}
-              style={{ minWidth: '220px' }}
             >
               {Array.isArray(forms)
                 ? forms.map((f) => (
@@ -377,13 +355,11 @@ export const FormBuilder: React.FC = () => {
           </div>
 
           {currentForm && (
-            <div
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '1rem' }}
-            >
+            <div className="flex min-h-[44px] items-center gap-2">
               <Badge variant={currentForm.status === 'PUBLISHED' ? 'success' : 'warning'}>
                 {currentForm.status} v{currentForm.version}
               </Badge>
-              <span style={{ fontSize: '0.8125rem', color: 'var(--color-fg-muted)' }}>
+              <span className="text-[0.8125rem] text-foreground-muted">
                 ({currentForm.fields.length} fields)
               </span>
             </div>
@@ -391,15 +367,8 @@ export const FormBuilder: React.FC = () => {
         </div>
 
         {/* Action buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <div
-            style={{
-              display: 'flex',
-              background: 'var(--color-bg-subtle)',
-              borderRadius: 'var(--radius-md)',
-              padding: '2px',
-            }}
-          >
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="inline-flex max-w-full gap-0.5 rounded-control bg-raised p-0.5">
             <Button
               variant={activeTab === 'editor' ? 'primary' : 'ghost'}
               size="sm"
@@ -480,31 +449,15 @@ export const FormBuilder: React.FC = () => {
             </Button>
           )}
         </div>
-      </div>
+      </Card>
 
       {/* Main Tab Content */}
       {activeTab === 'editor' ? (
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            borderRadius: 'var(--radius-md)',
-            boxShadow: 'var(--shadow-sm)',
-            padding: '1.25rem',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: '1rem',
-            }}
-          >
-            <div>
-              <h2 style={{ fontSize: '1.125rem', fontWeight: 600, margin: 0 }}>
-                Form Fields Configuration
-              </h2>
-              <p style={{ fontSize: '0.8125rem', color: 'var(--color-fg-muted)', margin: 0 }}>
+        <Card className="min-w-0 p-4 sm:p-5">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="m-0 text-lg font-semibold text-ink-950">Form Fields Configuration</h2>
+              <p className="m-0 text-[0.8125rem] text-foreground-muted">
                 {currentForm?.status === 'PUBLISHED'
                   ? 'Viewing published snapshot. Create a draft to edit or reorder fields.'
                   : 'Editing draft version. Save fields when done and validate before publishing.'}
@@ -518,19 +471,19 @@ export const FormBuilder: React.FC = () => {
             )}
           </div>
 
-          {/* Fields list table */}
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
+          {/* Fields list table (scrolls sideways inside its own container on phones) */}
+          <div className="min-w-0 overflow-x-auto">
+            <table className="w-full border-collapse text-sm">
               <thead>
-                <tr style={{ backgroundColor: 'var(--color-bg-subtle)', textAlign: 'left' }}>
-                  <th style={{ padding: '0.625rem 0.75rem', width: '50px' }}>Order</th>
-                  <th style={{ padding: '0.625rem 0.75rem' }}>Field Key</th>
-                  <th style={{ padding: '0.625rem 0.75rem' }}>Label</th>
-                  <th style={{ padding: '0.625rem 0.75rem' }}>Section</th>
-                  <th style={{ padding: '0.625rem 0.75rem' }}>Control Type</th>
-                  <th style={{ padding: '0.625rem 0.75rem' }}>Status</th>
-                  <th style={{ padding: '0.625rem 0.75rem' }}>Conditional Rules</th>
-                  <th style={{ padding: '0.625rem 0.75rem', textAlign: 'right' }}>Actions</th>
+                <tr className="bg-raised text-left text-ink-700">
+                  <th className="w-[50px] px-3 py-2.5">Order</th>
+                  <th className="px-3 py-2.5">Field Key</th>
+                  <th className="px-3 py-2.5">Label</th>
+                  <th className="px-3 py-2.5">Section</th>
+                  <th className="px-3 py-2.5">Control Type</th>
+                  <th className="px-3 py-2.5">Status</th>
+                  <th className="px-3 py-2.5">Conditional Rules</th>
+                  <th className="px-3 py-2.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -541,99 +494,86 @@ export const FormBuilder: React.FC = () => {
                   return fieldsList.map((field, idx) => (
                     <tr
                       key={field.field_key}
-                      style={{
-                        borderBottom: '1px solid var(--color-border)',
-                        backgroundColor: field.is_active === false ? '#f3f4f6' : 'transparent',
-                      }}
+                      className={cn(
+                        'border-b border-border',
+                        field.is_active === false && 'bg-sunken',
+                      )}
                     >
-                      <td style={{ padding: '0.625rem 0.75rem' }}>
+                      <td className="px-3 py-2.5">
                         {currentForm?.status === 'DRAFT' ? (
-                          <div style={{ display: 'flex', gap: '2px' }}>
-                            <button
+                          <div className="flex gap-0.5">
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="btn--icon"
                               disabled={idx === 0}
                               onClick={() => {
                                 handleMoveField(idx, 'up');
                               }}
-                              style={{
-                                cursor: idx === 0 ? 'default' : 'pointer',
-                                border: 'none',
-                                background: 'none',
-                              }}
                             >
                               ▲
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="btn--icon"
                               disabled={idx === total - 1}
                               onClick={() => {
                                 handleMoveField(idx, 'down');
                               }}
-                              style={{
-                                cursor: idx === total - 1 ? 'default' : 'pointer',
-                                border: 'none',
-                                background: 'none',
-                              }}
                             >
                               ▼
-                            </button>
+                            </Button>
                           </div>
                         ) : (
-                          field.sort_order
+                          <span className="tabular-nums">{field.sort_order}</span>
                         )}
                       </td>
-                      <td style={{ padding: '0.625rem 0.75rem' }}>
-                        <code style={{ fontWeight: 600 }}>{field.field_key}</code>
+                      <td className="px-3 py-2.5">
+                        <code className="font-mono font-semibold text-ink-900">
+                          {field.field_key}
+                        </code>
                         {field.is_core && (
-                          <Badge
-                            variant="neutral"
-                            style={{ marginLeft: '0.5rem', fontSize: '0.6875rem' }}
-                          >
+                          <Badge variant="neutral" className="ml-2 text-[0.6875rem]">
                             CORE
                           </Badge>
                         )}
                       </td>
-                      <td style={{ padding: '0.625rem 0.75rem', fontWeight: 500 }}>
+                      <td className="px-3 py-2.5 font-medium text-ink-900">
                         {field.label}
-                        {field.required && <span style={{ color: 'var(--color-danger)' }}> *</span>}
+                        {field.required && <span className="text-danger"> *</span>}
                       </td>
-                      <td style={{ padding: '0.625rem 0.75rem', color: 'var(--color-fg-muted)' }}>
+                      <td className="px-3 py-2.5 text-foreground-muted">
                         {field.section || 'General'}
                       </td>
-                      <td style={{ padding: '0.625rem 0.75rem' }}>
+                      <td className="px-3 py-2.5">
                         <Badge variant="info">{field.control_type}</Badge>
                         {field.option_set_code && (
-                          <span
-                            style={{
-                              fontSize: '0.75rem',
-                              display: 'block',
-                              color: 'var(--color-fg-muted)',
-                            }}
-                          >
+                          <span className="block text-xs text-foreground-muted">
                             set: {field.option_set_code}
                           </span>
                         )}
                       </td>
-                      <td style={{ padding: '0.625rem 0.75rem' }}>
+                      <td className="px-3 py-2.5">
                         {field.is_active === false ? (
-                          <span style={{ color: '#9ca3af' }}>Inactive</span>
+                          <span className="text-foreground-muted">Inactive</span>
                         ) : (
-                          <span style={{ color: '#15803d' }}>Active</span>
+                          <span className="text-success-fg">Active</span>
                         )}
                       </td>
-                      <td style={{ padding: '0.625rem 0.75rem', fontSize: '0.75rem' }}>
+                      <td className="px-3 py-2.5 text-xs">
                         {field.visible_when ? (
-                          <span style={{ color: '#0369a1', display: 'block' }}>👁️ conditional</span>
+                          <span className="block text-info-fg">👁️ conditional</span>
                         ) : null}
                         {field.required_when ? (
-                          <span style={{ color: '#b45309', display: 'block' }}>⚠️ req-when</span>
+                          <span className="block text-warning-fg">⚠️ req-when</span>
                         ) : null}
                         {!field.visible_when && !field.required_when && '—'}
                       </td>
-                      <td style={{ padding: '0.625rem 0.75rem', textAlign: 'right' }}>
-                        <div
-                          style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.375rem' }}
-                        >
+                      <td className="px-3 py-2.5 text-right">
+                        <div className="flex justify-end gap-1.5">
                           <Button
                             variant="outline"
                             size="sm"
@@ -645,12 +585,11 @@ export const FormBuilder: React.FC = () => {
                           </Button>
                           {currentForm?.status === 'DRAFT' && !field.is_core && (
                             <Button
-                              variant="ghost"
+                              variant="danger-soft"
                               size="sm"
                               onClick={() => {
                                 handleDeleteField(idx);
                               }}
-                              style={{ color: 'var(--color-danger)' }}
                             >
                               Delete
                             </Button>
@@ -663,45 +602,22 @@ export const FormBuilder: React.FC = () => {
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
       ) : (
         /* Live Preview Tab */
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            borderRadius: 'var(--radius-md)',
-            boxShadow: 'var(--shadow-sm)',
-            padding: '1.25rem',
-          }}
-        >
+        <Card className="min-w-0 p-4 sm:p-5">
           {/* Device viewport toggle */}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: '1.5rem',
-              paddingBottom: '1rem',
-              borderBottom: '1px solid var(--color-border)',
-            }}
-          >
-            <div>
-              <h2 style={{ fontSize: '1.125rem', fontWeight: 600, margin: 0 }}>
+          <div className="mb-6 flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+            <div className="min-w-0">
+              <h2 className="m-0 text-lg font-semibold text-ink-950">
                 Live Form Preview: {currentForm?.name}
               </h2>
-              <p style={{ fontSize: '0.8125rem', color: 'var(--color-fg-muted)', margin: 0 }}>
+              <p className="m-0 text-[0.8125rem] text-foreground-muted">
                 Test conditional visibility rules and submission validation live.
               </p>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                background: 'var(--color-bg-subtle)',
-                borderRadius: 'var(--radius-md)',
-                padding: '2px',
-              }}
-            >
+            <div className="inline-flex max-w-full gap-0.5 rounded-control bg-raised p-0.5">
               <Button
                 variant={previewDevice === 'desktop' ? 'primary' : 'ghost'}
                 size="sm"
@@ -725,28 +641,19 @@ export const FormBuilder: React.FC = () => {
 
           {currentForm && (
             <div
-              style={{
-                display: 'flex',
-                justifyContent: 'center',
-                backgroundColor: previewDevice === 'mobile' ? '#f3f4f6' : 'transparent',
-                padding: previewDevice === 'mobile' ? '2rem 1rem' : 0,
-                borderRadius: 'var(--radius-md)',
-              }}
+              className={cn(
+                'flex justify-center rounded-card',
+                previewDevice === 'mobile' && 'bg-sunken px-3 py-8 sm:px-4',
+              )}
             >
+              {/* The phone frame is 360 px wide but shrinks with the screen (never overflows). */}
               <div
-                className={previewDevice === 'mobile' ? 'mobile-preview-frame' : ''}
-                style={{
-                  width: previewDevice === 'mobile' ? '360px' : '100%',
-                  maxWidth: previewDevice === 'mobile' ? '360px' : '720px',
-                  backgroundColor: '#ffffff',
-                  padding: '1.5rem',
-                  borderRadius: previewDevice === 'mobile' ? '24px' : 'var(--radius-md)',
-                  boxShadow:
-                    previewDevice === 'mobile'
-                      ? '0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 0 0 8px #1f2937'
-                      : 'none',
-                  border: previewDevice === 'desktop' ? '1px solid var(--color-border)' : 'none',
-                }}
+                className={cn(
+                  'w-full bg-surface p-6',
+                  previewDevice === 'mobile'
+                    ? 'mobile-preview-frame max-w-[360px] rounded-[1.5rem] shadow-elev-lg ring-8 ring-ink-900'
+                    : 'max-w-[720px] rounded-card border border-border',
+                )}
               >
                 <DynamicForm
                   key={`${currentForm.form_code}-${String(currentForm.version)}-${previewDevice}`}
@@ -759,7 +666,7 @@ export const FormBuilder: React.FC = () => {
               </div>
             </div>
           )}
-        </div>
+        </Card>
       )}
 
       <Modal
@@ -788,7 +695,7 @@ export const FormBuilder: React.FC = () => {
         </pre>
       </Modal>
 
-      {/* Field Editor Drawer / Modal */}
+      {/* Field Editor (inspector dialog; data entry, so a backdrop click does not discard edits) */}
       {editingField && (
         <Modal
           isOpen={isFieldDrawerOpen}
@@ -797,6 +704,7 @@ export const FormBuilder: React.FC = () => {
           }}
           title={`Edit Field: ${editingField.field_key}`}
           size="lg"
+          closeOnBackdrop={false}
           footer={
             <>
               <Button
@@ -814,159 +722,117 @@ export const FormBuilder: React.FC = () => {
             </>
           }
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-              <div>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '0.875rem',
-                    fontWeight: 600,
-                    marginBottom: '0.25rem',
-                  }}
-                >
-                  Field Key:
-                </label>
-                <Input
-                  value={editingField.field_key}
-                  disabled={editingField.is_core}
-                  onChange={(e) => {
-                    setEditingField({ ...editingField, field_key: e.target.value });
-                  }}
-                />
-              </div>
+          <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Field Key:">
+                {(control) => (
+                  <Input
+                    {...control}
+                    value={editingField.field_key}
+                    disabled={editingField.is_core}
+                    onChange={(e) => {
+                      setEditingField({ ...editingField, field_key: e.target.value });
+                    }}
+                  />
+                )}
+              </Field>
 
-              <div>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '0.875rem',
-                    fontWeight: 600,
-                    marginBottom: '0.25rem',
-                  }}
-                >
-                  Label:
-                </label>
-                <Input
-                  value={editingField.label}
-                  onChange={(e) => {
-                    setEditingField({ ...editingField, label: e.target.value });
-                  }}
-                />
-              </div>
+              <Field label="Label:">
+                {(control) => (
+                  <Input
+                    {...control}
+                    value={editingField.label}
+                    onChange={(e) => {
+                      setEditingField({ ...editingField, label: e.target.value });
+                    }}
+                  />
+                )}
+              </Field>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-              <div>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '0.875rem',
-                    fontWeight: 600,
-                    marginBottom: '0.25rem',
-                  }}
-                >
-                  Control Type:
-                </label>
-                <Select
-                  options={[
-                    { value: 'text', label: 'Text Input' },
-                    { value: 'textarea', label: 'Textarea' },
-                    { value: 'number', label: 'Number' },
-                    { value: 'date', label: 'Date' },
-                    { value: 'dropdown', label: 'Dropdown (Select)' },
-                    { value: 'radio', label: 'Radio Group' },
-                    { value: 'checkbox', label: 'Checkbox' },
-                    { value: 'multiselect', label: 'MultiSelect' },
-                    { value: 'file', label: 'File Upload' },
-                    { value: 'master_ref', label: 'Master Ref (Combobox)' },
-                  ]}
-                  value={editingField.control_type}
-                  disabled={editingField.is_core}
-                  onChange={(e) => {
-                    setEditingField({
-                      ...editingField,
-                      control_type: e.target.value as ControlType,
-                    });
-                  }}
-                />
-              </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Control Type:">
+                {(control) => (
+                  <Select
+                    {...control}
+                    options={[
+                      { value: 'text', label: 'Text Input' },
+                      { value: 'textarea', label: 'Textarea' },
+                      { value: 'number', label: 'Number' },
+                      { value: 'date', label: 'Date' },
+                      { value: 'dropdown', label: 'Dropdown (Select)' },
+                      { value: 'radio', label: 'Radio Group' },
+                      { value: 'checkbox', label: 'Checkbox' },
+                      { value: 'multiselect', label: 'MultiSelect' },
+                      { value: 'file', label: 'File Upload' },
+                      { value: 'master_ref', label: 'Master Ref (Combobox)' },
+                    ]}
+                    value={editingField.control_type}
+                    disabled={editingField.is_core}
+                    onChange={(e) => {
+                      setEditingField({
+                        ...editingField,
+                        control_type: e.target.value as ControlType,
+                      });
+                    }}
+                  />
+                )}
+              </Field>
 
-              <div>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '0.875rem',
-                    fontWeight: 600,
-                    marginBottom: '0.25rem',
-                  }}
-                >
-                  Section Name:
-                </label>
-                <Input
-                  value={editingField.section || ''}
-                  placeholder="e.g. Inward Header, Dispatch Info"
-                  onChange={(e) => {
-                    setEditingField({ ...editingField, section: e.target.value });
-                  }}
-                />
-              </div>
+              <Field label="Section Name:">
+                {(control) => (
+                  <Input
+                    {...control}
+                    value={editingField.section || ''}
+                    placeholder="e.g. Inward Header, Dispatch Info"
+                    onChange={(e) => {
+                      setEditingField({ ...editingField, section: e.target.value });
+                    }}
+                  />
+                )}
+              </Field>
             </div>
 
             {['dropdown', 'radio', 'checkbox', 'multiselect'].includes(
               editingField.control_type,
             ) && (
-              <div>
-                <label
-                  style={{
-                    display: 'block',
-                    fontSize: '0.875rem',
-                    fontWeight: 600,
-                    marginBottom: '0.25rem',
-                  }}
-                >
-                  Option Set:
-                </label>
-                <Select
-                  options={[
-                    { value: '', label: '-- None (Custom) --' },
-                    ...optionSets.map((s) => ({
-                      value: s.code,
-                      label: `${s.name} (${s.code})`,
-                    })),
-                  ]}
-                  value={editingField.option_set_code || ''}
-                  onChange={(e) => {
-                    setEditingField({
-                      ...editingField,
-                      option_set_code: e.target.value || null,
-                    });
-                  }}
-                />
-              </div>
+              <Field label="Option Set:">
+                {(control) => (
+                  <Select
+                    {...control}
+                    options={[
+                      { value: '', label: '-- None (Custom) --' },
+                      ...optionSets.map((s) => ({
+                        value: s.code,
+                        label: `${s.name} (${s.code})`,
+                      })),
+                    ]}
+                    value={editingField.option_set_code || ''}
+                    onChange={(e) => {
+                      setEditingField({
+                        ...editingField,
+                        option_set_code: e.target.value || null,
+                      });
+                    }}
+                  />
+                )}
+              </Field>
             )}
 
-            <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.875rem',
-                  fontWeight: 600,
-                  marginBottom: '0.25rem',
-                }}
-              >
-                Help Text / Instructions:
-              </label>
-              <Input
-                value={editingField.help_text || ''}
-                placeholder="Guidance displayed beneath the control"
-                onChange={(e) => {
-                  setEditingField({ ...editingField, help_text: e.target.value });
-                }}
-              />
-            </div>
+            <Field label="Help Text / Instructions:">
+              {(control) => (
+                <Input
+                  {...control}
+                  value={editingField.help_text || ''}
+                  placeholder="Guidance displayed beneath the control"
+                  onChange={(e) => {
+                    setEditingField({ ...editingField, help_text: e.target.value });
+                  }}
+                />
+              )}
+            </Field>
 
-            <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
+            <div className="flex flex-wrap items-center gap-6">
               <Checkbox
                 id="edit-field-req"
                 label="Required Field"
@@ -986,15 +852,8 @@ export const FormBuilder: React.FC = () => {
             </div>
 
             {/* Visual Rule Builder for Visible When */}
-            <div style={{ marginTop: '0.5rem' }}>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.875rem',
-                  fontWeight: 600,
-                  marginBottom: '0.375rem',
-                }}
-              >
+            <div className="mt-2 flex min-w-0 flex-col gap-1.5">
+              <label className="text-sm font-semibold text-ink-800">
                 Visible When (Conditional Display Rule):
               </label>
               <RuleBuilder
@@ -1007,15 +866,8 @@ export const FormBuilder: React.FC = () => {
             </div>
 
             {/* Visual Rule Builder for Required When */}
-            <div style={{ marginTop: '0.5rem' }}>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.875rem',
-                  fontWeight: 600,
-                  marginBottom: '0.375rem',
-                }}
-              >
+            <div className="mt-2 flex min-w-0 flex-col gap-1.5">
+              <label className="text-sm font-semibold text-ink-800">
                 Required When (Conditional Required Rule):
               </label>
               <RuleBuilder
@@ -1030,13 +882,14 @@ export const FormBuilder: React.FC = () => {
         </Modal>
       )}
 
-      {/* Publish Confirmation Modal */}
+      {/* Publish Confirmation Modal (data entry: a backdrop click does not discard the notes) */}
       <Modal
         isOpen={isPublishModalOpen}
         onClose={() => {
           setIsPublishModalOpen(false);
         }}
         title={`Publish Form ${currentForm?.form_code ?? ''} (v${String(currentForm?.version ?? '')})`}
+        closeOnBackdrop={false}
         footer={
           <>
             <Button
@@ -1062,31 +915,24 @@ export const FormBuilder: React.FC = () => {
           </>
         }
       >
-        <p style={{ fontSize: '0.875rem', margin: '0 0 1rem 0' }}>
+        <p className="m-0 mb-4 text-sm">
           Publishing freezes this version snapshot and retires the previous published version.
           Operational screens will immediately use this new published version.
         </p>
 
-        <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: '0.875rem',
-              fontWeight: 600,
-              marginBottom: '0.25rem',
-            }}
-          >
-            Version Notes / Change Description:
-          </label>
-          <Textarea
-            value={changeNotes}
-            onChange={(e) => {
-              setChangeNotes(e.target.value);
-            }}
-            placeholder="e.g. Added vehicle verification and conditional transporter remarks."
-            rows={3}
-          />
-        </div>
+        <Field label="Version Notes / Change Description:">
+          {(control) => (
+            <Textarea
+              {...control}
+              value={changeNotes}
+              onChange={(e) => {
+                setChangeNotes(e.target.value);
+              }}
+              placeholder="e.g. Added vehicle verification and conditional transporter remarks."
+              rows={3}
+            />
+          )}
+        </Field>
       </Modal>
 
       {/* Version Diff Modal */}
@@ -1110,27 +956,19 @@ export const FormBuilder: React.FC = () => {
         }
       >
         {diffResult && (
-          <div
-            style={{ display: 'flex', flexDirection: 'column', gap: '1rem', fontSize: '0.875rem' }}
-          >
+          <div className="flex flex-col gap-4 text-sm">
             <div>
-              <h3
-                style={{
-                  fontSize: '0.9375rem',
-                  fontWeight: 600,
-                  color: '#15803d',
-                  margin: '0 0 0.5rem 0',
-                }}
-              >
+              <h3 className="m-0 mb-2 text-[0.9375rem] font-semibold text-success-fg">
                 Added Fields ({diffResult.added_fields.length})
               </h3>
               {diffResult.added_fields.length === 0 ? (
-                <p style={{ color: 'var(--color-fg-muted)', margin: 0 }}>None</p>
+                <p className="m-0 text-foreground-muted">None</p>
               ) : (
                 <ul>
                   {diffResult.added_fields.map((f) => (
                     <li key={f.field_key}>
-                      <code>{f.field_key}</code> — {f.label} ({f.control_type})
+                      <code className="font-mono">{f.field_key}</code> — {f.label} ({f.control_type}
+                      )
                     </li>
                   ))}
                 </ul>
@@ -1138,23 +976,16 @@ export const FormBuilder: React.FC = () => {
             </div>
 
             <div>
-              <h3
-                style={{
-                  fontSize: '0.9375rem',
-                  fontWeight: 600,
-                  color: '#dc2626',
-                  margin: '0 0 0.5rem 0',
-                }}
-              >
+              <h3 className="m-0 mb-2 text-[0.9375rem] font-semibold text-danger-fg">
                 Removed Fields ({diffResult.removed_fields.length})
               </h3>
               {diffResult.removed_fields.length === 0 ? (
-                <p style={{ color: 'var(--color-fg-muted)', margin: 0 }}>None</p>
+                <p className="m-0 text-foreground-muted">None</p>
               ) : (
                 <ul>
                   {diffResult.removed_fields.map((f) => (
                     <li key={f.field_key}>
-                      <code>{f.field_key}</code> — {f.label}
+                      <code className="font-mono">{f.field_key}</code> — {f.label}
                     </li>
                   ))}
                 </ul>
@@ -1162,31 +993,17 @@ export const FormBuilder: React.FC = () => {
             </div>
 
             <div>
-              <h3
-                style={{
-                  fontSize: '0.9375rem',
-                  fontWeight: 600,
-                  color: '#b45309',
-                  margin: '0 0 0.5rem 0',
-                }}
-              >
+              <h3 className="m-0 mb-2 text-[0.9375rem] font-semibold text-warning-fg">
                 Modified Fields ({diffResult.modified_fields.length})
               </h3>
               {diffResult.modified_fields.length === 0 ? (
-                <p style={{ color: 'var(--color-fg-muted)', margin: 0 }}>None</p>
+                <p className="m-0 text-foreground-muted">None</p>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                <div className="flex flex-col gap-2">
                   {diffResult.modified_fields.map((m) => (
-                    <div
-                      key={m.field_key}
-                      style={{
-                        padding: '0.5rem',
-                        backgroundColor: 'var(--color-bg-subtle)',
-                        borderRadius: 'var(--radius-sm)',
-                      }}
-                    >
+                    <div key={m.field_key} className="rounded-xs bg-raised p-2">
                       <strong>{m.field_key}:</strong>
-                      <pre style={{ margin: '0.25rem 0 0 0', fontSize: '0.75rem' }}>
+                      <pre className="m-0 mt-1 whitespace-pre-wrap break-all font-mono text-xs">
                         Before: {JSON.stringify(m.before)}
                         {'\n'}
                         After: {JSON.stringify(m.after)}
@@ -1199,6 +1016,6 @@ export const FormBuilder: React.FC = () => {
           </div>
         )}
       </Modal>
-    </div>
+    </PageFrame>
   );
 };

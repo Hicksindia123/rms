@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { Download, Search } from 'lucide-react';
 
 import { DataView, type DataViewColumn } from '@/components/erp';
-import { Badge, Button, Input, Select } from '@/components/ui';
+import { Badge, Button, Callout, Input, Select } from '@/components/ui';
 import { humanize } from '@/features/goods-slips/format';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError, type ApiError } from '@/lib/api/client';
@@ -113,7 +113,7 @@ export function StockViewPanel({ view, lookups, reloadToken, onOpen, onAssign }:
                   type="button"
                   size="sm"
                   variant="outline"
-                  style={{ minHeight: 44 }}
+
                   onClick={(e) => {
                     e.stopPropagation();
                     onAssign(r);
@@ -269,27 +269,32 @@ export function StockViewPanel({ view, lookups, reloadToken, onOpen, onAssign }:
           />
         ) : null}
         <div className="filters__actions">
-          <Button type="submit" variant="primary" style={{ minHeight: 44 }}>
-            <Search size={16} aria-hidden="true" /> Apply
+          <Button
+            type="submit"
+            variant="primary"
+            leftIcon={<Search size={16} aria-hidden="true" />}
+          >
+            Apply
           </Button>
           {lookups.can_export ? (
             <Button
               type="button"
               variant="secondary"
-              style={{ minHeight: 44 }}
+
               disabled={exporting}
               onClick={exportCsv}
+              leftIcon={<Download size={16} aria-hidden="true" />}
             >
-              <Download size={16} aria-hidden="true" /> {exporting ? 'Exporting…' : 'Export CSV'}
+              {exporting ? 'Exporting…' : 'Export CSV'}
             </Button>
           ) : null}
         </div>
       </form>
       {exportError ? (
-        <p role="alert" className="form-error">
+        <Callout tone="danger" role="alert" className="mb-3">
           Export failed: {exportError.message}
           {exportError.requestId ? ` (Request ID: ${exportError.requestId})` : ''}
-        </p>
+        </Callout>
       ) : null}
       {data ? (
         <p className="stat-row" aria-live="polite">
@@ -317,21 +322,19 @@ export function StockViewPanel({ view, lookups, reloadToken, onOpen, onAssign }:
         {...(data ? { total: data.total } : {})}
         onPageChange={setPage}
         renderCard={(r) => (
-          <div style={{ display: 'grid', gap: '0.25rem', textAlign: 'left' }}>
+          <div className="grid gap-1 text-left">
             <strong>{itemTitle(r)}</strong>
-            <span style={{ color: 'var(--color-muted)', fontSize: '0.875rem' }}>
+            <span className="text-sm text-foreground-muted">
               {gsRef(r)} · {r.location_name}
             </span>
-            <span style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span className="flex flex-wrap gap-2">
               <ConditionBadge row={r} />
               <Badge variant="neutral">Qty {r.qty}</Badge>
               {r.age_days !== null ? <Badge variant="neutral">{r.age_days} d</Badge> : null}
             </span>
-            {r.next_action_text ? (
-              <span style={{ fontSize: '0.875rem' }}>{r.next_action_text}</span>
-            ) : null}
+            {r.next_action_text ? <span className="text-sm">{r.next_action_text}</span> : null}
             {r.transfer_no ? (
-              <span style={{ fontSize: '0.875rem' }}>
+              <span className="text-sm">
                 {r.transfer_no} → {r.transfer_to_name}
               </span>
             ) : null}

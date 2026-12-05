@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
-import { Button, ErrorState, LoadingState } from '@/components/ui';
+import { PageHeader } from '@/components/erp';
+import { Button, ErrorState, LoadingState, Tabs } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { AdjustmentRequestModal } from './AdjustmentRequestModal';
 import { AdjustmentsPanel } from './AdjustmentsPanel';
@@ -61,66 +62,54 @@ export function InventoryPage({ tab, onTab, onOpenTransfer }: Props) {
 
   return (
     <div className="page">
-      <h1 className="page__title">Inventory</h1>
-      <p className="page__subtitle">
-        Functional stock stays with the Intermediate Store; non-functional, non-sellable stock and
-        salvaged parts with the Spare Parts Manager.
-      </p>
-      <div className="tabs tabs--wrap" role="tablist" aria-label="Inventory views">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            className="tabs__tab"
-            aria-selected={active === t.id}
-            onClick={() => {
-              onTab(t.id);
-            }}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <PageHeader
+        title="Inventory"
+        subtitle="Functional stock stays with the Intermediate Store; non-functional, non-sellable stock and salvaged parts with the Spare Parts Manager."
+      />
+      <Tabs
+        items={tabs}
+        value={active}
+        label="Inventory views"
+        onChange={(id) => {
+          onTab(id as InventoryTab);
+        }}
+      >
+        <div className="pt-4">
+          {active === 'holds' ? (
+            <div role="group" aria-label="Hold location" className="mb-4 flex flex-wrap gap-2">
+              {HOLD_VIEWS.map((v) => (
+                <Button
+                  key={v}
+                  type="button"
+                  size="sm"
+                  variant={holdView === v ? 'primary' : 'secondary'}
+                  aria-pressed={holdView === v}
+                  onClick={() => {
+                    setHoldView(v);
+                  }}
+                >
+                  {VIEW_LABELS[v]}
+                </Button>
+              ))}
+            </div>
+          ) : null}
 
-      {active === 'holds' ? (
-        <div
-          role="group"
-          aria-label="Hold location"
-          style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}
-        >
-          {HOLD_VIEWS.map((v) => (
-            <Button
-              key={v}
-              type="button"
-              size="sm"
-              variant={holdView === v ? 'primary' : 'secondary'}
-              aria-pressed={holdView === v}
-              style={{ minHeight: 44 }}
-              onClick={() => {
-                setHoldView(v);
-              }}
-            >
-              {VIEW_LABELS[v]}
-            </Button>
-          ))}
+          {view ? (
+            <StockViewPanel
+              key={view}
+              view={view}
+              lookups={lookups}
+              reloadToken={reloadToken}
+              onOpen={setOpenRow}
+              onAssign={setAssignRow}
+            />
+          ) : active === 'adjustments' ? (
+            <AdjustmentsPanel reloadToken={reloadToken} />
+          ) : (
+            <SegregationCheckPanel />
+          )}
         </div>
-      ) : null}
-
-      {view ? (
-        <StockViewPanel
-          key={view}
-          view={view}
-          lookups={lookups}
-          reloadToken={reloadToken}
-          onOpen={setOpenRow}
-          onAssign={setAssignRow}
-        />
-      ) : active === 'adjustments' ? (
-        <AdjustmentsPanel reloadToken={reloadToken} />
-      ) : (
-        <SegregationCheckPanel />
-      )}
+      </Tabs>
 
       {/* One dialog at a time: the drawer returns when the assignment / count modal closes. */}
       {openRow && !assignRow && !adjust ? (
