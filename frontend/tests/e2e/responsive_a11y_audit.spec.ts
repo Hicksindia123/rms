@@ -49,12 +49,13 @@ const AUDIT_IDS = [
 
 /**
  * axe must be clean here (zero serious / critical). Grows with each DEC-79 migration wave; never
- * shrinks. Not yet enforced: mywork-rm (Phase 4 reference screen), forms, credit-notes, servicing,
- * dismantling, audit, users, workflow (Phase 5 waves).
+ * shrinks. Not yet enforced: forms, credit-notes, servicing, dismantling, audit, users, workflow
+ * (Phase 5 waves).
  */
 const A11Y_ENFORCED = new Set<string>([
   'login',
   'dashboard',
+  'mywork-rm', // DEC-79 Phase 4 reference screen (archetype A)
   'notifications',
   'reports',
   'gs-new',

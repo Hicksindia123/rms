@@ -2,35 +2,66 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Button, EmptyState, ErrorState, LoadingState } from '@/components/ui';
 import { GoodsSlipDetailPage } from '@/features/goods-slips/GoodsSlipDetailPage';
 import { GoodsSlipListPage } from '@/features/goods-slips/GoodsSlipListPage';
-import { GsTagPrintPage } from '@/features/goods-slips/GsTagPrintPage';
 import { NewGoodsSlipPage } from '@/features/goods-slips/NewGoodsSlipPage';
 import { MyWorkView } from '@/features/mywork/MyWorkView';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { DocumentQueuePage } from '@/features/accounts/DocumentQueuePage';
 import { InspectionPage } from '@/features/inspection/InspectionPage';
 import { ApprovalsPage } from '@/features/unboxing/ApprovalsPage';
-import { DailyAuditPage } from '@/features/container-audit/DailyAuditPage';
 import { ItemizationPage } from '@/features/itemization/ItemizationPage';
 import { RmReviewPage } from '@/features/rm-review/RmReviewPage';
 import { UnboxingPage } from '@/features/unboxing/UnboxingPage';
 import { RmSegregationPage } from '@/features/rm-actions/RmSegregationPage';
-import { ReplacementSlipPrintPage } from '@/features/rm-actions/ReplacementSlipPrintPage';
-import { PendencyRegisterPage } from '@/features/pendency/PendencyRegisterPage';
 import { HandoverPage } from '@/features/custody/HandoverPage';
 import { TransferDetailPage } from '@/features/custody/TransferDetailPage';
-import { TransferNotePrintPage } from '@/features/custody/TransferNotePrintPage';
 import { TransfersPage } from '@/features/custody/TransfersPage';
-import { TechnicianBoardPage } from '@/features/servicing/TechnicianBoardPage';
-import { AllotBatchPage } from '@/features/servicing/AllotBatchPage';
-import { ReceiveBatchPage } from '@/features/servicing/ReceiveBatchPage';
-import { BatteryStockPage } from '@/features/inventory/batteries/BatteryStockPage';
-import { InventoryPage } from '@/features/inventory/InventoryPage';
 import { toInventoryTab } from '@/features/inventory/rules';
 import type { NavTab } from '@/app/navigation';
 import { useAuth } from '@/features/auth/useAuth';
 import type { AppNotification } from '@/features/notifications/api';
 import type { MyJourney } from '@/features/journey/api';
 
+// DEC-79 Phase 4: low-traffic screens split out of the main chunk (15 % bundle budget).
+const GsTagPrintPage = lazy(() =>
+  import('@/features/goods-slips/GsTagPrintPage').then((m) => ({ default: m.GsTagPrintPage })),
+);
+const ReplacementSlipPrintPage = lazy(() =>
+  import('@/features/rm-actions/ReplacementSlipPrintPage').then((m) => ({
+    default: m.ReplacementSlipPrintPage,
+  })),
+);
+const TransferNotePrintPage = lazy(() =>
+  import('@/features/custody/TransferNotePrintPage').then((m) => ({
+    default: m.TransferNotePrintPage,
+  })),
+);
+const TechnicianBoardPage = lazy(() =>
+  import('@/features/servicing/TechnicianBoardPage').then((m) => ({
+    default: m.TechnicianBoardPage,
+  })),
+);
+const AllotBatchPage = lazy(() =>
+  import('@/features/servicing/AllotBatchPage').then((m) => ({ default: m.AllotBatchPage })),
+);
+const ReceiveBatchPage = lazy(() =>
+  import('@/features/servicing/ReceiveBatchPage').then((m) => ({ default: m.ReceiveBatchPage })),
+);
+const BatteryStockPage = lazy(() =>
+  import('@/features/inventory/batteries/BatteryStockPage').then((m) => ({
+    default: m.BatteryStockPage,
+  })),
+);
+const InventoryPage = lazy(() =>
+  import('@/features/inventory/InventoryPage').then((m) => ({ default: m.InventoryPage })),
+);
+const DailyAuditPage = lazy(() =>
+  import('@/features/container-audit/DailyAuditPage').then((m) => ({ default: m.DailyAuditPage })),
+);
+const PendencyRegisterPage = lazy(() =>
+  import('@/features/pendency/PendencyRegisterPage').then((m) => ({
+    default: m.PendencyRegisterPage,
+  })),
+);
 const FormBuilder = lazy(() =>
   import('@/features/config/forms/FormBuilder').then((m) => ({ default: m.FormBuilder })),
 );
