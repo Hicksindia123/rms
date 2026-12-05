@@ -687,6 +687,17 @@ async def test_rate_verification_variance_and_issue_g14(
     assert print_data["voucher_no"] == "CN-2026-901"
     assert float(print_data["taxable_value"]) == 6500.0
     assert len(print_data["signature_blocks"]) == 2
+    # DEC-80: company identity comes from system settings (None when blank), and no hard-coded
+    # people: the approver line is blank for a handwritten signature.
+    expected_company: dict[str, str | None] = {}
+    for key in ("company_name", "company_address", "company_gstin"):
+        raw = db_conn.execute(
+            text("select value from public.system_settings where key = :k"), {"k": key}
+        ).scalar()
+        expected_company[key] = raw.strip() if isinstance(raw, str) and raw.strip() else None
+        assert print_data[key] == expected_company[key]
+    assert print_data["signature_blocks"][1]["name"] == ""
+    assert "07AABCR1234F1Z5" not in res.text
 
 
 async def test_cn_cancel_and_work_queue(

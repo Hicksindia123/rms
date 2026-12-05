@@ -45,6 +45,11 @@ from app.modules.notifications import service as notif_service
 log = structlog.get_logger(__name__)
 
 
+def _setting_text(value: Any) -> str | None:
+    """A text system setting (JSON string) or None when unset / blank (DEC-80)."""
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
 class CreditNotesService:
     def __init__(self, uow: UnitOfWork | None = None) -> None:
         self._uow = uow or UnitOfWork(get_session_factory())
@@ -1159,16 +1164,22 @@ class CreditNotesService:
                 }
             )
 
+        # DEC-80: names come from the record only (issuer); no hard-coded people (rule b). An
+        # empty name leaves the line blank for a handwritten signature.
         signature_blocks = [
             PrintSignatureBlock(
                 label="Verified & Prepared By",
-                name=cn.issued_by_name or "Deepak Ji",
+                name=cn.issued_by_name or "",
                 role="Accounts Team",
             ),
-            PrintSignatureBlock(
-                label="Approved By", name="Pratham Pratap Singh", role="Replacement Manager"
-            ),
+            PrintSignatureBlock(label="Approved By", name="", role="Replacement Manager"),
         ]
+
+        with self._uow.transaction(user.id) as session:
+            company = {
+                key: _setting_text(repo.get_system_setting(session, key))
+                for key in ("company_name", "company_address", "company_gstin")
+            }
 
         voucher_name = (
             "GST Credit Note"
@@ -1177,6 +1188,9 @@ class CreditNotesService:
         )
 
         return CreditNotePrintOut(
+            company_name=company["company_name"],
+            company_address=company["company_address"],
+            company_gstin=company["company_gstin"],
             credit_note_id=cn.id,
             gs_id=cn.gs_id,
             gs_no=cn.gs_no,

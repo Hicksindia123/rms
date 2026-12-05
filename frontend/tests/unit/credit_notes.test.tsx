@@ -178,6 +178,9 @@ const mockPrefill: RmCnDecisionPrefill = {
 };
 
 const mockPrint: CreditNotePrint = {
+  company_name: 'Acme Test Industries',
+  company_address: 'Plot 1, Test Estate',
+  company_gstin: '09TESTX0000T1Z1',
   credit_note_id: 'cn-1',
   gs_id: 'gs-101',
   gs_no: 'GS-2026-0101',
@@ -350,5 +353,25 @@ describe('P3-06 Step-7 Credit Notes Frontend Suite', () => {
     expect(screen.getByText('Deepak Ji')).toBeDefined();
     expect(screen.getByText('Accounts Department')).toBeDefined();
     expect(screen.getByText('Authorised Signatory')).toBeDefined();
+
+    // DEC-80: issuing company from System Settings
+    expect(screen.getByRole('heading', { level: 1, name: 'Acme Test Industries' })).toBeDefined();
+    expect(screen.getByText('Plot 1, Test Estate')).toBeDefined();
+    expect(screen.getByText('GSTIN: 09TESTX0000T1Z1')).toBeDefined();
+  });
+
+  it('prints no company address / GSTIN line when they are not configured (DEC-80)', async () => {
+    vi.mocked(creditNotesApi.getPrint).mockResolvedValue({
+      ...mockPrint,
+      company_address: null,
+      company_gstin: null,
+    });
+    render(<CreditNotePrintPage cnId="cn-1" onBack={vi.fn()} />);
+    await waitFor(() => {
+      expect(screen.getByText('GST CREDIT NOTE')).toBeDefined();
+    });
+    // Only the party's GSTIN remains; nothing fictitious is printed for the company.
+    expect(screen.getAllByText(/^GSTIN:/)).toHaveLength(1);
+    expect(screen.queryByText(/07AABCR1234F1Z5/)).toBeNull();
   });
 });

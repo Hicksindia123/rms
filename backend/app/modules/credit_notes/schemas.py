@@ -296,6 +296,10 @@ class PrintSignatureBlock(BaseModel):
 
 
 class CreditNotePrintOut(BaseModel):
+    # Issuing company identity from system settings (DEC-80); None = not configured, not printed.
+    company_name: str | None = None
+    company_address: str | None = None
+    company_gstin: str | None = None
     credit_note_id: UUID
     gs_id: UUID
     gs_no: str

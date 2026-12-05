@@ -66,13 +66,17 @@ export function CreditNotePrintPage({ cnId, onBack }: Props) {
         <div className="border-b-2 border-slate-800 pb-4 mb-6">
           <div className="flex justify-between items-start">
             <div>
+              {/* DEC-80: issuing company from System Settings; unset lines are not printed. */}
               <h1 className="text-xl font-bold tracking-tight text-slate-900 uppercase">
-                REPLACEMENT MANAGEMENT SYSTEM
+                {data.company_name ?? 'Replacement Management System'}
               </h1>
               <div className="text-slate-600 mt-1 space-y-0.5">
-                <div>Central Commercial & Warehouse Facility</div>
-                <div>New Delhi, India</div>
-                <div className="font-mono font-semibold">GSTIN: 07AABCR1234F1Z5</div>
+                {data.company_address ? (
+                  <div className="whitespace-pre-line">{data.company_address}</div>
+                ) : null}
+                {data.company_gstin ? (
+                  <div className="font-mono font-semibold">GSTIN: {data.company_gstin}</div>
+                ) : null}
               </div>
             </div>
 
@@ -257,7 +261,7 @@ export function CreditNotePrintPage({ cnId, onBack }: Props) {
               <div key={sIdx} className="space-y-12">
                 <div className="text-slate-500 font-medium">{sig.label}</div>
                 <div className="border-t border-dashed border-slate-400 pt-1">
-                  <div className="font-bold text-slate-900">{sig.name}</div>
+                  <div className="font-bold text-slate-900 min-h-[1.25rem]">{sig.name}</div>
                   <div className="text-[10px] text-slate-500">{sig.role}</div>
                 </div>
               </div>

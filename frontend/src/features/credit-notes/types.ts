@@ -207,6 +207,10 @@ export interface PrintSignatureBlock {
 }
 
 export interface CreditNotePrint {
+  /** Issuing company from system settings (DEC-80); null = not configured, not printed. */
+  company_name: string | null;
+  company_address: string | null;
+  company_gstin: string | null;
   credit_note_id: string;
   gs_id: string;
   gs_no: string;
