@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GlobalSearchBar } from '@/features/search/GlobalSearchBar';
+import { CommandPalette } from '@/features/search/CommandPalette';
+import { ApiError } from '@/lib/api/client';
 import { GsActivityTab } from '@/features/goods-slips/GsActivityTab';
 import { AuditExplorerPage } from '@/features/admin/audit/AuditExplorerPage';
 import { searchApi } from '@/features/search/api';
@@ -24,16 +25,51 @@ vi.mock('@/features/audit/api', () => ({
   },
 }));
 
-describe('GlobalSearchBar (P4-04)', () => {
+// DEC-79 Phase 3: the command palette replaces GlobalSearchBar (same search behaviour).
+describe('CommandPalette (P4-04 global search, DEC-79)', () => {
   const onNavigate = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('renders search input with shortcut hint', () => {
-    render(<GlobalSearchBar onNavigate={onNavigate} />);
-    expect(screen.getByPlaceholderText(/search/i)).toBeInTheDocument();
+  const entries = [{ id: 'GATE_ENTRY', label: 'Gate Entry', group: 'My Journey', path: '/gs/new' }];
+  const renderPalette = (onScanQr?: () => void) =>
+    render(
+      <CommandPalette
+        isOpen
+        onClose={vi.fn()}
+        onNavigate={onNavigate}
+        entries={entries}
+        {...(onScanQr ? { onScanQr } : {})}
+      />,
+    );
+
+  it('renders the search combobox and jumps to a menu entry', () => {
+    renderPalette();
+    expect(screen.getByRole('dialog', { name: 'Search and jump' })).toBeInTheDocument();
+    const input = screen.getByPlaceholderText(/search/i);
+    expect(input).toHaveAttribute('role', 'combobox');
+    fireEvent.change(input, { target: { value: 'gate' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onNavigate).toHaveBeenCalledWith('/gs/new');
+  });
+
+  it('offers the QR scanner when available', () => {
+    const onScan = vi.fn();
+    renderPalette(onScan);
+    fireEvent.click(screen.getByRole('option', { name: /Scan QR or barcode/ }));
+    expect(onScan).toHaveBeenCalled();
+  });
+
+  it('shows a search failure with its request id (not swallowed)', async () => {
+    vi.mocked(searchApi.search).mockRejectedValue(
+      new ApiError(500, 'INTERNAL', 'Search is down', null, 'req-9'),
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    renderPalette();
+    fireEvent.change(screen.getByPlaceholderText(/search/i), { target: { value: 'GS/2026' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Search is down · Request ID req-9');
   });
 
   it('searches and shows grouped dropdown results on input', async () => {
@@ -63,7 +99,7 @@ describe('GlobalSearchBar (P4-04)', () => {
       took_ms: 12,
     });
 
-    render(<GlobalSearchBar onNavigate={onNavigate} />);
+    renderPalette();
     const input = screen.getByPlaceholderText(/search/i);
     fireEvent.change(input, { target: { value: 'GS/2026' } });
 
