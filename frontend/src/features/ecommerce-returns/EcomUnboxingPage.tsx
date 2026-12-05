@@ -357,7 +357,7 @@ export const EcomUnboxingPage: React.FC<Props> = ({ canEdit, onOpen, onOpenSheet
       {error ? <ErrorState error={error} title="Could not create the action sheet" /> : null}
 
       {canEdit && data && rows.length > 0 ? (
-        <div className="sticky bottom-[4.5rem] z-20 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-xl shadow-slate-900/10 backdrop-blur sm:bottom-3 sm:p-4 dark:border-slate-800 dark:bg-slate-950/95">
+        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] z-20 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-xl shadow-slate-900/10 backdrop-blur sm:bottom-3 sm:p-4 dark:border-slate-800 dark:bg-slate-950/95">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <p className="m-0 flex-1 text-sm">
               <strong>{activeLabel}</strong> · {chosen.length} order(s) · Qty Issue CN {cnTotal}

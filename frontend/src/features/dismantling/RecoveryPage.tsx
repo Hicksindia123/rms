@@ -20,6 +20,7 @@ import {
   LoadingState,
   Modal,
   Select,
+  StickyActionBar,
   Textarea,
 } from '@/components/ui';
 import { dismantlingApi } from './api';
@@ -364,7 +365,7 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
   }
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto p-4 sm:p-6 pb-24">
+    <div className="space-y-6 max-w-4xl mx-auto p-4 sm:p-6">
       {/* Top Header */}
       <div className="flex items-center justify-between border-b border-slate-200 pb-4">
         <button
@@ -758,39 +759,39 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
         </div>
       </div>
 
-      {/* Bottom Sticky Action Bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 p-4 shadow-lg flex items-center justify-between max-w-4xl mx-auto z-10">
-        <div>
-          <div className="text-xs text-slate-500">Dismantling:</div>
-          <div className="font-bold text-sm text-slate-900">
-            {unitsDismantled} Unit(s) &rarr;{' '}
-            {Object.values(partQuantities).reduce((a, b) => a + b, 0)} Recovered Parts
+      {/* Kit sticky bar (DEC-79): the fixed bar sat under the phone bottom navigation. */}
+      <StickyActionBar
+        label="Recovery actions"
+        summary={
+          <div>
+            <div className="text-xs text-slate-500">Dismantling:</div>
+            <div className="font-bold text-sm text-slate-900">
+              {unitsDismantled} Unit(s) &rarr;{' '}
+              {Object.values(partQuantities).reduce((a, b) => a + b, 0)} Recovered Parts
+            </div>
           </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="primary"
-            onClick={() => {
-              const err = validateBeforeConfirm();
-              if (err) {
-                setError(err);
-                return;
-              }
-              setShowConfirmModal(true);
-            }}
-            disabled={submitting}
-            className="flex items-center gap-2 px-5 py-2.5"
-          >
-            <CheckCircle className="w-4 h-4" />
-            Review & Confirm
-          </Button>
-        </div>
-      </div>
+        }
+      >
+        <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          onClick={() => {
+            const err = validateBeforeConfirm();
+            if (err) {
+              setError(err);
+              return;
+            }
+            setShowConfirmModal(true);
+          }}
+          disabled={submitting}
+          leftIcon={<CheckCircle className="w-4 h-4" aria-hidden="true" />}
+        >
+          Review & Confirm
+        </Button>
+      </StickyActionBar>
 
       {/* Confirmation Modal */}
       <Modal

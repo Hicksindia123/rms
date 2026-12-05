@@ -773,7 +773,8 @@ button.dataview__card:focus-visible {
 }
 .sticky-submit {
   position: sticky;
-  bottom: 0;
+  /* above the fixed phone bottom navigation (0 on desktop) — DEC-79 */
+  bottom: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom));
   z-index: 5;
   margin: 0 -1rem;
   padding: 0.75rem 1rem;
