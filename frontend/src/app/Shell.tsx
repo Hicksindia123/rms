@@ -1,8 +1,6 @@
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { createElement, lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
-  type LucideIcon,
   Layers,
-  CheckSquare,
   Users,
   Shield,
   FileCode,
@@ -17,19 +15,11 @@ import {
   LayoutTemplate,
   BellRing,
   Columns3,
-  LogOut,
-  UserRound,
-  LogIn,
-  Menu,
-  ChevronDown,
-  ChevronRight,
   Loader2,
-  RotateCcw,
   Route,
   Warehouse,
 } from 'lucide-react';
 import { parseHashQuery, useHashRoute } from '@/app/router';
-import hicksLogo from '@/assets/logo.png';
 import { LoadingState } from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -38,11 +28,27 @@ import { LoginForm } from '@/features/auth/LoginForm';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 import type { AppNotification } from '@/features/notifications/api';
 import { notificationPath } from '@/features/notifications/links';
-import { GlobalSearchBar } from '@/features/search/GlobalSearchBar';
+import { CommandPalette, type PaletteEntry } from '@/features/search/CommandPalette';
+import { QrScanModal } from '@/features/search/QrScanModal';
 import { fetchMyJourney, type JourneyEntry } from '@/features/journey/api';
 import { EntryIcon, entryPath, entryTab } from '@/features/journey/screens';
 import { AppRoutes } from '@/app/routes';
 import { ADMIN_TABS, STATIC_TABS, type NavTab } from '@/app/navigation';
+import { MobileBottomBar } from '@/app/MobileBottomBar';
+import { moduleOfRoute } from '@/app/modules';
+import { Sidebar, type NavEntry } from '@/app/Sidebar';
+import { Topbar } from '@/app/Topbar';
+
+const RAIL_KEY = 'rms.sidebar.rail';
+
+function readRail(): boolean {
+  try {
+    return window.localStorage.getItem(RAIL_KEY) === '1';
+  } catch (err) {
+    console.warn('Sidebar preference unavailable', err);
+    return false;
+  }
+}
 
 /** Portal shell: topbar, sidebar, main content, phone bottom bar (moved from App.tsx,
  * DEC-79 Phase 3). Same hash routes, RequireAuth, must-change-password gate, journey fetch. */
@@ -99,7 +105,21 @@ export function Shell() {
   };
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [logoError, setLogoError] = useState(false);
+  // DEC-79: desktop sidebar collapsed to the icon rail (remembered on this device).
+  const [rail, setRail] = useState<boolean>(readRail);
+  const toggleRail = () => {
+    setRail((r) => {
+      const next = !r;
+      try {
+        window.localStorage.setItem(RAIL_KEY, next ? '1' : '0');
+      } catch (err) {
+        console.warn('Sidebar preference not saved', err);
+      }
+      return next;
+    });
+  };
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
   // Phase 10: rarely used admin items start collapsed; open while an admin screen is shown.
   const [adminExpanded, setAdminExpanded] = useState(false);
   const adminOpen = adminExpanded || ADMIN_TABS.has(activeTab);
@@ -122,12 +142,6 @@ export function Shell() {
 
   const roleTitle = me?.roles[0]?.name ?? (isSuperAdmin ? 'Super Admin' : 'Staff');
 
-  type NavEntry = {
-    id: NavTab;
-    label: string;
-    icon: LucideIcon;
-  };
-
   // Change plan Phase 10 (AMD-22): the role's menu comes from DB config (GET /me/journey), in the
   // order of its working journey; steps then tools. On-hold modules (AMD-21) are left out by the
   // API. Admin items below stay permission-based and collapsed (rarely used).
@@ -143,34 +157,6 @@ export function Shell() {
     if (e.screen_key === 'ecom-returns') return activeTab === 'ecom-returns' && second !== 'new';
     // '/admin/audit' is the audit tab; every other entry's first path segment is its tab.
     return entryTab(e) === (activeTab === 'audit' ? 'admin' : activeTab);
-  };
-
-  const renderJourneyBtn = (e: JourneyEntry) => {
-    const active = isEntryActive(e);
-    return (
-      <button
-        key={e.code}
-        type="button"
-        className={`saas-nav-item ${active ? 'active' : ''}`}
-        data-testid={`nav-${e.code}`}
-        title={e.hint ?? undefined}
-        onClick={() => {
-          navigate(entryPath(e));
-          setSidebarOpen(false);
-        }}
-      >
-        <EntryIcon code={e.code} />
-        <span className="saas-nav-item__label">{e.label}</span>
-        {e.count !== null && e.count > 0 ? (
-          <span
-            className={`saas-nav-count ${active ? 'saas-nav-count--active' : ''}`}
-            aria-label={`${String(e.count)} waiting`}
-          >
-            {e.count}
-          </span>
-        ) : null}
-      </button>
-    );
   };
 
   const adminItems: NavEntry[] = [
@@ -227,24 +213,64 @@ export function Shell() {
       : []),
   ];
 
-  const renderNavBtn = (item: NavEntry) => {
-    const Icon = item.icon;
-    const isActive = activeTab === item.id;
-    return (
-      <button
-        key={item.id}
-        type="button"
-        className={`saas-nav-item ${isActive ? 'active' : ''}`}
-        onClick={() => {
-          setActiveTab(item.id);
-          setSidebarOpen(false);
-        }}
-      >
-        <Icon size={17} aria-hidden="true" />
-        <span>{item.label}</span>
-      </button>
-    );
-  };
+  const appSignedIn = signedIn && !me?.profile.must_change_password;
+
+  // DEC-79: Ctrl / Cmd K or "/" (outside text fields) opens the command palette.
+  useEffect(() => {
+    if (!appSignedIn) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      const typing =
+        !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+      if ((e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) {
+        e.preventDefault();
+        setPaletteOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [appSignedIn]);
+
+  // Palette "Go to" entries = the menu the user sees (labels from GET /me/journey + admin items).
+  const paletteEntries: PaletteEntry[] = [
+    ...journeySteps.map((e) => ({
+      id: e.code,
+      label: e.label,
+      group: 'My Journey',
+      path: entryPath(e),
+      icon: createElement(EntryIcon, { code: e.code }),
+    })),
+    ...journeyTools.map((e) => ({
+      id: e.code,
+      label: e.label,
+      group: 'Tools',
+      path: entryPath(e),
+      icon: createElement(EntryIcon, { code: e.code }),
+    })),
+    ...adminItems.map((a) => ({
+      id: a.id,
+      label: a.label,
+      group: 'Administration',
+      path: `/${a.id}`,
+      icon: createElement(a.icon, { size: 16, 'aria-hidden': true }),
+    })),
+  ];
+
+  // Breadcrumb: the menu section + label of the current page (labels from the menu).
+  const activeEntry = [...journeySteps, ...journeyTools].find(isEntryActive);
+  const activeAdmin = adminItems.find((a) => a.id === activeTab);
+  const crumbs = activeEntry
+    ? [
+        { label: activeEntry.kind === 'STEP' ? 'My Journey' : 'Tools' },
+        { label: activeEntry.label },
+      ]
+    : activeAdmin
+      ? [{ label: 'Administration' }, { label: activeAdmin.label }]
+      : activeTab === 'mywork' && !journeyParam
+        ? [{ label: 'My Work' }]
+        : [];
 
   // DEC-79: dev-only component gallery (no API, no sign-in); not in production builds.
   if (UiGallery && first === '__ui') {
@@ -280,52 +306,18 @@ export function Shell() {
   }
 
   return (
-    <div className="app-shell" style={{ minHeight: '100vh', overflowX: 'hidden' }}>
-      {/* SaaS Sticky Topbar */}
-      <header className="saas-topbar no-print">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <button
-            type="button"
-            className="saas-sidebar-toggle"
-            onClick={() => {
-              setSidebarOpen((prev) => !prev);
-            }}
-            aria-label="Toggle navigation menu"
-            title="Toggle menu"
-          >
-            <Menu size={18} />
-          </button>
-          <div className="saas-brand">
-            <div className="saas-logo-badge" title="Hicks India Limited">
-              {!logoError ? (
-                <img
-                  src={hicksLogo}
-                  alt="Hicks India"
-                  className="saas-logo-img"
-                  onError={() => {
-                    setLogoError(true);
-                  }}
-                />
-              ) : (
-                <div className="saas-logo-icon" aria-hidden="true">
-                  <Layers size={18} />
-                </div>
-              )}
-            </div>
-            <div className="saas-brand-text">
-              <h1 className="saas-title">Replacement Management System</h1>
-              <span className="saas-company-tag">Hicks India Limited</span>
-            </div>
-          </div>
-        </div>
-
-        <div style={{ flex: 1, maxWidth: '440px', margin: '0 1rem' }}>
-          <GlobalSearchBar onNavigate={navigate} />
-        </div>
-
-        {/* Phase 10: no global "New Goods Slip" here; Gate Entry is the gate role's journey step. */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          {me ? (
+    <div className={rail ? 'app-shell is-rail' : 'app-shell'}>
+      <Topbar
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => {
+          setSidebarOpen((prev) => !prev);
+        }}
+        crumbs={crumbs}
+        onOpenSearch={() => {
+          setPaletteOpen(true);
+        }}
+        bell={
+          me ? (
             <NotificationBell
               userId={me.profile.id}
               onOpen={(n) => {
@@ -335,61 +327,21 @@ export function Shell() {
                 navigate('/notifications');
               }}
             />
-          ) : null}
-
-          {me ? (
-            <div className="saas-profile-pill">
-              <div className="saas-avatar-circle" title={me.profile.email ?? undefined}>
-                <UserRound size={17} aria-hidden="true" />
-              </div>
-              <div className="saas-profile-name">
-                <span className="saas-profile-name__name">{me.profile.full_name}</span>
-                <span className="saas-profile-name__role">{roleTitle}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  void signOut();
-                }}
-                aria-label="Sign out"
-                className="saas-btn-signout"
-                title="Sign out of RMS"
-              >
-                <LogOut size={13} aria-hidden="true" />
-                <span>Sign out</span>
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('login');
-              }}
-              style={{
-                backgroundColor: '#1e293b',
-                border: '1px solid #334155',
-                color: '#f8fafc',
-                borderRadius: '6px',
-                padding: '0.4rem 0.85rem',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                minHeight: '36px',
-              }}
-            >
-              <LogIn size={15} />
-              <span>Sign In</span>
-            </button>
-          )}
-        </div>
-      </header>
+          ) : null
+        }
+        user={
+          me
+            ? { name: me.profile.full_name, email: me.profile.email ?? null, role: roleTitle }
+            : null
+        }
+        onSignOut={() => {
+          void signOut();
+        }}
+      />
 
       {sidebarOpen ? (
         <div
-          className="saas-backdrop no-print"
+          className="rms-backdrop no-print"
           onClick={() => {
             setSidebarOpen(false);
           }}
@@ -397,78 +349,40 @@ export function Shell() {
         />
       ) : null}
 
-      <div className="saas-layout">
-        <aside
-          className={`saas-sidebar no-print ${sidebarOpen ? 'open' : ''}`}
-          aria-label="Main Navigation"
-        >
-          <nav className="saas-sidebar-nav" aria-label="Main Navigation">
-            <div className="saas-nav-group">
-              <button
-                type="button"
-                className={`saas-nav-item ${activeTab === 'mywork' && !journeyParam ? 'active' : ''}`}
-                data-testid="nav-mywork"
-                onClick={() => {
-                  setActiveTab('mywork');
-                  setSidebarOpen(false);
-                }}
-              >
-                <CheckSquare size={17} aria-hidden="true" />
-                <span className="saas-nav-item__label">My Work</span>
-              </button>
-            </div>
+      <div className="rms-layout">
+        <Sidebar
+          open={sidebarOpen}
+          collapsed={rail}
+          onToggleCollapsed={toggleRail}
+          myWorkActive={activeTab === 'mywork' && !journeyParam}
+          onMyWork={() => {
+            setActiveTab('mywork');
+            setSidebarOpen(false);
+          }}
+          journeyLoading={!journey && !journeyError}
+          journeyError={journeyError}
+          onRetryJourney={reloadJourney}
+          steps={journeySteps}
+          tools={journeyTools}
+          isEntryActive={isEntryActive}
+          onEntry={(e) => {
+            navigate(entryPath(e));
+            setSidebarOpen(false);
+          }}
+          adminItems={adminItems}
+          adminOpen={adminOpen}
+          onToggleAdmin={() => {
+            setAdminExpanded((prev) => !prev);
+          }}
+          activeTab={activeTab}
+          onAdmin={(id) => {
+            setActiveTab(id);
+            setSidebarOpen(false);
+          }}
+        />
 
-            {journeyError ? (
-              <div className="saas-nav-group" role="alert">
-                <span className="saas-group-header">Menu unavailable</span>
-                <button type="button" className="saas-nav-item" onClick={reloadJourney}>
-                  <RotateCcw size={17} aria-hidden="true" />
-                  <span className="saas-nav-item__label">
-                    Retry{journeyError.requestId ? ` (${journeyError.requestId})` : ''}
-                  </span>
-                </button>
-              </div>
-            ) : !journey ? (
-              <div className="saas-nav-group">
-                <LoadingState label="Loading menu…" />
-              </div>
-            ) : null}
-
-            {journeySteps.length > 0 ? (
-              <div className="saas-nav-group" data-testid="nav-journey">
-                <span className="saas-group-header">My Journey</span>
-                {journeySteps.map(renderJourneyBtn)}
-              </div>
-            ) : null}
-
-            {journeyTools.length > 0 ? (
-              <div className="saas-nav-group" data-testid="nav-tools">
-                <span className="saas-group-header">Tools</span>
-                {journeyTools.map(renderJourneyBtn)}
-              </div>
-            ) : null}
-
-            {adminItems.length > 0 ? (
-              <div className="saas-nav-group">
-                <button
-                  type="button"
-                  className="saas-accordion-header"
-                  onClick={() => {
-                    setAdminExpanded((prev) => !prev);
-                  }}
-                  aria-expanded={adminOpen}
-                >
-                  <span>Administration</span>
-                  {adminOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                </button>
-                {adminOpen ? adminItems.map(renderNavBtn) : null}
-              </div>
-            ) : null}
-          </nav>
-        </aside>
-
-        {/* Main Container */}
-        <main className="saas-main">
+        {/* Main Container: data-module sets the page's accent colour (DEC-79 3.3). */}
+        <main className="saas-main" data-module={moduleOfRoute(segments)}>
           <AppRoutes
             activeTab={activeTab}
             second={second}
@@ -490,68 +404,32 @@ export function Shell() {
         </main>
       </div>
 
-      <nav
-        className="mobile-bottom-bar no-print"
-        aria-label="Mobile Navigation"
-        data-testid="mobile-bottom-bar"
-      >
-        <button
-          type="button"
-          className={`mobile-bottom-bar__item ${activeTab === 'mywork' ? 'mobile-bottom-bar__item--active' : ''}`}
-          onClick={() => {
-            setActiveTab('mywork');
-          }}
-          aria-label="My Work"
-        >
-          <span>My Work</span>
-        </button>
-        {can('goods_slips', 'view') ? (
-          <button
-            type="button"
-            className={`mobile-bottom-bar__item ${activeTab === 'gs' ? 'mobile-bottom-bar__item--active' : ''}`}
-            onClick={() => {
-              setActiveTab('gs');
-            }}
-            aria-label="Goods Slips"
-          >
-            <span>Goods Slips</span>
-          </button>
-        ) : null}
-        {can('goods_slips', 'create') ? (
-          <button
-            type="button"
-            className={`mobile-bottom-bar__item ${activeTab === 'gs-new' ? 'mobile-bottom-bar__item--active' : ''}`}
-            onClick={() => {
-              setActiveTab('gs-new');
-            }}
-            aria-label="New GS"
-          >
-            <span>+ New</span>
-          </button>
-        ) : null}
-        {can('dashboards', 'view') ? (
-          <button
-            type="button"
-            className={`mobile-bottom-bar__item ${activeTab === 'dashboard' ? 'mobile-bottom-bar__item--active' : ''}`}
-            onClick={() => {
-              setActiveTab('dashboard');
-            }}
-            aria-label="Dashboard"
-          >
-            <span>Dashboard</span>
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className={`mobile-bottom-bar__item ${activeTab === 'notifications' ? 'mobile-bottom-bar__item--active' : ''}`}
-          onClick={() => {
-            setActiveTab('notifications');
-          }}
-          aria-label="Notifications"
-        >
-          <span>Alerts</span>
-        </button>
-      </nav>
+      <MobileBottomBar
+        activeTab={activeTab}
+        canViewGs={can('goods_slips', 'view')}
+        canCreateGs={can('goods_slips', 'create')}
+        canViewDashboard={can('dashboards', 'view')}
+        onTab={setActiveTab}
+      />
+
+      <CommandPalette
+        isOpen={paletteOpen}
+        onClose={() => {
+          setPaletteOpen(false);
+        }}
+        onNavigate={navigate}
+        entries={paletteEntries}
+        onScanQr={() => {
+          setQrOpen(true);
+        }}
+      />
+      <QrScanModal
+        isOpen={qrOpen}
+        onClose={() => {
+          setQrOpen(false);
+        }}
+        onNavigate={navigate}
+      />
     </div>
   );
 }

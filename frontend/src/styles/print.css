@@ -275,7 +275,7 @@
   }
 }
 @media print {
-  .saas-topbar::before {
+  .rms-topbar::before {
     display: none;
   }
   .saas-main {
