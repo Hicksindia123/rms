@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Camera, FilePlus2, FileUp, RefreshCw, Trash2 } from 'lucide-react';
 
-import { Button, Select } from '@/components/ui';
+import { Button, Callout, Select } from '@/components/ui';
 import type { GateDocument, GateDocumentType } from '@/features/goods-slips/api';
 import { GateDocumentsList } from '@/features/goods-slips/GateDocumentsList';
 import { GATE_DOC_ACCEPT } from '@/features/goods-slips/gateDocs';
@@ -153,17 +153,19 @@ export function CartonDocumentsSection({
           variant="secondary"
           isLoading={preparing}
           disabled={busy}
+          leftIcon={<Camera size={16} aria-hidden="true" />}
           onClick={() => cameraRef.current?.click()}
         >
-          <Camera size={16} aria-hidden="true" /> Take photo
+          Take photo
         </Button>
         <Button
           type="button"
           variant="outline"
           disabled={busy || preparing}
+          leftIcon={<FileUp size={16} aria-hidden="true" />}
           onClick={() => chooseRef.current?.click()}
         >
-          <FileUp size={16} aria-hidden="true" /> Choose files
+          Choose files
         </Button>
       </div>
       {/* capture="environment" opens the phone's rear camera. */}
@@ -231,7 +233,7 @@ export function CartonDocumentsSection({
       <h2 id="carton-docs-h" className="unboxing__h2">
         <FilePlus2 size={18} aria-hidden="true" /> Document found in carton (optional)
       </h2>
-      <p className="page__subtitle" style={{ margin: 0 }}>
+      <p className="m-0 text-sm text-foreground-muted">
         If a carton holds a document, choose its type and photograph it. Invoices and debit notes
         alert Accounts immediately.
       </p>
@@ -316,17 +318,16 @@ export function CartonDocumentsSection({
             variant="primary"
             isLoading={busy}
             disabled={!typeCode || files.length === 0 || Boolean(tooBig) || preparing}
+            leftIcon={<FilePlus2 size={16} aria-hidden="true" />}
             onClick={() => {
               void save();
             }}
           >
-            <FilePlus2 size={16} aria-hidden="true" /> Save document
+            Save document
           </Button>
         </div>
       ) : (
-        <p className="page__subtitle" style={{ margin: 0 }}>
-          No document found in a carton.
-        </p>
+        <p className="m-0 text-sm text-foreground-muted">No document found in a carton.</p>
       )}
 
       {progress !== null ? (
@@ -334,30 +335,35 @@ export function CartonDocumentsSection({
       ) : null}
 
       {failed.length > 0 ? (
-        <div className="banner" role="alert" style={{ flexDirection: 'column' }}>
-          <strong>
-            {String(failed.length)} photo(s) were not uploaded; the document is saved.
-          </strong>
-          <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+        <Callout
+          tone="warning"
+          className="mt-3"
+          role="alert"
+          title={`${String(failed.length)} photo(s) were not uploaded; the document is saved.`}
+          actions={
+            <Button
+              type="button"
+              variant="secondary"
+              leftIcon={<RefreshCw size={16} aria-hidden="true" />}
+              onClick={() => {
+                void uploadDocumentFiles(gsId, failed).then((still) => {
+                  setFailed(still);
+                  onChanged();
+                });
+              }}
+            >
+              Retry uploads
+            </Button>
+          }
+        >
+          <ul className="m-0 pl-5">
             {failed.map((f, i) => (
               <li key={`${f.file.name}-${String(i)}`}>
                 {f.file.name}: {f.error}
               </li>
             ))}
           </ul>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              void uploadDocumentFiles(gsId, failed).then((still) => {
-                setFailed(still);
-                onChanged();
-              });
-            }}
-          >
-            <RefreshCw size={16} aria-hidden="true" /> Retry uploads
-          </Button>
-        </div>
+        </Callout>
       ) : null}
 
       {error && !typeError ? (

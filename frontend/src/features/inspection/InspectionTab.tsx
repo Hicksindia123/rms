@@ -1,6 +1,6 @@
 import React from 'react';
 import { Eye, CheckCircle2, AlertTriangle, AlertOctagon } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Badge, Button, EmptyState, LoadingState } from '@/components/ui';
 import type { InspectionGsOut } from './types';
 
 interface InspectionTabProps {
@@ -15,61 +15,42 @@ export const InspectionTab: React.FC<InspectionTabProps> = ({
   onOpenInspectionPage,
 }) => {
   if (loading && !data) {
-    return <div style={{ padding: '1rem', color: '#64748b' }}>Loading inspection records...</div>;
+    return <LoadingState label="Loading inspection records..." className="justify-start p-4" />;
   }
 
   if (!data || data.lines.length === 0) {
-    return (
-      <div style={{ padding: '1.5rem', textAlign: 'center', color: '#64748b' }}>
-        No inspection lines recorded for this Goods Slip yet.
-      </div>
-    );
+    return <EmptyState title="No inspection lines recorded for this Goods Slip yet." />;
   }
 
   const { totals, lines, has_hazard } = data;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '0.75rem',
-        }}
-      >
-        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-          <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="text-sm font-semibold text-ink-900">
             Inspection Summary: {totals.lines_finalised} / {totals.lines_count} lines finalised
           </span>
           {has_hazard && (
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.25rem',
-                backgroundColor: '#fef2f2',
-                color: '#dc2626',
-                border: '1px solid #fecaca',
-                padding: '2px 8px',
-                borderRadius: '12px',
-                fontSize: '0.75rem',
-                fontWeight: 700,
-              }}
-            >
+            <Badge variant="danger">
               <AlertOctagon size={14} aria-hidden="true" /> Hazard Quarantined
-            </span>
+            </Badge>
           )}
         </div>
 
-        <Button type="button" variant="primary" onClick={onOpenInspectionPage}>
-          <Eye size={16} aria-hidden="true" /> Open Inspection Workspace
+        <Button
+          type="button"
+          variant="primary"
+          leftIcon={<Eye size={16} aria-hidden="true" />}
+          onClick={onOpenInspectionPage}
+        >
+          Open Inspection Workspace
         </Button>
       </div>
 
+      {/* Opt-in wide table: scrolls horizontally inside .table-responsive on phones. */}
       <div className="table-responsive">
-        <table className="table" style={{ width: '100%', fontSize: '0.85rem' }}>
+        <table className="table text-sm">
           <thead>
             <tr>
               <th>Line</th>
@@ -94,68 +75,41 @@ export const InspectionTab: React.FC<InspectionTabProps> = ({
                     <div>
                       <strong>{line.product_code}</strong>
                     </div>
-                    <div style={{ color: '#64748b', fontSize: '0.75rem' }}>{line.product_name}</div>
+                    <div className="text-xs text-foreground-muted">{line.product_name}</div>
                   </td>
                   <td>
-                    <span
-                      style={{
-                        padding: '1px 6px',
-                        borderRadius: '4px',
-                        backgroundColor: '#e0f2fe',
-                        color: '#0369a1',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {line.category_code}
-                    </span>
+                    <Badge variant="info">{line.category_code}</Badge>
                   </td>
-                  <td>{line.received_qty}</td>
+                  <td className="tabular-nums">{line.received_qty}</td>
                   <td>
                     {activeAllocs.length > 0 ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+                      <div className="flex flex-col gap-0.5">
                         {activeAllocs.map((a) => (
-                          <span key={a.condition_code} style={{ fontSize: '0.75rem' }}>
+                          <span key={a.condition_code} className="text-xs">
                             &bull; {a.qty} &times; {a.label || a.condition_code}
                           </span>
                         ))}
                       </div>
                     ) : (
-                      <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Pending</span>
+                      <span className="italic text-foreground-muted">Pending</span>
                     )}
                   </td>
                   <td>
                     {line.extraction ? (
-                      <span style={{ fontSize: '0.75rem' }}>
+                      <span className="text-xs tabular-nums">
                         Pkg: {line.extraction.packaging_qty} / Cnt: {line.extraction.container_qty}
                       </span>
                     ) : (
-                      <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>Pending</span>
+                      <span className="italic text-foreground-muted">Pending</span>
                     )}
                   </td>
                   <td>
                     {isFinal ? (
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.25rem',
-                          color: '#15803d',
-                          fontWeight: 600,
-                        }}
-                      >
+                      <span className="inline-flex items-center gap-1 font-semibold text-success-fg">
                         <CheckCircle2 size={14} aria-hidden="true" /> Finalised
                       </span>
                     ) : (
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.25rem',
-                          color: '#d97706',
-                          fontWeight: 600,
-                        }}
-                      >
+                      <span className="inline-flex items-center gap-1 font-semibold text-warning-fg">
                         <AlertTriangle size={14} aria-hidden="true" />{' '}
                         {line.inspection_status || 'Draft'}
                       </span>

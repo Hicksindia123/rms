@@ -1,10 +1,12 @@
 import { useCallback, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock } from 'lucide-react';
 
-import { Badge, Button, ErrorState, LoadingState, Modal, Textarea } from '@/components/ui';
+import { Badge, Button, Callout, ErrorState, LoadingState, Modal, Textarea } from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import { ApiError } from '@/lib/api/client';
 import { pendencyApi } from './api';
+import { PendencyResolutionNote, PendencyRowCard } from './PendencyRowCard';
 import { ResolutionActionSelect } from './ResolutionActionSelect';
 import type { ClearPendencyRequest, PendencyItem } from './types';
 
@@ -57,8 +59,11 @@ export function PendencyTab({ gsId, onCleared }: Props) {
       reload();
       onCleared?.();
     } catch (err: unknown) {
+      // CLAUDE.md j/h: log with context and surface the request id with the message.
+      console.error('Clear pendency failed', { gsId, pendencyId: selectedPendency.id, err });
       const message = err instanceof Error ? err.message : 'Failed to clear pendency.';
-      setSubmitError(message);
+      const rid = err instanceof ApiError ? err.requestId : null;
+      setSubmitError(rid ? `${message} (Request ID: ${rid})` : message);
     } finally {
       setSubmitting(false);
     }
@@ -74,14 +79,10 @@ export function PendencyTab({ gsId, onCleared }: Props) {
 
   if (!pendencies || pendencies.length === 0) {
     return (
-      <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--color-muted)' }}>
-        <CheckCircle2
-          size={36}
-          color="var(--color-success)"
-          style={{ margin: '0 auto 0.5rem auto' }}
-        />
-        <h3 style={{ margin: 0, fontSize: '1rem', color: '#0f172a' }}>No Pendencies</h3>
-        <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.875rem' }}>
+      <div className="px-4 py-10 text-center text-foreground-muted">
+        <CheckCircle2 size={36} aria-hidden="true" className="mx-auto mb-2 text-success" />
+        <h3 className="m-0 text-base font-semibold text-ink-950">No Pendencies</h3>
+        <p className="m-0 mt-1 text-sm">
           No items have been held in Pending (BP) for this Goods Slip.
         </p>
       </div>
@@ -91,27 +92,15 @@ export function PendencyTab({ gsId, onCleared }: Props) {
   const openCount = pendencies.filter((p) => p.status === 'OPEN').length;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <div className="flex flex-col gap-4">
       {openCount > 0 ? (
-        <div
-          style={{
-            padding: '0.75rem 1rem',
-            backgroundColor: '#f5f3ff',
-            border: '1px solid #ddd6fe',
-            borderRadius: '6px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.75rem',
-            color: '#5b21b6',
-            fontSize: '0.875rem',
-          }}
-        >
-          <Clock size={18} />
-          <div>
+        <div className="flex items-center gap-3 rounded-card border border-pending-border bg-pending-soft px-4 py-3 text-sm text-pending-fg">
+          <Clock size={18} aria-hidden="true" className="shrink-0" />
+          <div className="min-w-0">
             <strong>
               {openCount} Open Pendenc{openCount === 1 ? 'y' : 'ies'} (BP)
             </strong>
-            <p style={{ margin: 0, fontSize: '0.8125rem', color: '#6d28d9' }}>
+            <p className="m-0 text-sm">
               Pending pieces are physically held in segregation. Clear them once technical review or
               repair decision is reached.
             </p>
@@ -119,91 +108,14 @@ export function PendencyTab({ gsId, onCleared }: Props) {
         </div>
       ) : null}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+      <div className="flex flex-col gap-3">
         {pendencies.map((p) => {
           const isOpen = p.status === 'OPEN';
           return (
-            <div
+            <PendencyRowCard
               key={p.id}
-              style={{
-                border: '1px solid #e2e8f0',
-                borderRadius: '8px',
-                padding: '1rem',
-                backgroundColor: '#ffffff',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                display: 'flex',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '1rem',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.35rem',
-                  flex: '1 1 300px',
-                }}
-              >
-                <div
-                  style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}
-                >
-                  <Badge variant={isOpen ? 'warning' : 'success'}>
-                    {isOpen ? 'PENDING (BP)' : 'CLEARED'}
-                  </Badge>
-                  {p.blocks_gs && isOpen ? (
-                    <Badge variant="danger">Blocks GS Transition</Badge>
-                  ) : null}
-                  <strong style={{ fontSize: '0.9375rem' }}>
-                    {p.product_name || (p.line_no ? `Line #${String(p.line_no)}` : 'Line —')}
-                  </strong>
-                  <span style={{ fontSize: '0.8125rem', color: '#64748b' }}>
-                    (Qty: <strong>{p.qty}</strong>)
-                  </span>
-                </div>
-
-                <div style={{ fontSize: '0.875rem', color: '#334155', marginTop: '0.25rem' }}>
-                  <strong>Reason:</strong> {p.reason}
-                </div>
-                {p.sent_to ? (
-                  <div style={{ fontSize: '0.8125rem', color: '#64748b' }}>
-                    <strong>Sent To:</strong> {p.sent_to}
-                  </div>
-                ) : null}
-
-                <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.25rem' }}>
-                  Opened by <strong>{p.opened_by_name}</strong> on{' '}
-                  {new Date(p.opened_at).toLocaleDateString()} (Age: {p.age_days}d{' '}
-                  {p.age_hours % 24}h)
-                </div>
-
-                {!isOpen && p.cleared_at ? (
-                  <div
-                    style={{
-                      marginTop: '0.5rem',
-                      padding: '0.5rem 0.75rem',
-                      backgroundColor: '#f8fafc',
-                      borderLeft: '3px solid #22c55e',
-                      borderRadius: '0 4px 4px 0',
-                      fontSize: '0.8125rem',
-                    }}
-                  >
-                    <div>
-                      <strong>Resolution:</strong> {p.resolution_action || 'RESOLVED'} by{' '}
-                      <strong>{p.cleared_by_name}</strong> on{' '}
-                      {new Date(p.cleared_at).toLocaleDateString()}
-                    </div>
-                    {p.clearance_notes ? (
-                      <div style={{ marginTop: '0.25rem', color: '#475569' }}>
-                        <em>"{p.clearance_notes}"</em>
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-
-              {isOpen && canClearItem(p) ? (
-                <div style={{ display: 'flex', alignItems: 'center' }}>
+              actions={
+                isOpen && canClearItem(p) ? (
                   <Button
                     type="button"
                     variant="primary"
@@ -214,9 +126,54 @@ export function PendencyTab({ gsId, onCleared }: Props) {
                   >
                     Clear Pendency
                   </Button>
+                ) : null
+              }
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={isOpen ? 'warning' : 'success'}>
+                  {isOpen ? 'PENDING (BP)' : 'CLEARED'}
+                </Badge>
+                {p.blocks_gs && isOpen ? (
+                  <Badge variant="danger">Blocks GS Transition</Badge>
+                ) : null}
+                <strong className="break-words text-body text-ink-950">
+                  {p.product_name || (p.line_no ? `Line #${String(p.line_no)}` : 'Line —')}
+                </strong>
+                <span className="text-sm text-foreground-muted">
+                  (Qty: <strong className="tabular-nums">{p.qty}</strong>)
+                </span>
+              </div>
+
+              <div className="mt-1 break-words text-sm text-ink-800">
+                <strong>Reason:</strong> {p.reason}
+              </div>
+              {p.sent_to ? (
+                <div className="break-words text-sm text-foreground-muted">
+                  <strong>Sent To:</strong> {p.sent_to}
                 </div>
               ) : null}
-            </div>
+
+              <div className="mt-1 text-xs text-foreground-muted">
+                Opened by <strong>{p.opened_by_name}</strong> on{' '}
+                {new Date(p.opened_at).toLocaleDateString()} (Age: {p.age_days}d {p.age_hours % 24}
+                h)
+              </div>
+
+              {!isOpen && p.cleared_at ? (
+                <PendencyResolutionNote>
+                  <div>
+                    <strong>Resolution:</strong> {p.resolution_action || 'RESOLVED'} by{' '}
+                    <strong>{p.cleared_by_name}</strong> on{' '}
+                    {new Date(p.cleared_at).toLocaleDateString()}
+                  </div>
+                  {p.clearance_notes ? (
+                    <div className="mt-1 text-ink-700">
+                      <em>"{p.clearance_notes}"</em>
+                    </div>
+                  ) : null}
+                </PendencyResolutionNote>
+              ) : null}
+            </PendencyRowCard>
           );
         })}
       </div>
@@ -230,43 +187,29 @@ export function PendencyTab({ gsId, onCleared }: Props) {
             if (!submitting) setSelectedPendency(null);
           }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <p style={{ margin: 0, fontSize: '0.875rem', color: '#475569' }}>
+          <div className="flex flex-col gap-4">
+            <p className="m-0 text-sm text-ink-700">
               Clearing this pendency releases <strong>{selectedPendency.qty}</strong> piece(s) from{' '}
               <code>PENDING_HOLD</code> back to inventory staging and re-assigns them to the chosen
               action.
             </p>
 
             {submitError ? (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  padding: '0.5rem 0.75rem',
-                  backgroundColor: '#fef2f2',
-                  border: '1px solid #fecaca',
-                  borderRadius: '4px',
-                  color: '#b91c1c',
-                  fontSize: '0.8125rem',
-                }}
+              <Callout
+                tone="danger"
+                role="alert"
+                icon={<AlertCircle size={16} aria-hidden="true" />}
               >
-                <AlertCircle size={16} />
                 <span>{submitError}</span>
-              </div>
+              </Callout>
             ) : null}
 
             <div>
               <label
                 htmlFor="pendency-resolution-action"
-                style={{
-                  display: 'block',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  marginBottom: '0.25rem',
-                }}
+                className="mb-1 block text-sm font-semibold text-ink-800"
               >
-                Resolution Action <span style={{ color: '#ef4444' }}>*</span>
+                Resolution Action <span className="text-danger-fg">*</span>
               </label>
               <ResolutionActionSelect
                 id="pendency-resolution-action"
@@ -279,14 +222,9 @@ export function PendencyTab({ gsId, onCleared }: Props) {
             <div>
               <label
                 htmlFor="pendency-clearance-notes"
-                style={{
-                  display: 'block',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  marginBottom: '0.25rem',
-                }}
+                className="mb-1 block text-sm font-semibold text-ink-800"
               >
-                Clearance Notes / Reason <span style={{ color: '#ef4444' }}>*</span>
+                Clearance Notes / Reason <span className="text-danger-fg">*</span>
               </label>
               <Textarea
                 id="pendency-clearance-notes"
@@ -299,14 +237,7 @@ export function PendencyTab({ gsId, onCleared }: Props) {
               />
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: '0.5rem',
-                marginTop: '0.5rem',
-              }}
-            >
+            <div className="mt-2 flex flex-wrap justify-end gap-2">
               <Button
                 type="button"
                 variant="ghost"

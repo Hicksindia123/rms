@@ -17,7 +17,16 @@ import {
   XCircle,
 } from 'lucide-react';
 
-import { Button, ErrorState, LoadingState, Select, useConfirm } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Callout,
+  ErrorState,
+  LoadingState,
+  Select,
+  useConfirm,
+} from '@/components/ui';
+import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/useAuth';
 import { StatusChip } from '@/features/goods-slips/display';
 import { useStatusLabels } from '@/features/goods-slips/statusLabels';
@@ -61,8 +70,13 @@ export function UnboxingPage({ gsId, onBack, onOpenGs, onNext }: Props) {
   const step = statusLabel('UNBOXING');
 
   const back = (
-    <Button type="button" variant="ghost" onClick={onBack}>
-      <ArrowLeft size={16} aria-hidden="true" /> Back
+    <Button
+      type="button"
+      variant="ghost"
+      leftIcon={<ArrowLeft size={16} aria-hidden="true" />}
+      onClick={onBack}
+    >
+      Back
     </Button>
   );
 
@@ -117,10 +131,8 @@ export function UnboxingPage({ gsId, onBack, onOpenGs, onNext }: Props) {
     <div className="page unboxing">
       {back}
       <div className="unboxing__head">
-        <div style={{ minWidth: 0 }}>
-          <h1 className="page__title" style={{ wordBreak: 'break-all' }}>
-            {gs.gs_no}
-          </h1>
+        <div className="min-w-0">
+          <h1 className="page__title break-all">{gs.gs_no}</h1>
           <p className="page__subtitle unboxing__sub">
             <StatusChip status={gs.status} />
             <span>
@@ -134,16 +146,16 @@ export function UnboxingPage({ gsId, onBack, onOpenGs, onNext }: Props) {
       <ChecklistBar checklist={c} hasCartonDoc={hasCartonDoc} />
 
       {gs.missing_documentation ? (
-        <div className="banner" role="status" data-testid="no-party-documents">
+        <Callout tone="warning" className="mt-3" role="status" data-testid="no-party-documents">
           No documents from party were recorded at the gate; Accounts has been alerted. If a carton
           holds a document, add it below: that clears the tag.
-        </div>
+        </Callout>
       ) : gs.missing_documentation_cleared_at ? (
-        <div className="banner banner--success" role="status" data-testid="no-document-cleared">
+        <Callout tone="success" className="mt-3" role="status" data-testid="no-document-cleared">
           The gate recorded &ldquo;No Documents From Party&rdquo;; the document found in a carton
           cleared it ({formatDateTime(gs.missing_documentation_cleared_at)}). Removing that document
           brings the tag back.
-        </div>
+        </Callout>
       ) : null}
 
       {actionError ? (
@@ -155,7 +167,7 @@ export function UnboxingPage({ gsId, onBack, onOpenGs, onNext }: Props) {
 
       {gs.status === 'GATE_CREATED' ? (
         <section className="card unboxing__section">
-          <p style={{ marginTop: 0 }}>
+          <p className="mt-0 text-ink-800">
             Start when the cartons are on the table and the camera is ready. Record one continuous
             video per carton.
           </p>
@@ -165,11 +177,12 @@ export function UnboxingPage({ gsId, onBack, onOpenGs, onNext }: Props) {
               variant="primary"
               size="lg"
               isLoading={busy === 'start'}
+              leftIcon={<Play size={18} aria-hidden="true" />}
               onClick={() => {
                 void run('start');
               }}
             >
-              <Play size={18} aria-hidden="true" /> Start {step.toLowerCase()}
+              Start {step.toLowerCase()}
             </Button>
           ) : (
             <p className="page__subtitle">
@@ -180,9 +193,8 @@ export function UnboxingPage({ gsId, onBack, onOpenGs, onNext }: Props) {
       ) : null}
 
       {gs.status !== 'GATE_CREATED' && gs.status !== 'UNBOXING' ? (
-        <div className="banner banner--success" role="status" data-testid="unboxing-complete">
-          <CheckCircle2 size={18} aria-hidden="true" /> {step} complete — the GS is now{' '}
-          <strong>{statusLabel(gs.status)}</strong>.
+        <Callout tone="success" className="mt-3" role="status" data-testid="unboxing-complete">
+          {step} complete — the GS is now <strong>{statusLabel(gs.status)}</strong>.
           {completed !== null ? ` Accounts alerted (${String(completed)}).` : ''}{' '}
           <button
             type="button"
@@ -193,13 +205,18 @@ export function UnboxingPage({ gsId, onBack, onOpenGs, onNext }: Props) {
           >
             Open goods slip
           </button>
-        </div>
+        </Callout>
       ) : null}
 
       {uploads.active ? (
-        <div className="banner banner--warning" role="alert" data-testid="upload-warning">
+        <Callout
+          tone="warning"
+          className="mt-3 font-semibold"
+          role="alert"
+          data-testid="upload-warning"
+        >
           Upload in progress — keep this screen open and the phone awake until it finishes.
-        </div>
+        </Callout>
       ) : null}
 
       {gs.status !== 'GATE_CREATED' ? (
@@ -268,22 +285,16 @@ export function UnboxingPage({ gsId, onBack, onOpenGs, onNext }: Props) {
       {gs.status === 'UNBOXING' && canPerform ? (
         <div className="sticky-submit unboxing__complete">
           {!c.video_ok && c.boxes_missing_video.length > 0 ? (
-            <div
-              className="banner banner--warning"
-              style={{
-                width: '100%',
-                marginBottom: '0.75rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-              }}
+            <Callout
+              tone="warning"
+              className="w-full items-center"
+              icon={<Clock size={16} aria-hidden="true" />}
             >
-              <Clock size={16} aria-hidden="true" />
               <span>
                 <strong>Mandatory carton-wise videos:</strong> record an unboxing video for every
                 carton. Carton {c.boxes_missing_video.join(', ')} pending.
               </span>
-            </div>
+            </Callout>
           ) : null}
           <Button
             type="button"
@@ -292,11 +303,12 @@ export function UnboxingPage({ gsId, onBack, onOpenGs, onNext }: Props) {
             disabled={!c.ready || uploads.active}
             isLoading={busy === 'complete'}
             data-testid="unboxing-next"
+            rightIcon={<ArrowRight size={18} aria-hidden="true" />}
             onClick={() => {
               void run('complete');
             }}
           >
-            Next <ArrowRight size={18} aria-hidden="true" />
+            Next
           </Button>
           {!c.ready ? (
             <span className="page__subtitle" data-testid="missing-list">
@@ -375,9 +387,7 @@ function EvidenceSection({
       <h2 className="unboxing__h2">
         {icon} {title}
       </h2>
-      <p className="page__subtitle" style={{ marginTop: 0 }}>
-        {hint}
-      </p>
+      <p className="mb-5 mt-0 text-sm text-foreground-muted">{hint}</p>
       {children}
     </section>
   );
@@ -443,33 +453,16 @@ function VideoPicker({
 
   return (
     <div className="picker">
-      <div className="picker__box" style={{ width: '100%' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: '0.5rem',
-            flexWrap: 'wrap',
-            gap: '0.5rem',
-          }}
-        >
-          <label
-            className="form-label"
-            htmlFor="video-box-no"
-            style={{ margin: 0, fontWeight: 600 }}
-          >
-            Carton{' '}
-            <span style={{ color: 'var(--color-danger, #ef4444)' }}>* (one video per carton)</span>
+      <div className="w-full">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <label className="m-0 block text-sm font-semibold text-ink-700" htmlFor="video-box-no">
+            Carton <span className="text-danger-fg">* (one video per carton)</span>
           </label>
           <span
-            style={{
-              fontSize: '0.8125rem',
-              color:
-                recordedBoxSet.size >= totalBoxes
-                  ? 'var(--color-success, #16a34a)'
-                  : 'var(--color-muted, #64748b)',
-            }}
+            className={cn(
+              'text-[0.8125rem] tabular-nums',
+              recordedBoxSet.size >= totalBoxes ? 'text-success-fg' : 'text-foreground-muted',
+            )}
           >
             <strong>
               {recordedBoxSet.size} of {totalBoxes}
@@ -480,16 +473,7 @@ function VideoPicker({
 
         {/* Carton selector (AMD-03) */}
         <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '0.5rem',
-            marginBottom: '0.75rem',
-            padding: '0.625rem',
-            background: 'var(--color-bg-subtle, #f8fafc)',
-            border: '1px solid var(--color-border, #e2e8f0)',
-            borderRadius: '0.5rem',
-          }}
+          className="mb-3 flex flex-wrap gap-2 rounded-card border border-border bg-raised p-2.5"
           role="group"
           aria-label="Carton video coverage selector"
         >
@@ -504,43 +488,31 @@ function VideoPicker({
                 onClick={() => {
                   setBoxNo(String(num));
                 }}
-                style={{
-                  padding: '0.375rem 0.75rem',
-                  borderRadius: '0.375rem',
-                  fontSize: '0.8125rem',
-                  fontWeight: 500,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.375rem',
-                  border: isSelected
-                    ? '2px solid var(--color-primary, #0284c7)'
-                    : '1px solid var(--color-border, #cbd5e1)',
-                  background: isSelected
-                    ? 'var(--color-primary-light, #e0f2fe)'
+                className={cn(
+                  'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-control border px-3 py-1.5 text-[0.8125rem] font-medium transition-colors focus-visible:shadow-focus focus-visible:outline-none',
+                  isSelected
+                    ? 'border-2 border-brand-600 bg-brand-50 text-brand-700 shadow-xs'
                     : isRecorded
-                      ? '#f0fdf4'
-                      : '#ffffff',
-                  color: isSelected
-                    ? 'var(--color-primary-dark, #0369a1)'
-                    : isRecorded
-                      ? '#166534'
-                      : '#334155',
-                  boxShadow: isSelected ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                }}
+                      ? 'border-success-border bg-success-soft text-success-fg'
+                      : 'border-border-strong bg-surface text-ink-800 hover:bg-raised',
+                )}
               >
                 {isRecorded ? (
-                  <CheckCircle2 size={14} color="#16a34a" aria-hidden="true" />
+                  <CheckCircle2 size={14} className="text-success" aria-hidden="true" />
                 ) : (
-                  <Boxes size={14} color={isSelected ? '#0284c7' : '#94a3b8'} aria-hidden="true" />
+                  <Boxes
+                    size={14}
+                    className={isSelected ? 'text-brand-600' : 'text-foreground-muted'}
+                    aria-hidden="true"
+                  />
                 )}
                 <span>
                   Carton {num} of {totalBoxes}
                 </span>
                 {isRecorded ? (
-                  <span style={{ fontSize: '0.6875rem', opacity: 0.8 }}>(Done)</span>
+                  <span className="text-[0.6875rem] opacity-80">(Done)</span>
                 ) : (
-                  <span style={{ fontSize: '0.6875rem', color: '#dc2626' }}>(Pending)</span>
+                  <span className="text-[0.6875rem] text-danger-fg">(Pending)</span>
                 )}
               </button>
             );
@@ -568,13 +540,19 @@ function VideoPicker({
         <Button
           type="button"
           variant="primary"
+          leftIcon={<Video size={16} aria-hidden="true" />}
           onClick={() => recordRef.current?.click()}
           data-testid="record-video"
         >
-          <Video size={16} aria-hidden="true" /> Record video for carton {boxNo}
+          Record video for carton {boxNo}
         </Button>
-        <Button type="button" variant="outline" onClick={() => chooseRef.current?.click()}>
-          <FileUp size={16} aria-hidden="true" /> Choose file for carton {boxNo}
+        <Button
+          type="button"
+          variant="outline"
+          leftIcon={<FileUp size={16} aria-hidden="true" />}
+          onClick={() => chooseRef.current?.click()}
+        >
+          Choose file for carton {boxNo}
         </Button>
       </div>
 
@@ -631,7 +609,7 @@ function UploadList({ items, q }: { items: UploadItem[]; q: ReturnType<typeof us
             </div>
             <progress max={100} value={pct} aria-label={`Upload progress for ${i.fileName}`} />
             {i.error ? (
-              <p role="alert" className="form-control__error" style={{ margin: '0.25rem 0 0' }}>
+              <p role="alert" className="form-control__error">
                 {i.error}
                 {i.requestId ? ` (Request ID: ${i.requestId})` : ''}
               </p>
@@ -642,11 +620,12 @@ function UploadList({ items, q }: { items: UploadItem[]; q: ReturnType<typeof us
                   type="button"
                   size="sm"
                   variant="outline"
+                  leftIcon={<Pause size={14} aria-hidden="true" />}
                   onClick={() => {
                     q.pause(i.key);
                   }}
                 >
-                  <Pause size={14} aria-hidden="true" /> Pause
+                  Pause
                 </Button>
               ) : null}
               {i.phase === 'paused' || i.phase === 'error' ? (
@@ -654,19 +633,18 @@ function UploadList({ items, q }: { items: UploadItem[]; q: ReturnType<typeof us
                   type="button"
                   size="sm"
                   variant="outline"
+                  leftIcon={
+                    i.phase === 'paused' ? (
+                      <Play size={14} aria-hidden="true" />
+                    ) : (
+                      <RotateCcw size={14} aria-hidden="true" />
+                    )
+                  }
                   onClick={() => {
                     q.resume(i.key);
                   }}
                 >
-                  {i.phase === 'paused' ? (
-                    <>
-                      <Play size={14} aria-hidden="true" /> Resume
-                    </>
-                  ) : (
-                    <>
-                      <RotateCcw size={14} aria-hidden="true" /> Retry
-                    </>
-                  )}
+                  {i.phase === 'paused' ? 'Resume' : 'Retry'}
                 </Button>
               ) : null}
               {i.phase !== 'confirming' ? (
@@ -707,6 +685,7 @@ function DeleteButton({
         variant="ghost"
         isLoading={busy}
         aria-label="Delete file"
+        leftIcon={<Trash2 size={14} aria-hidden="true" />}
         onClick={() => {
           void (async () => {
             const ok = await confirm({
@@ -725,7 +704,7 @@ function DeleteButton({
           })();
         }}
       >
-        <Trash2 size={14} aria-hidden="true" /> Delete
+        Delete
       </Button>
       {error ? (
         <span role="alert" className="form-control__error">
@@ -778,12 +757,12 @@ function DocumentPhoto({
     <article className="doc-photo" data-testid="doc-photo-card">
       <AttachmentThumb attachment={attachment} alt={`Document photo ${String(index)}`} />
       <div className="doc-photo__body">
-        <p style={{ margin: 0, fontWeight: 600 }}>
+        <p className="m-0 font-semibold text-ink-900">
           Photo {index}{' '}
           {document ? (
-            <span className="badge badge--success">{document.classification_label}</span>
+            <Badge variant="success">{document.classification_label}</Badge>
           ) : (
-            <span className="badge">Not classified</span>
+            <Badge>Not classified</Badge>
           )}
         </p>
         {summary.length > 0 ? (
@@ -840,9 +819,9 @@ function ExceptionHistory({ state }: { state: UnboxingState }) {
                 · {e.requested_by_name ?? '—'} · {formatDateTime(e.requested_at)}
               </span>
             </div>
-            <p style={{ margin: 0 }}>“{e.remark}”</p>
+            <p className="m-0 text-ink-800">“{e.remark}”</p>
             {e.decided_by_name ? (
-              <p className="page__subtitle" style={{ margin: 0 }}>
+              <p className="m-0 text-sm text-foreground-muted">
                 {e.decided_by_name}
                 {e.decision_remarks ? `: ${e.decision_remarks}` : ''}
               </p>

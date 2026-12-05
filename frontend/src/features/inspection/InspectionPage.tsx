@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
-import { Button, ErrorState, LoadingState } from '@/components/ui';
+import { Badge, Button, ErrorState, LoadingState } from '@/components/ui';
+import { PageHeader } from '@/components/erp';
 import { StatusChip } from '@/features/goods-slips/display';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { InspectionSummary } from './InspectionSummary';
@@ -40,14 +41,20 @@ export const InspectionPage: React.FC<InspectionPageProps> = ({ gsId, onBack }) 
   };
 
   const back = (
-    <Button type="button" variant="ghost" onClick={onBack}>
-      <ArrowLeft size={16} aria-hidden="true" /> Goods slip
+    <Button
+      type="button"
+      variant="ghost"
+      onClick={onBack}
+      leftIcon={<ArrowLeft size={16} aria-hidden="true" />}
+      className="self-start"
+    >
+      Goods slip
     </Button>
   );
 
   if (query.loading && !data) {
     return (
-      <div className="page">
+      <div className="page flex flex-col gap-3">
         {back}
         <LoadingState />
       </div>
@@ -56,7 +63,7 @@ export const InspectionPage: React.FC<InspectionPageProps> = ({ gsId, onBack }) 
 
   if (query.error && !data) {
     return (
-      <div className="page">
+      <div className="page flex flex-col gap-3">
         {back}
         <ErrorState error={query.error} onRetry={query.reload} />
       </div>
@@ -74,57 +81,30 @@ export const InspectionPage: React.FC<InspectionPageProps> = ({ gsId, onBack }) 
     totals.lines_finalised < totals.lines_count;
 
   return (
-    <div className="page" style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Button type="button" variant="ghost" onClick={onBack}>
-          <ArrowLeft size={16} aria-hidden="true" /> Goods slip {data.gs_no}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            query.reload();
-          }}
-        >
-          <RefreshCw size={14} aria-hidden="true" /> Refresh
-        </Button>
-      </div>
-
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div>
-          <h1 className="page__title" style={{ margin: 0 }}>
-            Visual Inspection & Extraction Reconciliation
-          </h1>
-          <div
-            style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.25rem' }}
+    <div className="page flex flex-col gap-5">
+      <PageHeader
+        title="Visual Inspection & Extraction Reconciliation"
+        back={{ label: `Goods slip ${data.gs_no}`, onClick: onBack }}
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            leftIcon={<RefreshCw size={14} aria-hidden="true" />}
+            onClick={() => {
+              query.reload();
+            }}
           >
-            <span style={{ fontWeight: 700, fontSize: '1.1rem' }}>{data.gs_no}</span>
+            Refresh
+          </Button>
+        }
+        meta={
+          <>
+            <span className="font-mono text-body font-bold text-ink-950">{data.gs_no}</span>
             <StatusChip status={data.status} />
-            {data.category_code && (
-              <span
-                style={{
-                  fontWeight: 600,
-                  fontSize: '0.75rem',
-                  backgroundColor: '#e0f2fe',
-                  color: '#0369a1',
-                  padding: '2px 8px',
-                  borderRadius: '12px',
-                }}
-              >
-                Category: {data.category_code}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
+            {data.category_code && <Badge variant="info">Category: {data.category_code}</Badge>}
+          </>
+        }
+      />
 
       {has_hazard && (
         <HazardBanner
@@ -141,7 +121,7 @@ export const InspectionPage: React.FC<InspectionPageProps> = ({ gsId, onBack }) 
         onFinaliseAll={handleFinaliseAll}
       />
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      <div className="flex flex-col gap-5">
         {lines.map((line) => (
           <InspectionLineCard
             key={`${line.gs_item_id}-${line.inspection_status}-${String(line.inspected_at)}`}

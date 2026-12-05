@@ -16,7 +16,14 @@ import {
   type ProductLookup,
 } from './api';
 
-/** Big touch-friendly number stepper (≥ 48px targets) for counting on a phone. */
+const STEP_BTN =
+  'inline-flex min-h-14 cursor-pointer items-center justify-center rounded-control border border-border-strong bg-surface text-ink-800 shadow-xs transition-colors hover:bg-raised active:bg-sunken focus-visible:shadow-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40';
+
+/** Big touch-friendly number stepper (56 px targets) for counting on a phone.
+ *
+ * Kept local instead of the kit `QtyStepper` (DEC-79 wave 5.2): callers and tests rely on the
+ * input `id` (`#line-new-…`, `input[id$="-received"]`), the visible `<label htmlFor>` and an
+ * unbounded maximum; the kit stepper has no id / visible label and requires `max`. */
 export function QtyStepper({
   id,
   label,
@@ -31,14 +38,14 @@ export function QtyStepper({
   disabled?: boolean;
 }) {
   return (
-    <div className="qty-stepper">
-      <label htmlFor={id} className="qty-stepper__label">
+    <div className="qty-stepper min-w-0">
+      <label htmlFor={id} className="mb-1 block font-semibold text-ink-800">
         {label}
       </label>
-      <div className="qty-stepper__row">
+      <div className="grid grid-cols-[56px_minmax(0,1fr)_56px] gap-1.5">
         <button
           type="button"
-          className="qty-stepper__btn"
+          className={STEP_BTN}
           aria-label={`Decrease ${label}`}
           disabled={disabled || value <= 0}
           onClick={() => {
@@ -49,7 +56,7 @@ export function QtyStepper({
         </button>
         <input
           id={id}
-          className="qty-stepper__input"
+          className="min-h-14 w-full min-w-0 rounded-input border border-border-strong bg-surface text-center font-mono text-2xl font-bold tabular-nums text-ink-950 focus:border-brand-600 focus:shadow-focus focus:outline-none disabled:opacity-60"
           type="number"
           inputMode="numeric"
           min={0}
@@ -62,7 +69,7 @@ export function QtyStepper({
         />
         <button
           type="button"
-          className="qty-stepper__btn"
+          className={STEP_BTN}
           aria-label={`Increase ${label}`}
           disabled={disabled}
           onClick={() => {
@@ -89,7 +96,7 @@ export function QtyBadges({ documented, received }: { documented: number; receiv
     return <Badge variant="success">Matches document</Badge>;
   }
   return (
-    <span style={{ display: 'inline-flex', gap: '0.375rem', flexWrap: 'wrap' }}>
+    <span className="inline-flex flex-wrap gap-1.5">
       {short > 0 ? <Badge variant="warning">Short {short}</Badge> : null}
       {excess > 0 ? <Badge variant="info">Excess {excess}</Badge> : null}
     </span>
@@ -102,7 +109,7 @@ export function ItemLineCard({ item, actions }: { item: ItemLine; actions?: Reac
     <li className="item-line" data-testid="item-line">
       <div className="item-line__head">
         <span className="item-line__no">#{item.line_no}</span>
-        <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="min-w-0 flex-1">
           <div className="item-line__name">{item.product_name ?? item.product_code}</div>
           <div className="item-line__meta">
             {item.category_name ?? item.category_code}
@@ -414,7 +421,7 @@ export function LineEditor({
           onChange={setReceived}
         />
       </div>
-      <div aria-live="polite" style={{ margin: '0.5rem 0' }}>
+      <div aria-live="polite" className="my-2">
         <QtyBadges documented={documented} received={received} />
       </div>
       {productId && withSplit ? (
@@ -435,7 +442,7 @@ export function LineEditor({
               </Button>
             </div>
           ) : fields === null ? (
-            <p className="page__subtitle">Loading condition fields…</p>
+            <p className="mb-5 mt-0 text-sm text-foreground-muted">Loading condition fields…</p>
           ) : noBuckets ? (
             <p role="alert" className="form-control__error">
               No condition buckets are configured for this product. Ask an admin to enable them in
@@ -459,7 +466,7 @@ export function LineEditor({
                   />
                 ))}
               </div>
-              <div aria-live="polite" style={{ margin: '0.5rem 0' }}>
+              <div aria-live="polite" className="my-2">
                 <Badge
                   variant={splitTotal === received ? 'success' : 'danger'}
                   data-testid="split-total"
@@ -574,7 +581,7 @@ export function DocumentPanel({
         </button>
       </div>
       {documents.length === 0 ? (
-        <p className="page__subtitle">No document photos on this GS.</p>
+        <p className="mb-5 mt-0 text-sm text-foreground-muted">No document photos on this GS.</p>
       ) : (
         <div className="doc-panel__list">
           {documents.map((d, i) => (

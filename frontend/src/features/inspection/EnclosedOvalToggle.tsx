@@ -1,5 +1,6 @@
 import React from 'react';
 import { Lock, Unlock } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface EnclosedOvalToggleProps {
   /** Unique per line card so the label binds to its own checkbox. */
@@ -17,36 +18,30 @@ export const EnclosedOvalToggle: React.FC<EnclosedOvalToggleProps> = ({
 }) => {
   return (
     <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0.75rem 1rem',
-        borderRadius: '6px',
-        backgroundColor: confirmed ? '#f0fdf4' : '#fffbeb',
-        border: `1px solid ${confirmed ? '#86efac' : '#fcd34d'}`,
-        transition: 'all 0.2s ease',
-      }}
+      className={cn(
+        'flex items-center justify-between gap-3 rounded-card border px-4 py-3 transition-colors',
+        confirmed
+          ? 'border-success-border bg-success-soft text-success-fg'
+          : 'border-warning-border bg-warning-soft text-warning-fg',
+      )}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+      <div className="flex min-w-0 items-center gap-3">
         {confirmed ? (
-          <Unlock size={20} color="#16a34a" aria-hidden="true" />
+          <Unlock size={20} className="shrink-0 text-success" aria-hidden="true" />
         ) : (
-          <Lock size={20} color="#d97706" aria-hidden="true" />
+          <Lock size={20} className="shrink-0 text-warning" aria-hidden="true" />
         )}
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
+        <div className="flex min-w-0 flex-col">
           <label
             htmlFor={`${idPrefix}-eo-full-opening`}
-            style={{
-              fontWeight: 600,
-              fontSize: '0.875rem',
-              color: confirmed ? '#166534' : '#92400e',
-              cursor: disabled ? 'not-allowed' : 'pointer',
-            }}
+            className={cn(
+              'text-sm font-semibold',
+              disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+            )}
           >
             Enclosed Oval Protocol: Full Opening Confirmation
           </label>
-          <span style={{ fontSize: '0.75rem', color: confirmed ? '#15803d' : '#b45309' }}>
+          <span className="text-xs">
             {confirmed
               ? 'Complete unboxing and visual verification confirmed. Condition grading unlocked.'
               : 'Protocol requirement: You must confirm full opening of the enclosed oval thermometer casing before grading.'}
@@ -54,7 +49,8 @@ export const EnclosedOvalToggle: React.FC<EnclosedOvalToggleProps> = ({
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center' }}>
+      {/* 44 px touch target around the native checkbox (label also toggles it). */}
+      <div className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center">
         <input
           id={`${idPrefix}-eo-full-opening`}
           type="checkbox"
@@ -63,12 +59,10 @@ export const EnclosedOvalToggle: React.FC<EnclosedOvalToggleProps> = ({
           onChange={(e) => {
             onChange(e.target.checked);
           }}
-          style={{
-            width: '18px',
-            height: '18px',
-            cursor: disabled ? 'not-allowed' : 'pointer',
-            accentColor: 'var(--color-primary, #2a47f0)',
-          }}
+          className={cn(
+            'h-5 w-5 accent-brand-600',
+            disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+          )}
           aria-label="Confirm Enclosed Oval full opening"
         />
       </div>

@@ -121,9 +121,9 @@ export function CsrDecisionCard({
 
   return (
     <article className="card approval-card" data-testid="csr-card">
-      <div className="approval-card__head" style={{ justifyContent: 'space-between' }}>
-        <div style={{ minWidth: 0 }}>
-          <p style={{ margin: 0, fontWeight: 700, wordBreak: 'break-all' }}>
+      <div className="approval-card__head justify-between">
+        <div className="min-w-0">
+          <p className="m-0 break-all font-bold text-ink-950">
             {onOpenGs ? (
               <button
                 type="button"
@@ -139,12 +139,12 @@ export function CsrDecisionCard({
             )}
           </p>
           {goodsSlip.party_name ? (
-            <p className="page__subtitle" style={{ margin: 0 }}>
+            <p className="m-0 text-sm text-foreground-muted">
               {goodsSlip.party_name}
               {goodsSlip.station_name ? ` · ${goodsSlip.station_name}` : ''}
             </p>
           ) : null}
-          <p style={{ margin: '0.25rem 0 0', fontSize: '0.8125rem', color: 'var(--color-muted)' }}>
+          <p className="mb-0 mt-1 text-[0.8125rem] text-foreground-muted">
             {categorizedBy ?? ''}
             {goodsSlip.categorized_at ? ` · ${formatDateTime(goodsSlip.categorized_at)}` : ''}
           </p>
@@ -178,11 +178,12 @@ export function CsrDecisionCard({
             isLoading={busy === REJECT}
             disabled={busy !== null || remarks.trim().length === 0}
             title={reject.rule_text ?? undefined}
+            leftIcon={<X size={16} aria-hidden="true" />}
             onClick={() => {
               void decide(REJECT);
             }}
           >
-            <X size={16} aria-hidden="true" /> {reject.label}
+            {reject.label}
           </Button>
         ) : null}
         {approve ? (
@@ -192,11 +193,12 @@ export function CsrDecisionCard({
             isLoading={busy === APPROVE}
             disabled={busy !== null}
             title={approve.rule_text ?? undefined}
+            leftIcon={<Check size={16} aria-hidden="true" />}
             onClick={() => {
               void decide(APPROVE);
             }}
           >
-            <Check size={16} aria-hidden="true" /> {approve.label}
+            {approve.label}
           </Button>
         ) : null}
       </div>
@@ -247,7 +249,7 @@ export function CorrectionDecisionCard({
 
   return (
     <article className="card approval-card" data-testid="correction-card">
-      <p style={{ margin: 0, fontWeight: 700, wordBreak: 'break-all' }}>
+      <p className="m-0 break-all font-bold text-ink-950">
         {onOpenGs ? (
           <button
             type="button"
@@ -263,12 +265,12 @@ export function CorrectionDecisionCard({
         )}{' '}
         · line {correction.line_no} {correction.product_name ?? ''}
       </p>
-      <p style={{ margin: '0.5rem 0' }}>
+      <p className="my-2 text-ink-800">
         As per document {correction.old_documented_qty} → {correction.new_documented_qty} ·
         Physically received {correction.old_received_qty} → {correction.new_received_qty}
       </p>
-      <p style={{ margin: '0 0 0.5rem', whiteSpace: 'pre-wrap' }}>“{correction.reason}”</p>
-      <p style={{ margin: '0 0 0.5rem', fontSize: '0.8125rem', color: 'var(--color-muted)' }}>
+      <p className="mb-2 mt-0 whitespace-pre-wrap text-ink-800">“{correction.reason}”</p>
+      <p className="mb-2 mt-0 text-[0.8125rem] text-foreground-muted">
         {correction.requested_by_name ?? ''} · {formatDateTime(correction.requested_at)}
       </p>
       <label className="form-label" htmlFor={`corr-remarks-${correction.id}`}>
@@ -294,22 +296,24 @@ export function CorrectionDecisionCard({
           variant="danger"
           isLoading={busy === 'REJECT'}
           disabled={busy !== null || remarks.trim().length === 0}
+          leftIcon={<X size={16} aria-hidden="true" />}
           onClick={() => {
             void decide('REJECT');
           }}
         >
-          <X size={16} aria-hidden="true" /> Reject correction
+          Reject correction
         </Button>
         <Button
           type="button"
           variant="primary"
           isLoading={busy === 'APPROVE'}
           disabled={busy !== null}
+          leftIcon={<Check size={16} aria-hidden="true" />}
           onClick={() => {
             void decide('APPROVE');
           }}
         >
-          <Check size={16} aria-hidden="true" /> Approve correction
+          Approve correction
         </Button>
       </div>
     </article>

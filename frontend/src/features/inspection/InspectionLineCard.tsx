@@ -1,6 +1,16 @@
 import React, { useState } from 'react';
-import { Save, CheckCircle2, RotateCcw, AlertTriangle, ShieldAlert } from 'lucide-react';
-import { Button } from '@/components/ui';
+import {
+  Save,
+  CheckCircle2,
+  RotateCcw,
+  AlertTriangle,
+  ShieldAlert,
+  Minus,
+  Plus,
+} from 'lucide-react';
+import { Badge, Button, Card, ErrorState, Textarea } from '@/components/ui';
+import { toApiError, type ApiError } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
 import { QuantityReconciliationMeter } from './QuantityReconciliationMeter';
 import { HazardBanner } from './HazardBanner';
 import { EnclosedOvalToggle } from './EnclosedOvalToggle';
@@ -69,6 +79,13 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
   const [reopenOpen, setReopenOpen] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // CLAUDE.md j: failed save / finalise / reopen calls are shown with their request id.
+  const [actionError, setActionError] = useState<ApiError | null>(null);
+
+  const reportActionError = (action: string, err: unknown) => {
+    console.error(`Inspection line ${String(line.line_no)}: ${action} failed`, err);
+    setActionError(toApiError(err));
+  };
 
   // Calculate graded pieces (excluding DMT_SHORT_QTY / SHORT_QTY behavior)
   let totalGraded = 0;
@@ -159,8 +176,11 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
 
   const handleSave = async () => {
     setSubmitting(true);
+    setActionError(null);
     try {
       await onSaveDraft(line.gs_item_id, buildPayload());
+    } catch (err) {
+      reportActionError('save draft', err);
     } finally {
       setSubmitting(false);
     }
@@ -168,10 +188,13 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
 
   const handleFinalise = async () => {
     setSubmitting(true);
+    setActionError(null);
     try {
       // Save draft first then finalise
       await onSaveDraft(line.gs_item_id, buildPayload());
       await onFinaliseLine(line.gs_item_id);
+    } catch (err) {
+      reportActionError('finalise line', err);
     } finally {
       setSubmitting(false);
     }
@@ -180,144 +203,73 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
   const handleConfirmReopen = async () => {
     if (!reopenReason.trim()) return;
     setSubmitting(true);
+    setActionError(null);
     try {
       await onReopenLine(line.gs_item_id, reopenReason.trim());
       setReopenOpen(false);
       setReopenReason('');
+    } catch (err) {
+      reportActionError('reopen line', err);
     } finally {
       setSubmitting(false);
     }
   };
 
+  const accent = isFinal
+    ? 'border-l-success'
+    : hasMercuryHazard
+      ? 'border-l-danger'
+      : 'border-l-brand-600';
+
   return (
-    <div
-      className="card"
+    <Card
+      as="div"
       data-testid="inspection-line"
       data-line-no={line.line_no}
-      style={{
-        padding: '1.25rem',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '1rem',
-        borderLeft: isFinal
-          ? '4px solid var(--color-success, #16a34a)'
-          : hasMercuryHazard
-            ? '4px solid #ef4444'
-            : '4px solid var(--color-primary, #2a47f0)',
-      }}
+      className={cn('flex flex-col gap-4 border-l-4 p-4 sm:p-5', accent)}
     >
       {/* Line Header */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: '0.75rem',
-        }}
-      >
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <span
-              style={{
-                fontWeight: 700,
-                fontSize: '0.85rem',
-                backgroundColor: 'var(--color-bg-secondary, #e2e8f0)',
-                padding: '2px 8px',
-                borderRadius: '4px',
-              }}
-            >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-xs bg-sunken px-2 py-0.5 text-sm font-bold text-ink-900">
               Line {line.line_no}
             </span>
-            <span
-              style={{
-                fontWeight: 700,
-                fontSize: '0.75rem',
-                backgroundColor: '#e0f2fe',
-                color: '#0369a1',
-                padding: '2px 8px',
-                borderRadius: '12px',
-                border: '1px solid #bae6fd',
-              }}
-            >
-              {line.category_code}
-            </span>
-            <span style={{ fontWeight: 700, fontSize: '1rem' }}>
+            <Badge variant="info">{line.category_code}</Badge>
+            <span className="break-words font-display text-body font-bold text-ink-950">
               {line.product_code} — {line.product_name}
             </span>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              gap: '1rem',
-              marginTop: '0.25rem',
-              fontSize: '0.85rem',
-              color: 'var(--color-muted, #64748b)',
-            }}
-          >
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-foreground-muted">
             <span>
-              Documented: <strong>{line.documented_qty}</strong>
+              Documented: <strong className="text-ink-900">{line.documented_qty}</strong>
             </span>
             <span>
-              Received: <strong>{line.received_qty}</strong>
+              Received: <strong className="text-ink-900">{line.received_qty}</strong>
             </span>
             {line.short_qty > 0 && (
-              <span style={{ color: '#d97706', fontWeight: 600 }}>Short: {line.short_qty}</span>
+              <span className="font-semibold text-warning-fg">Short: {line.short_qty}</span>
             )}
             {line.excess_qty > 0 && (
-              <span style={{ color: '#2a47f0', fontWeight: 600 }}>Excess: +{line.excess_qty}</span>
+              <span className="font-semibold text-brand-700">Excess: +{line.excess_qty}</span>
             )}
           </div>
         </div>
 
         {/* Status Chip */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <div className="flex items-center gap-2">
           {isFinal ? (
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                padding: '3px 10px',
-                borderRadius: '16px',
-                backgroundColor: '#dcfce7',
-                color: '#15803d',
-                fontWeight: 700,
-                fontSize: '0.8rem',
-              }}
-            >
+            <Badge variant="success">
               <CheckCircle2 size={14} aria-hidden="true" /> Finalised
-            </span>
+            </Badge>
           ) : (
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                padding: '3px 10px',
-                borderRadius: '16px',
-                backgroundColor: '#fef3c7',
-                color: '#b45309',
-                fontWeight: 700,
-                fontSize: '0.8rem',
-              }}
-            >
-              {line.inspection_status || 'Draft'}
-            </span>
+            <Badge variant="warning">{line.inspection_status || 'Draft'}</Badge>
           )}
           {line.reopened_at && (
-            <span
-              style={{
-                padding: '3px 8px',
-                borderRadius: '16px',
-                backgroundColor: '#f1f5f9',
-                color: '#475569',
-                fontSize: '0.75rem',
-              }}
-              title={line.reopen_reason || 'Reopened by RM'}
-            >
+            <Badge variant="neutral" title={line.reopen_reason || 'Reopened by RM'}>
               Reopened
-            </span>
+            </Badge>
           )}
         </div>
       </div>
@@ -336,8 +288,8 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
       )}
 
       {/* Condition allocations grid */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#334155' }}>
+      <div className="flex flex-col gap-2">
+        <div className="text-sm font-semibold text-ink-800">
           Product Condition Grading (
           {line.category_code === 'DMT'
             ? '8 Conditions'
@@ -347,13 +299,7 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
           ):
         </div>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: '0.75rem',
-          }}
-        >
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17.5rem),1fr))] gap-3">
           {line.condition_options.map((opt) => {
             const isShortDiscrepancy =
               opt.code === 'DMT_SHORT_QTY' || opt.system_behavior === 'SHORT_QTY';
@@ -367,62 +313,58 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
             return (
               <div
                 key={opt.code}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '0.625rem 0.875rem',
-                  borderRadius: '6px',
-                  backgroundColor: isHazard
-                    ? '#fff1f2'
+                className={cn(
+                  'flex flex-wrap items-center justify-between gap-2 rounded-card border px-3.5 py-2.5',
+                  isHazard
+                    ? 'border-danger-border bg-danger-soft'
                     : isShortDiscrepancy
-                      ? '#f8fafc'
-                      : '#ffffff',
-                  border: isHazard
-                    ? '1px solid #fecdd3'
-                    : isShortDiscrepancy
-                      ? '1px dashed #cbd5e1'
-                      : '1px solid #e2e8f0',
-                  opacity: isLocked ? 0.6 : 1,
-                }}
+                      ? 'border-dashed border-border-strong bg-raised'
+                      : 'border-border bg-surface',
+                  isLocked && 'opacity-60',
+                )}
               >
-                <div style={{ display: 'flex', flexDirection: 'column', maxWidth: '65%' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>{opt.label}</span>
-                    {isHazard && <ShieldAlert size={14} color="#e11d48" aria-hidden="true" />}
+                <div className="flex min-w-0 flex-1 basis-32 flex-col">
+                  <div className="flex items-center gap-1.5">
+                    <span className="break-words text-sm font-semibold text-ink-900">
+                      {opt.label}
+                    </span>
+                    {isHazard && (
+                      <ShieldAlert size={14} className="shrink-0 text-danger" aria-hidden="true" />
+                    )}
                   </div>
                   {opt.rule_text && (
-                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>{opt.rule_text}</span>
+                    <span className="text-xs text-foreground-muted">{opt.rule_text}</span>
                   )}
                   {opt.allowed_status !== 'YES' && (
                     <span
-                      style={{
-                        fontSize: '0.7rem',
-                        fontWeight: 600,
-                        color: opt.allowed_status === 'NO' ? '#dc2626' : '#d97706',
-                      }}
+                      className={cn(
+                        'text-xs font-semibold',
+                        opt.allowed_status === 'NO' ? 'text-danger-fg' : 'text-warning-fg',
+                      )}
                     >
                       {opt.allowed_status === 'NO' ? 'Not Allowed (Segregated)' : 'Conditional'}
                     </span>
                   )}
                 </div>
 
-                {/* Stepper */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                {/* Stepper kept hand-built: its accessible names ("Decrease X" / "X quantity" /
+                    "Increase X") and its unbounded + / typed input differ from the kit QtyStepper. */}
+                <div className="flex shrink-0 items-center gap-1.5">
                   <Button
                     type="button"
                     variant="outline"
+                    className="btn--icon"
                     disabled={isFinal || !canInspect || isLocked || currentQty <= 0}
                     onClick={() => {
                       handleStepQty(opt, currentQty - 1);
                     }}
                     aria-label={`Decrease ${opt.label}`}
-                    style={{ padding: '2px 8px', minWidth: '44px', height: '44px' }}
                   >
-                    -
+                    <Minus size={16} aria-hidden="true" />
                   </Button>
                   <input
                     type="number"
+                    inputMode="numeric"
                     min={0}
                     value={currentQty}
                     aria-label={`${opt.label} quantity`}
@@ -430,28 +372,19 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
                     onChange={(e) => {
                       handleStepQty(opt, Math.max(0, parseInt(e.target.value, 10) || 0));
                     }}
-                    style={{
-                      width: '48px',
-                      height: '44px',
-                      textAlign: 'center',
-                      padding: '2px 4px',
-                      fontSize: '0.85rem',
-                      fontWeight: 600,
-                      borderRadius: '4px',
-                      border: '1px solid #cbd5e1',
-                    }}
+                    className="h-11 w-14 rounded-control border border-border-strong bg-surface px-1 text-center font-mono text-sm font-semibold tabular-nums text-ink-950 outline-none transition-shadow focus:border-brand-600 focus:shadow-focus disabled:cursor-not-allowed disabled:bg-sunken"
                   />
                   <Button
                     type="button"
                     variant="outline"
+                    className="btn--icon"
                     disabled={isFinal || !canInspect || isLocked}
                     onClick={() => {
                       handleStepQty(opt, currentQty + 1);
                     }}
                     aria-label={`Increase ${opt.label}`}
-                    style={{ padding: '2px 8px', minWidth: '44px', height: '44px' }}
                   >
-                    +
+                    <Plus size={16} aria-hidden="true" />
                   </Button>
                 </div>
               </div>
@@ -483,65 +416,49 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
 
       {/* Rejections list (if finalised and rejections were recorded) */}
       {line.rejections.length > 0 && (
-        <div
-          style={{
-            padding: '0.75rem 1rem',
-            borderRadius: '6px',
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            fontSize: '0.85rem',
-          }}
-        >
-          <div style={{ fontWeight: 700, color: '#991b1b', marginBottom: '0.25rem' }}>
-            Rejections & Segregated Lots Recorded:
-          </div>
-          <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+        <div className="rounded-card border border-danger-border bg-danger-soft px-4 py-3 text-sm text-danger-fg">
+          <div className="mb-1 font-bold">Rejections & Segregated Lots Recorded:</div>
+          <ul className="m-0 pl-5">
             {line.rejections.map((rej) => (
-              <li key={rej.id}>
+              <li key={rej.id} className="break-words">
                 <strong>{rej.qty} pcs</strong> — {rej.condition_code} &rarr;{' '}
-                <span style={{ fontWeight: 600 }}>{rej.disposition}</span>{' '}
-                {rej.hazard && (
-                  <span style={{ color: '#dc2626', fontWeight: 700 }}>(MERCURY HAZARD)</span>
-                )}
+                <span className="font-semibold">{rej.disposition}</span>{' '}
+                {rej.hazard && <span className="font-bold text-danger">(MERCURY HAZARD)</span>}
               </li>
             ))}
           </ul>
         </div>
       )}
 
+      {actionError && !reopenOpen && (
+        <ErrorState error={actionError} title="Inspection action failed" />
+      )}
+
       {/* Action Footer */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '0.5rem',
-          paddingTop: '0.5rem',
-          borderTop: '1px solid #e2e8f0',
-        }}
-      >
-        <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <div className="text-xs text-foreground-muted">
           {line.inspected_by_name && <span>Inspected by {line.inspected_by_name}</span>}
         </div>
 
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+        <div className="flex flex-wrap items-center gap-2">
           {!isFinal && canInspect && (
             <>
               <Button
                 type="button"
                 variant="outline"
                 disabled={submitting}
+                leftIcon={<Save size={16} aria-hidden="true" />}
                 onClick={() => {
                   void handleSave();
                 }}
               >
-                <Save size={16} aria-hidden="true" /> Save Draft
+                Save Draft
               </Button>
               <Button
                 type="button"
                 variant="primary"
                 disabled={submitting || !canFinaliseLineAction}
+                leftIcon={<CheckCircle2 size={16} aria-hidden="true" />}
                 onClick={() => {
                   void handleFinalise();
                 }}
@@ -553,7 +470,7 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
                       : undefined
                 }
               >
-                <CheckCircle2 size={16} aria-hidden="true" /> Finalise Line
+                Finalise Line
               </Button>
             </>
           )}
@@ -563,11 +480,12 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
               type="button"
               variant="outline"
               disabled={submitting}
+              leftIcon={<RotateCcw size={16} aria-hidden="true" />}
               onClick={() => {
                 setReopenOpen(true);
               }}
             >
-              <RotateCcw size={16} aria-hidden="true" /> Reopen Inspection
+              Reopen Inspection
             </Button>
           )}
         </div>
@@ -588,43 +506,26 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
         }}
       />
 
-      {/* Reopen Inspection Modal */}
+      {/* Reopen Inspection Modal: kept hand-built (same h3, no Escape / backdrop close as before). */}
       {reopenOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="reopen-title"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-            padding: '1rem',
-          }}
+          className="fixed inset-0 z-[1000] flex items-center justify-center bg-ink-950/55 p-4"
         >
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '8px',
-              maxWidth: '460px',
-              width: '100%',
-              padding: '1.5rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1rem',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <AlertTriangle size={22} color="#d97706" aria-hidden="true" />
-              <h3 id="reopen-title" style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700 }}>
+          <div className="flex max-h-[90dvh] w-full max-w-[460px] flex-col gap-4 overflow-y-auto rounded-dialog border border-border bg-surface p-6 shadow-elev-md">
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={22} className="shrink-0 text-warning" aria-hidden="true" />
+              <h3
+                id="reopen-title"
+                className="m-0 font-display text-lg font-bold leading-snug text-ink-950"
+              >
                 Reopen Inspection for Line {line.line_no}
               </h3>
             </div>
 
-            <p style={{ margin: 0, fontSize: '0.85rem', color: '#4b5563', lineHeight: 1.4 }}>
+            <p className="m-0 text-sm leading-snug text-ink-700">
               Reopening this line will cancel its finalised status, reverse segregated stock
               movements with compensating ledger entries, and reopen the inspection task for the
               verifier.
@@ -633,16 +534,11 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
             <div>
               <label
                 htmlFor="reopen-reason-input"
-                style={{
-                  display: 'block',
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                  marginBottom: '0.25rem',
-                }}
+                className="mb-1 block text-xs font-semibold text-ink-800"
               >
                 Reopen Reason (Mandatory):
               </label>
-              <textarea
+              <Textarea
                 id="reopen-reason-input"
                 rows={3}
                 value={reopenReason}
@@ -650,17 +546,12 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
                   setReopenReason(e.target.value);
                 }}
                 placeholder="Reason for reopening inspection..."
-                style={{
-                  width: '100%',
-                  padding: '0.5rem',
-                  fontSize: '0.85rem',
-                  borderRadius: '4px',
-                  border: '1px solid #cbd5e1',
-                }}
               />
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+            {actionError && <ErrorState error={actionError} title="Could not reopen the line" />}
+
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button
                 type="button"
                 variant="outline"
@@ -684,6 +575,6 @@ export const InspectionLineCard: React.FC<InspectionLineCardProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </Card>
   );
 };

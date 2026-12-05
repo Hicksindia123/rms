@@ -66,6 +66,12 @@ const ENFORCED = {
   "features/goods-slips": 0,
   "features/notifications": 0,
   "features/search": 0,
+  // wave 5.2 — GS processing
+  "features/unboxing": 0,
+  "features/itemization": 0,
+  "features/inspection": 0,
+  "features/closure": 0,
+  "features/pendency": 0,
 };
 
 function walk(dir, out = []) {

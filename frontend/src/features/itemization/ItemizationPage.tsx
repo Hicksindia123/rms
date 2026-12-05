@@ -1,12 +1,13 @@
 import { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, FileText, Lock, Pencil, Plus, Trash2 } from 'lucide-react';
 
-import { Badge, Button, ErrorState, LoadingState, Modal, Textarea } from '@/components/ui';
+import { Badge, Button, Callout, ErrorState, LoadingState, Modal, Textarea } from '@/components/ui';
 import { StatusChip } from '@/features/goods-slips/display';
 import { useStatusLabels } from '@/features/goods-slips/statusLabels';
 import { formatDateTime, humanize } from '@/features/goods-slips/format';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError, type ApiError } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
 
 import {
   itemizationApi,
@@ -71,8 +72,13 @@ export function ItemizationPage({ gsId, onBack, onOpenSlip }: Props) {
   const title = `${statusLabel('ITEMIZATION')} & ${statusLabel('CATEGORISATION')}`;
 
   const back = (
-    <Button type="button" variant="ghost" onClick={onBack}>
-      <ArrowLeft size={16} aria-hidden="true" /> Back
+    <Button
+      type="button"
+      variant="ghost"
+      leftIcon={<ArrowLeft size={16} aria-hidden="true" />}
+      onClick={onBack}
+    >
+      Back
     </Button>
   );
 
@@ -103,10 +109,8 @@ export function ItemizationPage({ gsId, onBack, onOpenSlip }: Props) {
     <div className="page itemize">
       {back}
       <div className="unboxing__head">
-        <div style={{ minWidth: 0 }}>
-          <h1 className="page__title" style={{ wordBreak: 'break-all' }}>
-            {gs.gs_no}
-          </h1>
+        <div className="min-w-0">
+          <h1 className="page__title break-all">{gs.gs_no}</h1>
           <p className="page__subtitle unboxing__sub">
             <StatusChip status={gs.status} />
             {state.category_label ? <Badge variant="info">{state.category_label}</Badge> : null}
@@ -124,8 +128,9 @@ export function ItemizationPage({ gsId, onBack, onOpenSlip }: Props) {
             setDocsOpen((o) => !o);
           }}
           aria-expanded={docsOpen}
+          leftIcon={<FileText size={16} aria-hidden="true" />}
         >
-          <FileText size={16} aria-hidden="true" /> Documents ({documents.length})
+          Documents ({documents.length})
         </Button>
       </div>
       {query.error ? <ErrorState error={query.error} onRetry={query.reload} /> : null}
@@ -133,23 +138,30 @@ export function ItemizationPage({ gsId, onBack, onOpenSlip }: Props) {
       <div className="itemize-layout">
         <div className="itemize-layout__main">
           {gs.status === 'RM_REVIEW' ? (
-            <div className="banner banner--success" role="status">
+            <Callout tone="success" className="mt-3" role="status">
               Submitted to {statusLabel('RM_REVIEW')}. The Replacement Manager has been notified.
-            </div>
+            </Callout>
           ) : null}
           {gs.status === HOLD ? (
-            <div className="banner banner--warning" role="status" data-testid="sales-return-hold">
+            <Callout
+              tone="warning"
+              className="mt-3 font-semibold"
+              role="status"
+              data-testid="sales-return-hold"
+            >
               {state.category_label ?? statusLabel(HOLD)} recorded: {statusLabel(HOLD)}. There are
               no further steps for now.
-            </div>
+            </Callout>
           ) : null}
           {gs.status === LOCKED ? (
-            <div
-              className="banner banner--success"
+            <Callout
+              tone="success"
+              className="mt-3"
+              icon={<Lock size={16} aria-hidden="true" />}
               role="status"
               data-testid="categorisation-locked"
             >
-              <Lock size={16} aria-hidden="true" /> Categorisation locked
+              Categorisation locked
               {gs.categorisation_locked_at
                 ? ` on ${formatDateTime(gs.categorisation_locked_at)}`
                 : ''}
@@ -157,16 +169,22 @@ export function ItemizationPage({ gsId, onBack, onOpenSlip }: Props) {
               {p.edit_window_closed
                 ? ' Department routing has started, so the lines can no longer change.'
                 : ''}
-            </div>
+            </Callout>
           ) : null}
           {gs.status === ON_SLIPS ? (
-            <div className="banner banner--success" role="status" data-testid="on-transfer-slips">
-              <Lock size={16} aria-hidden="true" /> Categorisation locked; the goods are on transfer
-              slips, in transit to the Intermediate Stores.
+            <Callout
+              tone="success"
+              className="mt-3"
+              icon={<Lock size={16} aria-hidden="true" />}
+              role="status"
+              data-testid="on-transfer-slips"
+            >
+              Categorisation locked; the goods are on transfer slips, in transit to the Intermediate
+              Stores.
               {p.can_edit_locked
                 ? ' Changing a line voids its transfer slips; the Replacement Manager regenerates them.'
                 : ''}
-            </div>
+            </Callout>
           ) : null}
           {gs.status === LOCKED || gs.status === ON_SLIPS ? (
             <EditRequestPanel
@@ -287,11 +305,11 @@ function LinesSection({ state, onChanged }: { state: ItemizationState; onChanged
             : 'Counted items'}
       </h2>
       {gs.status === CATEGORISATION ? (
-        <p className="page__subtitle" style={{ margin: 0 }}>
+        <p className="m-0 text-sm text-foreground-muted">
           Split each line&apos;s physically received quantity into the conditions of its product.
         </p>
       ) : null}
-      <p className="page__subtitle" style={{ margin: 0 }}>
+      <p className="m-0 text-sm tabular-nums text-foreground-muted">
         {state.totals.lines} line(s) · received {state.totals.received_qty}
         {state.totals.documented_qty > 0
           ? ` of ${String(state.totals.documented_qty)} as per document`
@@ -422,11 +440,12 @@ function LinesSection({ state, onChanged }: { state: ItemizationState; onChanged
           <Button
             type="button"
             variant="outline"
+            leftIcon={<Plus size={16} aria-hidden="true" />}
             onClick={() => {
               setAdding(true);
             }}
           >
-            <Plus size={16} aria-hidden="true" /> Add a line
+            Add a line
           </Button>
         )
       ) : null}
@@ -501,13 +520,14 @@ function ReturnChoiceSection({
         variant="primary"
         size="lg"
         data-testid="items-next"
+        rightIcon={<ArrowRight size={18} aria-hidden="true" />}
         onClick={() => {
           setOpen(true);
         }}
       >
-        Next <ArrowRight size={18} aria-hidden="true" />
+        Next
       </Button>
-      <span className="page__subtitle" style={{ margin: 0 }}>
+      <span className="m-0 text-sm tabular-nums text-foreground-muted">
         {state.totals.lines} line(s) · {state.totals.received_qty} pcs received
       </span>
       {open ? (
@@ -544,11 +564,20 @@ function ReturnChoiceSection({
             </>
           }
         >
-          <div role="radiogroup" aria-label="Return type" className="category-options">
+          <div
+            role="radiogroup"
+            aria-label="Return type"
+            className="category-options [&_.category-option]:min-h-14 [&_.category-option]:items-center [&_.category-option]:rounded-card [&_.category-option]:p-4"
+          >
             {choices.map((o) => (
               <label
                 key={o.code}
-                className={`category-option${choice === o.code ? ' category-option--selected' : ''}`}
+                className={cn(
+                  'category-option transition-colors focus-within:shadow-focus',
+                  choice === o.code
+                    ? 'category-option--selected shadow-xs'
+                    : 'bg-surface hover:border-border-strong hover:bg-raised',
+                )}
               >
                 <input
                   type="radio"
@@ -560,7 +589,7 @@ function ReturnChoiceSection({
                   }}
                 />
                 <span className="category-option__body">
-                  <span className="category-option__title">{o.label}</span>
+                  <span className="category-option__title text-body text-ink-950">{o.label}</span>
                 </span>
               </label>
             ))}
@@ -619,7 +648,7 @@ function LockSection({
       <ActionError error={error} />
       {confirming ? (
         <>
-          <p className="page__subtitle" style={{ margin: 0 }}>
+          <p className="m-0 text-sm text-foreground-muted">
             Locking books {state.totals.received_qty} piece(s) into Inward Staging. Afterwards only
             Super Admin or Management can change the lines.
           </p>
@@ -654,11 +683,12 @@ function LockSection({
           size="lg"
           disabled={state.permissions.can_lock !== true}
           data-testid="lock-categorisation"
+          leftIcon={<Lock size={16} aria-hidden="true" />}
           onClick={() => {
             setConfirming(true);
           }}
         >
-          <Lock size={16} aria-hidden="true" /> Lock Categorisation
+          Lock Categorisation
         </Button>
       )}
     </section>
@@ -762,9 +792,9 @@ function DecisionSection({ state, onChanged }: { state: ItemizationState; onChan
           onDecided={onChanged}
         />
       ) : gs.status === 'CSR_APPROVAL_PENDING' ? (
-        <div className="banner banner--warning" role="status">
+        <Callout tone="warning" className="mt-3 font-semibold" role="status">
           Waiting for the Replacement Manager&apos;s decision.
-        </div>
+        </Callout>
       ) : null}
       {state.decisions.length > 0 ? (
         <ul className="decision-list">
@@ -819,7 +849,7 @@ function DecisionSection({ state, onChanged }: { state: ItemizationState; onChan
         </div>
       ))}
       {state.permissions.can_reopen ? (
-        <div style={{ marginTop: '0.75rem' }}>
+        <div className="mt-3">
           <Button
             type="button"
             variant="outline"
@@ -913,7 +943,7 @@ function PackagingCheckForm({ lot, onDone }: { lot: Lot; onDone: () => void }) {
     <div className="packaging-form">
       <div role="radiogroup" aria-label="Packaging check" className="picker__buttons">
         {(['OK', 'REPLACED'] as const).map((r) => (
-          <label key={r} className="chip" style={{ cursor: 'pointer' }}>
+          <label key={r} className="chip cursor-pointer">
             <input
               type="radio"
               name={`pkg-${lot.lot_id}`}
@@ -1027,7 +1057,7 @@ function CorrectionDialog({
           onChange={setReceived}
         />
       </div>
-      <div style={{ margin: '0.5rem 0' }}>
+      <div className="my-2">
         <QtyBadges documented={documented} received={received} />
       </div>
       <label className="form-label" htmlFor="corr-reason">

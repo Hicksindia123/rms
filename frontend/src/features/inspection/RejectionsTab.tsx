@@ -1,5 +1,6 @@
 import React from 'react';
 import { ShieldAlert, AlertTriangle } from 'lucide-react';
+import { Badge, EmptyState, LoadingState } from '@/components/ui';
 import type { InspectionGsOut } from './types';
 
 interface RejectionsTabProps {
@@ -9,7 +10,7 @@ interface RejectionsTabProps {
 
 export const RejectionsTab: React.FC<RejectionsTabProps> = ({ data, loading }) => {
   if (loading && !data) {
-    return <div style={{ padding: '1rem', color: '#64748b' }}>Loading rejections...</div>;
+    return <LoadingState label="Loading rejections..." className="justify-start p-4" />;
   }
 
   if (!data) {
@@ -29,36 +30,25 @@ export const RejectionsTab: React.FC<RejectionsTabProps> = ({ data, loading }) =
 
   if (allRejections.length === 0) {
     return (
-      <div
-        style={{
-          padding: '2rem',
-          textAlign: 'center',
-          backgroundColor: '#f8fafc',
-          borderRadius: '6px',
-          border: '1px dashed #cbd5e1',
-          color: '#64748b',
-        }}
-      >
-        <p style={{ margin: 0, fontWeight: 600 }}>No rejections recorded for this Goods Slip.</p>
-        <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.85rem' }}>
-          All inspected pieces were accepted under allowed conditions, or inspection is not yet
-          finalised.
-        </p>
-      </div>
+      <EmptyState
+        title="No rejections recorded for this Goods Slip."
+        hint="All inspected pieces were accepted under allowed conditions, or inspection is not yet finalised."
+      />
     );
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-semibold text-ink-900">
           Total Segregated Rejections: <strong>{data.totals.total_rejected_qty} pieces</strong>{' '}
           across {allRejections.length} entries
         </span>
       </div>
 
+      {/* Opt-in wide table: scrolls horizontally inside .table-responsive on phones. */}
       <div className="table-responsive">
-        <table className="table" style={{ width: '100%', fontSize: '0.85rem' }}>
+        <table className="table text-sm">
           <thead>
             <tr>
               <th>Line</th>
@@ -80,71 +70,37 @@ export const RejectionsTab: React.FC<RejectionsTabProps> = ({ data, loading }) =
                   <div>
                     <strong>{rej.product_code}</strong>
                   </div>
-                  <div style={{ color: '#64748b', fontSize: '0.75rem' }}>{rej.product_name}</div>
+                  <div className="text-xs text-foreground-muted">{rej.product_name}</div>
                 </td>
                 <td>
-                  <span style={{ fontWeight: 600 }}>{rej.condition_code}</span>
+                  <span className="font-semibold">{rej.condition_code}</span>
                 </td>
                 <td>
-                  <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>{rej.qty}</span>
+                  <span className="font-bold tabular-nums text-ink-950">{rej.qty}</span>
                 </td>
                 <td>
-                  <span
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: '4px',
-                      backgroundColor: '#f1f5f9',
-                      fontWeight: 600,
-                      fontSize: '0.8rem',
-                    }}
-                  >
+                  <span className="rounded-xs bg-neutral-soft px-2 py-0.5 text-xs font-semibold text-ink-800">
                     {rej.disposition}
                   </span>
                 </td>
                 <td>
                   {rej.hazard ? (
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.25rem',
-                        backgroundColor: '#fef2f2',
-                        color: '#dc2626',
-                        border: '1px solid #fecaca',
-                        padding: '2px 8px',
-                        borderRadius: '12px',
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                      }}
-                    >
+                    <Badge variant="danger">
                       <ShieldAlert size={14} aria-hidden="true" /> HAZARD
-                    </span>
+                    </Badge>
                   ) : (
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.25rem',
-                        backgroundColor: '#fffbeb',
-                        color: '#d97706',
-                        border: '1px solid #fde68a',
-                        padding: '2px 8px',
-                        borderRadius: '12px',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                      }}
-                    >
+                    <Badge variant="warning">
                       <AlertTriangle size={14} aria-hidden="true" /> NOT_ALLOWED
-                    </span>
+                    </Badge>
                   )}
                 </td>
                 <td>
                   {rej.stock_movement_id ? (
-                    <code style={{ fontSize: '0.75rem', color: '#475569' }}>
+                    <code className="font-mono text-xs text-ink-700">
                       {rej.stock_movement_id.slice(0, 8)}...
                     </code>
                   ) : (
-                    <span style={{ color: '#94a3b8' }}>&mdash;</span>
+                    <span className="text-foreground-muted">&mdash;</span>
                   )}
                 </td>
               </tr>
