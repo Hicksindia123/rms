@@ -35,8 +35,7 @@ interface Props {
   onOpenGs: (gsId: string) => void;
 }
 
-const card =
-  'rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4 dark:border-slate-800 dark:bg-slate-900';
+const card = 'rounded-xl border border-border bg-white p-3 shadow-sm sm:p-4';
 
 const groupKey = (it: MgmtItem, g: MgmtGroup) => `${it.gs_item_id}|${g.condition_field_id ?? ''}`;
 
@@ -322,7 +321,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
       {approved ? (
         <div
           role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+          className="rounded-xl border border-success-border bg-success-soft p-4 text-sm text-success-fg"
         >
           <p className="flex items-center gap-2 font-semibold">
             <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> Approved
@@ -330,26 +329,22 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
         </div>
       ) : null}
       {saved ? (
-        <p role="status" className="text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+        <p role="status" className="text-sm font-semibold text-success-fg">
           Changes saved. Approve the goods slip to stamp them.
         </p>
       ) : null}
 
       <ApprovalStamp gsId={data.gs_id} stamp={data.stamp} />
       {data.stamp.state === 'NONE' ? (
-        <p className="text-sm text-slate-600 dark:text-slate-300">
-          Not approved by Management yet.
-        </p>
+        <p className="text-sm text-ink-600">Not approved by Management yet.</p>
       ) : null}
 
       {data.blocked_reason ? (
-        <p className="rounded-lg bg-slate-100 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-          {data.blocked_reason}
-        </p>
+        <p className="rounded-lg bg-ink-100 p-3 text-sm text-ink-700">{data.blocked_reason}</p>
       ) : null}
       {data.reopen_notice && data.can_edit ? (
         <p
-          className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+          className="rounded-lg bg-warning-soft p-3 text-sm text-warning-fg"
           role="note"
           data-testid="reopen-notice"
         >
@@ -357,7 +352,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
         </p>
       ) : null}
       {!data.accounts_gate.passes && data.accounts_gate.problem ? (
-        <p className="text-xs text-slate-500 dark:text-slate-400" data-testid="accounts-gate">
+        <p className="text-xs text-foreground-muted" data-testid="accounts-gate">
           Before Accounts: {data.accounts_gate.problem.replace(/^DEC-\d+( \([^)]*\))?: /, '')}
         </p>
       ) : null}
@@ -376,13 +371,11 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="break-words text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  <div className="break-words text-sm font-semibold text-ink-900">
                     #{it.line_no} {it.product_code ? `${it.product_code} · ` : ''}
                     {it.product_name}
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">
-                    {it.received_qty} pcs
-                  </div>
+                  <div className="text-xs text-foreground-muted">{it.received_qty} pcs</div>
                 </div>
                 {it.store_name ? <Badge variant="neutral">{it.store_name}</Badge> : null}
               </div>
@@ -392,40 +385,35 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                   const done = total(it, g);
                   const dirty = isChanged(it, g);
                   return (
-                    <fieldset key={gk} className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800/40">
+                    <fieldset key={gk} className="rounded-lg bg-ink-50 p-3">
                       <legend className="sr-only">
                         {g.condition_label ?? 'All pieces'} of item {it.line_no}
                       </legend>
                       <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        <span className="font-semibold text-ink-800">
                           {g.condition_label ?? 'All pieces'}
-                          <span className="font-normal text-slate-500 dark:text-slate-400">
-                            {' '}
-                            · {g.qty} pcs
-                          </span>
+                          <span className="font-normal text-foreground-muted"> · {g.qty} pcs</span>
                         </span>
                         {data.can_edit ? (
                           <span
                             className={
                               done === g.qty
-                                ? 'font-semibold text-emerald-700 dark:text-emerald-400'
-                                : 'font-semibold text-rose-600'
+                                ? 'font-semibold text-success-fg'
+                                : 'font-semibold text-danger-fg'
                             }
                           >
                             {done} of {g.qty} decided
                           </span>
                         ) : null}
                       </div>
-                      <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                      <p className="mt-1 text-xs text-ink-600">
                         {dirty ? 'Was: ' : ''}
                         {decisionsText(g.decisions)}
                       </p>
                       {lockedOf(g) > 0 ? (
                         <p
                           className={`mt-1 text-xs font-medium ${
-                            data.can_edit && lockBroken(it, g)
-                              ? 'text-rose-600'
-                              : 'text-rose-800 dark:text-rose-300'
+                            data.can_edit && lockBroken(it, g) ? 'text-danger-fg' : 'text-danger-fg'
                           }`}
                           data-testid={`locked-${gk}`}
                         >
@@ -435,7 +423,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                       ) : null}
                       {(g.store_decisions ?? []).length > 0 &&
                       decisionsText(g.store_decisions ?? []) !== decisionsText(g.decisions) ? (
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="mt-1 text-xs text-foreground-muted">
                           Store decided: {decisionsText(g.store_decisions ?? [])}
                         </p>
                       ) : null}
@@ -450,8 +438,8 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                               key={l.id}
                               className={
                                 l.request_status === 'OPEN'
-                                  ? 'flex flex-col gap-2 rounded-xl border border-violet-200 bg-violet-50 p-2.5 text-xs text-violet-900 sm:flex-row sm:items-center sm:justify-between'
-                                  : 'rounded-xl bg-slate-100 p-2 text-xs text-slate-600'
+                                  ? 'flex flex-col gap-2 rounded-xl border border-pending-border bg-pending-soft p-2.5 text-xs text-pending-fg sm:flex-row sm:items-center sm:justify-between'
+                                  : 'rounded-xl bg-ink-100 p-2 text-xs text-ink-600'
                               }
                             >
                               <span>
@@ -478,7 +466,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                       ) : null}
                       {(g.cn_requested_qty ?? 0) > 0 ? (
                         <div
-                          className="mt-2 flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                          className="mt-2 flex flex-col gap-2 rounded-lg border border-warning-border bg-warning-soft p-2 text-xs text-warning-fg sm:flex-row sm:items-center sm:justify-between"
                           data-testid={`cn-request-${gk}`}
                         >
                           <span className="font-semibold">
@@ -516,7 +504,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                                   onClick={() => {
                                     fillGroup(it, g, o.code);
                                   }}
-                                  className="min-h-[44px] min-w-0 flex-1 rounded-lg px-2 text-left text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                                  className="min-h-[44px] min-w-0 flex-1 rounded-lg px-2 text-left text-xs text-ink-700 hover:bg-ink-100"
                                 >
                                   {o.label}
                                 </button>
@@ -531,7 +519,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                                   onChange={(e) => {
                                     setCell(cellKey, e.target.value);
                                   }}
-                                  className="min-h-[44px] w-20 shrink-0 rounded-lg border border-slate-300 bg-white px-2 text-right text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                  className="min-h-[44px] w-20 shrink-0 rounded-lg border border-border-strong bg-white px-2 text-right text-sm font-semibold text-ink-900 focus:border-brand-500 focus:outline-none"
                                 />
                               </div>
                             );
@@ -541,7 +529,7 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
                       {data.can_edit && dirty ? (
                         <div className="mt-2">
                           <label
-                            className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                            className="block text-xs font-medium text-ink-700"
                             htmlFor={`reason-${gk}`}
                           >
                             Reason for this change (required)
@@ -568,10 +556,10 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
       )}
 
       {data.can_edit ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-xl border border-border bg-white p-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+            <span className="flex items-center gap-1.5 text-xs text-ink-600">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-success-fg" aria-hidden="true" />
               {changed.length === 0
                 ? cnPending > 0
                   ? `${String(cnPending)} pc(s) on Issue CN Request still to decide.`
@@ -627,8 +615,8 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
 
       {data.revisions.length > 0 || data.approvals.length > 0 || data.requests.length > 0 ? (
         <section className="space-y-2" aria-label="History">
-          <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">History</h2>
-          <ul className="m-0 list-none space-y-2 p-0 text-xs text-slate-600 dark:text-slate-300">
+          <h2 className="text-sm font-semibold text-ink-700">History</h2>
+          <ul className="m-0 list-none space-y-2 p-0 text-xs text-ink-600">
             {data.approvals.map((a) => (
               <li key={a.id} className="break-words">
                 <strong>Approval {a.approval_no}</strong> · {a.approver_name} ({a.approver_role}),{' '}
@@ -702,11 +690,8 @@ export const ManagementApprovalGsPage: React.FC<Props> = ({ gsId, onBack, onOpen
               </li>
             ))}
           </ul>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{data.stamp.disclaimer}</p>
-          <label
-            className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-            htmlFor="approve-remarks"
-          >
+          <p className="text-xs text-foreground-muted">{data.stamp.disclaimer}</p>
+          <label className="block text-xs font-medium text-ink-700" htmlFor="approve-remarks">
             Remarks (optional)
           </label>
           <Textarea

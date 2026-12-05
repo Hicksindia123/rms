@@ -99,7 +99,7 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
       {done ? (
         <div
           role="status"
-          className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
+          className="flex items-start justify-between gap-3 rounded-xl border border-success-border bg-success-soft p-3 text-sm font-medium text-success-fg"
         >
           <span className="break-words">{done}</span>
           <button
@@ -108,7 +108,7 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
             onClick={() => {
               setDone(null);
             }}
-            className="min-h-[44px] min-w-[44px] rounded-lg hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
+            className="min-h-[44px] min-w-[44px] rounded-lg hover:bg-success-soft"
           >
             ✕
           </button>
@@ -132,7 +132,7 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
           {rows.map((r) => (
             <li
               key={r.gs_id}
-              className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+              className="space-y-3 rounded-xl border border-border bg-white p-4 shadow-sm"
             >
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
@@ -141,13 +141,13 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
                     onClick={() => {
                       onOpenGs(r.gs_id);
                     }}
-                    className="min-h-[44px] font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                    className="min-h-[44px] font-semibold text-brand-700 hover:underline"
                   >
                     {r.gs_no}
                   </button>
                   <StatusChip status={r.status} />
                 </div>
-                <div className="break-words text-sm text-slate-600 dark:text-slate-300">
+                <div className="break-words text-sm text-ink-600">
                   {r.party_name ?? '—'}
                   {r.station_name ? ` · ${r.station_name}` : ''}
                 </div>
@@ -161,24 +161,24 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
                 {r.dins.map((d) => (
                   <li
                     key={d.id}
-                    className="flex flex-col gap-3 rounded-lg bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between dark:bg-slate-800/40"
+                    className="flex flex-col gap-3 rounded-lg bg-ink-50 p-3 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <Building2 className="h-4 w-4 text-slate-500" aria-hidden="true" />
-                        <span className="font-semibold text-slate-900 dark:text-slate-100">
-                          {d.department_label}
+                        <Building2 className="h-4 w-4 text-foreground-muted" aria-hidden="true" />
+                        <span className="font-semibold text-ink-900">{d.department_label}</span>
+                        <span className="font-mono text-xs text-foreground-muted">
+                          {d.routing_no}
                         </span>
-                        <span className="font-mono text-xs text-slate-500">{d.routing_no}</span>
-                        <span className="text-xs text-slate-500">{d.store_code}</span>
+                        <span className="text-xs text-foreground-muted">{d.store_code}</span>
                       </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300">
+                      <div className="text-xs text-ink-600">
                         Sent {d.qty_sent} · Received {d.qty_received} ·{' '}
-                        <span className="font-semibold text-amber-700 dark:text-amber-400">
+                        <span className="font-semibold text-warning-fg">
                           Pending {d.qty_pending}
                         </span>
                       </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                      <div className="text-xs text-foreground-muted">
                         Issued {formatDateTime(d.dispatched_at)}
                         {d.dispatched_by_name ? ` by ${d.dispatched_by_name}` : ''}
                       </div>

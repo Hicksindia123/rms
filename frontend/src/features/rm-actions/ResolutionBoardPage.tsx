@@ -81,7 +81,7 @@ export function ResolutionBoardPage({
                 Rev {data.current_revision_no}
               </Badge>
             </div>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
+            <p className="text-xs sm:text-sm text-foreground-muted mt-0.5">
               Compare planned RM allocations against technical servicing outcomes and actual
               dispatches
             </p>
@@ -106,9 +106,9 @@ export function ResolutionBoardPage({
               variant="outline"
               size="sm"
               onClick={onOpenCnDecision}
-              className="gap-1.5 border-emerald-500 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
+              className="gap-1.5 border-success text-success-fg hover:bg-success-soft"
             >
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              <CheckCircle2 className="w-4 h-4 text-success-fg" />
               Step-7 CN Decision
             </Button>
           )}
@@ -128,15 +128,15 @@ export function ResolutionBoardPage({
         <div
           className={`p-4 rounded-lg border ${
             mismatchCount > 0
-              ? 'bg-amber-50/70 border-amber-200 text-amber-900 dark:bg-amber-950/20 dark:border-amber-900/50 dark:text-amber-300'
-              : 'bg-emerald-50/70 border-emerald-200 text-emerald-900 dark:bg-emerald-950/20 dark:border-emerald-900/50 dark:text-emerald-300'
+              ? 'bg-warning-soft/70 border-warning-border text-warning-fg'
+              : 'bg-success-soft/70 border-success-border text-success-fg'
           }`}
         >
           <div className="flex items-start gap-3">
             {mismatchCount > 0 ? (
-              <AlertTriangle className="w-5 h-5 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <AlertTriangle className="w-5 h-5 mt-0.5 shrink-0 text-warning-fg" />
             ) : (
-              <CheckCircle2 className="w-5 h-5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <CheckCircle2 className="w-5 h-5 mt-0.5 shrink-0 text-success-fg" />
             )}
             <div className="space-y-1">
               <div className="font-semibold text-sm">
@@ -160,14 +160,14 @@ export function ResolutionBoardPage({
           return (
             <div
               key={line.gs_item_id}
-              className={`rounded-lg border bg-card text-card-foreground shadow-sm transition-all overflow-hidden ${
+              className={`rounded-lg border bg-surface text-ink-950 shadow-sm transition-all overflow-hidden ${
                 line.has_mismatch
-                  ? 'border-amber-300 ring-1 ring-amber-300/50 dark:border-amber-800'
+                  ? 'border-warning-border ring-1 ring-warning-border/50'
                   : 'border-border'
               }`}
             >
               {/* Line Header */}
-              <div className="p-4 bg-muted/40 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="p-4 bg-raised/40 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
                   <span className="flex items-center justify-center w-7 h-7 rounded-full bg-primary/10 text-primary font-bold text-xs">
                     #{line.line_no}
@@ -175,11 +175,11 @@ export function ResolutionBoardPage({
                   <div>
                     <div className="font-semibold text-sm sm:text-base">
                       {line.product_name}{' '}
-                      <span className="font-mono text-xs text-muted-foreground font-normal">
+                      <span className="font-mono text-xs text-foreground-muted font-normal">
                         ({line.product_code})
                       </span>
                     </div>
-                    <div className="text-xs text-muted-foreground">
+                    <div className="text-xs text-foreground-muted">
                       Received Total:{' '}
                       <strong className="text-foreground">{line.received_qty}</strong> pcs
                     </div>
@@ -213,8 +213,8 @@ export function ResolutionBoardPage({
               <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm">
                 {/* Column 1: Planned RM Actions */}
                 <div className="space-y-2 border-b md:border-b-0 md:border-r pb-4 md:pb-0 md:pr-4">
-                  <div className="font-semibold text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Send className="w-3.5 h-3.5 text-blue-500" />
+                  <div className="font-semibold text-xs uppercase tracking-wider text-foreground-muted flex items-center gap-1.5">
+                    <Send className="w-3.5 h-3.5 text-brand-500" />
                     Current RM Plan
                   </div>
                   <div className="space-y-1.5">
@@ -222,7 +222,7 @@ export function ResolutionBoardPage({
                       line.current_actions.map((act) => (
                         <div
                           key={act.action_code}
-                          className="flex items-center justify-between p-2 rounded bg-muted/30"
+                          className="flex items-center justify-between p-2 rounded bg-raised/30"
                         >
                           <span className="font-medium text-foreground">
                             {act.label || act.action_code}
@@ -231,7 +231,7 @@ export function ResolutionBoardPage({
                         </div>
                       ))
                     ) : (
-                      <div className="text-muted-foreground italic text-xs">
+                      <div className="text-foreground-muted italic text-xs">
                         No allocations recorded
                       </div>
                     )}
@@ -240,46 +240,36 @@ export function ResolutionBoardPage({
 
                 {/* Column 2: Actual Technical Outcomes */}
                 <div className="space-y-2 border-b md:border-b-0 md:border-r pb-4 md:pb-0 md:pr-4">
-                  <div className="font-semibold text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Wrench className="w-3.5 h-3.5 text-amber-500" />
+                  <div className="font-semibold text-xs uppercase tracking-wider text-foreground-muted flex items-center gap-1.5">
+                    <Wrench className="w-3.5 h-3.5 text-warning-fg" />
                     Actual Outcomes
                   </div>
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between p-1.5 rounded bg-muted/20">
-                      <span className="text-emerald-700 dark:text-emerald-400 font-medium">
-                        Functional Good
-                      </span>
+                    <div className="flex items-center justify-between p-1.5 rounded bg-raised/20">
+                      <span className="text-success-fg font-medium">Functional Good</span>
                       <span className="font-mono font-semibold">
                         {line.outcomes.functional_good_qty}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between p-1.5 rounded bg-muted/20">
-                      <span className="text-teal-700 dark:text-teal-400 font-medium">
-                        Functional Repaired
-                      </span>
+                    <div className="flex items-center justify-between p-1.5 rounded bg-raised/20">
+                      <span className="text-success-fg font-medium">Functional Repaired</span>
                       <span className="font-mono font-semibold">
                         {line.outcomes.functional_repaired_qty}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between p-1.5 rounded bg-muted/20">
-                      <span className="text-rose-700 dark:text-rose-400 font-medium">
-                        Non-Good (Dismantle)
-                      </span>
+                    <div className="flex items-center justify-between p-1.5 rounded bg-raised/20">
+                      <span className="text-danger-fg font-medium">Non-Good (Dismantle)</span>
                       <span className="font-mono font-semibold">{line.outcomes.non_good_qty}</span>
                     </div>
-                    <div className="flex items-center justify-between p-1.5 rounded bg-muted/20">
-                      <span className="text-orange-700 dark:text-orange-400 font-medium">
-                        Non-Sellable (Scratched)
-                      </span>
+                    <div className="flex items-center justify-between p-1.5 rounded bg-raised/20">
+                      <span className="text-warning-fg font-medium">Non-Sellable (Scratched)</span>
                       <span className="font-mono font-semibold">
                         {line.outcomes.non_sellable_qty}
                       </span>
                     </div>
                     {line.outcomes.rejected_qty > 0 && (
-                      <div className="flex items-center justify-between p-1.5 rounded bg-muted/20">
-                        <span className="text-red-700 dark:text-red-400 font-medium">
-                          Inspection Rejected
-                        </span>
+                      <div className="flex items-center justify-between p-1.5 rounded bg-raised/20">
+                        <span className="text-danger-fg font-medium">Inspection Rejected</span>
                         <span className="font-mono font-semibold">
                           {line.outcomes.rejected_qty}
                         </span>
@@ -290,24 +280,24 @@ export function ResolutionBoardPage({
 
                 {/* Column 3: Dispatched & Issued Status */}
                 <div className="space-y-2">
-                  <div className="font-semibold text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Truck className="w-3.5 h-3.5 text-indigo-500" />
+                  <div className="font-semibold text-xs uppercase tracking-wider text-foreground-muted flex items-center gap-1.5">
+                    <Truck className="w-3.5 h-3.5 text-brand-500" />
                     Dispatches & Store Issues
                   </div>
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between p-1.5 rounded bg-muted/20">
+                    <div className="flex items-center justify-between p-1.5 rounded bg-raised/20">
                       <span className="text-foreground">Dispatched New (Main Store)</span>
                       <span className="font-mono font-semibold text-foreground">
                         {line.dispatched.dispatched_new_qty} pcs
                       </span>
                     </div>
-                    <div className="flex items-center justify-between p-1.5 rounded bg-muted/20">
+                    <div className="flex items-center justify-between p-1.5 rounded bg-raised/20">
                       <span className="text-foreground">Dispatched Repaired</span>
                       <span className="font-mono font-semibold text-foreground">
                         {line.dispatched.dispatched_repaired_qty} pcs
                       </span>
                     </div>
-                    <div className="flex items-center justify-between p-1.5 rounded bg-muted/20">
+                    <div className="flex items-center justify-between p-1.5 rounded bg-raised/20">
                       <span className="text-foreground">Issued to Main Store</span>
                       <span className="font-mono font-semibold text-foreground">
                         {line.dispatched.issued_main_store_qty} pcs
@@ -319,8 +309,8 @@ export function ResolutionBoardPage({
 
               {/* Suggestions Section */}
               {line.suggested_adjustments.length > 0 && (
-                <div className="p-3 bg-muted/20 border-t space-y-1">
-                  <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                <div className="p-3 bg-raised/20 border-t space-y-1">
+                  <div className="text-xs font-semibold text-foreground-muted uppercase tracking-wider flex items-center gap-1">
                     <AlertCircle className="w-3 h-3 text-primary" />
                     Resolution Advisory
                   </div>
@@ -328,9 +318,7 @@ export function ResolutionBoardPage({
                     <div
                       key={sIdx}
                       className={`text-xs ${
-                        line.has_mismatch
-                          ? 'text-amber-800 dark:text-amber-300 font-medium'
-                          : 'text-muted-foreground'
+                        line.has_mismatch ? 'text-warning-fg font-medium' : 'text-foreground-muted'
                       }`}
                     >
                       • {sug}

@@ -58,14 +58,10 @@ function rowsFor(it: GsRoutingItemState): Row[] {
 }
 
 const STATUS_STYLE: Record<RoutingPlanLine['status'], string> = {
-  PLANNED:
-    'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800',
-  ISSUED:
-    'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800',
-  NO_WORK:
-    'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800',
-  CANCELLED:
-    'bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700',
+  PLANNED: 'bg-warning-soft text-warning-fg border-warning-border',
+  ISSUED: 'bg-brand-50 text-brand-700 border-brand-200',
+  NO_WORK: 'bg-success-soft text-success-fg border-success-border',
+  CANCELLED: 'bg-ink-100 text-foreground-muted border-border',
 };
 
 const STATUS_TEXT: Record<RoutingPlanLine['status'], string> = {
@@ -180,20 +176,17 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
       aria-modal="true"
       aria-labelledby="rm-plan-title"
     >
-      <div className="relative w-full max-w-3xl rounded-2xl bg-white shadow-2xl dark:bg-slate-900 border border-slate-200 dark:border-slate-800 my-auto">
-        <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800">
+      <div className="relative w-full max-w-3xl rounded-2xl bg-white shadow-2xl border border-border my-auto">
+        <div className="flex items-center justify-between p-4 sm:p-6 border-b border-border">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="rounded-lg bg-indigo-50 p-2 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400">
+            <div className="rounded-lg bg-brand-50 p-2 text-brand-600">
               <Building2 className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h3
-                id="rm-plan-title"
-                className="text-base font-semibold text-slate-900 dark:text-slate-100"
-              >
+              <h3 id="rm-plan-title" className="text-base font-semibold text-ink-900">
                 Plan Department Routing
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
+              <p className="text-xs text-foreground-muted break-words">
                 Goods Slip {state.gs_no} • the Store Manager issues the planned pieces
               </p>
             </div>
@@ -202,7 +195,7 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-foreground-muted hover:bg-ink-100 hover:text-ink-600"
           >
             <X className="h-5 w-5" />
           </button>
@@ -212,7 +205,7 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
           {error && (
             <div
               role="alert"
-              className="rounded-lg bg-rose-50 p-3 text-xs font-medium text-rose-800 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200 dark:border-rose-800 flex items-start gap-2"
+              className="rounded-lg bg-danger-soft p-3 text-xs font-medium text-danger-fg border border-danger-border flex items-start gap-2"
             >
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
               <span className="break-words">{error}</span>
@@ -221,30 +214,24 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
 
           {visibleLines.length > 0 && (
             <section aria-label="Current routing plan">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-1.5">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-700 mb-2 flex items-center gap-1.5">
                 <ClipboardList className="h-4 w-4" /> Current plan
               </h4>
               <ul className="space-y-2">
                 {visibleLines.map((l) => (
-                  <li
-                    key={l.id}
-                    className="rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-xs"
-                  >
+                  <li key={l.id} className="rounded-lg border border-border p-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        <span className="font-semibold text-ink-900">
                           #{l.line_no} {l.item_name}
                         </span>
-                        <span className="text-slate-500 dark:text-slate-400">
+                        <span className="text-foreground-muted">
                           {' '}
                           • {l.source_bucket_label ?? 'All pieces'} → {l.department_label} • {l.qty}{' '}
                           pcs
                         </span>
                         {l.routing_no ? (
-                          <span className="text-slate-500 dark:text-slate-400">
-                            {' '}
-                            • {l.routing_no}
-                          </span>
+                          <span className="text-foreground-muted"> • {l.routing_no}</span>
                         ) : null}
                       </div>
                       <div className="flex items-center gap-2">
@@ -261,7 +248,7 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
                             onClick={() => {
                               setCancelling({ id: l.id, reason: '' });
                             }}
-                            className="min-h-[44px] rounded-lg border border-slate-300 px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                            className="min-h-[44px] rounded-lg border border-border-strong px-3 text-xs font-medium text-ink-700 hover:bg-ink-50"
                           >
                             Cancel line
                           </button>
@@ -281,13 +268,13 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
                           onChange={(e) => {
                             setCancelling({ id: l.id, reason: e.target.value });
                           }}
-                          className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                          className="min-h-[44px] flex-1 rounded-lg border border-border-strong bg-white px-3 text-xs text-ink-900"
                         />
                         <button
                           type="button"
                           disabled={cancelBusy || cancelling.reason.trim().length < 3}
                           onClick={confirmCancel}
-                          className="min-h-[44px] rounded-lg bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                          className="min-h-[44px] rounded-lg bg-danger px-4 text-xs font-semibold text-white hover:bg-danger disabled:opacity-50"
                         >
                           {cancelBusy ? 'Cancelling…' : 'Confirm cancel'}
                         </button>
@@ -296,7 +283,7 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
                           onClick={() => {
                             setCancelling(null);
                           }}
-                          className="min-h-[44px] rounded-lg border border-slate-300 px-4 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                          className="min-h-[44px] rounded-lg border border-border-strong px-4 text-xs font-medium text-ink-700"
                         >
                           Keep
                         </button>
@@ -310,40 +297,33 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
 
           <section aria-label="Plan new routing" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-700">
                 Route per item and condition
               </h4>
-              <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
-                Planning: {total} pcs
-              </span>
+              <span className="text-xs font-medium text-brand-600">Planning: {total} pcs</span>
             </div>
 
             {state.items.map((it) => {
               const rows = rowsFor(it);
               const itemOver = (itemSums[it.item_id] ?? 0) > it.unplanned_qty;
               return (
-                <div
-                  key={it.item_id}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4"
-                >
+                <div key={it.item_id} className="rounded-xl border border-border p-3 sm:p-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <div className="font-semibold text-sm text-slate-900 dark:text-slate-100 break-words">
+                    <div className="font-semibold text-sm text-ink-900 break-words">
                       #{it.line_no} {it.item_name}
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                    <div className="text-xs text-foreground-muted">
                       In store {it.in_store_qty} • not yet planned{' '}
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {it.unplanned_qty}
-                      </span>
+                      <span className="font-semibold text-ink-800">{it.unplanned_qty}</span>
                     </div>
                   </div>
                   {itemOver ? (
-                    <p role="alert" className="mt-1 text-xs font-medium text-rose-600">
+                    <p role="alert" className="mt-1 text-xs font-medium text-danger-fg">
                       More than the {it.unplanned_qty} pcs not yet planned.
                     </p>
                   ) : null}
                   {it.allowed_departments.length === 0 ? (
-                    <p className="mt-2 text-xs text-slate-500">
+                    <p className="mt-2 text-xs text-foreground-muted">
                       No departments are enabled for this product (Admin → Field Profiles).
                     </p>
                   ) : (
@@ -352,21 +332,20 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
                         const used = rowSums[r.key] ?? 0;
                         const over = used > r.free;
                         return (
-                          <div
-                            key={r.key}
-                            className="rounded-lg bg-slate-50 dark:bg-slate-800/40 p-3"
-                          >
+                          <div key={r.key} className="rounded-lg bg-ink-50 p-3">
                             <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                              <span className="font-semibold text-slate-800 dark:text-slate-200">
+                              <span className="font-semibold text-ink-800">
                                 {r.label}
-                                <span className="font-normal text-slate-500 dark:text-slate-400">
+                                <span className="font-normal text-foreground-muted">
                                   {' '}
                                   · {r.total} pcs now
                                   {r.original !== null ? ` (counted ${String(r.original)})` : ''}
                                 </span>
                               </span>
                               <span
-                                className={over ? 'text-rose-600 font-semibold' : 'text-slate-500'}
+                                className={
+                                  over ? 'text-danger-fg font-semibold' : 'text-foreground-muted'
+                                }
                               >
                                 {r.free === 0
                                   ? `Fully routed (${String(r.total)} pcs)`
@@ -385,11 +364,11 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
                                     >
                                       <label
                                         htmlFor={inputId}
-                                        className="text-xs text-slate-700 dark:text-slate-300 min-w-0"
+                                        className="text-xs text-ink-700 min-w-0"
                                       >
                                         {d.label}
                                         {d.is_no_work ? (
-                                          <span className="block text-[10px] text-emerald-600 dark:text-emerald-400">
+                                          <span className="block text-[10px] text-success-fg">
                                             no work · stays in store
                                           </span>
                                         ) : null}
@@ -405,7 +384,7 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
                                         onChange={(e) => {
                                           setCell(cellKey, e.target.value);
                                         }}
-                                        className="min-h-[44px] w-24 shrink-0 rounded-lg border border-slate-300 bg-white px-2 text-right text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                        className="min-h-[44px] w-24 shrink-0 rounded-lg border border-border-strong bg-white px-2 text-right text-sm font-semibold text-ink-900 focus:border-brand-500 focus:outline-none"
                                       />
                                     </div>
                                   );
@@ -422,8 +401,8 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
             })}
           </section>
 
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-3 border-t border-border">
+            <div className="flex items-center gap-1.5 text-xs text-success-fg font-medium">
               <ShieldCheck className="h-4 w-4 shrink-0" />
               <span>No stock moves until the Store Manager issues</span>
             </div>
@@ -431,14 +410,14 @@ export const RmRoutingPlanModal: React.FC<RmRoutingPlanModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                className="min-h-[44px] rounded-lg border border-border-strong bg-white px-4 text-xs font-medium text-ink-700 hover:bg-ink-50"
               >
                 Close
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting || total === 0 || invalid}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-600 px-5 text-xs font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? 'Saving…' : 'Save routing plan'}
               </button>

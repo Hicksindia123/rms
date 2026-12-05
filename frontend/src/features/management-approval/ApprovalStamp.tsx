@@ -45,8 +45,8 @@ export const ApprovalStamp: React.FC<{ gsId: string; stamp: Stamp }> = ({ gsId, 
       data-testid="approval-stamp"
       className={`rounded-xl border-2 p-4 text-sm ${
         valid
-          ? 'border-emerald-600 bg-emerald-50 text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-100'
-          : 'border-amber-500 bg-amber-50 text-amber-950 dark:border-amber-500 dark:bg-amber-950/40 dark:text-amber-100'
+          ? 'border-success bg-success-soft text-success-fg'
+          : 'border-warning bg-warning-soft text-warning-fg'
       }`}
     >
       <div className="flex items-start gap-2">

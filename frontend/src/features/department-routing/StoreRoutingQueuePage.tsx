@@ -70,8 +70,8 @@ export const StoreRoutingQueuePage: React.FC<Props> = ({ onOpenGs }) => {
       }}
       className={`min-h-[44px] flex-1 rounded-lg px-4 text-sm font-semibold sm:flex-none ${
         tab === value
-          ? 'bg-indigo-600 text-white'
-          : 'border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+          ? 'bg-brand-600 text-white'
+          : 'border border-border-strong bg-white text-ink-700'
       }`}
     >
       {label}
@@ -116,21 +116,19 @@ export const StoreRoutingQueuePage: React.FC<Props> = ({ onOpenGs }) => {
                 onClick={() => {
                   onOpenGs(r.gs_id);
                 }}
-                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900"
+                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-border bg-white p-4 text-left shadow-sm hover:border-brand-300"
               >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-slate-900 dark:text-slate-100">
-                      {r.gs_no}
-                    </span>
+                    <span className="font-semibold text-ink-900">{r.gs_no}</span>
                     <StatusChip status={r.status} />
                   </div>
-                  <div className="break-words text-sm text-slate-600 dark:text-slate-300">
+                  <div className="break-words text-sm text-ink-600">
                     {r.party_name ?? '—'}
                     {r.station_name ? ` · ${r.station_name}` : ''}
                   </div>
                   {r.since ? (
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                    <div className="text-xs text-foreground-muted">
                       Acknowledged {formatDateTime(r.since)}
                     </div>
                   ) : null}
@@ -140,7 +138,10 @@ export const StoreRoutingQueuePage: React.FC<Props> = ({ onOpenGs }) => {
                     ))}
                   </div>
                 </div>
-                <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
+                <ChevronRight
+                  className="h-5 w-5 shrink-0 text-foreground-muted"
+                  aria-hidden="true"
+                />
               </button>
             </li>
           ))}

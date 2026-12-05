@@ -75,8 +75,7 @@ function rowsFor(it: StoreRoutingItem): Row[] {
   }));
 }
 
-const card =
-  'rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4 dark:border-slate-800 dark:bg-slate-900';
+const card = 'rounded-xl border border-border bg-white p-3 shadow-sm sm:p-4';
 
 interface UndoProps {
   undoing: { id: string; reason: string } | null;
@@ -90,10 +89,7 @@ interface UndoProps {
 /** Routed lines of an item; Q32: the store may undo its own "Issue to Store" lines. */
 const RoutedLines: React.FC<{ item: StoreRoutingItem; undo: UndoProps }> = ({ item, undo }) =>
   item.routed.length === 0 ? null : (
-    <ul
-      className="mt-2 list-none space-y-1 p-0 text-xs text-slate-600 dark:text-slate-300"
-      aria-label="Routed"
-    >
+    <ul className="mt-2 list-none space-y-1 p-0 text-xs text-ink-600" aria-label="Routed">
       {item.routed.map((l) => {
         const canUndo = item.undoable_line_ids.includes(l.id);
         const open = undo.undoing?.id === l.id;
@@ -132,7 +128,7 @@ const RoutedLines: React.FC<{ item: StoreRoutingItem; undo: UndoProps }> = ({ it
                   onChange={(e) => {
                     undo.onReason(e.target.value);
                   }}
-                  className="min-h-[44px] flex-1 rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="min-h-[44px] flex-1 rounded-lg border border-border-strong bg-white px-3 text-xs text-ink-900"
                 />
                 <Button
                   type="button"
@@ -405,7 +401,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
       {result ? (
         <div
           role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+          className="rounded-xl border border-success-border bg-success-soft p-4 text-sm text-success-fg"
         >
           <p className="flex items-center gap-2 font-semibold">
             <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> Routing saved for{' '}
@@ -457,8 +453,8 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
               }}
               className={`min-h-[44px] rounded-lg px-4 text-sm font-semibold ${
                 activeStore?.store_id === s.store_id
-                  ? 'bg-indigo-600 text-white'
-                  : 'border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                  ? 'bg-brand-600 text-white'
+                  : 'border border-border-strong bg-white text-ink-700'
               }`}
             >
               {s.store_name}
@@ -468,7 +464,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
       ) : null}
 
       {hasMine && data.items.some((i) => !i.is_mine) ? (
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-slate-700 dark:text-slate-200">
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-ink-700">
           <input
             type="checkbox"
             className="h-5 w-5"
@@ -482,7 +478,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
       ) : null}
 
       {suggestedRows.length > 0 ? (
-        <div className="flex flex-col gap-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3 text-sm text-indigo-900 sm:flex-row sm:items-center sm:justify-between dark:border-indigo-900 dark:bg-indigo-950/30 dark:text-indigo-200">
+        <div className="flex flex-col gap-2 rounded-xl border border-brand-200 bg-brand-50/60 p-3 text-sm text-brand-900 sm:flex-row sm:items-center sm:justify-between">
           <span className="flex items-center gap-2">
             <Wand2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             Each condition has a suggested department. Use them, then change any quantity you want.
@@ -514,11 +510,11 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="break-words text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <div className="break-words text-sm font-semibold text-ink-900">
                       #{it.line_no} {it.sku_code ? `${it.sku_code} · ` : ''}
                       {it.item_name}
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                    <div className="text-xs text-foreground-muted">
                       {it.received_qty} pcs · to route {it.routable_qty} · at departments{' '}
                       {it.at_departments_qty}
                     </div>
@@ -531,14 +527,14 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                   </div>
                 </div>
                 {itemOver ? (
-                  <p role="alert" className="mt-1 text-xs font-medium text-rose-600">
+                  <p role="alert" className="mt-1 text-xs font-medium text-danger-fg">
                     More than the {it.routable_qty} pcs still to route.
                   </p>
                 ) : null}
 
                 {canEdit ? (
                   it.allowed_departments.length === 0 ? (
-                    <p className="mt-2 text-xs text-slate-500">
+                    <p className="mt-2 text-xs text-foreground-muted">
                       No departments are enabled for this product (Admin → Field Profiles).
                     </p>
                   ) : (
@@ -549,24 +545,23 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                           const used = sums.row[r.key] ?? 0;
                           const rowOver = used > r.free;
                           return (
-                            <fieldset
-                              key={r.key}
-                              className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800/40"
-                            >
+                            <fieldset key={r.key} className="rounded-lg bg-ink-50 p-3">
                               <legend className="sr-only">
                                 {r.label} of item {it.line_no}
                               </legend>
                               <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                <span className="font-semibold text-ink-800">
                                   {r.label}
-                                  <span className="font-normal text-slate-500 dark:text-slate-400">
+                                  <span className="font-normal text-foreground-muted">
                                     {' '}
                                     · {r.current} pcs
                                   </span>
                                 </span>
                                 <span
                                   className={
-                                    rowOver ? 'font-semibold text-rose-600' : 'text-slate-500'
+                                    rowOver
+                                      ? 'font-semibold text-danger-fg'
+                                      : 'text-foreground-muted'
                                   }
                                 >
                                   {used} of {r.free} routed
@@ -575,7 +570,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                               {r.defaultDept ? (
                                 <button
                                   type="button"
-                                  className="mt-2 min-h-[44px] w-full rounded-lg border border-dashed border-indigo-300 px-3 text-left text-xs font-medium text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
+                                  className="mt-2 min-h-[44px] w-full rounded-lg border border-dashed border-brand-300 px-3 text-left text-xs font-medium text-brand-700 hover:bg-brand-50"
                                   onClick={() => {
                                     if (r.defaultDept) routeRowTo(r, r.defaultDept);
                                   }}
@@ -599,16 +594,16 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                     >
                                       <label
                                         htmlFor={inputId}
-                                        className="min-w-0 text-xs text-slate-700 dark:text-slate-300"
+                                        className="min-w-0 text-xs text-ink-700"
                                       >
                                         {d.label}
                                         {d.field_id === r.defaultDept ? (
-                                          <span className="ml-1 inline-block rounded-full bg-indigo-100 px-1.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-200">
+                                          <span className="ml-1 inline-block rounded-full bg-brand-100 px-1.5 text-[10px] font-semibold text-brand-700">
                                             Suggested
                                           </span>
                                         ) : null}
                                         {d.is_no_work ? (
-                                          <span className="block text-[10px] text-emerald-600 dark:text-emerald-400">
+                                          <span className="block text-[10px] text-success-fg">
                                             no work · stays in store
                                           </span>
                                         ) : null}
@@ -624,7 +619,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                         onChange={(e) => {
                                           setCell(cellKey, e.target.value);
                                         }}
-                                        className="min-h-[44px] w-20 shrink-0 rounded-lg border border-slate-300 bg-white px-2 text-right text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                                        className="min-h-[44px] w-20 shrink-0 rounded-lg border border-border-strong bg-white px-2 text-right text-sm font-semibold text-ink-900 focus:border-brand-500 focus:outline-none"
                                       />
                                     </div>
                                   );
@@ -646,9 +641,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
       {data.dins.length > 0 ? (
         <section className={card} aria-label="Department Issue Notes">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Department Issue Notes
-            </h2>
+            <h2 className="text-sm font-semibold text-ink-900">Department Issue Notes</h2>
             {onReceive &&
             data.dins.some(
               (d) =>
@@ -693,10 +686,10 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
       ) : null}
 
       {editItems.length > 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="rounded-xl border border-border bg-white p-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <span className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+            <span className="flex items-center gap-1.5 text-xs text-ink-600">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-success-fg" aria-hidden="true" />
               Routing {total} pcs. Saving issues the goods (DIN) and moves the stock.
             </span>
             <Button

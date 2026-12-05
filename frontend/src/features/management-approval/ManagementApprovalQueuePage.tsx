@@ -33,11 +33,11 @@ const Row: React.FC<{ r: QueueRow; onOpen: () => void }> = ({ r, onOpen }) => {
       <button
         type="button"
         onClick={onOpen}
-        className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left shadow-sm hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900"
+        className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-border bg-white p-4 text-left shadow-sm hover:border-brand-300"
       >
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-slate-900 dark:text-slate-100">{r.gs_no}</span>
+            <span className="font-semibold text-ink-900">{r.gs_no}</span>
             <StatusChip status={r.status} />
             {badge ? <Badge variant={badge.variant}>{badge.text}</Badge> : null}
             {r.has_issue_cn ? <Badge variant="info">Issue CN</Badge> : null}
@@ -48,22 +48,20 @@ const Row: React.FC<{ r: QueueRow; onOpen: () => void }> = ({ r, onOpen }) => {
               <Badge variant="purple">Sent by store · {r.requested_qty} pcs</Badge>
             ) : null}
           </div>
-          <div className="break-words text-sm text-slate-600 dark:text-slate-300">
+          <div className="break-words text-sm text-ink-600">
             {r.party_name ?? '—'}
             {r.station_name ? ` · ${r.station_name}` : ''}
           </div>
           {!r.request_id && r.since ? (
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              Since {formatDateTime(r.since)}
-            </div>
+            <div className="text-xs text-foreground-muted">Since {formatDateTime(r.since)}</div>
           ) : null}
           {r.waiting_store_codes.length > 0 ? (
-            <div className="text-xs text-slate-500 dark:text-slate-400">
+            <div className="text-xs text-foreground-muted">
               Waiting for the analysis of {r.waiting_store_codes.join(', ')}
             </div>
           ) : null}
         </div>
-        <ChevronRight className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
+        <ChevronRight className="h-5 w-5 shrink-0 text-foreground-muted" aria-hidden="true" />
       </button>
     </li>
   );
@@ -161,7 +159,7 @@ export const ManagementApprovalQueuePage: React.FC<Props> = ({ onOpenGs }) => {
         <>
           {requested.length > 0 ? (
             <section className="space-y-2">
-              <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+              <h2 className="text-sm font-semibold text-ink-700">
                 Sent for approval ({requested.length})
               </h2>
               <ul className="m-0 list-none space-y-3 p-0" aria-label="Sent for approval">
@@ -179,7 +177,7 @@ export const ManagementApprovalQueuePage: React.FC<Props> = ({ onOpenGs }) => {
           ) : null}
           {others.length > 0 ? (
             <section className="space-y-2">
-              <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+              <h2 className="text-sm font-semibold text-ink-700">
                 Analysed, before Accounts ({others.length})
               </h2>
               <ul className="m-0 list-none space-y-3 p-0" aria-label="Analysed goods slips">

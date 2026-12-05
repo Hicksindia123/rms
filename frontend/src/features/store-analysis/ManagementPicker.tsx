@@ -28,7 +28,7 @@ export const ManagementPicker: React.FC<Props> = ({ rows, proposals, picks, onCh
 
   if (rows.length === 0) {
     return (
-      <p className="m-0 rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
+      <p className="m-0 rounded-xl bg-ink-50 p-4 text-sm text-foreground-muted">
         No pieces are free to send right now.
       </p>
     );
@@ -45,19 +45,19 @@ export const ManagementPicker: React.FC<Props> = ({ rows, proposals, picks, onCh
             key={r.key}
             className={cn(
               'rounded-2xl border p-3 transition-colors sm:p-4',
-              active ? 'border-indigo-200 bg-indigo-50/50 shadow-sm' : 'border-slate-200 bg-white',
+              active ? 'border-brand-200 bg-brand-50/50 shadow-sm' : 'border-border bg-white',
             )}
             data-testid={`mgmt-pick-${r.key}`}
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="m-0 break-words text-sm font-semibold text-slate-900">
-                  <span className="text-slate-400">#{r.line_no}</span> {r.product_name}
+                <p className="m-0 break-words text-sm font-semibold text-ink-900">
+                  <span className="text-foreground-muted">#{r.line_no}</span> {r.product_name}
                 </p>
-                <p className="m-0 mt-0.5 text-xs text-slate-500">
+                <p className="m-0 mt-0.5 text-xs text-foreground-muted">
                   {r.condition_label ? `${r.condition_label} · ` : ''}
-                  Currently <span className="font-semibold text-slate-700">{r.from_label}</span> ·
-                  up to {r.max} pcs
+                  Currently <span className="font-semibold text-ink-700">{r.from_label}</span> · up
+                  to {r.max} pcs
                 </p>
               </div>
               <QtyStepper
@@ -73,7 +73,7 @@ export const ManagementPicker: React.FC<Props> = ({ rows, proposals, picks, onCh
             </div>
             {active ? (
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground-muted">
                   Propose <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
                 <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Proposal">
@@ -91,8 +91,8 @@ export const ManagementPicker: React.FC<Props> = ({ rows, proposals, picks, onCh
                         className={cn(
                           'min-h-[44px] rounded-xl border px-4 text-sm font-semibold transition-all',
                           on
-                            ? 'border-indigo-600 bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                            : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-700',
+                            ? 'border-brand-600 bg-brand-600 text-white shadow-md shadow-brand-600/20'
+                            : 'border-border bg-white text-ink-700 hover:border-brand-300 hover:text-brand-700',
                         )}
                       >
                         {o.label}
@@ -101,7 +101,7 @@ export const ManagementPicker: React.FC<Props> = ({ rows, proposals, picks, onCh
                   })}
                 </div>
                 {!p.proposal ? (
-                  <span className="text-xs font-medium text-amber-700">Choose a proposal</span>
+                  <span className="text-xs font-medium text-warning-fg">Choose a proposal</span>
                 ) : null}
               </div>
             ) : null}

@@ -64,7 +64,7 @@ const headsForLine = (heads: DepartmentOutcomeHead[], ln: DepartmentRoutingLineO
 };
 
 const inputCls =
-  'min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100';
+  'min-h-[44px] w-full rounded-lg border border-border-strong bg-white px-2.5 text-sm text-ink-900 focus:border-brand-500 focus:outline-none';
 
 export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
   routing,
@@ -224,20 +224,17 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
       aria-modal="true"
       aria-labelledby="dept-receive-title"
     >
-      <div className="relative w-full max-w-2xl rounded-2xl bg-white shadow-2xl dark:bg-slate-900 border border-slate-200 dark:border-slate-800 my-auto">
-        <div className="flex items-center justify-between gap-2 p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800">
+      <div className="relative w-full max-w-2xl rounded-2xl bg-white shadow-2xl border border-border my-auto">
+        <div className="flex items-center justify-between gap-2 p-4 sm:p-6 border-b border-border">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="rounded-lg bg-emerald-50 p-2 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400">
+            <div className="rounded-lg bg-success-soft p-2 text-success-fg">
               <CheckCircle2 className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <h3
-                id="dept-receive-title"
-                className="text-base font-semibold text-slate-900 dark:text-slate-100"
-              >
+              <h3 id="dept-receive-title" className="text-base font-semibold text-ink-900">
                 Receive from Department
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 break-words">
+              <p className="text-xs text-foreground-muted break-words">
                 {routing.routing_no} • {routing.department_label}
               </p>
             </div>
@@ -246,7 +243,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-foreground-muted hover:bg-ink-100 hover:text-ink-600"
           >
             <X className="h-5 w-5" />
           </button>
@@ -256,37 +253,35 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
           {error && (
             <div
               role="alert"
-              className="rounded-lg bg-rose-50 p-3 text-xs font-medium text-rose-800 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200 dark:border-rose-800 flex items-start gap-2"
+              className="rounded-lg bg-danger-soft p-3 text-xs font-medium text-danger-fg border border-danger-border flex items-start gap-2"
             >
               <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
               <span className="break-words">{error}</span>
             </div>
           )}
 
-          <p className="rounded-lg bg-slate-50 dark:bg-slate-800/40 p-3 text-xs text-slate-600 dark:text-slate-300">
+          <p className="rounded-lg bg-ink-50 p-3 text-xs text-ink-600">
             For each line record the outcome and the condition the pieces came back in. Split a line
             when pieces came back differently. Partial receipts are allowed.
           </p>
 
           {loadingHeads ? (
-            <div className="py-8 text-center text-xs text-slate-400 animate-pulse">
+            <div className="py-8 text-center text-xs text-foreground-muted animate-pulse">
               Loading outcomes…
             </div>
           ) : pendingLines.length === 0 ? (
-            <div className="py-8 text-center text-sm text-slate-500">
+            <div className="py-8 text-center text-sm text-foreground-muted">
               Nothing is pending on this issue note.
             </div>
           ) : outcomeHeads.length === 0 ? (
-            <div className="py-8 text-center text-sm text-slate-500">
+            <div className="py-8 text-center text-sm text-foreground-muted">
               No active outcomes are configured.
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-foreground-muted">
                 <span>Pending lines</span>
-                <span className="text-indigo-600 dark:text-indigo-400">
-                  Receiving {totalReceivingQty} pcs
-                </span>
+                <span className="text-brand-600">Receiving {totalReceivingQty} pcs</span>
               </div>
 
               {pendingLines.map((ln) => {
@@ -299,35 +294,35 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
                   <section
                     key={ln.id}
                     aria-label={`Line ${String(ln.line_no)}`}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 space-y-3"
+                    className="rounded-xl border border-border p-3 sm:p-4 space-y-3"
                   >
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="font-semibold text-sm text-slate-900 dark:text-slate-100 break-words">
+                        <div className="font-semibold text-sm text-ink-900 break-words">
                           #{ln.line_no} {ln.item_name}
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                        <div className="text-xs text-foreground-muted">
                           {ln.source_bucket_label ? `Sent as ${ln.source_bucket_label} • ` : ''}
                           Sent {ln.qty_sent} • Received {ln.qty_received} •{' '}
-                          <span className="font-medium text-amber-600 dark:text-amber-400">
+                          <span className="font-medium text-warning-fg">
                             Pending {ln.qty_pending}
                           </span>
                         </div>
                       </div>
                       <span
-                        className={`text-xs ${over ? 'font-semibold text-rose-600' : 'text-slate-500'}`}
+                        className={`text-xs ${over ? 'font-semibold text-danger-fg' : 'text-foreground-muted'}`}
                       >
                         {used} of {ln.qty_pending} pcs
                       </span>
                     </div>
 
                     {needsCondition(ln) && options.length === 0 ? (
-                      <p role="alert" className="text-xs font-medium text-rose-600">
+                      <p role="alert" className="text-xs font-medium text-danger-fg">
                         No conditions are configured for this product (Admin → Field Profiles).
                       </p>
                     ) : null}
                     {lineHeads.length === 0 ? (
-                      <p role="alert" className="text-xs font-medium text-rose-600">
+                      <p role="alert" className="text-xs font-medium text-danger-fg">
                         No active outcomes are configured for this product&apos;s category.
                       </p>
                     ) : null}
@@ -336,15 +331,12 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
                       const head = headById.get(s.outcome_head_id);
                       const base = `rcv-${ln.id}-${s.key}`;
                       return (
-                        <div
-                          key={s.key}
-                          className="rounded-lg bg-slate-50 dark:bg-slate-800/40 p-3 space-y-2"
-                        >
+                        <div key={s.key} className="rounded-lg bg-ink-50 p-3 space-y-2">
                           <div className="grid grid-cols-1 sm:grid-cols-[6rem_1fr_1fr] gap-2">
                             <div>
                               <label
                                 htmlFor={`${base}-qty`}
-                                className="block text-[11px] font-medium text-slate-500 mb-1"
+                                className="block text-[11px] font-medium text-foreground-muted mb-1"
                               >
                                 Qty
                               </label>
@@ -367,7 +359,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
                             <div>
                               <label
                                 htmlFor={`${base}-outcome`}
-                                className="block text-[11px] font-medium text-slate-500 mb-1"
+                                className="block text-[11px] font-medium text-foreground-muted mb-1"
                               >
                                 Outcome
                               </label>
@@ -390,7 +382,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
                               <div>
                                 <label
                                   htmlFor={`${base}-condition`}
-                                  className="block text-[11px] font-medium text-slate-500 mb-1"
+                                  className="block text-[11px] font-medium text-foreground-muted mb-1"
                                 >
                                   Condition after work
                                 </label>
@@ -435,14 +427,14 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
                                 onClick={() => {
                                   removeSplit(ln.id, s.key);
                                 }}
-                                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-300 text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-border-strong text-foreground-muted hover:bg-ink-100"
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
                             ) : null}
                           </div>
                           {head ? (
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            <p className="text-[11px] text-foreground-muted">
                               {storeMode
                                 ? head.returns_to_routing
                                   ? 'Back to your store for routing again. '
@@ -471,7 +463,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
                         onClick={() => {
                           addSplit(ln);
                         }}
-                        className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-dashed border-slate-300 px-3 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                        className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-dashed border-border-strong px-3 text-xs font-medium text-ink-700 hover:bg-ink-50"
                       >
                         <Plus className="h-4 w-4" /> Split: add another outcome / condition
                       </button>
@@ -483,7 +475,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
           )}
 
           {problems.length > 0 ? (
-            <ul role="alert" className="text-xs font-medium text-rose-600 space-y-0.5">
+            <ul role="alert" className="text-xs font-medium text-danger-fg space-y-0.5">
               {problems.map((p) => (
                 <li key={p}>{p}</li>
               ))}
@@ -493,7 +485,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
           <div>
             <label
               htmlFor="rcv-general-remarks"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+              className="block text-xs font-medium text-ink-700 mb-1"
             >
               Receipt remarks
             </label>
@@ -508,18 +500,18 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
             />
           </div>
 
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-3 border-t border-border">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+              className="min-h-[44px] rounded-lg border border-border-strong bg-white px-4 text-xs font-medium text-ink-700 hover:bg-ink-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting || totalReceivingQty === 0 || problems.length > 0}
-              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-success px-5 text-xs font-semibold text-white shadow-sm hover:bg-success disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isSubmitting ? (
                 'Recording receipt…'

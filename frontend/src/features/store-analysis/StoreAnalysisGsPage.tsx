@@ -81,7 +81,7 @@ const DecisionChips: React.FC<{ group: AnalysisGroup; allowed: string[] }> = ({
   allowed,
 }) =>
   group.decisions.length === 0 ? (
-    <span className="text-xs text-slate-500">Not decided yet</span>
+    <span className="text-xs text-foreground-muted">Not decided yet</span>
   ) : (
     <div className="flex flex-wrap gap-1.5">
       {group.decisions.map((d) => (
@@ -608,10 +608,10 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
       ) : null}
 
       {hasMine && data.items.some((i) => !i.is_mine) ? (
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-slate-700">
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-ink-700">
           <input
             type="checkbox"
-            className="h-5 w-5 accent-indigo-600"
+            className="h-5 w-5 accent-brand-600"
             checked={showAll}
             onChange={(e) => {
               setShowAll(e.target.checked);
@@ -634,22 +634,22 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                 key={it.gs_item_id}
                 className={cn(
                   'overflow-hidden rounded-2xl border bg-white shadow-sm',
-                  it.is_mine ? 'border-slate-200' : 'border-slate-200/70 opacity-75',
+                  it.is_mine ? 'border-border' : 'border-border/70 opacity-75',
                 )}
                 data-testid={`analysis-item-${String(it.line_no)}`}
               >
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-3">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border bg-ink-50/60 px-4 py-3">
                   <div className="min-w-0">
-                    <div className="break-words text-sm font-semibold text-slate-900">
+                    <div className="break-words text-sm font-semibold text-ink-900">
                       <span className="text-foreground-muted">#{it.line_no}</span>{' '}
                       {it.product_code ? (
-                        <span className="font-mono text-xs text-slate-500">
+                        <span className="font-mono text-xs text-foreground-muted">
                           {it.product_code} ·{' '}
                         </span>
                       ) : null}
                       {it.product_name}
                     </div>
-                    <div className="mt-0.5 text-xs text-slate-500">
+                    <div className="mt-0.5 text-xs text-foreground-muted">
                       {it.received_qty} pcs received
                       {it.outcomes.length > 0
                         ? ` · back from departments: ${it.outcomes
@@ -663,7 +663,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                   ) : null}
                 </div>
 
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-ink-100">
                   {it.groups.map((g) => {
                     const gk = groupKey(it, g);
                     const a = allowedOf(it, g);
@@ -679,25 +679,25 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                           {g.condition_label ?? 'All pieces'} of item {it.line_no}
                         </legend>
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-slate-800">
+                          <span className="text-sm font-semibold text-ink-800">
                             {g.condition_label ?? 'All pieces'}
-                            <span className="ml-1.5 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-600">
+                            <span className="ml-1.5 rounded-full bg-ink-100 px-2 py-0.5 font-mono text-xs font-semibold text-ink-600">
                               {g.qty} pcs
                             </span>
                           </span>
                           {canEdit && g.qty > 0 ? (
                             decided ? (
-                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-success-fg">
                                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Decided
                               </span>
                             ) : (
-                              <span className="text-xs font-medium text-amber-700">To decide</span>
+                              <span className="text-xs font-medium text-warning-fg">To decide</span>
                             )
                           ) : null}
                         </div>
                         {locked > 0 ? (
                           <p
-                            className="m-0 mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-800 ring-1 ring-rose-100"
+                            className="m-0 mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-danger-soft px-2.5 py-1.5 text-xs font-medium text-danger-fg ring-1 ring-danger-soft"
                             data-testid="locked-not-allowed"
                           >
                             <Lock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -711,7 +711,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                             <SentLines lines={g.management_lines ?? []} />
                           </div>
                         ) : aOpts.length + nOpts.length === 0 ? (
-                          <p className="m-0 mt-2 text-xs text-slate-500">
+                          <p className="m-0 mt-2 text-xs text-foreground-muted">
                             No analysis options are enabled for this product.
                           </p>
                         ) : (
@@ -722,8 +722,8 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                 className={cn(
                                   'flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 p-2.5 transition-colors sm:p-3',
                                   a !== undefined && a > 0
-                                    ? 'border-emerald-400 bg-emerald-50/70'
-                                    : 'border-slate-200 bg-white',
+                                    ? 'border-success bg-success-soft/70'
+                                    : 'border-border bg-white',
                                 )}
                               >
                                 <button
@@ -732,10 +732,10 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                   onClick={() => {
                                     setVerdict(it, g, allowable);
                                   }}
-                                  className="flex min-h-[44px] min-w-[7.5rem] flex-1 items-center gap-2 rounded-lg border-0 bg-transparent p-0 text-left text-sm font-semibold text-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
+                                  className="flex min-h-[44px] min-w-[7.5rem] flex-1 items-center gap-2 rounded-lg border-0 bg-transparent p-0 text-left text-sm font-semibold text-success-fg disabled:cursor-not-allowed disabled:opacity-40"
                                   aria-label={`All ${String(allowable)} pcs ${allowedLabel}`}
                                 >
-                                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-emerald-500 text-white">
+                                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-success text-white">
                                     <ThumbsUp className="h-4 w-4" aria-hidden="true" />
                                   </span>
                                   {allowedLabel}
@@ -756,8 +756,8 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                 className={cn(
                                   'flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 p-2.5 transition-colors sm:p-3',
                                   n !== undefined && n > 0
-                                    ? 'border-rose-400 bg-rose-50/70'
-                                    : 'border-slate-200 bg-white',
+                                    ? 'border-danger bg-danger-soft/70'
+                                    : 'border-border bg-white',
                                 )}
                               >
                                 <button
@@ -766,16 +766,16 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                   onClick={() => {
                                     setVerdict(it, g, 0);
                                   }}
-                                  className="flex min-h-[44px] min-w-[7.5rem] flex-1 items-center gap-2 rounded-lg border-0 bg-transparent p-0 text-left text-sm font-semibold text-rose-800 disabled:cursor-not-allowed disabled:opacity-40"
+                                  className="flex min-h-[44px] min-w-[7.5rem] flex-1 items-center gap-2 rounded-lg border-0 bg-transparent p-0 text-left text-sm font-semibold text-danger-fg disabled:cursor-not-allowed disabled:opacity-40"
                                   aria-label={`All ${String(g.qty)} pcs ${notAllowedLabel}`}
                                 >
-                                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-rose-500 text-white">
+                                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-danger text-white">
                                     <CircleSlash className="h-4 w-4" aria-hidden="true" />
                                   </span>
                                   {notAllowedLabel}
                                 </button>
                                 <span
-                                  className="grid h-11 min-w-[3.5rem] place-items-center rounded-xl bg-white px-3 font-mono text-base font-semibold tabular-nums text-slate-900 ring-1 ring-slate-200"
+                                  className="grid h-11 min-w-[3.5rem] place-items-center rounded-xl bg-white px-3 font-mono text-base font-semibold tabular-nums text-ink-900 ring-1 ring-ink-200"
                                   aria-label={`${notAllowedLabel} pieces, ${g.condition_label ?? 'all pieces'}, item ${String(it.line_no)}`}
                                 >
                                   {n ?? 0}
@@ -785,15 +785,15 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
 
                             {/* Step 2: split the Allowed pieces between its actions */}
                             {a !== undefined && a > 0 && aOpts.length > 1 ? (
-                              <div className="rounded-xl bg-emerald-50/50 p-3 ring-1 ring-emerald-100">
+                              <div className="rounded-xl bg-success-soft/50 p-3 ring-1 ring-success-soft">
                                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                                  <span className="font-semibold text-emerald-900">
+                                  <span className="font-semibold text-success-fg">
                                     {allowedLabel}: what goes to the party
                                   </span>
                                   <span
                                     className={cn(
                                       'font-semibold',
-                                      aSplit === a ? 'text-emerald-700' : 'text-amber-700',
+                                      aSplit === a ? 'text-success-fg' : 'text-warning-fg',
                                     )}
                                   >
                                     {aSplit} of {a} pcs
@@ -803,11 +803,11 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                   {aOpts.map((o) => (
                                     <div
                                       key={o.code}
-                                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2 ring-1 ring-emerald-100"
+                                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2 ring-1 ring-success-soft"
                                     >
                                       <button
                                         type="button"
-                                        className="min-h-[44px] min-w-[8rem] flex-1 rounded-lg px-2 text-left text-sm font-semibold text-slate-800 hover:bg-emerald-50"
+                                        className="min-h-[44px] min-w-[8rem] flex-1 rounded-lg px-2 text-left text-sm font-semibold text-ink-800 hover:bg-success-soft"
                                         aria-label={`All ${String(a)} allowed pcs: ${o.label}`}
                                         onClick={() => {
                                           fillSplit(gk, aOpts, o.code, a);
@@ -832,8 +832,8 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
 
                             {/* A configured Not Allowed verdict with several actions */}
                             {n !== undefined && n > 0 && nOpts.length > 1 ? (
-                              <div className="rounded-xl bg-rose-50/50 p-3 ring-1 ring-rose-100">
-                                <div className="mb-2 flex justify-between text-xs font-semibold text-rose-900">
+                              <div className="rounded-xl bg-danger-soft/50 p-3 ring-1 ring-danger-soft">
+                                <div className="mb-2 flex justify-between text-xs font-semibold text-danger-fg">
                                   <span>{notAllowedLabel}</span>
                                   <span>
                                     {nSplit} of {n} pcs
@@ -843,9 +843,9 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                   {nOpts.map((o) => (
                                     <div
                                       key={o.code}
-                                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2 ring-1 ring-rose-100"
+                                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2 ring-1 ring-danger-soft"
                                     >
-                                      <span className="text-sm font-medium text-slate-800">
+                                      <span className="text-sm font-medium text-ink-800">
                                         {o.label}
                                       </span>
                                       <QtyStepper
@@ -911,16 +911,16 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
       >
         <div className="space-y-4 text-sm">
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-xl bg-emerald-50 p-3 ring-1 ring-emerald-100">
-              <p className="m-0 text-xs font-medium text-emerald-700">{allowedLabel}</p>
-              <p className="m-0 font-mono text-2xl font-bold text-emerald-900">{allowedTotal}</p>
+            <div className="rounded-xl bg-success-soft p-3 ring-1 ring-success-soft">
+              <p className="m-0 text-xs font-medium text-success-fg">{allowedLabel}</p>
+              <p className="m-0 font-mono text-2xl font-bold text-success-fg">{allowedTotal}</p>
             </div>
-            <div className="rounded-xl bg-rose-50 p-3 ring-1 ring-rose-100">
-              <p className="m-0 text-xs font-medium text-rose-700">{notAllowedLabel}</p>
-              <p className="m-0 font-mono text-2xl font-bold text-rose-900">{notAllowedTotal}</p>
+            <div className="rounded-xl bg-danger-soft p-3 ring-1 ring-danger-soft">
+              <p className="m-0 text-xs font-medium text-danger-fg">{notAllowedLabel}</p>
+              <p className="m-0 font-mono text-2xl font-bold text-danger-fg">{notAllowedTotal}</p>
             </div>
           </div>
-          <ul className="m-0 list-none divide-y divide-slate-100 rounded-xl border border-slate-200 p-0">
+          <ul className="m-0 list-none divide-y divide-ink-100 rounded-xl border border-border p-0">
             {[...totals.values()].map((t) => (
               <li key={t.label} className="flex justify-between gap-2 px-3 py-2">
                 <span>{t.label}</span>
@@ -931,11 +931,11 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
 
           <section aria-label="Send pieces to Management" className="space-y-2">
             <div>
-              <p className="m-0 font-semibold text-slate-900">
+              <p className="m-0 font-semibold text-ink-900">
                 Send pieces for Management approval{' '}
-                <span className="font-normal text-slate-500">(optional)</span>
+                <span className="font-normal text-foreground-muted">(optional)</span>
               </p>
-              <p className="m-0 mt-0.5 text-xs text-slate-500">
+              <p className="m-0 mt-0.5 text-xs text-foreground-muted">
                 Choose the pieces and propose an action. Management sees your decision and decides
                 finally.
               </p>
@@ -949,7 +949,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
             {submitPick.pcs > 0 ? (
               <>
                 <label
-                  className="block text-xs font-medium text-slate-700"
+                  className="block text-xs font-medium text-ink-700"
                   htmlFor="analysis-mgmt-note"
                 >
                   Note for Management (optional)
@@ -964,7 +964,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                   }}
                 />
                 {noteInvalid ? (
-                  <p className="m-0 text-xs text-rose-600">
+                  <p className="m-0 text-xs text-danger-fg">
                     Write at least 3 characters, or leave it empty.
                   </p>
                 ) : null}
@@ -973,7 +973,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
             <p
               className={cn(
                 'm-0 rounded-xl p-3 text-xs',
-                submitPick.pcs > 0 ? 'bg-violet-50 text-violet-900' : 'bg-slate-50 text-slate-600',
+                submitPick.pcs > 0 ? 'bg-pending-soft text-pending-fg' : 'bg-ink-50 text-ink-600',
               )}
               data-testid="mgmt-summary"
             >
@@ -984,7 +984,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
           </section>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700" htmlFor="analysis-remarks">
+            <label className="block text-xs font-medium text-ink-700" htmlFor="analysis-remarks">
               Remarks (optional)
             </label>
             <Textarea
@@ -997,7 +997,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
               }}
             />
           </div>
-          <p className="m-0 text-xs text-slate-500">
+          <p className="m-0 text-xs text-foreground-muted">
             {activeStore?.store_name}: after submitting, only Management can change these decisions.
           </p>
           {submitError ? (
@@ -1015,7 +1015,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
         title="Send for Management approval"
         footer={
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:min-w-full">
-            <span className="text-sm font-semibold text-slate-700">
+            <span className="text-sm font-semibold text-ink-700">
               {sendPick.items} item(s) · {sendPick.pcs} pcs
             </span>
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
@@ -1045,7 +1045,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
         }
       >
         <div className="space-y-3 text-sm">
-          <p className="m-0 text-slate-600">
+          <p className="m-0 text-ink-600">
             Pick the pieces and propose an action. Management sees what you decided and takes the
             final decision.
             {data.status === 'ACCOUNTS_PENDING'
@@ -1058,7 +1058,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
             picks={sendPicks}
             onChange={setSendPicks}
           />
-          <label className="block text-xs font-medium text-slate-700" htmlFor="send-note">
+          <label className="block text-xs font-medium text-ink-700" htmlFor="send-note">
             Note for Management (optional)
           </label>
           <Textarea
@@ -1071,7 +1071,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
             }}
           />
           {sendNoteInvalid ? (
-            <p className="m-0 text-xs text-rose-600">
+            <p className="m-0 text-xs text-danger-fg">
               Write at least 3 characters, or leave it empty.
             </p>
           ) : null}
