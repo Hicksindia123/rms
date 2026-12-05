@@ -75,7 +75,7 @@ export function ChangePasswordScreen() {
             />
             <button
               type="button"
-              className="auth-password__toggle"
+              className="auth-password__toggle rms-pwd-toggle"
               onClick={() => {
                 setShow((v) => !v);
               }}

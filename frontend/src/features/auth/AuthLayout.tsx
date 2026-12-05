@@ -3,7 +3,6 @@ import { BadgeCheck, Boxes, ShieldCheck, Workflow } from 'lucide-react';
 
 import hicksLogo from '@/assets/logo.png';
 import { usePublicSettings } from './publicSettings';
-import './login.css';
 
 /** Shared frame for the pre-app screens (sign-in, forced password change). Branding defaults
  *  to the official Hicks India logo and company branding. */
