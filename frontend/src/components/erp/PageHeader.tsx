@@ -48,7 +48,8 @@ export function PageHeader({
         className,
       )}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      {/* Basis 18rem: on phones the actions wrap under the title instead of squeezing it. */}
+      <div className="flex min-w-0 flex-[1_1_18rem] flex-col gap-1">
         {back ? (
           <Button
             type="button"

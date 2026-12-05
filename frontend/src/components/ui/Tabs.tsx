@@ -44,9 +44,12 @@ export interface TabsProps {
   onChange: (id: string) => void;
   /** Accessible name of the tab list. */
   label: string;
-  /** Panel content for the selected tab (rendered in a role=tabpanel). Omit to render panels
-   * yourself with `tabPanelProps`. */
+  /** Panel content for the selected tab (rendered in a role=tabpanel). Omit to render the panel
+   * yourself: give `idBase` and put `role="tabpanel"`, `id={`${idBase}-panel-${value}`}` and
+   * `aria-labelledby={`${idBase}-tab-${value}`}` on it. */
   children?: React.ReactNode;
+  /** Stable id prefix for tab / panel ids (needed when the caller renders the panel). */
+  idBase?: string;
   className?: string;
 }
 
@@ -62,8 +65,10 @@ export const Tabs: React.FC<TabsProps> = ({
   label,
   children,
   className,
+  idBase,
 }) => {
-  const base = useId();
+  const autoId = useId();
+  const base = idBase ?? autoId;
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const selected = Math.max(
     0,

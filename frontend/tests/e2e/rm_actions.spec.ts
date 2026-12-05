@@ -200,8 +200,9 @@ test.describe('P2-07 RM Actions & Replacement Slip E2E', () => {
     await page.goto(`/#/gs/${gsId}`);
     await expect(page.getByText(gs_no)).toBeVisible({ timeout: 10000 });
 
-    // Click "RM Actions" button
-    const rmActionsBtn = page.getByRole('button', { name: /RM Actions/i });
+    // DEC-79 §7: at RM_REVIEW the primary action is RM Review; RM Actions is in the "More" menu.
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    const rmActionsBtn = page.getByRole('menuitem', { name: /RM Actions/i });
     await expect(rmActionsBtn).toBeVisible();
     await rmActionsBtn.click();
 

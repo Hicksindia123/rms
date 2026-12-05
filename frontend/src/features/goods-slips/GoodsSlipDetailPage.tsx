@@ -1,10 +1,12 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
+  Ban,
   ClipboardCheck,
   Clock,
   FileText,
   ListChecks,
+  Package,
   PackageOpen,
   Printer,
   Split,
@@ -13,7 +15,23 @@ import {
   Send,
 } from 'lucide-react';
 
-import { Badge, Button, ErrorState, LoadingState, Modal, Textarea, toast } from '@/components/ui';
+import { PageHeader, RecordHubLayout } from '@/components/erp';
+import {
+  ActionMenu,
+  Badge,
+  Button,
+  Callout,
+  Card,
+  CardHeader,
+  ErrorState,
+  KeyValueGrid,
+  LoadingState,
+  Modal,
+  Tabs,
+  Textarea,
+  toast,
+  type KeyValueItem,
+} from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
 import { ClosurePanel } from '@/features/closure/ClosurePanel';
 import { ItemsTab } from '@/features/itemization/ItemsTab';
@@ -189,8 +207,14 @@ export function GoodsSlipDetailPage({
   };
 
   const back = (
-    <Button type="button" variant="ghost" onClick={onBack} className="no-print">
-      <ArrowLeft size={16} aria-hidden="true" /> Goods slips
+    <Button
+      type="button"
+      variant="ghost"
+      onClick={onBack}
+      className="no-print -ml-2 self-start"
+      leftIcon={<ArrowLeft size={16} aria-hidden="true" />}
+    >
+      Goods slips
     </Button>
   );
 
@@ -258,440 +282,484 @@ export function GoodsSlipDetailPage({
       ? detail.form_values.gate_doc_image
       : null;
 
-  return (
-    <div className="page">
-      {back}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          gap: '0.75rem',
-          flexWrap: 'wrap',
-          alignItems: 'flex-start',
-        }}
-      >
-        <div style={{ minWidth: 0 }}>
-          <h1 className="page__title" style={{ wordBreak: 'break-all' }}>
-            {gs.gs_no}
-          </h1>
-          <p
-            className="page__subtitle"
-            style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}
-          >
-            <StatusChip status={gs.status} />
-            {gs.has_open_pendency ? (
-              <Badge variant="warning">
-                <Clock size={12} style={{ marginRight: '0.25rem', verticalAlign: 'middle' }} />
-                Pending (BP)
-              </Badge>
-            ) : null}
-            <FlagIcons flags={gs} />
-          </p>
-        </div>
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          {gs.status !== 'CANCELLED' ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                onOpenTag(gs.id);
-              }}
-            >
-              <Printer size={16} aria-hidden="true" /> Print tag
-            </Button>
-          ) : null}
-          {UNBOXING_VISIBLE.has(gs.status) ? (
-            <Button
-              type="button"
-              variant={STEP3_ACTIVE.has(gs.status) ? 'outline' : 'primary'}
-              onClick={() => {
-                onOpenUnboxing(gs.id);
-              }}
-            >
-              <PackageOpen size={16} aria-hidden="true" /> {statusLabel('UNBOXING')}
-            </Button>
-          ) : null}
-          {itemsVisible ? (
-            <Button
-              type="button"
-              variant={STEP3_ACTIVE.has(gs.status) ? 'primary' : 'outline'}
-              onClick={() => {
-                onOpenItemization(gs.id);
-              }}
-            >
-              <ListChecks size={16} aria-hidden="true" />{' '}
-              {gs.status === 'CATEGORISATION'
-                ? statusLabel('CATEGORISATION')
-                : statusLabel('ITEMIZATION')}
-            </Button>
-          ) : null}
-          {inspectionVisible ? (
-            <Button
-              type="button"
-              variant={gs.status === 'INSPECTION' ? 'primary' : 'outline'}
-              onClick={() => {
-                onOpenInspection(gs.id);
-              }}
-            >
-              <ClipboardCheck size={16} aria-hidden="true" /> Inspection
-            </Button>
-          ) : null}
-          {gs.status === 'RM_REVIEW' && onOpenRmReview ? (
-            <Button
-              type="button"
-              variant="primary"
-              onClick={() => {
-                onOpenRmReview(gs.id);
-              }}
-            >
-              <FileCheck2 size={16} aria-hidden="true" /> RM Review
-            </Button>
-          ) : null}
-          {gs.status === 'HELD_AT_INTERMEDIATE_STORE' && canPlanRouting ? (
-            <Button
-              type="button"
-              variant="primary"
-              onClick={() => {
-                void handleOpenDispatchModal();
-              }}
-            >
-              <Send size={16} aria-hidden="true" /> Plan Routing
-            </Button>
-          ) : null}
-          {gs.status === 'HELD_AT_INTERMEDIATE_STORE' &&
-          onOpenFinalActions &&
-          (can('final_actions', 'view') || isSuperAdmin) ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                onOpenFinalActions(gs.id);
-              }}
-            >
-              <Split size={16} aria-hidden="true" /> Final Actions
-            </Button>
-          ) : null}
-          {rmActionsVisible && onOpenRmActions ? (
-            <Button
-              type="button"
-              variant={gs.status === 'RM_REVIEW' && !onOpenRmReview ? 'primary' : 'outline'}
-              onClick={() => {
-                onOpenRmActions(gs.id);
-              }}
-            >
-              <Split size={16} aria-hidden="true" /> RM Actions
-            </Button>
-          ) : null}
-          {rmActionsVisible && onOpenReplacementSlip ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                onOpenReplacementSlip(gs.id);
-              }}
-            >
-              <FileText size={16} aria-hidden="true" /> Replacement Slip
-            </Button>
-          ) : null}
-          {rmActionsVisible && onOpenResolutionBoard ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                onOpenResolutionBoard(gs.id);
-              }}
-            >
-              <ClipboardCheck size={16} aria-hidden="true" /> Resolution Board
-            </Button>
-          ) : null}
-          {rmActionsVisible && onOpenCnDecision ? (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                onOpenCnDecision(gs.id);
-              }}
-            >
-              <FileCheck2 size={16} aria-hidden="true" /> CN Decision
-            </Button>
-          ) : null}
-          {NOTIFY_VISIBLE.has(gs.status) &&
-          onOpenPartyNotification &&
-          can('credit_notes', 'view') ? (
-            <Button
-              type="button"
-              variant={gs.status === 'AWAITING_NOTIFICATION' ? 'primary' : 'outline'}
-              onClick={() => {
-                onOpenPartyNotification(gs.id);
-              }}
-            >
-              <Send size={16} aria-hidden="true" /> Notify party
-            </Button>
-          ) : null}
-          {gs.status === 'IN_PROCESS' && onOpenHandover && can('custody', 'view') ? (
-            <Button
-              type="button"
-              variant="primary"
-              onClick={() => {
-                onOpenHandover(gs.id);
-              }}
-            >
-              <Truck size={16} aria-hidden="true" /> Handover
-            </Button>
-          ) : null}
-          {detail.can_cancel ? (
-            <Button
-              type="button"
-              variant="danger"
-              onClick={() => {
-                setCancelOpen(true);
-              }}
-            >
-              Cancel GS
-            </Button>
-          ) : null}
-        </div>
-      </div>
+  // DEC-79 §7: the status-driven next step(s) stay visible as primary buttons; every other action
+  // moves into one grouped "More" menu. Same labels, same conditions as the former button bar.
+  interface GsAction {
+    key: string;
+    label: string;
+    icon: ReactNode;
+    onSelect: () => void;
+    primary: boolean;
+    group: 'Workflow' | 'Documents' | 'Danger zone';
+    danger?: boolean;
+  }
+  const actions: GsAction[] = [];
+  if (gs.status !== 'CANCELLED') {
+    actions.push({
+      key: 'tag',
+      label: 'Print tag',
+      icon: <Printer size={16} aria-hidden="true" />,
+      onSelect: () => {
+        onOpenTag(gs.id);
+      },
+      primary: false,
+      group: 'Documents',
+    });
+  }
+  if (UNBOXING_VISIBLE.has(gs.status)) {
+    actions.push({
+      key: 'unboxing',
+      label: statusLabel('UNBOXING'),
+      icon: <PackageOpen size={16} aria-hidden="true" />,
+      onSelect: () => {
+        onOpenUnboxing(gs.id);
+      },
+      primary: !STEP3_ACTIVE.has(gs.status),
+      group: 'Workflow',
+    });
+  }
+  if (itemsVisible) {
+    actions.push({
+      key: 'items',
+      label:
+        gs.status === 'CATEGORISATION' ? statusLabel('CATEGORISATION') : statusLabel('ITEMIZATION'),
+      icon: <ListChecks size={16} aria-hidden="true" />,
+      onSelect: () => {
+        onOpenItemization(gs.id);
+      },
+      primary: STEP3_ACTIVE.has(gs.status),
+      group: 'Workflow',
+    });
+  }
+  if (inspectionVisible) {
+    actions.push({
+      key: 'inspection',
+      label: 'Inspection',
+      icon: <ClipboardCheck size={16} aria-hidden="true" />,
+      onSelect: () => {
+        onOpenInspection(gs.id);
+      },
+      primary: gs.status === 'INSPECTION',
+      group: 'Workflow',
+    });
+  }
+  if (gs.status === 'RM_REVIEW' && onOpenRmReview) {
+    actions.push({
+      key: 'rm-review',
+      label: 'RM Review',
+      icon: <FileCheck2 size={16} aria-hidden="true" />,
+      onSelect: () => {
+        onOpenRmReview(gs.id);
+      },
+      primary: true,
+      group: 'Workflow',
+    });
+  }
+  if (gs.status === 'HELD_AT_INTERMEDIATE_STORE' && canPlanRouting) {
+    actions.push({
+      key: 'plan-routing',
+      label: 'Plan Routing',
+      icon: <Send size={16} aria-hidden="true" />,
+      onSelect: () => {
+        void handleOpenDispatchModal();
+      },
+      primary: true,
+      group: 'Workflow',
+    });
+  }
+  if (
+    gs.status === 'HELD_AT_INTERMEDIATE_STORE' &&
+    onOpenFinalActions &&
+    (can('final_actions', 'view') || isSuperAdmin)
+  ) {
+    actions.push({
+      key: 'final-actions',
+      label: 'Final Actions',
+      icon: <Split size={16} aria-hidden="true" />,
+      onSelect: () => {
+        onOpenFinalActions(gs.id);
+      },
+      primary: false,
+      group: 'Workflow',
+    });
+  }
+  if (rmActionsVisible && onOpenRmActions) {
+    actions.push({
+      key: 'rm-actions',
+      label: 'RM Actions',
+      icon: <Split size={16} aria-hidden="true" />,
+      onSelect: () => {
+        onOpenRmActions(gs.id);
+      },
+      primary: gs.status === 'RM_REVIEW' && !onOpenRmReview,
+      group: 'Workflow',
+    });
+  }
+  if (rmActionsVisible && onOpenReplacementSlip) {
+    actions.push({
+      key: 'replacement-slip',
+      label: 'Replacement Slip',
+      icon: <FileText size={16} aria-hidden="true" />,
+      onSelect: () => {
+        onOpenReplacementSlip(gs.id);
+      },
+      primary: false,
+      group: 'Documents',
+    });
+  }
+  if (rmActionsVisible && onOpenResolutionBoard) {
+    actions.push({
+      key: 'resolution-board',
+      label: 'Resolution Board',
+      icon: <ClipboardCheck size={16} aria-hidden="true" />,
+      onSelect: () => {
+        onOpenResolutionBoard(gs.id);
+      },
+      primary: false,
+      group: 'Workflow',
+    });
+  }
+  if (rmActionsVisible && onOpenCnDecision) {
+    actions.push({
+      key: 'cn-decision',
+      label: 'CN Decision',
+      icon: <FileCheck2 size={16} aria-hidden="true" />,
+      onSelect: () => {
+        onOpenCnDecision(gs.id);
+      },
+      primary: false,
+      group: 'Workflow',
+    });
+  }
+  if (NOTIFY_VISIBLE.has(gs.status) && onOpenPartyNotification && can('credit_notes', 'view')) {
+    actions.push({
+      key: 'notify',
+      label: 'Notify party',
+      icon: <Send size={16} aria-hidden="true" />,
+      onSelect: () => {
+        onOpenPartyNotification(gs.id);
+      },
+      primary: gs.status === 'AWAITING_NOTIFICATION',
+      group: 'Workflow',
+    });
+  }
+  if (gs.status === 'IN_PROCESS' && onOpenHandover && can('custody', 'view')) {
+    actions.push({
+      key: 'handover',
+      label: 'Handover',
+      icon: <Truck size={16} aria-hidden="true" />,
+      onSelect: () => {
+        onOpenHandover(gs.id);
+      },
+      primary: true,
+      group: 'Workflow',
+    });
+  }
+  if (detail.can_cancel) {
+    actions.push({
+      key: 'cancel',
+      label: 'Cancel GS',
+      icon: <Ban size={16} aria-hidden="true" />,
+      onSelect: () => {
+        setCancelOpen(true);
+      },
+      primary: false,
+      group: 'Danger zone',
+      danger: true,
+    });
+  }
+  const primaryActions = actions.filter((a) => a.primary);
+  const menuGroups = (['Workflow', 'Documents', 'Danger zone'] as const).map((g) => ({
+    label: g,
+    items: actions
+      .filter((a) => !a.primary && a.group === g)
+      .map((a) => ({
+        id: a.key,
+        label: a.label,
+        icon: a.icon,
+        onSelect: a.onSelect,
+        ...(a.danger ? { danger: true } : {}),
+      })),
+  }));
 
-      {gs.missing_documentation ? (
-        <div className="banner" role="status" style={{ marginBottom: '1rem' }}>
-          {typeof detail.labels_snapshot.accompanying_doc?.value_label === 'string'
-            ? detail.labels_snapshot.accompanying_doc.value_label
-            : (detail.labels_snapshot.no_document?.label ?? humanize('missing_documentation'))}
-          {' — '}
-          verify at Step-2.
-        </div>
-      ) : null}
+  const overviewItems: KeyValueItem[] = [
+    ...(gs.return_type_code
+      ? [
+          {
+            id: 'return_type',
+            label: label('return_type', 'Return type'),
+            value: gs.return_type_label ?? humanize(gs.return_type_code),
+          },
+        ]
+      : []),
+    ...(gs.gate_entry_no
+      ? [
+          {
+            id: 'gate_entry',
+            label: `${label('gate_entry_no', 'Gate entry no.')} / ${label('gate_entry_date', 'Gate entry date')}`,
+            value: `${String(gs.gate_entry_no)} · ${formatDate(gs.gate_entry_date)}`,
+          },
+        ]
+      : []),
+    {
+      id: 'party',
+      label: label('party_name', 'Party'),
+      value: `${gs.party_name ?? ''}${gs.party_is_provisional ? ' (provisional)' : ''}`,
+    },
+    {
+      id: 'state_station',
+      label: `${label('state', 'State')} / ${label('station', 'Station')}`,
+      value: `${[gs.state_name, gs.station_name].filter(Boolean).join(' / ')}${
+        gs.state_station_overridden ? ' (overridden at gate)' : ''
+      }`,
+    },
+    {
+      id: 'cartons',
+      label: label('carton_count', label('box_count', 'Cartons')),
+      value: <span className="tabular-nums">{gs.carton_count}</span>,
+    },
+    {
+      id: 'delivery',
+      label: label('delivery_mode', 'Delivery mode'),
+      value: `${gs.delivery_mode_label ?? humanize(gs.delivery_mode_code)}${
+        transport.length > 0 ? ` · ${transport.join(' · ')}` : ''
+      }`,
+    },
+    {
+      id: 'created',
+      label: 'Created',
+      value: `${formatDateTime(gs.created_at)}${gs.created_by_name ? ` · ${gs.created_by_name}` : ''}`,
+    },
+    ...(gs.cancel_reason
+      ? [
+          {
+            id: 'cancelled',
+            label: 'Cancelled',
+            value: `${formatDateTime(gs.cancelled_at)} · ${gs.cancel_reason}`,
+          },
+        ]
+      : []),
+    {
+      id: 'gate_documents',
+      label: 'Gate documents',
+      full: true,
+      value: (
+        <>
+          {gs.missing_documentation ? (
+            (detail.labels_snapshot.no_document?.label ?? humanize('missing_documentation'))
+          ) : (
+            <GateDocumentsList documents={gs.documents} />
+          )}
+          {/* Form v1 stored one picture in the form values; shown for those GS only. */}
+          {legacyDocImage ? (
+            <a
+              href={legacyDocImage}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-2 inline-block"
+              title="Click to view full document picture"
+            >
+              <img
+                src={legacyDocImage}
+                alt="Physical document attached at gate"
+                className="max-h-[120px] max-w-[160px] rounded-control border border-border"
+              />
+            </a>
+          ) : null}
+        </>
+      ),
+    },
+  ];
 
-      <div className="tabs" role="tablist">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            className="tabs__tab"
-            aria-selected={tab === t.id}
-            onClick={() => {
-              setTab(t.id);
-            }}
-          >
-            {t.title}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'overview' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          <section className="card" style={{ padding: '1rem' }}>
-            <dl className="kv">
-              {gs.return_type_code ? (
-                <div>
-                  <dt>{label('return_type', 'Return type')}</dt>
-                  <dd>{gs.return_type_label ?? humanize(gs.return_type_code)}</dd>
-                </div>
-              ) : null}
-              {gs.gate_entry_no ? (
-                <div>
-                  <dt>
-                    {label('gate_entry_no', 'Gate entry no.')} /{' '}
-                    {label('gate_entry_date', 'Gate entry date')}
-                  </dt>
-                  <dd>
-                    {String(gs.gate_entry_no)} · {formatDate(gs.gate_entry_date)}
-                  </dd>
-                </div>
-              ) : null}
-              <div>
-                <dt>{label('party_name', 'Party')}</dt>
-                <dd>
-                  {gs.party_name}
-                  {gs.party_is_provisional ? ' (provisional)' : ''}
-                </dd>
-              </div>
-              <div>
-                <dt>
-                  {label('state', 'State')} / {label('station', 'Station')}
-                </dt>
-                <dd>
-                  {[gs.state_name, gs.station_name].filter(Boolean).join(' / ')}
-                  {gs.state_station_overridden ? ' (overridden at gate)' : ''}
-                </dd>
-              </div>
-              <div>
-                <dt>{label('carton_count', label('box_count', 'Cartons'))}</dt>
-                <dd>{gs.carton_count}</dd>
-              </div>
-              <div>
-                <dt>{label('delivery_mode', 'Delivery mode')}</dt>
-                <dd>
-                  {gs.delivery_mode_label ?? humanize(gs.delivery_mode_code)}
-                  {transport.length > 0 ? ` · ${transport.join(' · ')}` : ''}
-                </dd>
-              </div>
-              <div>
-                <dt>Gate documents</dt>
-                <dd>
-                  {gs.missing_documentation ? (
-                    (detail.labels_snapshot.no_document?.label ?? humanize('missing_documentation'))
-                  ) : (
-                    <GateDocumentsList documents={gs.documents} />
-                  )}
-                  {/* Form v1 stored one picture in the form values; shown for those GS only. */}
-                  {legacyDocImage ? (
-                    <div style={{ marginTop: '0.5rem' }}>
-                      <a
-                        href={legacyDocImage}
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{ display: 'inline-block' }}
-                        title="Click to view full document picture"
-                      >
-                        <img
-                          src={legacyDocImage}
-                          alt="Physical document attached at gate"
-                          style={{
-                            maxWidth: '160px',
-                            maxHeight: '120px',
-                            borderRadius: '6px',
-                            border: '1px solid var(--color-border)',
-                          }}
-                        />
-                      </a>
-                    </div>
-                  ) : null}
-                </dd>
-              </div>
-              <div>
-                <dt>Created</dt>
-                <dd>
-                  {formatDateTime(gs.created_at)}
-                  {gs.created_by_name ? ` · ${gs.created_by_name}` : ''}
-                </dd>
-              </div>
-              {gs.cancel_reason ? (
-                <div>
-                  <dt>Cancelled</dt>
-                  <dd>
-                    {formatDateTime(gs.cancelled_at)} · {gs.cancel_reason}
-                  </dd>
-                </div>
-              ) : null}
-            </dl>
-          </section>
-
-          {/* DEC-70: Management e-approval stamp + Verify (nothing when not approved). */}
-          <StampPanel gsId={gs.id} status={gs.status} />
-
-          {detail.tasks.length > 0 ? (
-            <section>
-              <h2 style={{ fontSize: '1rem', margin: '0 0 0.5rem' }}>Tasks</h2>
-              <ul
-                style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '0.5rem' }}
+  const rail = (
+    <>
+      {/* DEC-70: Management e-approval stamp + Verify (nothing when not approved). */}
+      <StampPanel gsId={gs.id} status={gs.status} />
+      {detail.tasks.length > 0 ? (
+        <Card>
+          <CardHeader title="Tasks" />
+          <ul className="m-0 flex list-none flex-col gap-2 p-4 pt-3 sm:px-5">
+            {detail.tasks.map((t) => (
+              <li
+                key={t.id}
+                className="rounded-control border border-border bg-raised px-3 py-2 text-sm"
               >
-                {detail.tasks.map((t) => (
-                  <li key={t.id} className="card" style={{ padding: '0.75rem 1rem' }}>
-                    <strong>{t.step_label ?? t.step_code}</strong> ·{' '}
-                    {humanize(t.assigned_role_code)} · {humanize(t.status)}
-                    {t.due_at ? (
-                      <span style={{ color: 'var(--color-muted)' }}>
-                        {' '}
-                        · due {formatDateTime(t.due_at)}
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
+                <strong className="text-ink-950">{t.step_label ?? t.step_code}</strong> ·{' '}
+                {humanize(t.assigned_role_code)} · {humanize(t.status)}
+                {t.due_at ? (
+                  <span className="text-foreground-muted"> · due {formatDateTime(t.due_at)}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+      {detail.attachments.length > 0 ? (
+        <Card>
+          <CardHeader title="Attachments" />
+          <ul className="m-0 flex list-none flex-col gap-1 p-4 pt-3 text-sm sm:px-5">
+            {detail.attachments.map((a) => (
+              <li key={`${a.kind}-${a.status}`} className="flex justify-between gap-3">
+                <span>
+                  {humanize(a.kind)} · {humanize(a.status)}
+                </span>
+                <span className="font-semibold tabular-nums text-ink-950">{a.count}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+    </>
+  );
 
-          {detail.attachments.length > 0 ? (
-            <section>
-              <h2 style={{ fontSize: '1rem', margin: '0 0 0.5rem' }}>Attachments</h2>
-              <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
-                {detail.attachments.map((a) => (
-                  <li key={`${a.kind}-${a.status}`}>
-                    {humanize(a.kind)} · {humanize(a.status)}: {a.count}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </div>
-      ) : tab === 'items' ? (
-        <ItemsTab
-          state={items.data ?? null}
-          error={items.error}
-          loading={items.loading}
-          onRetry={items.reload}
-        />
-      ) : tab === 'inspection' ? (
-        <InspectionTab
-          data={inspection.data ?? null}
-          loading={inspection.loading}
-          onOpenInspectionPage={() => {
-            onOpenInspection(gs.id);
-          }}
-        />
-      ) : tab === 'rejections' ? (
-        <RejectionsTab data={inspection.data ?? null} loading={inspection.loading} />
-      ) : tab === 'pendency' ? (
-        <PendencyTab gsId={gs.id} onCleared={load} />
-      ) : tab === 'department_routing' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          <DepartmentReconciliationPanel
-            reconciliation={reconData}
-            loading={loadingRecon}
-            onRefresh={loadDeptData}
-          />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '0.5rem',
-              }}
-            >
-              <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0 }}>
-                Department Dispatches & Timeline Legs
-              </h3>
-              {gs.status === 'HELD_AT_INTERMEDIATE_STORE' && canPlanRouting ? (
+  return (
+    <RecordHubLayout
+      header={
+        <PageHeader
+          sticky
+          back={{ label: 'Goods slips', onClick: onBack }}
+          icon={<Package size={20} />}
+          title={<span className="break-all font-mono">{gs.gs_no}</span>}
+          meta={
+            <>
+              <StatusChip status={gs.status} />
+              {gs.has_open_pendency ? (
+                <Badge variant="warning">
+                  <Clock size={12} aria-hidden="true" className="mr-1 inline align-middle" />
+                  Pending (BP)
+                </Badge>
+              ) : null}
+              <FlagIcons flags={gs} />
+              <span className="min-w-0 break-words text-ink-800">{gs.party_name}</span>
+              <span>{formatDate(gs.created_at)}</span>
+            </>
+          }
+          actions={
+            <>
+              {primaryActions.map((a) => (
                 <Button
+                  key={a.key}
                   type="button"
                   variant="primary"
-                  onClick={() => {
-                    void handleOpenDispatchModal();
-                  }}
+                  onClick={a.onSelect}
+                  leftIcon={a.icon}
                 >
-                  <Send size={16} aria-hidden="true" /> Plan Routing
+                  {a.label}
                 </Button>
-              ) : null}
-            </div>
-            <DepartmentLegsTimeline
-              legs={deptLegs}
-              onPrintRoutingNote={(routingId) =>
-                onNavigate?.(`/department-routing/${routingId}/print`)
-              }
-              onReceiveRouting={(routingId) => {
-                void departmentRoutingApi.getRouting(routingId).then(setReceiveModalRouting);
-              }}
-              canReceive={can('department_routing', 'edit') || isSuperAdmin}
-            />
-          </div>
-        </div>
-      ) : tab === 'closure' && onNavigate ? (
-        <ClosurePanel
-          gsId={gs.id}
-          onNavigate={onNavigate}
-          onOpenCertificate={() => {
-            onOpenClosureCertificate?.(gs.id);
-          }}
-          onChanged={load}
+              ))}
+              <ActionMenu
+                label="More actions"
+                triggerText="More"
+                triggerVariant="outline"
+                groups={menuGroups}
+              />
+            </>
+          }
         />
-      ) : (
-        <GsActivityTab gsId={gs.id} />
-      )}
+      }
+      notice={
+        gs.missing_documentation ? (
+          <Callout tone="warning" role="status">
+            {typeof detail.labels_snapshot.accompanying_doc?.value_label === 'string'
+              ? detail.labels_snapshot.accompanying_doc.value_label
+              : (detail.labels_snapshot.no_document?.label ?? humanize('missing_documentation'))}
+            {' — '}
+            verify at Step-2.
+          </Callout>
+        ) : undefined
+      }
+      tabs={
+        <Tabs
+          label="Goods slip sections"
+          idBase="gs-detail"
+          items={tabs.map((x) => ({ id: x.id, label: x.title }))}
+          value={tab}
+          onChange={(id) => {
+            setTab(id as Tab);
+          }}
+        />
+      }
+      rail={tab === 'overview' ? rail : undefined}
+    >
+      <div
+        role="tabpanel"
+        id={`gs-detail-panel-${tab}`}
+        aria-labelledby={`gs-detail-tab-${tab}`}
+        className="flex min-w-0 flex-col gap-4"
+      >
+        {tab === 'overview' ? (
+          <Card className="p-4 sm:p-5">
+            <KeyValueGrid items={overviewItems} cols={3} />
+          </Card>
+        ) : tab === 'items' ? (
+          <ItemsTab
+            state={items.data ?? null}
+            error={items.error}
+            loading={items.loading}
+            onRetry={items.reload}
+          />
+        ) : tab === 'inspection' ? (
+          <InspectionTab
+            data={inspection.data ?? null}
+            loading={inspection.loading}
+            onOpenInspectionPage={() => {
+              onOpenInspection(gs.id);
+            }}
+          />
+        ) : tab === 'rejections' ? (
+          <RejectionsTab data={inspection.data ?? null} loading={inspection.loading} />
+        ) : tab === 'pendency' ? (
+          <PendencyTab gsId={gs.id} onCleared={load} />
+        ) : tab === 'department_routing' ? (
+          <div className="flex flex-col gap-5">
+            <DepartmentReconciliationPanel
+              reconciliation={reconData}
+              loading={loadingRecon}
+              onRefresh={loadDeptData}
+            />
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="m-0 text-body font-semibold text-ink-950">
+                  Department Dispatches & Timeline Legs
+                </h3>
+                {gs.status === 'HELD_AT_INTERMEDIATE_STORE' && canPlanRouting ? (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={() => {
+                      void handleOpenDispatchModal();
+                    }}
+                    leftIcon={<Send size={16} aria-hidden="true" />}
+                  >
+                    Plan Routing
+                  </Button>
+                ) : null}
+              </div>
+              <DepartmentLegsTimeline
+                legs={deptLegs}
+                onPrintRoutingNote={(routingId) =>
+                  onNavigate?.(`/department-routing/${routingId}/print`)
+                }
+                onReceiveRouting={(routingId) => {
+                  void departmentRoutingApi.getRouting(routingId).then(setReceiveModalRouting);
+                }}
+                canReceive={can('department_routing', 'edit') || isSuperAdmin}
+              />
+            </div>
+          </div>
+        ) : tab === 'closure' && onNavigate ? (
+          <ClosurePanel
+            gsId={gs.id}
+            onNavigate={onNavigate}
+            onOpenCertificate={() => {
+              onOpenClosureCertificate?.(gs.id);
+            }}
+            onChanged={load}
+          />
+        ) : (
+          <GsActivityTab gsId={gs.id} />
+        )}
+      </div>
 
       {cancelOpen ? (
         <CancelDialog
@@ -733,7 +801,7 @@ export function GoodsSlipDetailPage({
           }}
         />
       )}
-    </div>
+    </RecordHubLayout>
   );
 }
 
