@@ -1,9 +1,28 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Plus, Printer, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  PackagePlus,
+  Plus,
+  Printer,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 
-import { DynamicForm } from '@/components/erp';
+import { DynamicForm, PageFrame, PageHeader } from '@/components/erp';
 import type { FieldRenderApi } from '@/components/erp';
-import { Button, Checkbox, Drawer, ErrorState, Input, LoadingState, Select } from '@/components/ui';
+import {
+  Button,
+  Callout,
+  Card,
+  Checkbox,
+  Drawer,
+  ErrorState,
+  Input,
+  LoadingState,
+  Select,
+  Stepper,
+} from '@/components/ui';
 import type { FormFieldSnapshot } from '@/features/config/forms/types';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { evaluateRule } from '@/lib/rules';
@@ -72,6 +91,12 @@ interface Created {
   failed: PendingFile[];
 }
 
+const GATE_STEPS = [
+  { id: 'details', label: 'Gate details', hint: 'Party, documents, transport' },
+  { id: 'check', label: 'Check & submit', hint: 'Review the summary' },
+  { id: 'tag', label: 'Print GS tag', hint: 'Label every carton' },
+];
+
 /** Step-1 gate inward (P2-02; form v2 per change plan 2026-11-12 Phase 2; v4 per DEC-62):
  * mobile-first GS creation at the gate. Labels, options, required rules and document types all
  * come from the published S1_GATE_INWARD form version and the document option sets.
@@ -87,22 +112,22 @@ export function NewGoodsSlipPage({ onOpenTag, onOpenGs, onEcommerce }: Props) {
 
   if (query.error) {
     return (
-      <div className="page page--narrow">
-        <h1 className="page__title">New Goods Slip</h1>
+      <PageFrame width="narrow">
+        <PageHeader title="New Goods Slip" icon={<PackagePlus size={20} />} />
         <ErrorState
           error={query.error}
           onRetry={query.reload}
           title="Could not load the gate form"
         />
-      </div>
+      </PageFrame>
     );
   }
   if (!query.data) {
     return (
-      <div className="page page--narrow">
-        <h1 className="page__title">New Goods Slip</h1>
+      <PageFrame width="narrow">
+        <PageHeader title="New Goods Slip" icon={<PackagePlus size={20} />} />
         <LoadingState label="Loading gate form…" />
-      </div>
+      </PageFrame>
     );
   }
   if (created) {
@@ -120,9 +145,13 @@ export function NewGoodsSlipPage({ onOpenTag, onOpenGs, onEcommerce }: Props) {
     );
   }
   return (
-    <div className="page page--narrow">
-      <h1 className="page__title">New Goods Slip</h1>
-      <p className="page__subtitle">Gate Inward &amp; GS Creation</p>
+    <PageFrame width="narrow">
+      <PageHeader
+        title="New Goods Slip"
+        subtitle="Gate Inward & GS Creation"
+        icon={<PackagePlus size={20} />}
+      />
+      <Stepper steps={GATE_STEPS} current={0} label="Gate entry progress" />
       <GateFormBody
         key={formKey}
         form={query.data.form}
@@ -130,7 +159,7 @@ export function NewGoodsSlipPage({ onOpenTag, onOpenGs, onEcommerce }: Props) {
         onCreated={setCreated}
         onEcommerce={onEcommerce}
       />
-    </div>
+    </PageFrame>
   );
 }
 
@@ -379,7 +408,7 @@ function GateFormBody({
     no_document: isV4
       ? // DEC-62: "Documents From Party" rows, or the "No Documents From Party" choice (BR-03).
         (f, api) => (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <div className="flex flex-col gap-2">
             {f.help_text ? <p className="gate-hint">{f.help_text}</p> : null}
             <GateDocsV4Editor
               idPrefix="party"
@@ -409,7 +438,7 @@ function GateFormBody({
         )
       : // AMD-04 (v2/v3): document rows, or the GS-level "no document" flag (DEC-03).
         (f, api) => (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <div className="flex flex-col gap-3">
             {api.value === true ? null : (
               <GateDocumentsEditor
                 types={form.document_types}
@@ -780,37 +809,57 @@ function Confirmation({
       });
   };
   return (
-    <div className="page page--narrow" style={{ textAlign: 'center' }}>
-      <CheckCircle2 size={48} color="var(--color-success)" aria-hidden="true" />
-      <h1 className="page__title">Goods slip created</h1>
-      <p className="gs-no-big" data-testid="created-gs-no">
-        {gs.gs_no}
-      </p>
-      <p style={{ margin: '0 0 1rem', color: 'var(--color-muted)' }}>
-        {[gs.return_type_label, gs.party_name, cartons].filter(Boolean).join(' · ')}
-        {gs.gate_entry_no ? ` · Gate entry ${String(gs.gate_entry_no)}` : ''}
-      </p>
-      {result.warnings.map((w) => (
-        <div
-          key={w.code}
-          className="banner"
-          role="alert"
-          style={{ textAlign: 'left', marginBottom: '1rem' }}
+    <PageFrame width="narrow">
+      <Stepper steps={GATE_STEPS} current={2} label="Gate entry progress" />
+      <Card accent className="flex flex-col items-center gap-2 p-6 text-center sm:p-8">
+        <span className="grid h-16 w-16 place-items-center rounded-full bg-success-soft text-success-fg animate-scale-in motion-reduce:animate-none">
+          <CheckCircle2 size={36} aria-hidden="true" />
+        </span>
+        <h1 className="page__title">Goods slip created</h1>
+        <p
+          className="gs-no-big font-mono text-ink-950"
+          data-testid="created-gs-no"
         >
-          <AlertTriangle size={18} aria-hidden="true" style={{ flexShrink: 0 }} />
-          <span>{w.message}</span>
-        </div>
+          {gs.gs_no}
+        </p>
+        <p className="m-0 text-sm text-foreground-muted">
+          {[gs.return_type_label, gs.party_name, cartons].filter(Boolean).join(' · ')}
+          {gs.gate_entry_no ? ` · Gate entry ${String(gs.gate_entry_no)}` : ''}
+        </p>
+      </Card>
+      {result.warnings.map((w) => (
+        <Callout
+          key={w.code}
+          tone="warning"
+          role="alert"
+          icon={<AlertTriangle size={18} aria-hidden="true" />}
+        >
+          {w.message}
+        </Callout>
       ))}
       {failed.length > 0 ? (
-        <div
-          className="banner"
+        <Callout
+          tone="danger"
           role="alert"
           data-testid="gate-upload-failed"
-          style={{ textAlign: 'left', marginBottom: '1rem', flexDirection: 'column' }}
+          title={`${String(failed.length)} document file(s) were not uploaded. The goods slip is saved.`}
+          actions={
+            failed.length > 1 ? (
+              <Button
+                type="button"
+                variant="secondary"
+                isLoading={retrying === 'all'}
+                disabled={retrying !== null}
+                onClick={() => {
+                  retry('all');
+                }}
+                leftIcon={<RefreshCw size={16} aria-hidden="true" />}
+              >
+                Retry all
+              </Button>
+            ) : undefined
+          }
         >
-          <strong>
-            {String(failed.length)} document file(s) were not uploaded. The goods slip is saved.
-          </strong>
           <ul className="gate-failed">
             {failed.map((f, i) => (
               <li key={`${f.file.name}-${String(i)}`}>
@@ -828,8 +877,9 @@ function Confirmation({
                     onClick={() => {
                       retry(i);
                     }}
+                    leftIcon={<RefreshCw size={16} aria-hidden="true" />}
                   >
-                    <RefreshCw size={16} aria-hidden="true" /> Retry
+                    Retry
                   </Button>
                   <Button
                     type="button"
@@ -840,29 +890,17 @@ function Confirmation({
                     onClick={() => {
                       onChanged({ result, failed: failed.filter((_, j) => j !== i) });
                     }}
+                    leftIcon={<Trash2 size={16} aria-hidden="true" />}
                   >
-                    <Trash2 size={16} aria-hidden="true" /> Remove
+                    Remove
                   </Button>
                 </span>
               </li>
             ))}
           </ul>
-          {failed.length > 1 ? (
-            <Button
-              type="button"
-              variant="secondary"
-              isLoading={retrying === 'all'}
-              disabled={retrying !== null}
-              onClick={() => {
-                retry('all');
-              }}
-            >
-              <RefreshCw size={16} aria-hidden="true" /> Retry all
-            </Button>
-          ) : null}
-        </div>
+        </Callout>
       ) : null}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+      <div className="flex flex-col gap-3">
         <Button
           type="button"
           variant="primary"
@@ -870,22 +908,32 @@ function Confirmation({
           onClick={() => {
             onOpenTag(gs.id);
           }}
+          leftIcon={<Printer size={18} aria-hidden="true" />}
         >
-          <Printer size={18} aria-hidden="true" /> Print GS Tag ({cartons})
+          Print GS Tag ({cartons})
         </Button>
-        <Button type="button" variant="secondary" size="lg" onClick={onNew}>
-          <Plus size={18} aria-hidden="true" /> New GS
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => {
-            onOpenGs(gs.id);
-          }}
-        >
-          View goods slip
-        </Button>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="lg"
+            onClick={onNew}
+            leftIcon={<Plus size={18} aria-hidden="true" />}
+          >
+            New GS
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={() => {
+              onOpenGs(gs.id);
+            }}
+          >
+            View goods slip
+          </Button>
+        </div>
       </div>
-    </div>
+    </PageFrame>
   );
 }
