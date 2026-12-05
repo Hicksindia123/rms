@@ -1,7 +1,7 @@
 import { ArrowRight, ShieldAlert } from 'lucide-react';
 import { useCallback } from 'react';
 
-import { Button } from '@/components/ui';
+import { Button, Callout } from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { apiRequest } from '@/lib/api/client';
@@ -42,35 +42,26 @@ function TodayAuditBanner({ onOpenAudit }: BannerProps) {
     return null;
   }
 
+  // DEC-79 §7: warning Callout (the old amber-500 heading failed contrast on the light canvas).
   return (
-    <div
+    <Callout
       role="alert"
-      className="bg-amber-500/10 border-2 border-amber-500/40 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm"
+      tone="warning"
+      icon={<ShieldAlert size={20} aria-hidden="true" />}
+      title="Daily DMT Container Audit Pending"
+      actions={
+        <Button
+          variant="primary"
+          size="sm"
+          onClick={onOpenAudit}
+          rightIcon={<ArrowRight size={16} aria-hidden="true" />}
+        >
+          Open Daily Register
+        </Button>
+      }
     >
-      <div className="flex items-start gap-3.5">
-        <div className="w-10 h-10 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0 mt-0.5">
-          <ShieldAlert className="w-5 h-5" />
-        </div>
-        <div>
-          <h3 className="font-bold text-amber-500 text-sm sm:text-base flex items-center gap-2">
-            Daily DMT Container Audit Pending
-          </h3>
-          <p className="text-xs sm:text-sm text-foreground/80 mt-1 max-w-2xl">
-            All active DMT containers must be counted and checked on a daily basis, with sellable
-            packaging separated. Today's audit has not been confirmed yet.
-          </p>
-        </div>
-      </div>
-
-      <Button
-        variant="primary"
-        size="sm"
-        onClick={onOpenAudit}
-        className="shrink-0 font-semibold self-start sm:self-auto bg-amber-600 hover:bg-amber-500 text-white border-none"
-      >
-        <span>Open Daily Register</span>
-        <ArrowRight className="w-4 h-4 ml-1.5" />
-      </Button>
-    </div>
+      All active DMT containers must be counted and checked on a daily basis, with sellable
+      packaging separated. Today&apos;s audit has not been confirmed yet.
+    </Callout>
   );
 }

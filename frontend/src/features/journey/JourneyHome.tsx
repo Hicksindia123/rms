@@ -1,9 +1,11 @@
 import { useCallback } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 
-import { Badge, Button, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import { QueueList, QueueRowCard, SectionHeading } from '@/components/erp';
+import { Button, EmptyState, ErrorState, LoadingState } from '@/components/ui';
 import { age } from '@/features/goods-slips/format';
 import { useApiQuery } from '@/hooks/useApiQuery';
+import { cn } from '@/lib/utils';
 
 import { fetchJourneyQueue, type JourneyEntry, type MyJourney } from './api';
 import { EntryIcon, entryPath, itemPath } from './screens';
@@ -28,14 +30,12 @@ export function JourneyBoard({
   const firstBusy = steps.find((s) => (s.count ?? 0) > 0)?.code ?? null;
 
   return (
-    <section
-      aria-labelledby="journey-title"
-      style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}
-    >
-      <h2 id="journey-title" className="mywork-group__title">
-        <span>My journey</span>
-      </h2>
-      <ol className="journey-steps" data-testid="journey-steps">
+    <section aria-labelledby="journey-title" className="flex flex-col gap-3">
+      <SectionHeading id="journey-title" title="My journey" />
+      <ol
+        className="journey-steps m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3"
+        data-testid="journey-steps"
+      >
         {steps.map((s, i) => (
           <JourneyStepCard
             key={s.code}
@@ -68,35 +68,52 @@ function JourneyStepCard({
   const count = step.count ?? 0;
   return (
     <li
-      className={`journey-step${count > 0 ? ' journey-step--busy' : ''}`}
+      className={cn(
+        'journey-step relative flex min-w-0 flex-col gap-2 overflow-hidden rounded-card border bg-surface p-4 shadow-elev-sm transition-[border-color,box-shadow] duration-150 hover:shadow-elev-md',
+        "before:absolute before:inset-x-0 before:top-0 before:h-1 before:content-['']",
+        count > 0
+          ? 'journey-step--busy border-border-strong before:bg-module'
+          : 'border-border before:bg-transparent',
+      )}
       data-testid="journey-step"
       data-step={step.code}
     >
-      <div className="journey-step__head">
-        <h3 className="journey-step__title">
-          <span className="journey-step__no" aria-hidden="true">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="m-0 flex min-w-0 items-center gap-2 text-body font-semibold text-ink-950">
+          <span
+            className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-module-soft text-xs font-semibold tabular-nums text-ink-800"
+            aria-hidden="true"
+          >
             {index}
           </span>
-          <EntryIcon code={step.code} size={16} />
-          <span>{step.label}</span>
+          <span className="shrink-0 text-module" aria-hidden="true">
+            <EntryIcon code={step.code} size={16} />
+          </span>
+          <span className="min-w-0 break-words">{step.label}</span>
         </h3>
         {hasQueue ? (
-          <span className="journey-step__count" aria-label={`${String(count)} waiting`}>
+          <span
+            className={cn(
+              'font-display text-h2 font-semibold leading-none tabular-nums',
+              count > 0 ? 'text-ink-950' : 'text-foreground-muted',
+            )}
+            aria-label={`${String(count)} waiting`}
+          >
             {count}
           </span>
         ) : null}
       </div>
-      {step.hint ? <p className="journey-step__hint">{step.hint}</p> : null}
+      {step.hint ? <p className="m-0 text-sm text-foreground-muted">{step.hint}</p> : null}
       {step.next ? (
-        <span className="journey-step__next">
+        <span className="text-sm text-ink-800">
           Next: <strong>{step.next.gs_no}</strong>
           {step.next.party_name ? ` · ${step.next.party_name}` : ''}
           {step.next.since ? ` · waiting ${age(step.next.since, now)}` : ''}
         </span>
       ) : hasQueue ? (
-        <span className="journey-step__next dash-muted">Nothing waiting</span>
+        <span className="text-sm text-foreground-muted">Nothing waiting</span>
       ) : null}
-      <div className="journey-step__actions">
+      <div className="mt-auto flex flex-wrap gap-2 pt-1">
         {!hasQueue ? (
           <Button
             type="button"
@@ -104,8 +121,9 @@ function JourneyStepCard({
             onClick={() => {
               onNavigate(entryPath(step));
             }}
+            rightIcon={<ArrowRight size={14} aria-hidden="true" />}
           >
-            Start <ArrowRight size={14} aria-hidden="true" />
+            Start
           </Button>
         ) : null}
         {step.next ? (
@@ -116,8 +134,9 @@ function JourneyStepCard({
               if (step.next) onNavigate(itemPath(step.item_screen_key, step.next));
             }}
             aria-label={`Open next ${step.label}: ${step.next.gs_no}`}
+            rightIcon={<ArrowRight size={14} aria-hidden="true" />}
           >
-            Open next <ArrowRight size={14} aria-hidden="true" />
+            Open next
           </Button>
         ) : null}
         {hasQueue && count > 0 ? (
@@ -157,8 +176,10 @@ export function JourneyQueueView({
       onClick={() => {
         onNavigate('/mywork');
       }}
+      leftIcon={<ArrowLeft size={16} aria-hidden="true" />}
+      className="-ml-2 self-start"
     >
-      <ArrowLeft size={16} aria-hidden="true" /> My Work
+      My Work
     </Button>
   );
 
@@ -173,37 +194,25 @@ export function JourneyQueueView({
   if (loading || !data) return <LoadingState label="Loading…" />;
   const { q, at } = data;
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-      <div>{back}</div>
-      <h2 className="mywork-group__title">
-        <span>{q.label}</span>
-        <Badge variant="info">{q.total}</Badge>
-      </h2>
-      {q.hint ? <p className="journey-step__hint">{q.hint}</p> : null}
+    <section aria-labelledby="journey-queue-title" className="flex flex-col gap-3">
+      {back}
+      <SectionHeading id="journey-queue-title" title={q.label} count={q.total} />
+      {q.hint ? <p className="m-0 text-sm text-foreground-muted">{q.hint}</p> : null}
       {q.items.length === 0 ? (
         <EmptyState
           title="Nothing waiting at this step"
           hint="New goods slips appear here when they reach it."
         />
       ) : (
-        <ul className="mywork-cards">
+        <QueueList label={q.label}>
           {q.items.map((item, i) => (
-            <li
+            <QueueRowCard
               key={`${item.gs_id}-${item.target_id}`}
-              className="mywork-card"
               data-testid="journey-queue-item"
-            >
-              <div className="mywork-card__main">
-                <span style={{ fontWeight: 700, wordBreak: 'break-all' }}>{item.gs_no}</span>
-                <span style={{ fontSize: '0.875rem', color: '#334155' }}>
-                  {item.party_name}
-                  {item.station_name ? ` · ${item.station_name}` : ''}
-                </span>
-                {item.since ? (
-                  <span className="dash-muted">Waiting {age(item.since, at)}</span>
-                ) : null}
-              </div>
-              <div className="mywork-card__actions">
+              docNo={item.gs_no}
+              title={[item.party_name, item.station_name].filter(Boolean).join(' · ') || undefined}
+              meta={item.since ? `Waiting ${age(item.since, at)}` : undefined}
+              actions={
                 <Button
                   type="button"
                   variant={i === 0 ? 'primary' : 'secondary'}
@@ -211,16 +220,17 @@ export function JourneyQueueView({
                     onNavigate(itemPath(q.item_screen_key, item));
                   }}
                   aria-label={`Open ${item.gs_no}`}
+                  rightIcon={<ArrowRight size={14} aria-hidden="true" />}
                 >
-                  Open <ArrowRight size={14} aria-hidden="true" />
+                  Open
                 </Button>
-              </div>
-            </li>
+              }
+            />
           ))}
-        </ul>
+        </QueueList>
       )}
       {q.total > q.items.length ? (
-        <p className="dash-muted">
+        <p className="m-0 text-sm text-foreground-muted">
           Showing the {q.items.length} waiting longest of {q.total}.
         </p>
       ) : null}

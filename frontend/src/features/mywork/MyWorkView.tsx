@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowRight, FileWarning, Search, X } from 'lucide-react';
 
-import { PageHeader } from '@/components/erp';
-import { Badge, Button, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import { HomeLayout, QueueList, QueueRowCard, SectionHeading } from '@/components/erp';
+import { Badge, Button, EmptyState, ErrorState, LoadingState, StatTile } from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
 import { AuditBanner } from '@/features/container-audit/AuditBanner';
 import type { MyJourney } from '@/features/journey/api';
@@ -33,7 +33,7 @@ export function MyWorkView({
   onNavigate?: ((path: string) => void) | undefined;
   onOpenAudit?: (() => void) | undefined;
 }) {
-  const { status } = useAuth();
+  const { status, me } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
   const signedIn = status === 'signed-in';
   const fetcher = useCallback(
@@ -67,25 +67,65 @@ export function MyWorkView({
     ? (data?.items.find((t) => t.step_code === stepFilter)?.step_label ?? humanize(stepFilter))
     : null;
 
+  const kpis = useMemo(() => {
+    const items = data?.items ?? [];
+    let overdueAll = 0;
+    let dueSoon = 0;
+    for (const t of items) {
+      const u = urgency(t, now);
+      if (u === 'overdue') overdueAll += 1;
+      else if (u === 'due-soon') dueSoon += 1;
+    }
+    const steps = (journey?.entries ?? []).filter((e) => e.kind === 'STEP');
+    const busy = steps.filter((s) => (s.count ?? 0) > 0).length;
+    return { overdueAll, dueSoon, busy, steps: steps.length };
+  }, [data, now, journey]);
+
+  const firstName = me?.profile.full_name.trim().split(/\s+/)[0] ?? '';
+  const today = new Date();
+  const hour = today.getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const overline = `${greeting}${firstName ? `, ${firstName}` : ''} · ${today.toLocaleDateString(
+    'en-IN',
+    { weekday: 'long', day: 'numeric', month: 'long' },
+  )}`;
+
   return (
-    <div className="page" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <PageHeader
-        title="My Work"
-        subtitle="Where each of your steps stands, and the next goods slip to act on"
-      />
-
-      <AuditBanner onOpenAudit={onOpenAudit} />
-
+    <HomeLayout
+      title="My Work"
+      overline={signedIn ? overline : undefined}
+      subtitle="Where each of your steps stands, and the next goods slip to act on"
+      banner={<AuditBanner onOpenAudit={onOpenAudit} />}
+      kpis={
+        signedIn && !journeyCode && data ? (
+          <>
+            <StatTile label="Open tasks" value={data.total} tone="brand" />
+            <StatTile
+              label="Overdue"
+              value={kpis.overdueAll}
+              tone={kpis.overdueAll > 0 ? 'danger' : 'neutral'}
+            />
+            <StatTile
+              label="Due within 4 h"
+              value={kpis.dueSoon}
+              tone={kpis.dueSoon > 0 ? 'warning' : 'neutral'}
+            />
+            {kpis.steps > 0 ? (
+              <StatTile
+                label="Steps with work"
+                value={`${String(kpis.busy)} / ${String(kpis.steps)}`}
+                tone="module"
+              />
+            ) : null}
+          </>
+        ) : undefined
+      }
+    >
       {signedIn && journeyCode && onNavigate ? (
         <JourneyQueueView code={journeyCode} onNavigate={onNavigate} />
       ) : null}
       {signedIn && !journeyCode && journey && onNavigate ? (
         <JourneyBoard journey={journey} now={journeyFetchedAt} onNavigate={onNavigate} />
-      ) : null}
-      {!journeyCode && signedIn ? (
-        <h2 className="mywork-group__title">
-          <span>Assigned tasks</span>
-        </h2>
       ) : null}
 
       {status === 'loading' ? <LoadingState /> : null}
@@ -97,157 +137,158 @@ export function MyWorkView({
       ) : null}
 
       {signedIn && !journeyCode ? (
-        error ? (
-          <ErrorState error={error} onRetry={reload} title="Could not load your tasks" />
-        ) : !data ? (
-          <LoadingState label="Loading tasks…" />
-        ) : (
-          <>
-            <div
-              style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center' }}
-            >
-              <div style={{ position: 'relative', flex: '1 1 220px', maxWidth: 360 }}>
-                <label htmlFor="search-tasks" className="sr-only">
-                  Search assigned tasks
-                </label>
-                <Search
-                  size={16}
-                  aria-hidden="true"
-                  style={{ position: 'absolute', left: '0.75rem', top: '14px', color: '#94a3b8' }}
-                />
-                <input
-                  id="search-tasks"
-                  type="search"
-                  className="input"
-                  value={searchTerm}
-                  onChange={(e) => {
-                    setSearchTerm(e.target.value);
-                  }}
-                  placeholder="Search GS or party..."
-                  style={{ paddingLeft: '2.25rem' }}
-                />
+        <section aria-labelledby="assigned-tasks" className="flex flex-col gap-4">
+          <SectionHeading
+            id="assigned-tasks"
+            title="Assigned tasks"
+            count={data ? data.total : undefined}
+          />
+          {error ? (
+            <ErrorState error={error} onRetry={reload} title="Could not load your tasks" />
+          ) : !data ? (
+            <LoadingState label="Loading tasks…" />
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="relative min-w-0 flex-[1_1_220px] sm:max-w-[360px] [&_.input]:pl-9">
+                  <label htmlFor="search-tasks" className="sr-only">
+                    Search assigned tasks
+                  </label>
+                  <Search
+                    size={16}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted"
+                  />
+                  <input
+                    id="search-tasks"
+                    type="search"
+                    className="input"
+                    value={searchTerm}
+                    onChange={(e) => {
+                      setSearchTerm(e.target.value);
+                    }}
+                    placeholder="Search GS or party..."
+                  />
+                </div>
+                <span className="text-sm text-foreground-muted">
+                  {data.total} open{overdue > 0 ? ` · ${String(overdue)} overdue` : ''}
+                  {data.total > data.items.length
+                    ? ` · showing the ${String(data.items.length)} most urgent`
+                    : ''}
+                </span>
+                {stepFilter && onNavigate ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      onNavigate('/mywork');
+                    }}
+                    aria-label={`Clear step filter ${filterLabel ?? ''}`}
+                    rightIcon={<X size={14} aria-hidden="true" />}
+                  >
+                    {filterLabel}
+                  </Button>
+                ) : null}
               </div>
-              <span className="dash-muted" style={{ fontSize: '0.875rem' }}>
-                {data.total} open{overdue > 0 ? ` · ${String(overdue)} overdue` : ''}
-                {data.total > data.items.length
-                  ? ` · showing the ${String(data.items.length)} most urgent`
-                  : ''}
-              </span>
-              {stepFilter && onNavigate ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    onNavigate('/mywork');
-                  }}
-                  aria-label={`Clear step filter ${filterLabel ?? ''}`}
-                >
-                  {filterLabel} <X size={14} aria-hidden="true" />
-                </Button>
-              ) : null}
-            </div>
 
-            {shown === 0 ? (
-              <EmptyState
-                title={term ? 'No tasks match your search' : 'No open tasks'}
-                {...(term
-                  ? {}
-                  : { hint: 'New tasks appear here when a goods slip reaches your step.' })}
-              />
-            ) : (
-              groups.map((g) => (
-                <section key={g.code} className="mywork-group" aria-labelledby={`step-${g.code}`}>
-                  <h2 id={`step-${g.code}`} className="mywork-group__title">
-                    <span>{g.label}</span>
-                    <span style={{ display: 'inline-flex', gap: '0.5rem', alignItems: 'center' }}>
-                      {g.overdue > 0 ? (
-                        <span className="dash-chip dash-chip--danger">{g.overdue} overdue</span>
-                      ) : null}
-                      <Badge variant="info">{g.tasks.length}</Badge>
-                    </span>
-                  </h2>
-                  <ul className="mywork-cards">
-                    {g.tasks.map((t) => {
-                      const u = urgency(t, now);
-                      const due = dueText(t, u, now);
-                      return (
-                        <li
-                          key={t.id}
-                          data-testid="task-card"
-                          className={`mywork-card${u === 'normal' ? '' : ` mywork-card--${u}`}`}
-                        >
-                          <div className="mywork-card__main">
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '0.5rem',
-                                flexWrap: 'wrap',
-                              }}
-                            >
-                              <span style={{ fontWeight: 700, wordBreak: 'break-all' }}>
-                                {t.gs_no}
-                              </span>
-                              <Badge variant="info">{t.step_label ?? humanize(t.step_code)}</Badge>
-                              {t.missing_documentation ? (
-                                <span
-                                  role="img"
-                                  aria-label="Missing documentation"
-                                  title="Missing documentation"
-                                >
-                                  <FileWarning size={16} color="#d97706" aria-hidden="true" />
-                                </span>
-                              ) : null}
-                              {due ? (
-                                <span
-                                  className={`dash-chip ${u === 'overdue' ? 'dash-chip--danger' : 'dash-chip--warning'}`}
-                                >
-                                  {due}
-                                </span>
-                              ) : null}
-                            </div>
-                            <span style={{ fontSize: '0.875rem', color: '#334155' }}>
-                              {t.party_name}
-                              {t.station_name ? ` · ${t.station_name}` : ''}
-                            </span>
-                            <span className="dash-muted">
-                              Cartons: {t.carton_count} · Waiting {age(t.created_at, now)}
-                            </span>
-                          </div>
-                          {onNavigate ? (
-                            <div className="mywork-card__actions">
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                onClick={() => {
-                                  onNavigate(stepScreen(t.step_code, t.gs_id));
-                                }}
-                                aria-label={`Open ${t.step_label ?? humanize(t.step_code)} for ${t.gs_no}`}
-                              >
-                                Open <ArrowRight size={14} aria-hidden="true" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                onClick={() => {
-                                  onNavigate(`/gs/${t.gs_id}`);
-                                }}
-                                aria-label={`Goods slip ${t.gs_no}`}
-                              >
-                                GS
-                              </Button>
-                            </div>
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))
-            )}
-          </>
-        )
+              {shown === 0 ? (
+                <EmptyState
+                  title={term ? 'No tasks match your search' : 'No open tasks'}
+                  {...(term
+                    ? {}
+                    : { hint: 'New tasks appear here when a goods slip reaches your step.' })}
+                />
+              ) : (
+                groups.map((g) => (
+                  <section
+                    key={g.code}
+                    className="mywork-group flex flex-col gap-2"
+                    aria-labelledby={`step-${g.code}`}
+                  >
+                    <h3
+                      id={`step-${g.code}`}
+                      className="m-0 flex flex-wrap items-center justify-between gap-2 text-body font-semibold text-ink-900"
+                    >
+                      <span>{g.label}</span>
+                      <span className="inline-flex items-center gap-2">
+                        {g.overdue > 0 ? <Badge variant="danger">{g.overdue} overdue</Badge> : null}
+                        <Badge variant="info">{g.tasks.length}</Badge>
+                      </span>
+                    </h3>
+                    <QueueList label={g.label}>
+                      {g.tasks.map((t) => {
+                        const u = urgency(t, now);
+                        const due = dueText(t, u, now);
+                        const stepName = t.step_label ?? humanize(t.step_code);
+                        const party = [t.party_name, t.station_name].filter(Boolean).join(' · ');
+                        return (
+                          <QueueRowCard
+                            key={t.id}
+                            data-testid="task-card"
+                            tone={
+                              u === 'overdue' ? 'danger' : u === 'due-soon' ? 'warning' : 'normal'
+                            }
+                            docNo={t.gs_no}
+                            badges={
+                              <>
+                                <Badge variant="info">{stepName}</Badge>
+                                {t.missing_documentation ? (
+                                  <span
+                                    role="img"
+                                    aria-label="Missing documentation"
+                                    title="Missing documentation"
+                                    className="inline-flex text-warning-fg"
+                                  >
+                                    <FileWarning size={16} aria-hidden="true" />
+                                  </span>
+                                ) : null}
+                                {due ? (
+                                  <Badge variant={u === 'overdue' ? 'danger' : 'warning'}>
+                                    {due}
+                                  </Badge>
+                                ) : null}
+                              </>
+                            }
+                            title={party || undefined}
+                            meta={`Cartons: ${String(t.carton_count)} · Waiting ${age(t.created_at, now)}`}
+                            actions={
+                              onNavigate ? (
+                                <>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() => {
+                                      onNavigate(stepScreen(t.step_code, t.gs_id));
+                                    }}
+                                    aria-label={`Open ${stepName} for ${t.gs_no}`}
+                                    rightIcon={<ArrowRight size={14} aria-hidden="true" />}
+                                  >
+                                    Open
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => {
+                                      onNavigate(`/gs/${t.gs_id}`);
+                                    }}
+                                    aria-label={`Goods slip ${t.gs_no}`}
+                                  >
+                                    GS
+                                  </Button>
+                                </>
+                              ) : undefined
+                            }
+                          />
+                        );
+                      })}
+                    </QueueList>
+                  </section>
+                ))
+              )}
+            </>
+          )}
+        </section>
       ) : null}
-    </div>
+    </HomeLayout>
   );
 }
