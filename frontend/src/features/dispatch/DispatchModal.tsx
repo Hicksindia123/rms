@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { AlertCircle, AlertTriangle, Truck, X } from 'lucide-react';
+import { AlertCircle, Truck } from 'lucide-react';
 
-import { Button, useOverlay } from '@/components/ui';
+import { Button, Callout, Field, Input, Modal, Textarea } from '@/components/ui';
 import { toApiError } from '@/lib/api/client';
 
 import { dispatchApi } from './api';
@@ -64,8 +63,6 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
     }
   }, [isOpen, isSendRepaired, item.product_id, item.gs_item_id]);
 
-  useOverlay(isOpen, onClose, { closeOnEscape: !submitting });
-
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -115,138 +112,150 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
     }
   };
 
-  // Portalled to <body> so it is always viewport-centred (see useOverlay).
-  return createPortal(
-    <div
-      data-rms-overlay=""
-      className="fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm overscroll-contain"
+  // Escape and the X button share this handler; like the old Escape guard, closing is ignored
+  // while the dispatch request is in flight.
+  const requestClose = () => {
+    if (!submitting) onClose();
+  };
+
+  const formId = `dispatch-form-${item.gs_item_id}`;
+
+  // Kit Modal: portalled, role=dialog, viewport-centred (useOverlay). Data-entry dialog, so a
+  // backdrop click does not discard typed input.
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={requestClose}
+      title={`Dispatch Replacement (${item.action_code})`}
+      size="md"
+      closeOnBackdrop={false}
+      footer={
+        <>
+          <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            size="sm"
+            leftIcon={<Truck className="h-4 w-4" aria-hidden="true" />}
+            disabled={submitting || (isSendRepaired && !selectedLotId)}
+          >
+            {submitting ? 'Dispatching...' : `Confirm Dispatch (${String(dispatchQty)} Pcs)`}
+          </Button>
+        </>
+      }
     >
-      <div className="bg-surface text-ink-950 border rounded-xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col max-h-[90dvh]">
-        {/* Modal Header */}
-        <div className="p-4 border-b flex items-center justify-between bg-raised/30">
-          <div>
-            <h2 className="text-base font-bold flex items-center gap-2 text-foreground">
-              <Truck className="w-5 h-5 text-primary" />
-              Dispatch Replacement ({item.action_code})
-            </h2>
-            <div className="text-xs text-foreground-muted mt-0.5">
-              Goods Slip: <strong className="text-foreground">{item.gs_no}</strong> • Party:{' '}
-              <strong className="text-foreground">{item.party_name}</strong>
+      <form id={formId} onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        <p className="m-0 text-xs text-foreground-muted break-words">
+          Goods Slip: <strong className="text-ink-900">{item.gs_no}</strong> • Party:{' '}
+          <strong className="text-ink-900">{item.party_name}</strong>
+        </p>
+
+        {error && (
+          <Callout
+            tone="danger"
+            icon={<AlertCircle className="h-4 w-4" aria-hidden="true" />}
+            className="text-xs"
+          >
+            <span>{error}</span>
+          </Callout>
+        )}
+
+        {/* Item Info Box */}
+        <div className="space-y-1 rounded-card border border-border bg-raised p-3 text-xs sm:text-sm">
+          <div className="font-semibold text-ink-900 break-words">{item.product_name}</div>
+          <div className="font-mono text-xs text-foreground-muted">{item.product_code}</div>
+          <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+            <div>
+              Planned:{' '}
+              <strong className="font-mono tabular-nums text-ink-900">{item.planned_qty}</strong>{' '}
+              pcs
+            </div>
+            <div>
+              Dispatched:{' '}
+              <strong className="font-mono tabular-nums text-ink-900">{item.dispatched_qty}</strong>{' '}
+              pcs
+            </div>
+            <div>
+              Pending:{' '}
+              <strong className="font-mono tabular-nums text-brand-700">{item.pending_qty}</strong>{' '}
+              pcs
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1 text-foreground-muted hover:bg-raised hover:text-foreground"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
-        {/* Modal Form */}
-        <form onSubmit={(e) => void handleSubmit(e)} className="p-5 space-y-4 overflow-y-auto">
-          {error && (
-            <div className="p-3 rounded-lg bg-danger/10 border border-danger/20 text-danger-fg text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+        {/* Dispatch Info Notice */}
+        {isSendRepaired ? (
+          <Callout tone="success" icon={null} className="text-xs">
+            <strong>SEND_REPAIRED:</strong> Consumes FUNCTIONAL_REPAIRED stock from Intermediate or
+            Main Store into DISPATCHED location.
+          </Callout>
+        ) : (
+          <Callout tone="info" icon={null} className="text-xs">
+            <strong>SEND_NEW:</strong> Dispatched from fresh Main Store stock outside the RMS
+            returned-goods ledger. No lot is consumed.
+          </Callout>
+        )}
 
-          {/* Item Info Box */}
-          <div className="p-3 rounded-lg bg-raised/40 border space-y-1 text-xs sm:text-sm">
-            <div className="font-semibold text-foreground">{item.product_name}</div>
-            <div className="font-mono text-xs text-foreground-muted">{item.product_code}</div>
-            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
-              <div>
-                Planned: <strong className="text-foreground font-mono">{item.planned_qty}</strong>{' '}
-                pcs
-              </div>
-              <div>
-                Dispatched:{' '}
-                <strong className="text-foreground font-mono">{item.dispatched_qty}</strong> pcs
-              </div>
-              <div>
-                Pending: <strong className="text-primary font-mono">{item.pending_qty}</strong> pcs
-              </div>
-            </div>
-          </div>
-
-          {/* Dispatch Info Notice */}
-          {isSendRepaired ? (
-            <div className="p-3 rounded-lg bg-success-soft/60 border border-success-border text-success-fg text-xs">
-              <strong>SEND_REPAIRED:</strong> Consumes FUNCTIONAL_REPAIRED stock from Intermediate
-              or Main Store into DISPATCHED location.
-            </div>
-          ) : (
-            <div className="p-3 rounded-lg bg-brand-50/60 border border-brand-200 text-brand-900 text-xs">
-              <strong>SEND_NEW:</strong> Dispatched from fresh Main Store stock outside the RMS
-              returned-goods ledger. No lot is consumed.
-            </div>
-          )}
-
-          {/* Quantity */}
-          <div>
-            <label className="block text-xs font-semibold text-foreground mb-1">
-              Dispatch Quantity (Pcs) <span className="text-danger-fg">*</span>
-            </label>
-            <input
+        {/* Quantity */}
+        <Field label="Dispatch Quantity (Pcs)" required>
+          {(control) => (
+            <Input
+              {...control}
               type="number"
               min={1}
               value={dispatchQty}
               onChange={(e) => {
                 setDispatchQty(parseInt(e.target.value) || 1);
               }}
-              className="w-full px-3 py-1.5 text-sm rounded-md border border-border-strong bg-background font-mono font-bold"
+              className="font-mono font-bold tabular-nums"
+            />
+          )}
+        </Field>
+
+        {/* Over-dispatch warning */}
+        {isOverdispatch && (
+          <Callout tone="warning" title="Over-Dispatch Warning" className="text-xs">
+            <p className="m-0">
+              Quantity exceeds pending RM allocation ({item.pending_qty} pcs). An RM override reason
+              is mandatory.
+            </p>
+            <Textarea
+              placeholder="Reason for overriding planned RM allocation..."
+              aria-label="Over-dispatch override reason"
+              value={overrideReason}
+              onChange={(e) => {
+                setOverrideReason(e.target.value);
+              }}
+              className="mt-1.5"
+              rows={2}
               required
             />
-          </div>
+          </Callout>
+        )}
 
-          {/* Over-dispatch warning */}
-          {isOverdispatch && (
-            <div className="p-3 rounded-lg bg-warning-soft/80 border border-warning-border text-warning-fg text-xs space-y-1">
-              <div className="flex items-center gap-1 font-semibold">
-                <AlertTriangle className="w-4 h-4 text-warning-fg" />
-                Over-Dispatch Warning
-              </div>
-              <p>
-                Quantity exceeds pending RM allocation ({item.pending_qty} pcs). An RM override
-                reason is mandatory.
-              </p>
-              <textarea
-                placeholder="Reason for overriding planned RM allocation..."
-                value={overrideReason}
-                onChange={(e) => {
-                  setOverrideReason(e.target.value);
-                }}
-                className="w-full mt-1.5 p-2 rounded border border-warning-border bg-background text-foreground text-xs"
-                rows={2}
-                required
-              />
-            </div>
-          )}
-
-          {/* Repaired Lot Selector (for SEND_REPAIRED only) */}
-          {isSendRepaired && (
-            <div>
-              <label className="block text-xs font-semibold text-foreground mb-1">
-                Source Repaired Lot <span className="text-danger-fg">*</span>
-              </label>
-              {loadingLots ? (
+        {/* Repaired Lot Selector (for SEND_REPAIRED only) */}
+        {isSendRepaired && (
+          <Field label="Source Repaired Lot" required>
+            {(control) =>
+              loadingLots ? (
                 <div className="text-xs text-foreground-muted">
                   Loading available repaired lots...
                 </div>
               ) : candidateLots.length === 0 ? (
-                <div className="p-3 rounded bg-danger/10 border border-danger/20 text-danger-fg text-xs">
+                <Callout tone="danger" icon={null} className="text-xs">
                   No FUNCTIONAL_REPAIRED lots with stock found for this product. Technical servicing
                   must complete first.
-                </div>
+                </Callout>
               ) : (
                 <select
+                  {...control}
                   value={selectedLotId}
                   onChange={(e) => {
                     setSelectedLotId(e.target.value);
                   }}
-                  className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
-                  required
+                  className="select"
                 >
                   {candidateLots.map((lot) => (
                     <option key={lot.lot_id} value={lot.lot_id}>
@@ -255,125 +264,96 @@ export function DispatchModal({ item, isOpen, onClose, onSuccess }: Props) {
                     </option>
                   ))}
                 </select>
-              )}
-            </div>
-          )}
+              )
+            }
+          </Field>
+        )}
 
-          {/* Transporter Details */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-foreground mb-1">
-                Transporter / Courier <span className="text-danger-fg">*</span>
-              </label>
-              <input
+        {/* Transporter Details */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Transporter / Courier" required>
+            {(control) => (
+              <Input
+                {...control}
                 type="text"
                 value={transporter}
                 onChange={(e) => {
                   setTransporter(e.target.value);
                 }}
-                className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
-                required
               />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-foreground mb-1">
-                Docket / Tracking No
-              </label>
-              <input
+            )}
+          </Field>
+          <Field label="Docket / Tracking No">
+            {(control) => (
+              <Input
+                {...control}
                 type="text"
                 placeholder="e.g. DKT-77889"
                 value={docketNo}
                 onChange={(e) => {
                   setDocketNo(e.target.value);
                 }}
-                className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
               />
-            </div>
-          </div>
+            )}
+          </Field>
+        </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-foreground mb-1">
-                Vehicle / Reg No
-              </label>
-              <input
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Vehicle / Reg No">
+            {(control) => (
+              <Input
+                {...control}
                 type="text"
                 placeholder="e.g. DL-01-AB-1234"
                 value={vehicleNo}
                 onChange={(e) => {
                   setVehicleNo(e.target.value);
                 }}
-                className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-foreground mb-1">
-                Invoice / Delivery Challan No
-              </label>
-              <input
+            )}
+          </Field>
+          <Field label="Invoice / Delivery Challan No">
+            {(control) => (
+              <Input
+                {...control}
                 type="text"
                 placeholder="e.g. DC/2026/099"
                 value={refDocNo}
                 onChange={(e) => {
                   setRefDocNo(e.target.value);
                 }}
-                className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
               />
-            </div>
-          </div>
+            )}
+          </Field>
+        </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-foreground mb-1">
-              Document Date
-            </label>
-            <input
+        <Field label="Document Date">
+          {(control) => (
+            <Input
+              {...control}
               type="date"
               value={refDocDate}
               onChange={(e) => {
                 setRefDocDate(e.target.value);
               }}
-              className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
             />
-          </div>
+          )}
+        </Field>
 
-          <div>
-            <label className="block text-xs font-semibold text-foreground mb-1">
-              Notes / Remarks
-            </label>
-            <input
+        <Field label="Notes / Remarks">
+          {(control) => (
+            <Input
+              {...control}
               type="text"
               placeholder="Dispatch remarks..."
               value={notes}
               onChange={(e) => {
                 setNotes(e.target.value);
               }}
-              className="w-full px-3 py-1.5 text-xs rounded-md border border-border-strong bg-background"
             />
-          </div>
-
-          {/* Footer Buttons */}
-          <div className="pt-3 border-t flex items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onClose}
-              disabled={submitting}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={submitting || (isSendRepaired && !selectedLotId)}
-              className="bg-primary text-primary-foreground hover:bg-primary/90"
-            >
-              {submitting ? 'Dispatching...' : `Confirm Dispatch (${String(dispatchQty)} Pcs)`}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body,
+          )}
+        </Field>
+      </form>
+    </Modal>
   );
 }

@@ -184,7 +184,7 @@ export function DispatchSlipsPage({ onOpenGs }: Props) {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="m-0 flex flex-wrap items-center gap-2 font-semibold">
-                      <span style={{ wordBreak: 'break-all' }}>{s.slip_no}</span>
+                      <span className="break-all">{s.slip_no}</span>
                       <Badge variant={s.status === 'DISPATCHED' ? 'success' : 'info'}>
                         {s.status === 'DISPATCHED' ? 'Dispatched' : 'Ready'}
                       </Badge>
@@ -250,7 +250,7 @@ export function DispatchSlipsPage({ onOpenGs }: Props) {
                       key={ln.id}
                       className="flex flex-wrap justify-between gap-x-3 rounded-lg bg-ink-50 px-3 py-2"
                     >
-                      <span className="min-w-0" style={{ wordBreak: 'break-word' }}>
+                      <span className="min-w-0 break-words">
                         #{ln.line_no} {ln.product_name}
                         {ln.condition_label ? ` · ${ln.condition_label}` : ''} · {ln.action_label}
                       </span>

@@ -78,6 +78,13 @@ const ENFORCED = {
   "features/department-routing": 0,
   "features/rm-review": 0,
   "features/rm-actions": 1, // ReplacementSlipPrintPage: signature grid columns = template block count
+  // wave 5.4 — commercial
+  "features/credit-notes": 0,
+  "features/accounts": 0,
+  "features/ac-entry": 0,
+  "features/final-actions": 0,
+  "features/dispatch": 0,
+  "features/store-issue": 0,
 };
 
 function walk(dir, out = []) {

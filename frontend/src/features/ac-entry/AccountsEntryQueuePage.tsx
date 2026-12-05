@@ -119,13 +119,11 @@ export function AccountsEntryQueuePage({ onOpen, onOpenGs }: Props) {
                   >
                     <div className="min-w-0">
                       <p className="m-0 flex flex-wrap items-center gap-2 font-semibold">
-                        <span style={{ wordBreak: 'break-all' }}>{h.gs_no}</span>
+                        <span className="break-all">{h.gs_no}</span>
                         <StatusChip status={h.gs_status} />
                       </p>
                       {h.party_name ? (
-                        <p className="m-0 text-sm" style={{ wordBreak: 'break-word' }}>
-                          {h.party_name}
-                        </p>
+                        <p className="m-0 text-sm break-words">{h.party_name}</p>
                       ) : null}
                       <p className="m-0 text-xs text-foreground-muted">
                         {h.total_qty} pc(s), all Not Allowed · no Accounts entry · since{' '}
@@ -166,13 +164,11 @@ export function AccountsEntryQueuePage({ onOpen, onOpenGs }: Props) {
                 >
                   <div className="min-w-0">
                     <p className="m-0 flex flex-wrap items-center gap-2 font-semibold">
-                      <span style={{ wordBreak: 'break-all' }}>{q.gs_no}</span>
+                      <span className="break-all">{q.gs_no}</span>
                       <StatusChip status={q.gs_status} />
                     </p>
                     {q.party_name ? (
-                      <p className="m-0 text-sm" style={{ wordBreak: 'break-word' }}>
-                        {q.party_name}
-                      </p>
+                      <p className="m-0 text-sm break-words">{q.party_name}</p>
                     ) : null}
                     <p className="m-0 text-xs text-foreground-muted">
                       {q.slip_no} v{q.version_no}

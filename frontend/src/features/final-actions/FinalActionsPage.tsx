@@ -202,9 +202,7 @@ export function FinalActionsPage({ gsId, onBack }: Props) {
       {back}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="page__title" style={{ wordBreak: 'break-all' }}>
-            Final Actions · {data.gs_no}
-          </h1>
+          <h1 className="page__title break-all">Final Actions · {data.gs_no}</h1>
           <p className="page__subtitle flex flex-wrap items-center gap-2">
             <StatusChip status={data.status} />
             {data.party_name ? <span className="text-sm">{data.party_name}</span> : null}
@@ -508,7 +506,7 @@ function LineCard({
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="m-0 font-semibold" style={{ wordBreak: 'break-word' }}>
+          <p className="m-0 font-semibold break-words">
             #{line.line_no} {line.product_name}
           </p>
           {line.product_code ? (
@@ -614,7 +612,7 @@ function GroupInputs({
     >
       {!single ? (
         <header className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="m-0 text-sm font-semibold" style={{ wordBreak: 'break-word' }}>
+          <p className="m-0 text-sm font-semibold break-words">
             {group.condition_label ?? 'All pieces'}
           </p>
           <Badge variant={issue ? 'warning' : 'success'}>

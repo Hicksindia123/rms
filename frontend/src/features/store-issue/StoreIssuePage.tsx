@@ -121,8 +121,8 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Package className="w-6 h-6 text-primary" />
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-ink-900 flex items-center gap-2">
+            <Package className="w-6 h-6 text-brand-600" />
             Intermediate Store: Main Store Issue
           </h1>
           <p className="text-xs sm:text-sm text-foreground-muted mt-0.5">
@@ -199,7 +199,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 absolute left-3 top-2.5 text-foreground-muted" />
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted" />
               <input
                 type="text"
                 placeholder="Search product code, name, GS..."
@@ -207,7 +207,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
                 }}
-                className="w-full pl-9 pr-3 py-1.5 text-sm rounded-md border border-border-strong bg-background"
+                className="w-full min-h-[44px] pl-9 pr-3 py-1.5 text-sm rounded-input border border-border-strong bg-surface"
               />
             </div>
             <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
@@ -234,7 +234,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
           ) : filteredCandidates.length === 0 ? (
             <div className="p-12 text-center border rounded-lg bg-surface text-foreground-muted space-y-2">
               <Package className="w-10 h-10 mx-auto stroke-1 text-foreground-muted" />
-              <div className="font-semibold text-foreground">No Functional Stock Pending Issue</div>
+              <div className="font-semibold text-ink-900">No Functional Stock Pending Issue</div>
               <p className="text-xs max-w-sm mx-auto">
                 All functional stock in Intermediate Store has already been issued or dispatched.
               </p>
@@ -285,7 +285,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
                       <tr
                         key={lot.lot_id}
                         className={`transition-colors hover:bg-raised/20 ${
-                          isSelected ? 'bg-primary/5 dark:bg-primary/10' : ''
+                          isSelected ? 'bg-brand-50' : ''
                         }`}
                       >
                         <td className="p-3 text-center">
@@ -299,7 +299,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
                           />
                         </td>
                         <td className="p-3">
-                          <div className="font-semibold text-foreground">{lot.product_name}</div>
+                          <div className="font-semibold text-ink-900">{lot.product_name}</div>
                           <div className="font-mono text-xs text-foreground-muted">
                             {lot.product_code}
                           </div>
@@ -336,7 +336,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
                                 parseInt(e.target.value) || 1,
                               );
                             }}
-                            className="w-20 p-1 text-right text-xs rounded border border-border-strong bg-background font-mono font-bold disabled:opacity-50"
+                            className="w-20 min-h-[44px] p-1 text-right text-xs rounded-input border border-border-strong bg-surface font-mono font-bold disabled:opacity-50"
                           />
                         </td>
                       </tr>
@@ -347,11 +347,10 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
 
               {/* Action Bar Footer */}
               <div className="p-4 bg-raised/40 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
+                <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
                   <div className="text-xs sm:text-sm">
-                    Selected: <strong className="text-foreground">{selectedCount}</strong> lot(s) •
-                    Total: <strong className="text-foreground font-mono">{totalIssueQty}</strong>{' '}
-                    pcs
+                    Selected: <strong className="text-ink-900">{selectedCount}</strong> lot(s) •
+                    Total: <strong className="text-ink-900 font-mono">{totalIssueQty}</strong> pcs
                   </div>
                   <input
                     type="text"
@@ -360,7 +359,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
                     onChange={(e) => {
                       setNotes(e.target.value);
                     }}
-                    className="text-xs p-1.5 rounded border border-border-strong bg-background w-64"
+                    className="min-h-[44px] w-full rounded-input border border-border-strong bg-surface p-1.5 text-xs sm:w-64"
                   />
                 </div>
 
@@ -368,7 +367,7 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
                   size="sm"
                   disabled={selectedCount === 0 || submitting}
                   onClick={() => void handleCreateIssue()}
-                  className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
+                  className="gap-2"
                 >
                   <ArrowRight className="w-4 h-4" />
                   {submitting ? 'Issuing...' : `Issue ${String(totalIssueQty)} Pcs to Main Store`}
@@ -430,16 +429,13 @@ export function StoreIssuePage({ onOpenPrint, onPrint }: Props) {
                 <tbody className="divide-y">
                   {issuesList.map((iss) => (
                     <tr key={iss.id} className="hover:bg-raised/10 transition-colors">
-                      <td className="p-3 font-mono font-bold text-foreground">{iss.issue_no}</td>
+                      <td className="p-3 font-mono font-bold text-ink-900">{iss.issue_no}</td>
                       <td className="p-3 text-foreground-muted">
                         {new Date(iss.created_at).toLocaleDateString()}
                       </td>
                       <td className="p-3">
-                        <span className="font-medium text-foreground">
-                          {iss.from_location_name}
-                        </span>{' '}
-                        →{' '}
-                        <span className="font-medium text-foreground">{iss.to_location_name}</span>
+                        <span className="font-medium text-ink-900">{iss.from_location_name}</span> →{' '}
+                        <span className="font-medium text-ink-900">{iss.to_location_name}</span>
                       </td>
                       <td className="p-3 text-foreground-muted">{iss.created_by_name}</td>
                       <td className="p-3 text-right font-mono font-bold">{iss.total_qty}</td>

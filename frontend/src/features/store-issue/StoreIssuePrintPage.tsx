@@ -42,11 +42,7 @@ export function StoreIssuePrintPage({ issueId, onBack }: Props) {
           <ArrowLeft className="w-4 h-4" />
           Back to Store Issues
         </Button>
-        <Button
-          size="sm"
-          onClick={handlePrint}
-          className="gap-2 bg-primary text-primary-foreground"
-        >
+        <Button size="sm" onClick={handlePrint} className="gap-2">
           <Printer className="w-4 h-4" />
           Print Note
         </Button>
@@ -66,21 +62,21 @@ export function StoreIssuePrintPage({ issueId, onBack }: Props) {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-lg bg-raised/30 border mb-6 text-xs sm:text-sm">
           <div>
             <div className="text-foreground-muted text-xs uppercase font-medium">Issue No</div>
-            <div className="font-mono font-bold text-foreground text-sm sm:text-base">
+            <div className="font-mono font-bold text-ink-900 text-sm sm:text-base">
               {data.issue_no}
             </div>
           </div>
           <div>
             <div className="text-foreground-muted text-xs uppercase font-medium">Date & Time</div>
-            <div className="font-medium text-foreground">{data.issue_date}</div>
+            <div className="font-medium text-ink-900">{data.issue_date}</div>
           </div>
           <div>
             <div className="text-foreground-muted text-xs uppercase font-medium">From Location</div>
-            <div className="font-medium text-foreground">{data.from_location}</div>
+            <div className="font-medium text-ink-900">{data.from_location}</div>
           </div>
           <div>
             <div className="text-foreground-muted text-xs uppercase font-medium">To Location</div>
-            <div className="font-medium text-foreground">{data.to_location}</div>
+            <div className="font-medium text-ink-900">{data.to_location}</div>
           </div>
         </div>
 
@@ -122,7 +118,7 @@ export function StoreIssuePrintPage({ issueId, onBack }: Props) {
                 <td colSpan={5} className="p-3 text-right uppercase text-xs tracking-wider">
                   Total Issued Quantity:
                 </td>
-                <td className="p-3 text-right font-mono font-bold text-sm text-foreground">
+                <td className="p-3 text-right font-mono font-bold text-sm text-ink-900">
                   {data.total_qty} pcs
                 </td>
               </tr>
@@ -133,7 +129,7 @@ export function StoreIssuePrintPage({ issueId, onBack }: Props) {
         {/* Notes */}
         {data.notes && (
           <div className="mb-8 p-3 rounded bg-raised/20 border text-xs text-foreground-muted">
-            <strong className="text-foreground">Remarks:</strong> {data.notes}
+            <strong className="text-ink-900">Remarks:</strong> {data.notes}
           </div>
         )}
 
@@ -141,11 +137,11 @@ export function StoreIssuePrintPage({ issueId, onBack }: Props) {
         <div className="grid grid-cols-2 gap-8 pt-12 border-t mt-12 text-xs sm:text-sm">
           {data.signature_blocks.map((sig, idx) => (
             <div key={idx} className="space-y-4">
-              <div className="border-b border-dashed pb-2 font-semibold text-foreground">
+              <div className="border-b border-dashed pb-2 font-semibold text-ink-900">
                 {sig.name}
               </div>
               <div className="space-y-0.5 text-xs text-foreground-muted">
-                <div className="font-medium text-foreground">{sig.label}</div>
+                <div className="font-medium text-ink-900">{sig.label}</div>
                 <div>{sig.role}</div>
               </div>
             </div>

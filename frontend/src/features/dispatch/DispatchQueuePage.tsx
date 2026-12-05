@@ -70,8 +70,8 @@ export function DispatchQueuePage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <Truck className="w-6 h-6 text-primary" />
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-ink-900 flex items-center gap-2">
+            <Truck className="w-6 h-6 text-brand-600" />
             Replacement Dispatch Queue
           </h1>
           <p className="text-xs sm:text-sm text-foreground-muted mt-0.5">
@@ -117,7 +117,7 @@ export function DispatchQueuePage() {
             onClick={() => {
               setSuccessMsg(null);
             }}
-            className="h-7 text-xs"
+            className="text-xs"
           >
             Dismiss
           </Button>
@@ -139,7 +139,7 @@ export function DispatchQueuePage() {
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
                   }}
-                  className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded-md border border-border-strong bg-background"
+                  className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded-md border border-border-strong bg-surface"
                 />
               </div>
 
@@ -153,7 +153,7 @@ export function DispatchQueuePage() {
                     onClick={() => {
                       setTypeFilter(t);
                     }}
-                    className="h-7 text-xs px-2"
+                    className="text-xs"
                   >
                     {t === 'ALL' ? 'All' : t === 'SEND_NEW' ? 'Send New' : 'Send Repaired'}
                   </Button>
@@ -178,7 +178,7 @@ export function DispatchQueuePage() {
           ) : filteredQueue.length === 0 ? (
             <div className="p-12 text-center border rounded-lg bg-surface text-foreground-muted space-y-2">
               <CheckCircle2 className="w-10 h-10 mx-auto text-success-fg stroke-1" />
-              <div className="font-semibold text-foreground">No Pending Replacements in Queue</div>
+              <div className="font-semibold text-ink-900">No Pending Replacements in Queue</div>
               <p className="text-xs max-w-sm mx-auto">
                 All planned replacement actions for open goods slips have been fully dispatched.
               </p>
@@ -210,11 +210,11 @@ export function DispatchQueuePage() {
                         className="hover:bg-raised/10 transition-colors"
                       >
                         <td className="p-3">
-                          <div className="font-mono font-bold text-foreground">{item.gs_no}</div>
+                          <div className="font-mono font-bold text-ink-900">{item.gs_no}</div>
                           <div className="text-xs text-foreground-muted">{item.party_name}</div>
                         </td>
                         <td className="p-3">
-                          <div className="font-medium text-foreground">{item.product_name}</div>
+                          <div className="font-medium text-ink-900">{item.product_name}</div>
                           <div className="font-mono text-xs text-foreground-muted">
                             {item.product_code}
                           </div>
@@ -229,7 +229,7 @@ export function DispatchQueuePage() {
                           {isRepaired && (
                             <div className="text-[10px] text-foreground-muted mt-0.5">
                               Repaired Stock:{' '}
-                              <strong className="text-foreground">
+                              <strong className="text-ink-900">
                                 {item.available_repaired_qty}
                               </strong>{' '}
                               pcs
@@ -240,16 +240,17 @@ export function DispatchQueuePage() {
                         <td className="p-3 text-center font-mono text-foreground-muted">
                           {item.dispatched_qty}
                         </td>
-                        <td className="p-3 text-center font-mono font-bold text-primary">
+                        <td className="p-3 text-center font-mono font-bold text-brand-600">
                           {item.pending_qty}
                         </td>
                         <td className="p-3 text-right">
                           <Button
                             size="sm"
+                            variant="primary"
                             onClick={() => {
                               handleOpenDispatch(item);
                             }}
-                            className="gap-1.5 h-7 text-xs bg-primary text-primary-foreground hover:bg-primary/90"
+                            className="gap-1.5 text-xs"
                           >
                             <Truck className="w-3.5 h-3.5" />
                             Dispatch
@@ -316,12 +317,12 @@ export function DispatchQueuePage() {
                 <tbody className="divide-y">
                   {dispatchRegister.map((d) => (
                     <tr key={d.id} className="hover:bg-raised/10 transition-colors">
-                      <td className="p-3 font-mono font-bold text-foreground">{d.dispatch_no}</td>
+                      <td className="p-3 font-mono font-bold text-ink-900">{d.dispatch_no}</td>
                       <td className="p-3 text-foreground-muted">
                         {new Date(d.dispatched_at).toLocaleDateString()}
                       </td>
                       <td className="p-3">
-                        <div className="font-mono text-foreground font-medium">{d.gs_no}</div>
+                        <div className="font-mono text-ink-900 font-medium">{d.gs_no}</div>
                         <div className="text-xs text-foreground-muted">{d.party_name}</div>
                       </td>
                       <td className="p-3">
@@ -333,7 +334,7 @@ export function DispatchQueuePage() {
                         </Badge>
                       </td>
                       <td className="p-3">
-                        <div className="font-medium text-foreground">{d.transporter}</div>
+                        <div className="font-medium text-ink-900">{d.transporter}</div>
                         {d.docket_no && (
                           <div className="text-xs font-mono text-foreground-muted">
                             Docket: {d.docket_no}

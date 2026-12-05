@@ -251,9 +251,7 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
     <div className="page">
       {back}
       <div className="min-w-0">
-        <h1 className="page__title" style={{ wordBreak: 'break-all' }}>
-          Accounts Entry · {data.gs_no}
-        </h1>
+        <h1 className="page__title break-all">Accounts Entry · {data.gs_no}</h1>
         <p className="page__subtitle flex flex-wrap items-center gap-2">
           <StatusChip status={data.gs_status} />
           {data.party_name ? <span className="text-sm">{data.party_name}</span> : null}
@@ -348,11 +346,7 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
               {slipTitle} {data.slip_no} v{data.version_no}
             </p>
             {data.management_stamp ? (
-              <p
-                className="m-0 mt-1 text-xs text-success-fg"
-                style={{ wordBreak: 'break-word' }}
-                data-testid="ac-stamp"
-              >
+              <p className="m-0 mt-1 text-xs text-success-fg break-words" data-testid="ac-stamp">
                 {data.management_stamp}
               </p>
             ) : null}
@@ -562,7 +556,7 @@ function EntryLineCard({
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="m-0 font-semibold" style={{ wordBreak: 'break-word' }}>
+          <p className="m-0 font-semibold break-words">
             #{line.line_no} {line.product_name}
           </p>
           <p className="m-0 text-xs text-foreground-muted">
@@ -757,7 +751,7 @@ function ReadOnlyLines({ lines }: { lines: AcEntryLine[] }) {
             className="flex items-start justify-between gap-3 rounded-xl border border-border bg-white p-3 text-sm"
           >
             <div className="min-w-0">
-              <p className="m-0 font-medium" style={{ wordBreak: 'break-word' }}>
+              <p className="m-0 font-medium break-words">
                 #{l.line_no} {l.product_name}
               </p>
               <p className="m-0 text-xs text-foreground-muted">

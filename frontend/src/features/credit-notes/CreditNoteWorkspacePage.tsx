@@ -1,19 +1,28 @@
 import { useCallback, useState } from 'react';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Printer,
-  Ban,
-  Split,
-  Eye,
-  Save,
-  Send,
-  ShieldAlert,
-} from 'lucide-react';
+import { Printer, Ban, Split, Eye, Save, Send, ShieldAlert, CheckCircle2 } from 'lucide-react';
 
-import { Badge, Button, ErrorState, LoadingState, toast, useConfirm } from '@/components/ui';
+import { PageHeader, WorkspaceLayout } from '@/components/erp';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  CardHeader,
+  CardSection,
+  ErrorState,
+  Field,
+  Input,
+  KeyValueGrid,
+  LoadingState,
+  Modal,
+  Textarea,
+  toast,
+  useConfirm,
+} from '@/components/ui';
 import { toApiError } from '@/lib/api/client';
 import { useApiQuery } from '@/hooks/useApiQuery';
+// `cn` is the credit note below, so the class-name helper is imported as `cx`.
+import { cn as cx } from '@/lib/utils';
 
 import { creditNotesApi } from './api';
 import type {
@@ -24,6 +33,18 @@ import type {
   CnTypeCode,
   RateReferenceCode,
 } from './types';
+
+// Line table cells; money columns are right-aligned tabular figures (DEC-79 §7).
+const TH = 'px-3 py-2';
+const TD = 'px-3 py-2 align-middle';
+const MONEY = 'whitespace-nowrap text-right tabular-nums';
+// CN type option buttons (Card 3).
+const TYPE_OPTION =
+  'min-h-[44px] rounded-control border px-4 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:shadow-focus focus-visible:outline-none disabled:cursor-default';
+const TYPE_OPTION_IDLE = 'border-border-strong bg-surface text-ink-800 enabled:hover:bg-raised';
+// Modal footers sit outside the forms; the submit buttons point at them with `form=`.
+const RATE_FORM_ID = 'cn-rate-verification-form';
+const CANCEL_FORM_ID = 'cn-cancel-form';
 
 /** Decimal fields arrive as JSON strings (Pydantic v2 Decimal), so coerce at runtime. */
 const toNum = (v: number | string): number => Number(v);
@@ -39,6 +60,14 @@ function showError(title: string, err: unknown): void {
   const e = toApiError(err);
   console.error(title, e);
   toast.error(title, e.requestId ? `${e.message} · Request ID ${e.requestId}` : e.message);
+}
+
+/** Inline error text with the request id, logged with context (CLAUDE.md j / h). */
+function errorText(context: string, err: unknown, fallback: string): string {
+  const e = toApiError(err);
+  console.error(context, e);
+  const msg = e.message || fallback;
+  return e.requestId ? `${msg} (Request ID: ${e.requestId})` : msg;
 }
 
 export function CreditNoteWorkspacePage({
@@ -174,7 +203,7 @@ export function CreditNoteWorkspacePage({
       await creditNotesApi.updateType(cnId, type);
       reload();
     } catch (err: unknown) {
-      setTypeError(err instanceof Error ? err.message : 'Failed to update CN type');
+      setTypeError(errorText('CN type update failed', err, 'Failed to update CN type'));
     } finally {
       setSavingType(false);
     }
@@ -236,7 +265,9 @@ export function CreditNoteWorkspacePage({
       }
       reload();
     } catch (err: unknown) {
-      setRateModalError(err instanceof Error ? err.message : 'Failed to record rate verification');
+      setRateModalError(
+        errorText('Rate verification failed', err, 'Failed to record rate verification'),
+      );
     } finally {
       setSavingRate(false);
     }
@@ -256,7 +287,7 @@ export function CreditNoteWorkspacePage({
       });
       reload();
     } catch (err: unknown) {
-      setIssueError(err instanceof Error ? err.message : 'Failed to issue voucher');
+      setIssueError(errorText('Voucher issue failed', err, 'Failed to issue voucher'));
     } finally {
       setIssuing(false);
     }
@@ -272,7 +303,7 @@ export function CreditNoteWorkspacePage({
       setIsCancelModalOpen(false);
       reload();
     } catch (err: unknown) {
-      setCancelError(err instanceof Error ? err.message : 'Failed to cancel credit note');
+      setCancelError(errorText('Credit note cancel failed', err, 'Failed to cancel credit note'));
     } finally {
       setCancelling(false);
     }
@@ -283,7 +314,7 @@ export function CreditNoteWorkspacePage({
   }
 
   if (error && !cn) {
-    return <ErrorState error={{ message: error.message }} onRetry={reload} />;
+    return <ErrorState error={error} onRetry={reload} />;
   }
 
   if (!cn) return null;
@@ -293,384 +324,215 @@ export function CreditNoteWorkspacePage({
   const isReadOnly = isIssued || isCancelled;
   const isJv = cn.cn_type_code === 'JV_ONLY';
 
+  // Escape / the header X close the dialogs like their footer "Close" button, and are ignored
+  // while saving (that button is disabled then).
+  const closeRateModal = () => {
+    if (!savingRate) setRateModalLineId(null);
+  };
+  const closeCancelModal = () => {
+    if (!cancelling) setIsCancelModalOpen(false);
+  };
+
   return (
-    <div style={{ padding: '1.5rem', maxWidth: '1600px', margin: '0 auto' }}>
-      {/* Top Bar */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '1.5rem',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <Button variant="outline" size="sm" onClick={onBack}>
-            <ArrowLeft size={16} style={{ marginRight: '0.25rem' }} />
-            Back to Queue
-          </Button>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <h1 style={{ fontSize: '1.375rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
-                Credit Note Workspace: {cn.cn_no || cn.jv_no || 'DRAFT'}
-              </h1>
+    <WorkspaceLayout
+      testId="cn-workspace"
+      asideLabel="Goods slip context"
+      header={
+        <PageHeader
+          back={{ label: 'Back to Queue', onClick: onBack }}
+          title={<>Credit Note Workspace: {cn.cn_no || cn.jv_no || 'DRAFT'}</>}
+          meta={
+            <>
               <Badge variant={isIssued ? 'success' : isCancelled ? 'danger' : 'neutral'}>
                 {cn.status}
               </Badge>
-              <span
-                style={{
-                  backgroundColor: isJv
-                    ? '#f3e8ff'
-                    : cn.cn_type_code === 'GST_CN'
-                      ? '#e0f2fe'
-                      : '#fef3c7',
-                  color: isJv ? '#7e22ce' : cn.cn_type_code === 'GST_CN' ? '#0369a1' : '#b45309',
-                  padding: '2px 8px',
-                  borderRadius: '4px',
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                }}
-              >
+              <Badge variant={isJv ? 'pending' : cn.cn_type_code === 'GST_CN' ? 'info' : 'warning'}>
                 {cn.cn_type_label}
-              </span>
-            </div>
-            <p style={{ margin: '0.25rem 0 0 0', color: '#64748b', fontSize: '0.8125rem' }}>
+              </Badge>
+            </>
+          }
+          subtitle={
+            <>
               Goods Slip: <strong>{cn.gs_no}</strong> | Party: <strong>{cn.party_name}</strong> |
               Created by {cn.created_by_name} on {new Date(cn.created_at).toLocaleDateString()}
-            </p>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-          <Button variant="outline" size="sm" onClick={onOpenPrint}>
-            <Printer size={16} style={{ marginRight: '0.25rem' }} />
-            Print Note
-          </Button>
-
-          {!isReadOnly && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setIsCancelModalOpen(true);
-              }}
-              style={{ color: '#dc2626', borderColor: '#fecaca' }}
-            >
-              <Ban size={16} style={{ marginRight: '0.25rem' }} />
-              Cancel CN
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {splitMsg && (
-        <div
-          style={{
-            backgroundColor: '#eef3ff',
-            border: '1px solid #bfd0ff',
-            color: '#2236d6',
-            padding: '0.75rem 1rem',
-            borderRadius: '8px',
-            marginBottom: '1.25rem',
-            fontSize: '0.875rem',
-          }}
-        >
-          {splitMsg}
-        </div>
-      )}
-
-      {/* Split Screen Grid */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1.5fr',
-          gap: '1.5rem',
-          alignItems: 'start',
-        }}
-      >
-        {/* Left Column: Goods Slip Evidence & Documents */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          {/* Party & GS Summary Card */}
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '10px',
-              padding: '1.25rem',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <h3
-              style={{
-                fontSize: '1rem',
-                fontWeight: 600,
-                margin: '0 0 0.75rem 0',
-                color: '#0f172a',
-              }}
-            >
-              Party & Commercial Profile
-            </h3>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '0.75rem',
-                fontSize: '0.8125rem',
-              }}
-            >
-              <div>
-                <span style={{ color: '#64748b' }}>Party Name:</span>
-                <div style={{ fontWeight: 600, color: '#1e293b' }}>{cn.party_name}</div>
-              </div>
-              <div>
-                <span style={{ color: '#64748b' }}>GSTIN:</span>
-                <div style={{ fontWeight: 600, color: '#1e293b' }}>
-                  {cn.party_gstin || 'None / Unregistered'}
-                </div>
-              </div>
-              <div>
-                <span style={{ color: '#64748b' }}>Party State:</span>
-                <div style={{ fontWeight: 600, color: '#1e293b' }}>
-                  {cn.party_state || 'Unknown'}
-                </div>
-              </div>
-              <div>
-                <span style={{ color: '#64748b' }}>Tax Classification:</span>
-                <div style={{ fontWeight: 600, color: cn.is_inter_state ? '#b45309' : '#0369a1' }}>
-                  {cn.is_inter_state ? 'Inter-State (IGST 18%)' : 'Intra-State (CGST 9% + SGST 9%)'}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Step-2 Unboxing Documents & Scans Card */}
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '10px',
-              padding: '1.25rem',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '0.75rem',
-              }}
-            >
-              <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0, color: '#0f172a' }}>
-                Step-2 GS Documents & Evidence ({cn.linked_step2_documents.length})
-              </h3>
-              <span style={{ fontSize: '0.75rem', color: '#64748b' }}>For Side-by-Side Review</span>
-            </div>
-
-            {cn.linked_step2_documents.length === 0 ? (
-              <div
-                style={{
-                  padding: '1.5rem',
-                  textAlign: 'center',
-                  color: '#94a3b8',
-                  fontSize: '0.875rem',
-                }}
-              >
-                No documents uploaded during Step-2 Unboxing.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                {cn.linked_step2_documents.map((doc) => (
-                  <div
-                    key={doc.id}
-                    style={{
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '8px',
-                      padding: '0.75rem 1rem',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      backgroundColor: '#f8fafc',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.875rem', color: '#0f172a' }}>
-                        {doc.document_type_label} {doc.doc_no && `(${doc.doc_no})`}
-                      </div>
-                      <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>
-                        {doc.doc_date && `Date: ${doc.doc_date}`}
-                        {doc.amount !== null &&
-                          ` | Amount: ₹${toNum(doc.amount).toLocaleString('en-IN')}`}
-                      </div>
-                    </div>
-
-                    {doc.storage_path && (
-                      <a
-                        href={`/api/v1/attachments/${doc.attachment_id}/preview`}
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.25rem',
-                          color: '#2a47f0',
-                          fontSize: '0.8125rem',
-                          fontWeight: 500,
-                          textDecoration: 'none',
-                        }}
-                      >
-                        <Eye size={14} />
-                        View Scan
-                      </a>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Quick Actions / Split Tool */}
-          {!isReadOnly && (
-            <div
-              style={{
-                backgroundColor: '#ffffff',
-                borderRadius: '10px',
-                padding: '1.25rem',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-                border: '1px solid #e2e8f0',
-              }}
-            >
-              <h3
-                style={{
-                  fontSize: '1rem',
-                  fontWeight: 600,
-                  margin: '0 0 0.5rem 0',
-                  color: '#0f172a',
-                }}
-              >
-                Split Credit Note Tool
-              </h3>
-              <p style={{ margin: '0 0 1rem 0', color: '#64748b', fontSize: '0.8125rem' }}>
-                If this Credit Note contains a mix of Good (packed) and Repaired pieces,
-                automatically segregate them into separate GST and General Credit Notes.
-              </p>
+            </>
+          }
+          actions={
+            <>
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void handleSplitCn()}
-                disabled={splitting}
+                onClick={onOpenPrint}
+                leftIcon={<Printer size={16} aria-hidden="true" />}
               >
-                <Split size={14} style={{ marginRight: '0.25rem' }} />
-                {splitting ? 'Splitting...' : 'Split Good vs Repaired Lines'}
+                Print Note
               </Button>
-            </div>
-          )}
-        </div>
 
-        {/* Right Column: Verification & Issuance Stepper */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          {/* Card 1: Party Document Verification */}
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '10px',
-              padding: '1.25rem',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '1rem',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span
-                  style={{
-                    backgroundColor: '#2a47f0',
-                    color: '#ffffff',
-                    width: '24px',
-                    height: '24px',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
+              {!isReadOnly && (
+                <Button
+                  variant="danger-soft"
+                  size="sm"
+                  onClick={() => {
+                    setIsCancelModalOpen(true);
                   }}
+                  leftIcon={<Ban size={16} aria-hidden="true" />}
                 >
-                  1
-                </span>
-                <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0, color: '#0f172a' }}>
-                  Party Document Verification
-                </h3>
-              </div>
-              {cn.party_doc_code && <Badge variant="success">Verified</Badge>}
-            </div>
+                  Cancel CN
+                </Button>
+              )}
+            </>
+          }
+        />
+      }
+      notice={
+        splitMsg ? (
+          <Callout tone="info" role="status">
+            {splitMsg}
+          </Callout>
+        ) : undefined
+      }
+      aside={
+        <>
+          {/* Party & GS Summary Card */}
+          <Card>
+            <CardHeader level={3} title="Party & Commercial Profile" />
+            <CardSection>
+              <KeyValueGrid
+                cols={2}
+                items={[
+                  { label: 'Party Name', value: cn.party_name },
+                  {
+                    label: 'GSTIN',
+                    value: cn.party_gstin || 'None / Unregistered',
+                    mono: Boolean(cn.party_gstin),
+                  },
+                  { label: 'Party State', value: cn.party_state || 'Unknown' },
+                  {
+                    label: 'Tax Classification',
+                    value: (
+                      <span
+                        className={cx(
+                          'font-semibold',
+                          cn.is_inter_state ? 'text-warning-fg' : 'text-info-fg',
+                        )}
+                      >
+                        {cn.is_inter_state
+                          ? 'Inter-State (IGST 18%)'
+                          : 'Intra-State (CGST 9% + SGST 9%)'}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            </CardSection>
+          </Card>
 
-            <form onSubmit={(e) => void handleSavePartyDoc(e)}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: '1rem',
-                  marginBottom: '1rem',
-                }}
-              >
-                <div>
-                  <label
-                    htmlFor="party-doc-type-select"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#475569',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Document Type
-                  </label>
+          {/* Step-2 Unboxing Documents & Scans Card */}
+          <Card>
+            <CardHeader
+              level={3}
+              title={<>Step-2 GS Documents & Evidence ({cn.linked_step2_documents.length})</>}
+              subtitle="For Side-by-Side Review"
+            />
+            <CardSection>
+              {cn.linked_step2_documents.length === 0 ? (
+                <p className="m-0 py-4 text-center text-sm text-foreground-muted">
+                  No documents uploaded during Step-2 Unboxing.
+                </p>
+              ) : (
+                <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                  {cn.linked_step2_documents.map((doc) => (
+                    <li
+                      key={doc.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-raised px-4 py-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="break-words text-sm font-semibold text-ink-950">
+                          {doc.document_type_label} {doc.doc_no && `(${doc.doc_no})`}
+                        </div>
+                        <div className="mt-0.5 text-xs tabular-nums text-foreground-muted">
+                          {doc.doc_date && `Date: ${doc.doc_date}`}
+                          {doc.amount !== null &&
+                            ` | Amount: ₹${toNum(doc.amount).toLocaleString('en-IN')}`}
+                        </div>
+                      </div>
+
+                      {doc.storage_path && (
+                        <a
+                          href={`/api/v1/attachments/${doc.attachment_id}/preview`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1 text-sm font-medium text-brand-600 no-underline hover:text-brand-700"
+                        >
+                          <Eye size={14} aria-hidden="true" />
+                          View Scan
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardSection>
+          </Card>
+
+          {/* Quick Actions / Split Tool */}
+          {!isReadOnly && (
+            <Card>
+              <CardHeader
+                level={3}
+                title="Split Credit Note Tool"
+                subtitle="If this Credit Note contains a mix of Good (packed) and Repaired pieces, automatically segregate them into separate GST and General Credit Notes."
+              />
+              <CardSection>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleSplitCn()}
+                  disabled={splitting}
+                  leftIcon={<Split size={14} aria-hidden="true" />}
+                >
+                  {splitting ? 'Splitting...' : 'Split Good vs Repaired Lines'}
+                </Button>
+              </CardSection>
+            </Card>
+          )}
+        </>
+      }
+    >
+      {/* Verification & Issuance Stepper */}
+      {/* Card 1: Party Document Verification */}
+      <Card>
+        <CardHeader
+          level={3}
+          icon={<span className="font-display text-sm font-bold">1</span>}
+          title="Party Document Verification"
+          actions={cn.party_doc_code && <Badge variant="success">Verified</Badge>}
+        />
+        <CardSection>
+          <form onSubmit={(e) => void handleSavePartyDoc(e)}>
+            <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field id="party-doc-type-select" label="Document Type">
+                {(control) => (
                   <select
-                    id="party-doc-type-select"
+                    {...control}
+                    className="select"
                     value={partyDocCode}
                     onChange={(e) => {
                       setPartyDocCode(e.target.value as PartyDocCode);
                     }}
                     disabled={isReadOnly}
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
                   >
                     <option value="PARTY_INVOICE">Dealer Sales / Tax Invoice</option>
                     <option value="PARTY_DEBIT_NOTE">Dealer Debit Note</option>
                     <option value="PARTY_NO_DOC">No Supporting Document</option>
                   </select>
-                </div>
+                )}
+              </Field>
 
-                <div>
-                  <label
-                    htmlFor="party-doc-no-input"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#475569',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Party Document No
-                  </label>
-                  <input
-                    id="party-doc-no-input"
+              <Field id="party-doc-no-input" label="Party Document No">
+                {(control) => (
+                  <Input
+                    {...control}
                     type="text"
                     value={partyDocNo}
                     onChange={(e) => {
@@ -678,195 +540,92 @@ export function CreditNoteWorkspacePage({
                     }}
                     disabled={isReadOnly}
                     placeholder="e.g. INV-2026-88"
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
                   />
-                </div>
+                )}
+              </Field>
 
-                <div>
-                  <label
-                    htmlFor="party-doc-date-input"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#475569',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Document Date
-                  </label>
-                  <input
-                    id="party-doc-date-input"
+              <Field id="party-doc-date-input" label="Document Date">
+                {(control) => (
+                  <Input
+                    {...control}
                     type="date"
                     value={partyDocDate}
                     onChange={(e) => {
                       setPartyDocDate(e.target.value);
                     }}
                     disabled={isReadOnly}
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
                   />
-                </div>
+                )}
+              </Field>
 
-                <div>
-                  <label
-                    htmlFor="party-doc-amount-input"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#475569',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Document Amount (₹)
-                  </label>
-                  <input
-                    id="party-doc-amount-input"
+              <Field id="party-doc-amount-input" label="Document Amount (₹)">
+                {(control) => (
+                  <Input
+                    {...control}
                     type="number"
                     step="0.01"
                     min="0"
+                    className="tabular-nums"
                     value={partyDocAmount}
                     onChange={(e) => {
                       setPartyDocAmount(e.target.value ? parseFloat(e.target.value) : '');
                     }}
                     disabled={isReadOnly}
                     placeholder="e.g. 15000.00"
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
                   />
-                </div>
-              </div>
-
-              {!isReadOnly && (
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'flex-end',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                  }}
-                >
-                  {partyDocSuccess && (
-                    <span
-                      style={{
-                        color: '#16a34a',
-                        fontSize: '0.75rem',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.25rem',
-                      }}
-                    >
-                      <CheckCircle2 size={14} /> Saved
-                    </span>
-                  )}
-                  <Button type="submit" variant="outline" size="sm" disabled={savingPartyDoc}>
-                    <Save size={14} style={{ marginRight: '0.25rem' }} />
-                    {savingPartyDoc ? 'Saving...' : 'Save Party Document'}
-                  </Button>
-                </div>
-              )}
-            </form>
-          </div>
-
-          {/* Card 2: GST Portal Verification */}
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '10px',
-              padding: '1.25rem',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '1rem',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span
-                  style={{
-                    backgroundColor: '#2a47f0',
-                    color: '#ffffff',
-                    width: '24px',
-                    height: '24px',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                  }}
-                >
-                  2
-                </span>
-                <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0, color: '#0f172a' }}>
-                  GST Portal Verification
-                </h3>
-              </div>
-              {cn.gst_portal_code && (
-                <Badge variant={cn.gst_portal_code === 'GST_REFLECTED' ? 'success' : 'danger'}>
-                  {cn.gst_portal_label}
-                </Badge>
-              )}
+                )}
+              </Field>
             </div>
 
-            <form onSubmit={(e) => void handleSaveGstCheck(e)}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: '1rem',
-                  marginBottom: '1rem',
-                }}
-              >
-                <div>
-                  <label
-                    htmlFor="gst-portal-code-select"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#475569',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    GST Portal Status
-                  </label>
+            {!isReadOnly && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {partyDocSuccess && (
+                  <span className="flex items-center gap-1 text-xs font-medium text-success-fg">
+                    <CheckCircle2 size={14} aria-hidden="true" /> Saved
+                  </span>
+                )}
+                <Button
+                  type="submit"
+                  variant="outline"
+                  size="sm"
+                  disabled={savingPartyDoc}
+                  leftIcon={<Save size={14} aria-hidden="true" />}
+                >
+                  {savingPartyDoc ? 'Saving...' : 'Save Party Document'}
+                </Button>
+              </div>
+            )}
+          </form>
+        </CardSection>
+      </Card>
+
+      {/* Card 2: GST Portal Verification */}
+      <Card>
+        <CardHeader
+          level={3}
+          icon={<span className="font-display text-sm font-bold">2</span>}
+          title="GST Portal Verification"
+          actions={
+            cn.gst_portal_code && (
+              <Badge variant={cn.gst_portal_code === 'GST_REFLECTED' ? 'success' : 'danger'}>
+                {cn.gst_portal_label}
+              </Badge>
+            )
+          }
+        />
+        <CardSection>
+          <form onSubmit={(e) => void handleSaveGstCheck(e)}>
+            <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field id="gst-portal-code-select" label="GST Portal Status">
+                {(control) => (
                   <select
-                    id="gst-portal-code-select"
+                    {...control}
+                    className="select"
                     value={gstPortalCode}
                     onChange={(e) => {
                       setGstPortalCode(e.target.value as GstPortalCode);
                     }}
                     disabled={isReadOnly}
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
                   >
                     <option value="GST_REFLECTED">
                       GST_REFLECTED (Reflected in GSTR-1/GSTR-2B)
@@ -875,56 +634,30 @@ export function CreditNoteWorkspacePage({
                       GST_NOT_REFLECTED (Strict: JV_ONLY forced)
                     </option>
                   </select>
-                </div>
+                )}
+              </Field>
 
-                <div>
-                  <label
-                    htmlFor="gst-return-type-select"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#475569',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Return Type
-                  </label>
+              <Field id="gst-return-type-select" label="Return Type">
+                {(control) => (
                   <select
-                    id="gst-return-type-select"
+                    {...control}
+                    className="select"
                     value={gstReturnType}
                     onChange={(e) => {
                       setGstReturnType(e.target.value as GstReturnType);
                     }}
                     disabled={isReadOnly}
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
                   >
                     <option value="GSTR-1">GSTR-1 (Outward Supplies)</option>
                     <option value="GSTR-2B">GSTR-2B (Auto-drafted ITC)</option>
                   </select>
-                </div>
+                )}
+              </Field>
 
-                <div>
-                  <label
-                    htmlFor="gst-period-input"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#475569',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Return Period (MMYYYY)
-                  </label>
-                  <input
-                    id="gst-period-input"
+              <Field id="gst-period-input" label="Return Period (MMYYYY)">
+                {(control) => (
+                  <Input
+                    {...control}
                     type="text"
                     value={gstPeriod}
                     onChange={(e) => {
@@ -932,336 +665,181 @@ export function CreditNoteWorkspacePage({
                     }}
                     disabled={isReadOnly}
                     placeholder="e.g. 102026"
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
                   />
-                </div>
+                )}
+              </Field>
 
-                <div>
-                  <label
-                    htmlFor="gst-checked-on-input"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#475569',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Verification Date
-                  </label>
-                  <input
-                    id="gst-checked-on-input"
+              <Field id="gst-checked-on-input" label="Verification Date">
+                {(control) => (
+                  <Input
+                    {...control}
                     type="date"
                     value={gstCheckedOn}
                     onChange={(e) => {
                       setGstCheckedOn(e.target.value);
                     }}
                     disabled={isReadOnly}
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
                   />
-                </div>
-              </div>
-
-              {!isReadOnly && (
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'flex-end',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                  }}
-                >
-                  {gstSuccess && (
-                    <span
-                      style={{
-                        color: '#16a34a',
-                        fontSize: '0.75rem',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.25rem',
-                      }}
-                    >
-                      <CheckCircle2 size={14} /> Saved
-                    </span>
-                  )}
-                  <Button type="submit" variant="outline" size="sm" disabled={savingGst}>
-                    <Save size={14} style={{ marginRight: '0.25rem' }} />
-                    {savingGst ? 'Saving...' : 'Save GST Check'}
-                  </Button>
-                </div>
-              )}
-            </form>
-          </div>
-
-          {/* Card 3: CN Type Selection */}
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '10px',
-              padding: '1.25rem',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                marginBottom: '0.75rem',
-              }}
-            >
-              <span
-                style={{
-                  backgroundColor: '#2a47f0',
-                  color: '#ffffff',
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                }}
-              >
-                3
-              </span>
-              <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0, color: '#0f172a' }}>
-                Credit Note Type & Compliance
-              </h3>
+                )}
+              </Field>
             </div>
 
-            {typeError && (
-              <div
-                style={{
-                  backgroundColor: '#fef2f2',
-                  border: '1px solid #fecaca',
-                  color: '#991b1b',
-                  padding: '0.5rem 0.75rem',
-                  borderRadius: '6px',
-                  marginBottom: '0.75rem',
-                  fontSize: '0.75rem',
-                }}
-              >
-                {typeError}
+            {!isReadOnly && (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {gstSuccess && (
+                  <span className="flex items-center gap-1 text-xs font-medium text-success-fg">
+                    <CheckCircle2 size={14} aria-hidden="true" /> Saved
+                  </span>
+                )}
+                <Button
+                  type="submit"
+                  variant="outline"
+                  size="sm"
+                  disabled={savingGst}
+                  leftIcon={<Save size={14} aria-hidden="true" />}
+                >
+                  {savingGst ? 'Saving...' : 'Save GST Check'}
+                </Button>
               </div>
             )}
+          </form>
+        </CardSection>
+      </Card>
 
-            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                disabled={isReadOnly || savingType}
-                onClick={() => void handleUpdateType('GST_CN')}
-                style={{
-                  padding: '0.6rem 1rem',
-                  borderRadius: '6px',
-                  border: cn.cn_type_code === 'GST_CN' ? '2px solid #0369a1' : '1px solid #cbd5e1',
-                  backgroundColor: cn.cn_type_code === 'GST_CN' ? '#e0f2fe' : '#ffffff',
-                  color: cn.cn_type_code === 'GST_CN' ? '#0369a1' : '#334155',
-                  fontWeight: 600,
-                  fontSize: '0.8125rem',
-                  cursor: isReadOnly ? 'default' : 'pointer',
-                  textAlign: 'left',
-                }}
-              >
-                <div>GST Credit Note</div>
-                <div
-                  style={{
-                    fontSize: '0.6875rem',
-                    fontWeight: 400,
-                    marginTop: '2px',
-                    color: '#64748b',
-                  }}
-                >
-                  Requires GST_REFLECTED + Good stock
-                </div>
-              </button>
+      {/* Card 3: CN Type Selection */}
+      <Card>
+        <CardHeader
+          level={3}
+          icon={<span className="font-display text-sm font-bold">3</span>}
+          title="Credit Note Type & Compliance"
+        />
+        <CardSection>
+          {typeError && (
+            <Callout tone="danger" role="alert" className="mb-3">
+              {typeError}
+            </Callout>
+          )}
 
-              <button
-                type="button"
-                disabled={isReadOnly || savingType}
-                onClick={() => void handleUpdateType('GENERAL_CN')}
-                style={{
-                  padding: '0.6rem 1rem',
-                  borderRadius: '6px',
-                  border:
-                    cn.cn_type_code === 'GENERAL_CN' ? '2px solid #b45309' : '1px solid #cbd5e1',
-                  backgroundColor: cn.cn_type_code === 'GENERAL_CN' ? '#fef3c7' : '#ffffff',
-                  color: cn.cn_type_code === 'GENERAL_CN' ? '#b45309' : '#334155',
-                  fontWeight: 600,
-                  fontSize: '0.8125rem',
-                  cursor: isReadOnly ? 'default' : 'pointer',
-                  textAlign: 'left',
-                }}
-              >
-                <div>General / Commercial CN</div>
-                <div
-                  style={{
-                    fontSize: '0.6875rem',
-                    fontWeight: 400,
-                    marginTop: '2px',
-                    color: '#64748b',
-                  }}
-                >
-                  For Repaired units (No GST refund)
-                </div>
-              </button>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <button
+              type="button"
+              disabled={isReadOnly || savingType}
+              onClick={() => void handleUpdateType('GST_CN')}
+              aria-pressed={cn.cn_type_code === 'GST_CN'}
+              className={cx(
+                TYPE_OPTION,
+                cn.cn_type_code === 'GST_CN'
+                  ? 'border-info bg-info-soft text-info-fg ring-1 ring-info'
+                  : TYPE_OPTION_IDLE,
+              )}
+            >
+              <span className="block">GST Credit Note</span>
+              <span className="mt-0.5 block text-xs font-normal text-foreground-muted">
+                Requires GST_REFLECTED + Good stock
+              </span>
+            </button>
 
-              <button
-                type="button"
-                disabled={isReadOnly || savingType}
-                onClick={() => void handleUpdateType('JV_ONLY')}
-                style={{
-                  padding: '0.6rem 1rem',
-                  borderRadius: '6px',
-                  border: cn.cn_type_code === 'JV_ONLY' ? '2px solid #7e22ce' : '1px solid #cbd5e1',
-                  backgroundColor: cn.cn_type_code === 'JV_ONLY' ? '#f3e8ff' : '#ffffff',
-                  color: cn.cn_type_code === 'JV_ONLY' ? '#7e22ce' : '#334155',
-                  fontWeight: 600,
-                  fontSize: '0.8125rem',
-                  cursor: isReadOnly ? 'default' : 'pointer',
-                  textAlign: 'left',
-                }}
-              >
-                <div>Journal Voucher (JV Only)</div>
-                <div
-                  style={{
-                    fontSize: '0.6875rem',
-                    fontWeight: 400,
-                    marginTop: '2px',
-                    color: '#64748b',
-                  }}
-                >
-                  For returns NOT reflected on portal
-                </div>
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={isReadOnly || savingType}
+              onClick={() => void handleUpdateType('GENERAL_CN')}
+              aria-pressed={cn.cn_type_code === 'GENERAL_CN'}
+              className={cx(
+                TYPE_OPTION,
+                cn.cn_type_code === 'GENERAL_CN'
+                  ? 'border-warning bg-warning-soft text-warning-fg ring-1 ring-warning'
+                  : TYPE_OPTION_IDLE,
+              )}
+            >
+              <span className="block">General / Commercial CN</span>
+              <span className="mt-0.5 block text-xs font-normal text-foreground-muted">
+                For Repaired units (No GST refund)
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isReadOnly || savingType}
+              onClick={() => void handleUpdateType('JV_ONLY')}
+              aria-pressed={cn.cn_type_code === 'JV_ONLY'}
+              className={cx(
+                TYPE_OPTION,
+                cn.cn_type_code === 'JV_ONLY'
+                  ? 'border-pending bg-pending-soft text-pending-fg ring-1 ring-pending'
+                  : TYPE_OPTION_IDLE,
+              )}
+            >
+              <span className="block">Journal Voucher (JV Only)</span>
+              <span className="mt-0.5 block text-xs font-normal text-foreground-muted">
+                For returns NOT reflected on portal
+              </span>
+            </button>
           </div>
+        </CardSection>
+      </Card>
 
-          {/* Card 4: Rate Verification per Line (G-14, DEC-24) */}
+      {/* Card 4: Rate Verification per Line (G-14, DEC-24) */}
+      <Card>
+        <CardHeader
+          level={3}
+          icon={<span className="font-display text-sm font-bold">4</span>}
+          title="Commercial Rate Verification & Valuation"
+        />
+        <CardSection>
           <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '10px',
-              padding: '1.25rem',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-              border: '1px solid #e2e8f0',
-            }}
+            className="mb-4 overflow-x-auto rounded-card border border-border"
+            tabIndex={0}
+            role="region"
+            aria-label="Credit note lines"
           >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '0.75rem',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span
-                  style={{
-                    backgroundColor: '#2a47f0',
-                    color: '#ffffff',
-                    width: '24px',
-                    height: '24px',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                  }}
-                >
-                  4
-                </span>
-                <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0, color: '#0f172a' }}>
-                  Commercial Rate Verification & Valuation
-                </h3>
-              </div>
-            </div>
-
-            <table
-              style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                fontSize: '0.8125rem',
-                marginBottom: '1rem',
-              }}
-            >
+            <table className="w-full min-w-[640px] border-collapse text-sm">
               <thead>
-                <tr
-                  style={{
-                    backgroundColor: '#f8fafc',
-                    borderBottom: '1px solid #e2e8f0',
-                    color: '#475569',
-                    fontWeight: 600,
-                  }}
-                >
-                  <th style={{ padding: '0.5rem 0.75rem' }}>#</th>
-                  <th style={{ padding: '0.5rem 0.75rem' }}>Product</th>
-                  <th style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>Qty</th>
-                  <th style={{ padding: '0.5rem 0.75rem', textAlign: 'right' }}>Verified Rate</th>
-                  <th style={{ padding: '0.5rem 0.75rem', textAlign: 'right' }}>Taxable Amt</th>
-                  <th style={{ padding: '0.5rem 0.75rem', textAlign: 'right' }}>Total Amt</th>
-                  <th style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>Rate Status</th>
-                  {!isReadOnly && (
-                    <th style={{ padding: '0.5rem 0.75rem', textAlign: 'right' }}>Action</th>
-                  )}
+                <tr className="border-b border-border bg-raised text-left font-semibold text-ink-700">
+                  <th className={TH}>#</th>
+                  <th className={TH}>Product</th>
+                  <th className={cx(TH, 'text-center')}>Qty</th>
+                  <th className={cx(TH, 'text-right')}>Verified Rate</th>
+                  <th className={cx(TH, 'text-right')}>Taxable Amt</th>
+                  <th className={cx(TH, 'text-right')}>Total Amt</th>
+                  <th className={cx(TH, 'text-center')}>Rate Status</th>
+                  {!isReadOnly && <th className={cx(TH, 'text-right')}>Action</th>}
                 </tr>
               </thead>
               <tbody>
                 {cn.lines.map((line) => (
-                  <tr key={line.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '0.5rem 0.75rem' }}>{line.line_no}</td>
-                    <td style={{ padding: '0.5rem 0.75rem' }}>
-                      <div style={{ fontWeight: 600, color: '#0f172a' }}>{line.product_name}</div>
-                      <div style={{ fontSize: '0.6875rem', color: '#64748b' }}>
+                  <tr key={line.id} className="border-b border-border last:border-b-0">
+                    <td className={cx(TD, 'tabular-nums')}>{line.line_no}</td>
+                    <td className={TD}>
+                      <div className="font-semibold text-ink-950">{line.product_name}</div>
+                      <div className="text-xs text-foreground-muted">
                         {line.product_code} {line.condition_class && `• ${line.condition_class}`}
                       </div>
                     </td>
-                    <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center', fontWeight: 600 }}>
-                      {line.qty}
-                    </td>
-                    <td style={{ padding: '0.5rem 0.75rem', textAlign: 'right' }}>
+                    <td className={cx(TD, 'text-center font-semibold tabular-nums')}>{line.qty}</td>
+                    <td className={cx(TD, MONEY)}>
                       ₹{toNum(line.rate).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                     </td>
-                    <td style={{ padding: '0.5rem 0.75rem', textAlign: 'right' }}>
+                    <td className={cx(TD, MONEY)}>
                       ₹
                       {toNum(line.taxable_amount).toLocaleString('en-IN', {
                         minimumFractionDigits: 2,
                       })}
                     </td>
-                    <td style={{ padding: '0.5rem 0.75rem', textAlign: 'right', fontWeight: 600 }}>
+                    <td className={cx(TD, MONEY, 'font-semibold text-ink-950')}>
                       ₹
                       {toNum(line.total_amount).toLocaleString('en-IN', {
                         minimumFractionDigits: 2,
                       })}
                     </td>
-                    <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>
+                    <td className={cx(TD, 'text-center')}>
                       {line.is_rate_verified ? (
-                        <span style={{ color: '#16a34a', fontWeight: 600, fontSize: '0.75rem' }}>
-                          ✓ Verified
-                        </span>
+                        <span className="text-xs font-semibold text-success-fg">✓ Verified</span>
                       ) : (
-                        <span style={{ color: '#dc2626', fontWeight: 600, fontSize: '0.75rem' }}>
-                          ⚠ Pending
-                        </span>
+                        <span className="text-xs font-semibold text-danger-fg">⚠ Pending</span>
                       )}
                     </td>
                     {!isReadOnly && (
-                      <td style={{ padding: '0.5rem 0.75rem', textAlign: 'right' }}>
+                      <td className={cx(TD, 'text-right')}>
                         <Button
                           variant="outline"
                           size="sm"
@@ -1277,160 +855,103 @@ export function CreditNoteWorkspacePage({
                 ))}
               </tbody>
             </table>
-
-            {/* Valuation Summary Box */}
-            <div
-              style={{
-                backgroundColor: '#f8fafc',
-                padding: '1rem',
-                borderRadius: '8px',
-                border: '1px solid #e2e8f0',
-                display: 'grid',
-                gridTemplateColumns: 'repeat(4, 1fr)',
-                gap: '0.75rem',
-                fontSize: '0.8125rem',
-              }}
-            >
-              <div>
-                <span style={{ color: '#64748b' }}>Taxable Value:</span>
-                <div style={{ fontWeight: 700, fontSize: '1rem', color: '#0f172a' }}>
-                  ₹{toNum(cn.taxable_value).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </div>
-              </div>
-              <div>
-                <span style={{ color: '#64748b' }}>CGST / SGST:</span>
-                <div style={{ fontWeight: 600, color: '#334155' }}>
-                  ₹
-                  {(toNum(cn.cgst_amount) + toNum(cn.sgst_amount)).toLocaleString('en-IN', {
-                    minimumFractionDigits: 2,
-                  })}
-                </div>
-              </div>
-              <div>
-                <span style={{ color: '#64748b' }}>IGST:</span>
-                <div style={{ fontWeight: 600, color: '#334155' }}>
-                  ₹{toNum(cn.igst_amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </div>
-              </div>
-              <div>
-                <span style={{ color: '#64748b' }}>Total Credit Note Value:</span>
-                <div style={{ fontWeight: 700, fontSize: '1.125rem', color: '#16a34a' }}>
-                  ₹{toNum(cn.total_value).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                </div>
-              </div>
-            </div>
           </div>
 
-          {/* Card 5: Issue Credit Note (DEC-22, G-14) */}
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '10px',
-              padding: '1.25rem',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <div
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}
-            >
-              <span
-                style={{
-                  backgroundColor: '#2a47f0',
-                  color: '#ffffff',
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '0.75rem',
-                  fontWeight: 700,
-                }}
-              >
-                5
-              </span>
-              <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0, color: '#0f172a' }}>
-                {isJv ? 'Journal Voucher Issue' : 'Credit Note Voucher Issue'}
-              </h3>
-            </div>
+          {/* Valuation Summary Box (GST breakdown) */}
+          <div className="rounded-card border border-border bg-raised p-4">
+            <KeyValueGrid
+              cols={4}
+              items={[
+                {
+                  label: 'Taxable Value',
+                  value: (
+                    <span className="font-display text-base font-bold tabular-nums text-ink-950">
+                      ₹
+                      {toNum(cn.taxable_value).toLocaleString('en-IN', {
+                        minimumFractionDigits: 2,
+                      })}
+                    </span>
+                  ),
+                },
+                {
+                  label: 'CGST / SGST',
+                  value: (
+                    <span className="font-semibold tabular-nums text-ink-800">
+                      ₹
+                      {(toNum(cn.cgst_amount) + toNum(cn.sgst_amount)).toLocaleString('en-IN', {
+                        minimumFractionDigits: 2,
+                      })}
+                    </span>
+                  ),
+                },
+                {
+                  label: 'IGST',
+                  value: (
+                    <span className="font-semibold tabular-nums text-ink-800">
+                      ₹
+                      {toNum(cn.igst_amount).toLocaleString('en-IN', {
+                        minimumFractionDigits: 2,
+                      })}
+                    </span>
+                  ),
+                },
+                {
+                  label: 'Total Credit Note Value',
+                  value: (
+                    <span className="font-display text-lg font-bold tabular-nums text-success-fg">
+                      ₹
+                      {toNum(cn.total_value).toLocaleString('en-IN', {
+                        minimumFractionDigits: 2,
+                      })}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </div>
+        </CardSection>
+      </Card>
 
-            {isIssued ? (
-              <div
-                style={{
-                  backgroundColor: '#f0fdf4',
-                  border: '1px solid #bbf7d0',
-                  color: '#166534',
-                  padding: '1rem',
-                  borderRadius: '8px',
-                  fontSize: '0.875rem',
-                }}
-              >
-                <div style={{ fontWeight: 600 }}>Voucher Officially Issued</div>
-                <div style={{ marginTop: '0.25rem' }}>
-                  Number: <strong>{cn.cn_no || cn.jv_no}</strong> | Date:{' '}
-                  <strong>{cn.cn_date || cn.jv_date}</strong>
-                </div>
-                <div style={{ fontSize: '0.75rem', color: '#15803d', marginTop: '0.25rem' }}>
-                  Issued by {cn.issued_by_name} on{' '}
-                  {cn.issued_at && new Date(cn.issued_at).toLocaleString()}
-                </div>
+      {/* Card 5: Issue Credit Note (DEC-22, G-14) */}
+      <Card>
+        <CardHeader
+          level={3}
+          icon={<span className="font-display text-sm font-bold">5</span>}
+          title={isJv ? 'Journal Voucher Issue' : 'Credit Note Voucher Issue'}
+        />
+        <CardSection>
+          {isIssued ? (
+            <Callout tone="success" title="Voucher Officially Issued">
+              <div>
+                Number: <strong>{cn.cn_no || cn.jv_no}</strong> | Date:{' '}
+                <strong>{cn.cn_date || cn.jv_date}</strong>
               </div>
-            ) : isCancelled ? (
-              <div
-                style={{
-                  backgroundColor: '#fef2f2',
-                  border: '1px solid #fecaca',
-                  color: '#991b1b',
-                  padding: '1rem',
-                  borderRadius: '8px',
-                  fontSize: '0.875rem',
-                }}
-              >
-                <div style={{ fontWeight: 600 }}>Credit Note Cancelled</div>
-                <div style={{ marginTop: '0.25rem' }}>Reason: {cn.cancel_reason}</div>
+              <div className="mt-1 text-xs">
+                Issued by {cn.issued_by_name} on{' '}
+                {cn.issued_at && new Date(cn.issued_at).toLocaleString()}
               </div>
-            ) : (
-              <form onSubmit={(e) => void handleIssueVoucher(e)}>
-                {issueError && (
-                  <div
-                    style={{
-                      backgroundColor: '#fef2f2',
-                      border: '1px solid #fecaca',
-                      color: '#991b1b',
-                      padding: '0.5rem 0.75rem',
-                      borderRadius: '6px',
-                      marginBottom: '0.75rem',
-                      fontSize: '0.75rem',
-                    }}
-                  >
-                    {issueError}
-                  </div>
-                )}
+            </Callout>
+          ) : isCancelled ? (
+            <Callout tone="danger" title="Credit Note Cancelled">
+              Reason: {cn.cancel_reason}
+            </Callout>
+          ) : (
+            <form onSubmit={(e) => void handleIssueVoucher(e)}>
+              {issueError && (
+                <Callout tone="danger" role="alert" className="mb-3">
+                  {issueError}
+                </Callout>
+              )}
 
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr',
-                    gap: '1rem',
-                    marginBottom: '1.25rem',
-                  }}
+              <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field
+                  id="issue-voucher-no-input"
+                  label={isJv ? 'Accounting JV Number' : 'Accounting CN Number'}
+                  hint="Entered directly from external accounting software (e.g. Tally)."
                 >
-                  <div>
-                    <label
-                      htmlFor="issue-voucher-no-input"
-                      style={{
-                        display: 'block',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                        color: '#475569',
-                        marginBottom: '0.25rem',
-                      }}
-                    >
-                      {isJv ? 'Accounting JV Number' : 'Accounting CN Number'}
-                    </label>
-                    <input
-                      id="issue-voucher-no-input"
+                  {(control) => (
+                    <Input
+                      {...control}
                       type="text"
                       required
                       value={voucherNo}
@@ -1438,460 +959,234 @@ export function CreditNoteWorkspacePage({
                         setVoucherNo(e.target.value);
                       }}
                       placeholder={isJv ? 'e.g. JV-2026-001' : 'e.g. CN-2026-001'}
-                      style={{
-                        width: '100%',
-                        padding: '0.5rem',
-                        borderRadius: '6px',
-                        border: '1px solid #cbd5e1',
-                        fontSize: '0.875rem',
-                      }}
                     />
-                    <span style={{ fontSize: '0.6875rem', color: '#64748b' }}>
-                      Entered directly from external accounting software (e.g. Tally).
-                    </span>
-                  </div>
+                  )}
+                </Field>
 
-                  <div>
-                    <label
-                      htmlFor="issue-voucher-date-input"
-                      style={{
-                        display: 'block',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                        color: '#475569',
-                        marginBottom: '0.25rem',
-                      }}
-                    >
-                      Voucher Date
-                    </label>
-                    <input
-                      id="issue-voucher-date-input"
+                <Field id="issue-voucher-date-input" label="Voucher Date">
+                  {(control) => (
+                    <Input
+                      {...control}
                       type="date"
                       required
                       value={voucherDate}
                       onChange={(e) => {
                         setVoucherDate(e.target.value);
                       }}
-                      style={{
-                        width: '100%',
-                        padding: '0.5rem',
-                        borderRadius: '6px',
-                        border: '1px solid #cbd5e1',
-                        fontSize: '0.875rem',
-                      }}
                     />
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    disabled={
-                      issuing || !voucherNo.trim() || cn.lines.some((l) => !l.is_rate_verified)
-                    }
-                  >
-                    <Send size={14} style={{ marginRight: '0.25rem' }} />
-                    {issuing ? 'Issuing...' : isJv ? 'Issue Journal Voucher' : 'Issue Credit Note'}
-                  </Button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Modal: Rate Verification */}
-      {rateModalLineId && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.6)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-            padding: '1rem',
-          }}
-        >
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '12px',
-              maxWidth: '480px',
-              width: '100%',
-              padding: '1.5rem',
-              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
-            }}
-          >
-            <h3
-              style={{
-                fontSize: '1.125rem',
-                fontWeight: 700,
-                margin: '0 0 0.5rem 0',
-                color: '#0f172a',
-              }}
-            >
-              Record Rate Verification
-            </h3>
-            <p style={{ margin: '0 0 1rem 0', color: '#64748b', fontSize: '0.8125rem' }}>
-              Sales rate determines the Credit Note line valuation. Purchase rate provides baseline
-              for variance check.
-            </p>
-
-            {rateModalError && (
-              <div
-                style={{
-                  backgroundColor: '#fef2f2',
-                  border: '1px solid #fecaca',
-                  color: '#991b1b',
-                  padding: '0.5rem 0.75rem',
-                  borderRadius: '6px',
-                  marginBottom: '0.75rem',
-                  fontSize: '0.75rem',
-                }}
-              >
-                {rateModalError}
-              </div>
-            )}
-
-            {rateWarning && (
-              <div
-                style={{
-                  backgroundColor: '#fffbeb',
-                  border: '1px solid #fde68a',
-                  color: '#b45309',
-                  padding: '0.75rem',
-                  borderRadius: '6px',
-                  marginBottom: '1rem',
-                  fontSize: '0.8125rem',
-                  display: 'flex',
-                  gap: '0.5rem',
-                  alignItems: 'flex-start',
-                }}
-              >
-                <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
-                <div>
-                  <div style={{ fontWeight: 600 }}>Variance Warning</div>
-                  <div>{rateWarning}</div>
-                </div>
-              </div>
-            )}
-
-            <form onSubmit={(e) => void handleSaveRate(e)}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                <div>
-                  <label
-                    htmlFor="rate-ref-code-select"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#334155',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Rate Reference Code
-                  </label>
-                  <select
-                    id="rate-ref-code-select"
-                    value={rateRefCode}
-                    onChange={(e) => {
-                      setRateRefCode(e.target.value as RateReferenceCode);
-                    }}
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
-                  >
-                    <option value="RATE_SALES">Verified Sales Invoice Rate</option>
-                    <option value="RATE_PURCHASE">Purchase Invoice Rate (Variance Baseline)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="rate-doc-no-input"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#334155',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Reference Document No
-                  </label>
-                  <input
-                    id="rate-doc-no-input"
-                    type="text"
-                    required
-                    value={rateDocNo}
-                    onChange={(e) => {
-                      setRateDocNo(e.target.value);
-                    }}
-                    placeholder="e.g. INV-2025-992 or PO-441"
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="rate-doc-date-input"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#334155',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Reference Document Date
-                  </label>
-                  <input
-                    id="rate-doc-date-input"
-                    type="date"
-                    required
-                    value={rateDocDate}
-                    onChange={(e) => {
-                      setRateDocDate(e.target.value);
-                    }}
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="rate-val-input"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#334155',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Rate per Unit (₹)
-                  </label>
-                  <input
-                    id="rate-val-input"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    required
-                    value={rateVal}
-                    onChange={(e) => {
-                      setRateVal(e.target.value ? parseFloat(e.target.value) : '');
-                    }}
-                    placeholder="e.g. 1250.00"
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="rate-notes-input"
-                    style={{
-                      display: 'block',
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#334155',
-                      marginBottom: '0.25rem',
-                    }}
-                  >
-                    Notes / Remarks
-                  </label>
-                  <input
-                    id="rate-notes-input"
-                    type="text"
-                    value={rateNotes}
-                    onChange={(e) => {
-                      setRateNotes(e.target.value);
-                    }}
-                    placeholder="e.g. Verified against dealer tax invoice"
-                    style={{
-                      width: '100%',
-                      padding: '0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      fontSize: '0.8125rem',
-                    }}
-                  />
-                </div>
+                  )}
+                </Field>
               </div>
 
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  gap: '0.75rem',
-                  marginTop: '1.25rem',
-                }}
-              >
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setRateModalLineId(null);
-                  }}
-                  disabled={savingRate}
-                >
-                  Close
-                </Button>
+              <div className="flex justify-end">
                 <Button
                   type="submit"
                   variant="primary"
-                  disabled={savingRate || typeof rateVal !== 'number' || rateVal <= 0}
+                  disabled={
+                    issuing || !voucherNo.trim() || cn.lines.some((l) => !l.is_rate_verified)
+                  }
+                  leftIcon={<Send size={14} aria-hidden="true" />}
+                  className="w-full sm:w-auto"
                 >
-                  {savingRate ? 'Saving...' : 'Record Rate'}
+                  {issuing ? 'Issuing...' : isJv ? 'Issue Journal Voucher' : 'Issue Credit Note'}
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          )}
+        </CardSection>
+      </Card>
 
-      {/* Modal: Cancel Credit Note */}
-      {isCancelModalOpen && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.6)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-            padding: '1rem',
-          }}
-        >
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '12px',
-              maxWidth: '440px',
-              width: '100%',
-              padding: '1.5rem',
-              boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)',
-            }}
-          >
-            <h3
-              style={{
-                fontSize: '1.125rem',
-                fontWeight: 700,
-                margin: '0 0 0.5rem 0',
-                color: '#991b1b',
+      {/* Modal: Rate Verification */}
+      <Modal
+        isOpen={rateModalLineId !== null}
+        closeOnBackdrop={false}
+        onClose={closeRateModal}
+        title="Record Rate Verification"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setRateModalLineId(null);
               }}
+              disabled={savingRate}
             >
-              Cancel Credit Note
-            </h3>
-            <p style={{ margin: '0 0 1rem 0', color: '#64748b', fontSize: '0.8125rem' }}>
-              Cancelling will release the credited quantities back to the Goods Slip allowed
-              balance. Reason is mandatory.
-            </p>
+              Close
+            </Button>
+            <Button
+              type="submit"
+              form={RATE_FORM_ID}
+              variant="primary"
+              disabled={savingRate || typeof rateVal !== 'number' || rateVal <= 0}
+            >
+              {savingRate ? 'Saving...' : 'Record Rate'}
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0 mb-4 text-sm text-foreground-muted">
+          Sales rate determines the Credit Note line valuation. Purchase rate provides baseline for
+          variance check.
+        </p>
 
-            {cancelError && (
-              <div
-                style={{
-                  backgroundColor: '#fef2f2',
-                  border: '1px solid #fecaca',
-                  color: '#991b1b',
-                  padding: '0.5rem 0.75rem',
-                  borderRadius: '6px',
-                  marginBottom: '0.75rem',
-                  fontSize: '0.75rem',
-                }}
-              >
-                {cancelError}
-              </div>
-            )}
+        {rateModalError && (
+          <Callout tone="danger" role="alert" className="mb-3">
+            {rateModalError}
+          </Callout>
+        )}
 
-            <form onSubmit={(e) => void handleCancelCn(e)}>
-              <div>
-                <label
-                  htmlFor="cancel-reason-input"
-                  style={{
-                    display: 'block',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    color: '#334155',
-                    marginBottom: '0.25rem',
+        {rateWarning && (
+          <Callout
+            tone="warning"
+            role="alert"
+            title="Variance Warning"
+            icon={<ShieldAlert size={18} aria-hidden="true" />}
+            className="mb-4"
+          >
+            {rateWarning}
+          </Callout>
+        )}
+
+        <form id={RATE_FORM_ID} onSubmit={(e) => void handleSaveRate(e)}>
+          <div className="flex flex-col gap-3">
+            <Field id="rate-ref-code-select" label="Rate Reference Code">
+              {(control) => (
+                <select
+                  {...control}
+                  className="select"
+                  value={rateRefCode}
+                  onChange={(e) => {
+                    setRateRefCode(e.target.value as RateReferenceCode);
                   }}
                 >
-                  Reason for Cancellation
-                </label>
-                <textarea
-                  id="cancel-reason-input"
+                  <option value="RATE_SALES">Verified Sales Invoice Rate</option>
+                  <option value="RATE_PURCHASE">Purchase Invoice Rate (Variance Baseline)</option>
+                </select>
+              )}
+            </Field>
+
+            <Field id="rate-doc-no-input" label="Reference Document No">
+              {(control) => (
+                <Input
+                  {...control}
+                  type="text"
                   required
-                  rows={3}
-                  value={cancelReason}
+                  value={rateDocNo}
                   onChange={(e) => {
-                    setCancelReason(e.target.value);
+                    setRateDocNo(e.target.value);
                   }}
-                  placeholder="Explain why this credit note is being cancelled..."
-                  style={{
-                    width: '100%',
-                    padding: '0.5rem',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '0.8125rem',
-                    boxSizing: 'border-box',
+                  placeholder="e.g. INV-2025-992 or PO-441"
+                />
+              )}
+            </Field>
+
+            <Field id="rate-doc-date-input" label="Reference Document Date">
+              {(control) => (
+                <Input
+                  {...control}
+                  type="date"
+                  required
+                  value={rateDocDate}
+                  onChange={(e) => {
+                    setRateDocDate(e.target.value);
                   }}
                 />
-              </div>
+              )}
+            </Field>
 
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  gap: '0.75rem',
-                  marginTop: '1.25rem',
-                }}
-              >
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setIsCancelModalOpen(false);
+            <Field id="rate-val-input" label="Rate per Unit (₹)">
+              {(control) => (
+                <Input
+                  {...control}
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  className="tabular-nums"
+                  value={rateVal}
+                  onChange={(e) => {
+                    setRateVal(e.target.value ? parseFloat(e.target.value) : '');
                   }}
-                  disabled={cancelling}
-                >
-                  Close
-                </Button>
-                <Button
-                  type="submit"
-                  variant="danger"
-                  disabled={cancelling || !cancelReason.trim()}
-                >
-                  {cancelling ? 'Cancelling...' : 'Confirm Cancellation'}
-                </Button>
-              </div>
-            </form>
+                  placeholder="e.g. 1250.00"
+                />
+              )}
+            </Field>
+
+            <Field id="rate-notes-input" label="Notes / Remarks">
+              {(control) => (
+                <Input
+                  {...control}
+                  type="text"
+                  value={rateNotes}
+                  onChange={(e) => {
+                    setRateNotes(e.target.value);
+                  }}
+                  placeholder="e.g. Verified against dealer tax invoice"
+                />
+              )}
+            </Field>
           </div>
-        </div>
-      )}
-    </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Cancel Credit Note */}
+      <Modal
+        isOpen={isCancelModalOpen}
+        closeOnBackdrop={false}
+        onClose={closeCancelModal}
+        title="Cancel Credit Note"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setIsCancelModalOpen(false);
+              }}
+              disabled={cancelling}
+            >
+              Close
+            </Button>
+            <Button
+              type="submit"
+              form={CANCEL_FORM_ID}
+              variant="danger"
+              disabled={cancelling || !cancelReason.trim()}
+            >
+              {cancelling ? 'Cancelling...' : 'Confirm Cancellation'}
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0 mb-4 text-sm text-foreground-muted">
+          Cancelling will release the credited quantities back to the Goods Slip allowed balance.
+          Reason is mandatory.
+        </p>
+
+        {cancelError && (
+          <Callout tone="danger" role="alert" className="mb-3">
+            {cancelError}
+          </Callout>
+        )}
+
+        <form id={CANCEL_FORM_ID} onSubmit={(e) => void handleCancelCn(e)}>
+          <Field id="cancel-reason-input" label="Reason for Cancellation">
+            {(control) => (
+              <Textarea
+                {...control}
+                required
+                rows={3}
+                value={cancelReason}
+                onChange={(e) => {
+                  setCancelReason(e.target.value);
+                }}
+                placeholder="Explain why this credit note is being cancelled..."
+              />
+            )}
+          </Field>
+        </form>
+      </Modal>
+    </WorkspaceLayout>
   );
 }

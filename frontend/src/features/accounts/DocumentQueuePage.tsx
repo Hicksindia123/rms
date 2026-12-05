@@ -126,12 +126,12 @@ export function DocumentQueuePage({ onOpenGs }: { onOpenGs: (gsId: string) => vo
         renderCard={(r) => (
           <div className="queue-card" data-testid="queue-card">
             <div className="queue-card__head">
-              <strong style={{ wordBreak: 'break-all' }}>{r.gs_no}</strong>
+              <strong className="break-all">{r.gs_no}</strong>
               <span className="page__subtitle">{formatDateTime(r.unboxed_at)}</span>
             </div>
-            <p style={{ margin: '0.25rem 0' }}>{r.party_name ?? '—'}</p>
+            <p className="my-1">{r.party_name ?? '—'}</p>
             <DocumentList docs={r.documents} />
-            <div style={{ marginTop: '0.5rem' }}>{ackButton(r)}</div>
+            <div className="mt-2">{ackButton(r)}</div>
           </div>
         )}
       />

@@ -47,21 +47,14 @@ export function CreditNotePrintPage({ cnId, onBack }: Props) {
           <ArrowLeft className="w-4 h-4" />
           Back to Workspace
         </Button>
-        <Button
-          size="sm"
-          onClick={handlePrint}
-          className="gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
-        >
+        <Button size="sm" onClick={handlePrint} className="gap-2">
           <Printer className="w-4 h-4" />
           Print / Save PDF
         </Button>
       </div>
 
       {/* Printable Sheet */}
-      <div
-        className="max-w-4xl mx-auto bg-white border border-border-strong shadow-sm print:border-none print:shadow-none p-8 md:p-10 font-sans text-xs leading-relaxed"
-        style={{ minHeight: '297mm' }}
-      >
+      <div className="max-w-4xl mx-auto bg-white border border-border-strong shadow-sm print:border-none print:shadow-none p-8 md:p-10 font-sans text-xs leading-relaxed min-h-[297mm]">
         {/* Header */}
         <div className="border-b-2 border-ink-800 pb-4 mb-6">
           <div className="flex justify-between items-start">
