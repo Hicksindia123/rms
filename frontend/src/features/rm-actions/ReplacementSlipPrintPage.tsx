@@ -130,7 +130,7 @@ export function ReplacementSlipPrintPage({ gsId, onBack }: Props) {
           </div>
 
           {/* Items Table */}
-          <div className="mb-6 overflow-x-auto">
+          <div className="mb-6 overflow-x-auto" tabIndex={0} role="region" aria-label="Slip lines">
             <table className="w-full border-collapse text-left text-[9.5pt]">
               <thead>
                 <tr className="bg-ink-950 text-white">
