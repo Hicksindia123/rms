@@ -33,7 +33,7 @@ export function RoleJourneysPage({ canEdit }: { canEdit: boolean }) {
   const { data, error, loading, reload, setData } = useApiQuery(fetcher);
 
   return (
-    <div className="page" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <div className="page-frame mx-auto flex w-full min-w-0 max-w-[1200px] flex-col gap-4">
       <PageHeader
         title="Role Journeys"
         subtitle="The menu of each role, in the order of its working journey"
@@ -112,8 +112,8 @@ function RoleEditor({
   }
 
   return (
-    <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-      <h2 className="mywork-group__title">
+    <section className="card flex flex-col gap-3">
+      <h2 className="m-0 flex items-center justify-between gap-2 text-body font-semibold text-ink-950">
         <span>Journey per role</span>
       </h2>
       <label htmlFor="journey-role" className="form-label">
@@ -134,17 +134,21 @@ function RoleEditor({
       {codes.length === 0 ? (
         <EmptyState title="This role has no menu entries" hint="Add steps or tools below." />
       ) : (
-        <ol className="mywork-cards" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
+        <ol className="m-0 grid list-none grid-cols-1 gap-2 p-0">
           {codes.map((code, i) => {
             const s = byCode.get(code);
             const onHold = s?.feature_code ? config.on_hold.includes(s.feature_code) : false;
             return (
-              <li key={code} className="mywork-card" data-testid="role-journey-entry">
-                <div className="mywork-card__main">
-                  <span style={{ fontWeight: 600 }}>
+              <li
+                key={code}
+                className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-control border border-border bg-surface px-4 py-3"
+                data-testid="role-journey-entry"
+              >
+                <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-1">
+                  <span className="font-semibold text-ink-950">
                     {i + 1}. {s?.label ?? code}
                   </span>
-                  <span style={{ display: 'flex', gap: '0.375rem', flexWrap: 'wrap' }}>
+                  <span className="flex flex-wrap gap-1.5">
                     <Badge variant={s?.kind === 'STEP' ? 'info' : 'neutral'}>
                       {s?.kind === 'STEP' ? 'Journey step' : 'Tool'}
                     </Badge>
@@ -153,7 +157,7 @@ function RoleEditor({
                   </span>
                 </div>
                 {canEdit ? (
-                  <div className="mywork-card__actions">
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
                       variant="ghost"
@@ -197,10 +201,8 @@ function RoleEditor({
       {canEdit ? (
         <>
           {available.length > 0 ? (
-            <div
-              style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'flex-end' }}
-            >
-              <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-0 flex-[1_1_220px]">
                 <label htmlFor="journey-add" className="form-label">
                   Add a step or tool
                 </label>
@@ -244,7 +246,7 @@ function RoleEditor({
           />
           {saveError ? <ErrorState error={saveError} title="Could not save" /> : null}
           {saved ? (
-            <p role="status" style={{ margin: 0, color: 'var(--color-success)' }}>
+            <p role="status" className="m-0 text-success-fg">
               {saved}
             </p>
           ) : null}
@@ -275,15 +277,15 @@ function StepCatalogue({
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   return (
-    <section className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-      <h2 className="mywork-group__title">
+    <section className="card flex flex-col gap-3">
+      <h2 className="m-0 flex items-center justify-between gap-2 text-body font-semibold text-ink-950">
         <span>Steps and tools</span>
         <Badge variant="info">{config.steps.length}</Badge>
       </h2>
-      <p className="journey-step__hint">
+      <p className="m-0 text-sm text-foreground-muted">
         Labels and hints shown in the menu and on My Work. Codes, screens and queues are fixed.
       </p>
-      <ul className="mywork-cards" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
+      <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0">
         {config.steps.map((s) =>
           editing === s.code ? (
             <StepEditForm
@@ -301,14 +303,18 @@ function StepCatalogue({
               }}
             />
           ) : (
-            <li key={s.code} className="mywork-card" data-testid="journey-step-row">
-              <div className="mywork-card__main">
-                <span style={{ fontWeight: 600 }}>{s.label}</span>
-                <span className="dash-muted" style={{ wordBreak: 'break-word' }}>
+            <li
+              key={s.code}
+              className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-control border border-border bg-surface px-4 py-3"
+              data-testid="journey-step-row"
+            >
+              <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-1">
+                <span className="font-semibold text-ink-950">{s.label}</span>
+                <span className="break-words text-sm text-foreground-muted">
                   {s.code}
                   {s.hint ? ` · ${s.hint}` : ''}
                 </span>
-                <span style={{ display: 'flex', gap: '0.375rem', flexWrap: 'wrap' }}>
+                <span className="flex flex-wrap gap-1.5">
                   <Badge variant={s.kind === 'STEP' ? 'info' : 'neutral'}>
                     {s.kind === 'STEP' ? 'Journey step' : 'Tool'}
                   </Badge>
@@ -319,7 +325,7 @@ function StepCatalogue({
                 </span>
               </div>
               {canEdit ? (
-                <div className="mywork-card__actions">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
                     variant="secondary"
@@ -372,7 +378,7 @@ function StepEditForm({
   };
 
   return (
-    <li className="mywork-card" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+    <li className="flex min-w-0 flex-col items-stretch gap-2 rounded-control border border-border bg-surface px-4 py-3">
       <label htmlFor={`${id}-label`} className="form-label">
         Label
       </label>
@@ -395,7 +401,7 @@ function StepEditForm({
           setHint(e.target.value);
         }}
       />
-      <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', minHeight: 44 }}>
+      <label className="flex min-h-[44px] items-center gap-2">
         <input
           type="checkbox"
           checked={active}
@@ -417,7 +423,7 @@ function StepEditForm({
         }}
       />
       {err ? <ErrorState error={err} title="Could not save" /> : null}
-      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+      <div className="flex flex-wrap gap-2">
         <Button
           type="button"
           variant="primary"

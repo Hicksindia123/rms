@@ -12,7 +12,15 @@ import {
   Truck,
   User,
 } from 'lucide-react';
-import { Badge, Button, EmptyState, LoadingState } from '@/components/ui';
+
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  SegmentedControl,
+} from '@/components/ui';
 import { auditApi, type GsActivityItem } from '@/features/audit/api';
 import { formatDateTime } from '@/features/goods-slips/format';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -37,6 +45,31 @@ function formatDiffValue(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** Icon + tone per activity category (visual only; categories come from the API). */
+const CATEGORY_STYLE: Record<string, { icon: typeof Activity; tone: string }> = {
+  STATUS: { icon: Truck, tone: 'text-brand-600' },
+  STOCK: { icon: Package, tone: 'text-success' },
+  DOCUMENT: { icon: FileText, tone: 'text-info' },
+  COMMERCIAL: { icon: FileCheck, tone: 'text-warning-fg' },
+  AUDIT: { icon: Shield, tone: 'text-module-admin' },
+};
+
+function CategoryIcon({ category }: { category: string }) {
+  const s = CATEGORY_STYLE[category] ?? { icon: Activity, tone: 'text-foreground-muted' };
+  const Icon = s.icon;
+  return <Icon size={14} aria-hidden="true" className={s.tone} />;
+}
+
+const CATEGORIES: Array<{ id: CategoryFilter; label: string }> = [
+  { id: 'ALL', label: 'All Activities' },
+  { id: 'STATUS', label: 'Status' },
+  { id: 'STOCK', label: 'Stock Movements' },
+  { id: 'DOCUMENT', label: 'Documents' },
+  { id: 'COMMERCIAL', label: 'Commercial / CN' },
+  { id: 'AUDIT', label: 'Field Edits' },
+];
+
+/** GS activity timeline (P4-04), DEC-79 wave 5.1: tokens + kit, no inline styles. */
 export function GsActivityTab({ gsId }: GsActivityTabProps) {
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>('ALL');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
@@ -48,7 +81,6 @@ export function GsActivityTab({ gsId }: GsActivityTabProps) {
   const activity = useApiQuery(fetchActivity);
   const items: GsActivityItem[] = activity.data?.items ?? [];
   const loading = activity.loading;
-  const error = activity.error ? 'Failed to load activity history.' : null;
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {
@@ -62,279 +94,140 @@ export function GsActivityTab({ gsId }: GsActivityTabProps) {
     });
   };
 
-  const getCategoryIcon = (category: string) => {
-    switch (category) {
-      case 'STATUS':
-        return <Truck size={16} color="#2a47f0" />;
-      case 'STOCK':
-        return <Package size={16} color="#16a34a" />;
-      case 'DOCUMENT':
-        return <FileText size={16} color="#0891b2" />;
-      case 'COMMERCIAL':
-        return <FileCheck size={16} color="#d97706" />;
-      case 'AUDIT':
-        return <Shield size={16} color="#7c3aed" />;
-      default:
-        return <Activity size={16} color="#64748b" />;
-    }
-  };
-
-  const categories: Array<{ id: CategoryFilter; label: string }> = [
-    { id: 'ALL', label: 'All Activities' },
-    { id: 'STATUS', label: 'Status' },
-    { id: 'STOCK', label: 'Stock Movements' },
-    { id: 'DOCUMENT', label: 'Documents' },
-    { id: 'COMMERCIAL', label: 'Commercial / CN' },
-    { id: 'AUDIT', label: 'Field Edits' },
-  ];
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      {/* Category Pills & Controls */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '0.5rem',
-        }}
-      >
-        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-          {categories.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => {
-                setActiveCategory(c.id);
-              }}
-              style={{
-                padding: '0.35rem 0.75rem',
-                borderRadius: '6px',
-                border: '1px solid',
-                borderColor: activeCategory === c.id ? '#2a47f0' : '#cbd5e1',
-                backgroundColor: activeCategory === c.id ? '#2a47f0' : '#fff',
-                color: activeCategory === c.id ? '#fff' : '#334155',
-                fontSize: '0.8125rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentedControl
+          label="Activity type"
+          size="sm"
+          value={activeCategory}
+          onChange={(v) => {
+            setActiveCategory(v as CategoryFilter);
+          }}
+          options={CATEGORIES.map((c) => ({ value: c.id, label: c.label }))}
+        />
         <Button
           variant="ghost"
           size="sm"
           onClick={() => {
             activity.reload();
           }}
-          style={{ fontSize: '0.75rem' }}
+          leftIcon={<History size={14} aria-hidden="true" />}
         >
-          <History size={14} style={{ marginRight: '0.25rem' }} /> Refresh
+          Refresh
         </Button>
       </div>
 
-      {/* Loading & Error */}
-      {loading && <LoadingState label="Loading activity timeline..." />}
-      {error && <div style={{ color: '#dc2626', fontSize: '0.875rem' }}>{error}</div>}
+      {loading ? <LoadingState label="Loading activity timeline..." /> : null}
+      {activity.error ? (
+        <ErrorState
+          error={activity.error}
+          onRetry={activity.reload}
+          title="Failed to load activity history."
+        />
+      ) : null}
 
-      {/* Timeline items */}
-      {!loading && items.length === 0 && (
+      {!loading && !activity.error && items.length === 0 ? (
         <EmptyState
           title="No activity records found"
           hint="Activities such as status changes, field updates, stock transfers, and credit notes will appear here."
         />
-      )}
+      ) : null}
 
-      {!loading && items.length > 0 && (
-        <div
-          style={{
-            position: 'relative',
-            paddingLeft: '1.75rem',
-            borderLeft: '2px solid #e2e8f0',
-            marginLeft: '0.75rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '1rem',
-          }}
-        >
+      {!loading && items.length > 0 ? (
+        <ol className="relative m-0 ml-3 flex list-none flex-col gap-4 border-l-2 border-border p-0 pl-7">
           {items.map((item) => {
             const isExpanded = expandedIds.has(item.id);
             const hasDiffs = item.diffs.length > 0;
-
             return (
-              <div
+              <li
                 key={item.id}
-                style={{
-                  position: 'relative',
-                  backgroundColor: '#fff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '8px',
-                  padding: '0.875rem 1rem',
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
-                }}
+                className="relative rounded-card border border-border bg-surface px-4 py-3.5 shadow-xs"
               >
-                {/* Timeline node circle */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: '-2.35rem',
-                    top: '1rem',
-                    width: '24px',
-                    height: '24px',
-                    borderRadius: '50%',
-                    backgroundColor: '#fff',
-                    border: '2px solid #cbd5e1',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
+                <span
+                  className="absolute -left-[2.35rem] top-4 grid h-6 w-6 place-items-center rounded-full border-2 border-border-strong bg-surface"
+                  aria-hidden="true"
                 >
-                  {getCategoryIcon(item.category)}
-                </div>
+                  <CategoryIcon category={item.category} />
+                </span>
 
-                {/* Item Header */}
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    gap: '0.5rem',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <span style={{ fontWeight: 600, color: '#0f172a', fontSize: '0.9375rem' }}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[0.9375rem] font-semibold text-ink-950">
                         {item.title}
                       </span>
                       <Badge variant="neutral">{item.category}</Badge>
-                      {item.step_code && (
-                        <span
-                          style={{
-                            fontSize: '0.75rem',
-                            color: '#64748b',
-                            backgroundColor: '#f1f5f9',
-                            padding: '0.1rem 0.35rem',
-                            borderRadius: '4px',
-                          }}
-                        >
+                      {item.step_code ? (
+                        <span className="rounded-xs bg-raised px-1.5 py-0.5 font-mono text-xs text-ink-700">
                           {item.step_code}
                         </span>
-                      )}
+                      ) : null}
                     </div>
-
-                    {item.description && (
-                      <div
-                        style={{
-                          fontSize: '0.875rem',
-                          color: '#475569',
-                          marginTop: '0.25rem',
-                        }}
-                      >
-                        {item.description}
-                      </div>
-                    )}
+                    {item.description ? (
+                      <div className="mt-1 text-sm text-ink-700">{item.description}</div>
+                    ) : null}
                   </div>
-
-                  <div
-                    style={{
-                      fontSize: '0.75rem',
-                      color: '#64748b',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'flex-end',
-                      gap: '0.15rem',
-                    }}
-                  >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                      <Clock size={12} /> {formatDateTime(item.at)}
+                  <div className="flex flex-col items-end gap-0.5 text-xs text-foreground-muted">
+                    <span className="flex items-center gap-1">
+                      <Clock size={12} aria-hidden="true" /> {formatDateTime(item.at)}
                     </span>
-                    {item.actor_name && (
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                        <User size={12} /> {item.actor_name}
+                    {item.actor_name ? (
+                      <span className="flex items-center gap-1">
+                        <User size={12} aria-hidden="true" /> {item.actor_name}
                       </span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
 
-                {/* Diff Viewer toggle if present */}
-                {hasDiffs && (
-                  <div style={{ marginTop: '0.5rem' }}>
-                    <button
+                {hasDiffs ? (
+                  <div className="mt-2">
+                    <Button
                       type="button"
+                      variant="link"
+                      size="sm"
+                      aria-expanded={isExpanded}
                       onClick={() => {
                         toggleExpand(item.id);
                       }}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: '#2a47f0',
-                        fontSize: '0.8125rem',
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.25rem',
-                        padding: 0,
-                      }}
+                      leftIcon={
+                        isExpanded ? (
+                          <ChevronDown size={14} aria-hidden="true" />
+                        ) : (
+                          <ChevronRight size={14} aria-hidden="true" />
+                        )
+                      }
                     >
-                      {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                       {isExpanded
                         ? 'Hide field changes'
                         : `View ${String(item.diffs.length)} changed field${item.diffs.length > 1 ? 's' : ''}`}
-                    </button>
+                    </Button>
 
-                    {isExpanded && (
+                    {isExpanded ? (
                       <div
-                        style={{
-                          marginTop: '0.5rem',
-                          backgroundColor: '#f8fafc',
-                          borderRadius: '6px',
-                          border: '1px solid #e2e8f0',
-                          padding: '0.5rem',
-                          overflowX: 'auto',
-                        }}
+                        className="mt-2 overflow-x-auto rounded-control border border-border bg-raised p-2"
+                        role="region"
+                        aria-label={`Field changes: ${item.title}`}
+                        tabIndex={0}
                       >
-                        <table
-                          style={{
-                            width: '100%',
-                            fontSize: '0.8125rem',
-                            borderCollapse: 'collapse',
-                          }}
-                        >
+                        <table className="w-full border-collapse text-[0.8125rem]">
                           <thead>
-                            <tr
-                              style={{
-                                textAlign: 'left',
-                                color: '#64748b',
-                                borderBottom: '1px solid #e2e8f0',
-                              }}
-                            >
-                              <th style={{ padding: '0.35rem 0.5rem' }}>Field</th>
-                              <th style={{ padding: '0.35rem 0.5rem' }}>Old Value</th>
-                              <th style={{ padding: '0.35rem 0.5rem' }}>New Value</th>
+                            <tr className="border-b border-border text-left text-foreground-muted">
+                              <th className="px-2 py-1.5 font-semibold">Field</th>
+                              <th className="px-2 py-1.5 font-semibold">Old Value</th>
+                              <th className="px-2 py-1.5 font-semibold">New Value</th>
                             </tr>
                           </thead>
                           <tbody>
                             {item.diffs.map((diff, idx) => (
-                              <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                                <td
-                                  style={{
-                                    padding: '0.35rem 0.5rem',
-                                    fontWeight: 500,
-                                    color: '#334155',
-                                  }}
-                                >
+                              <tr key={idx} className="border-b border-border last:border-b-0">
+                                <td className="px-2 py-1.5 font-medium text-ink-800">
                                   {diff.field_label || diff.field}
                                 </td>
-                                <td style={{ padding: '0.35rem 0.5rem', color: '#dc2626' }}>
+                                <td className="px-2 py-1.5 text-danger-fg line-through">
                                   {formatDiffValue(diff.old_value)}
                                 </td>
-                                <td style={{ padding: '0.35rem 0.5rem', color: '#16a34a' }}>
+                                <td className="px-2 py-1.5 text-success-fg">
                                   {formatDiffValue(diff.new_value)}
                                 </td>
                               </tr>
@@ -342,14 +235,14 @@ export function GsActivityTab({ gsId }: GsActivityTabProps) {
                           </tbody>
                         </table>
                       </div>
-                    )}
+                    ) : null}
                   </div>
-                )}
-              </div>
+                ) : null}
+              </li>
             );
           })}
-        </div>
-      )}
+        </ol>
+      ) : null}
     </div>
   );
 }

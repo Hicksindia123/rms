@@ -1,6 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
-import { Camera, QrCode, AlertCircle, ArrowRight } from 'lucide-react';
-import { Button, Modal, Input } from '@/components/ui';
+import { Camera, QrCode, ArrowRight } from 'lucide-react';
+
+import { Button, Callout, Input, Modal } from '@/components/ui';
+import { toApiError } from '@/lib/api/client';
+
 import { searchApi } from './api';
 
 interface QrScanModalProps {
@@ -51,16 +54,21 @@ function QrScanBody({ onClose, onNavigate }: Omit<QrScanModalProps, 'isOpen'>) {
         return;
       }
       setError(`No record found for barcode / QR: "${raw}"`);
-    } catch {
-      setError('Search lookup failed. Please try again.');
+    } catch (err: unknown) {
+      // Was swallowed with a generic text (rule j): log it and show the request id.
+      const e = toApiError(err);
+      console.error('QR / barcode lookup failed', e);
+      setError(
+        `Search lookup failed. Please try again.${e.requestId ? ` (Request ID: ${e.requestId})` : ''}`,
+      );
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <p style={{ margin: 0, fontSize: '0.875rem', color: '#64748b' }}>
+    <div className="flex flex-col gap-4">
+      <p className="m-0 text-sm text-foreground-muted">
         Scan a Goods Slip QR tag, Container Barcode, or enter docket/batch code:
       </p>
 
@@ -69,82 +77,54 @@ function QrScanBody({ onClose, onNavigate }: Omit<QrScanModalProps, 'isOpen'>) {
           e.preventDefault();
           void handleResolve(scannedCode);
         }}
-        style={{ display: 'flex', gap: '0.5rem' }}
+        className="flex gap-2"
       >
-        <div style={{ position: 'relative', flex: 1 }}>
-          <span
-            style={{
-              position: 'absolute',
-              left: '0.75rem',
-              top: '50%',
-              transform: 'translateY(-50%)',
-              color: '#94a3b8',
-              display: 'flex',
-              alignItems: 'center',
-            }}
-          >
-            <QrCode size={18} />
-          </span>
+        <div className="relative min-w-0 flex-1 [&_.input]:pl-10">
+          <QrCode
+            size={18}
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted"
+          />
           <Input
             ref={inputRef}
             type="text"
+            aria-label="Barcode or QR code"
             placeholder="e.g. GS/2026/00001, CONT-A-01..."
             value={scannedCode}
             onChange={(e) => {
               setScannedCode(e.target.value);
             }}
-            style={{ paddingLeft: '2.5rem' }}
             disabled={busy}
             autoFocus
           />
         </div>
-        <Button type="submit" isLoading={busy} disabled={!scannedCode.trim()}>
-          Go <ArrowRight size={16} style={{ marginLeft: '0.25rem' }} />
+        <Button
+          type="submit"
+          variant="primary"
+          isLoading={busy}
+          disabled={!scannedCode.trim()}
+          rightIcon={<ArrowRight size={16} aria-hidden="true" />}
+        >
+          Go
         </Button>
       </form>
 
-      <div
-        style={{
-          border: '2px dashed #cbd5e1',
-          borderRadius: '8px',
-          padding: '1.5rem',
-          textAlign: 'center',
-          backgroundColor: '#f8fafc',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: '0.5rem',
-        }}
-      >
-        <Camera size={32} color="#64748b" />
-        <div style={{ fontSize: '0.875rem', fontWeight: 600, color: '#334155' }}>
-          Hardware Scanners Supported
-        </div>
-        <div style={{ fontSize: '0.75rem', color: '#64748b', maxWidth: '300px' }}>
+      <div className="flex flex-col items-center gap-2 rounded-card border-2 border-dashed border-border-strong bg-raised p-6 text-center">
+        <Camera size={32} aria-hidden="true" className="text-foreground-muted" />
+        <div className="text-sm font-semibold text-ink-800">Hardware Scanners Supported</div>
+        <div className="max-w-[300px] text-xs text-foreground-muted">
           Handheld USB or Bluetooth barcode/QR scanners type directly into the field and press Enter
           automatically.
         </div>
       </div>
 
-      {error && (
-        <div
-          style={{
-            padding: '0.75rem',
-            backgroundColor: '#fef2f2',
-            color: '#991b1b',
-            borderRadius: '6px',
-            fontSize: '0.875rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-          }}
-        >
-          <AlertCircle size={16} />
-          <span>{error}</span>
-        </div>
-      )}
+      {error ? (
+        <Callout tone="danger" role="alert">
+          {error}
+        </Callout>
+      ) : null}
 
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+      <div className="mt-2 flex justify-end">
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>
