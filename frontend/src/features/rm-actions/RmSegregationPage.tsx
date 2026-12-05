@@ -12,7 +12,7 @@ import {
   Unlock,
 } from 'lucide-react';
 
-import { Badge, Button, ErrorState, LoadingState } from '@/components/ui';
+import { Badge, Button, ErrorState, LoadingState, StickyActionBar } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError } from '@/lib/api/client';
 
@@ -149,7 +149,7 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
   if (!data) return null;
 
   return (
-    <div className="page" style={{ paddingBottom: '9rem' }}>
+    <div className="page">
       {/* Header bar */}
       <div
         style={{
@@ -800,63 +800,45 @@ export function RmSegregationPage({ gsId, onBack, onOpenSlip }: Props) {
         </div>
       )}
 
-      {/* Sticky Bottom Action Bar */}
-      <div
-        style={{
-          position: 'fixed',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          backgroundColor: '#ffffff',
-          borderTop: '1px solid #e2e8f0',
-          padding: '0.75rem 1rem',
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: '0.5rem',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          boxShadow: '0 -2px 10px rgba(0,0,0,0.06)',
-          zIndex: 100,
-        }}
-      >
-        <div>
-          {allLinesReconciled ? (
+      {/* Kit sticky bar (DEC-79): sits above the phone bottom navigation (--bottom-bar-h) and
+          inside the content column on desktop; the fixed bar was covered by the bottom nav. */}
+      <StickyActionBar
+        label="Segregation actions"
+        summary={
+          allLinesReconciled ? (
             <Badge variant="success">
-              <CheckCircle2 size={14} style={{ marginRight: '0.25rem' }} /> All Lines Fully
+              <CheckCircle2 size={14} aria-hidden="true" className="mr-1 inline" /> All Lines Fully
               Reconciled
             </Badge>
           ) : (
             <Badge variant="warning">
-              <AlertTriangle size={14} style={{ marginRight: '0.25rem' }} /> Line Allocations
-              Incomplete
+              <AlertTriangle size={14} aria-hidden="true" className="mr-1 inline" /> Line
+              Allocations Incomplete
             </Badge>
-          )}
-        </div>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={saving || finalising || !allLinesReconciled}
-            onClick={() => {
-              void handleSave(false);
-            }}
-          >
-            {saving ? 'Saving Revision…' : 'Save Draft Revision'}
-          </Button>
-
-          <Button
-            type="button"
-            variant="primary"
-            disabled={saving || finalising || !allLinesReconciled}
-            onClick={() => {
-              void handleSave(true);
-            }}
-          >
-            {finalising ? 'Finalising…' : 'Finalise & Advance'}
-          </Button>
-        </div>
-      </div>
+          )
+        }
+      >
+        <Button
+          type="button"
+          variant="outline"
+          disabled={saving || finalising || !allLinesReconciled}
+          onClick={() => {
+            void handleSave(false);
+          }}
+        >
+          {saving ? 'Saving Revision…' : 'Save Draft Revision'}
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          disabled={saving || finalising || !allLinesReconciled}
+          onClick={() => {
+            void handleSave(true);
+          }}
+        >
+          {finalising ? 'Finalising…' : 'Finalise & Advance'}
+        </Button>
+      </StickyActionBar>
     </div>
   );
 }

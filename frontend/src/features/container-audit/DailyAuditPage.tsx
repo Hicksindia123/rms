@@ -11,7 +11,14 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 
-import { Badge, Button, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  StickyActionBar,
+} from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { apiRequest } from '@/lib/api/client';
@@ -194,7 +201,7 @@ export function DailyAuditPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6 pb-28">
+    <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
       {/* Header and Mode Toggle */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
         <div>
@@ -539,11 +546,13 @@ export function DailyAuditPage() {
             </div>
           )}
 
-          {/* Sticky Bottom Confirmation Bar */}
-          <div className="fixed bottom-0 left-0 right-0 z-30 bg-card/95 backdrop-blur border-t border-border p-4 shadow-lg">
-            <div className="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-              {/* Mandatory Confirmation Checkbox */}
-              <label className="flex items-center gap-3 cursor-pointer select-none">
+          {/* Kit sticky bar (DEC-79): above the phone bottom navigation and inside the content
+              column on desktop (the fixed bar was covered by the bottom nav and ran under the
+              sidebar). */}
+          <StickyActionBar
+            label="Daily audit actions"
+            summary={
+              <label className="flex min-h-[44px] cursor-pointer select-none items-center gap-3">
                 <input
                   type="checkbox"
                   disabled={isConfirmed}
@@ -551,47 +560,44 @@ export function DailyAuditPage() {
                   onChange={(e) => {
                     setConfirmedCheckOverride(e.target.checked);
                   }}
-                  className="w-5 h-5 rounded border-input text-primary focus:ring-primary"
+                  className="h-5 w-5 rounded"
                 />
-                <span className="text-sm font-semibold text-foreground">
+                <span className="text-sm font-semibold text-ink-950">
                   {data?.checkbox_label ?? 'Containers Checked & Counted Daily'}
                 </span>
               </label>
-
-              {/* Action Buttons */}
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                {!isConfirmed && (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={isSubmitting}
-                    onClick={() => {
-                      void handleSaveCounts();
-                    }}
-                  >
-                    Save Draft Counts
-                  </Button>
-                )}
-
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={isConfirmed || !isChecked || isSubmitting}
-                  onClick={() => {
-                    void handleConfirmAudit();
-                  }}
-                  className="font-semibold"
-                >
-                  {isSubmitting ? (
-                    <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-4 h-4 mr-1.5" />
-                  )}
-                  {isConfirmed ? 'Audit Confirmed' : 'Confirm Daily Audit'}
-                </Button>
-              </div>
-            </div>
-          </div>
+            }
+          >
+            {!isConfirmed && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={() => {
+                  void handleSaveCounts();
+                }}
+              >
+                Save Draft Counts
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={isConfirmed || !isChecked || isSubmitting}
+              onClick={() => {
+                void handleConfirmAudit();
+              }}
+              leftIcon={
+                isSubmitting ? (
+                  <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                )
+              }
+            >
+              {isConfirmed ? 'Audit Confirmed' : 'Confirm Daily Audit'}
+            </Button>
+          </StickyActionBar>
         </>
       )}
     </div>
