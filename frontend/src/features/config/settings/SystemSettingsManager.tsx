@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Sliders, CheckCircle2, AlertCircle } from 'lucide-react';
+import { AlertCircle, Building2, CheckCircle2, Palette, Settings2, Sliders } from 'lucide-react';
 
+import { PageHeader, SettingCard, SettingsLayout } from '@/components/erp';
+import { Badge, Button, Callout, Card, Input, Textarea } from '@/components/ui';
 import { apiRequest, toApiError } from '@/lib/api/client';
 
 export interface SettingItem {
@@ -12,10 +14,26 @@ export interface SettingItem {
   source_ref: string | null;
 }
 
+type Section = 'provisional' | 'branding' | 'general';
+
+/** Text settings of the issuing company printed on documents (DEC-80); empty = not printed. */
+const COMPANY_KEYS = ['company_name', 'company_address', 'company_gstin'] as const;
+type CompanyKey = (typeof COMPANY_KEYS)[number];
+const COMPANY_LABEL: Record<CompanyKey, string> = {
+  company_name: 'Company name',
+  company_address: 'Company address',
+  company_gstin: 'Company GSTIN',
+};
+
+const asText = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+/**
+ * System settings (P1-08), archetype G (DEC-79): provisional business rules (DEC toggles),
+ * branding & company identity, general values. Every change goes through
+ * PUT /config/settings/{key}; guards are not settings and never appear here (rule c).
+ */
 export function SystemSettingsManager() {
-  const [activeCategory, setActiveCategory] = useState<'provisional' | 'branding' | 'general'>(
-    'provisional',
-  );
+  const [activeCategory, setActiveCategory] = useState<Section>('provisional');
   const [settings, setSettings] = useState<SettingItem[]>([]);
   const [success, setSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,6 +43,12 @@ export function SystemSettingsManager() {
   const [logoUrl, setLogoUrl] = useState('/assets/logo.png');
   const [contrastRatio, setContrastRatio] = useState<number | null>(null);
   const [contrastAA, setContrastAA] = useState<boolean>(true);
+  // Company identity drafts (DEC-80)
+  const [company, setCompany] = useState<Record<CompanyKey, string>>({
+    company_name: '',
+    company_address: '',
+    company_gstin: '',
+  });
 
   const loadSettings = () => {
     apiRequest<SettingItem[]>('/config/settings')
@@ -38,6 +62,11 @@ export function SystemSettingsManager() {
         if (logo && typeof logo.value === 'string') {
           setLogoUrl(logo.value);
         }
+        setCompany({
+          company_name: asText(data.find((s) => s.key === 'company_name')?.value),
+          company_address: asText(data.find((s) => s.key === 'company_address')?.value),
+          company_gstin: asText(data.find((s) => s.key === 'company_gstin')?.value),
+        });
       })
       .catch((err: unknown) => {
         const e = toApiError(err);
@@ -100,536 +129,307 @@ export function SystemSettingsManager() {
   const generalSettings = settings.filter(
     (s) => s.category === 'general' || s.category === 'uploads',
   );
+  const companyKeysPresent = COMPANY_KEYS.filter((k) => settings.some((s) => s.key === k));
+  const savedCompany = (k: CompanyKey) => asText(settings.find((s) => s.key === k)?.value);
 
   return (
-    <div
-      style={{
-        maxWidth: '1200px',
-        margin: '0 auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '1.5rem',
+    <SettingsLayout
+      header={
+        <PageHeader
+          icon={<Sliders size={20} />}
+          title="System Settings & Provisional Business Rules"
+          subtitle="Provisional business rules and application shell branding settings."
+        />
+      }
+      navLabel="Settings sections"
+      sections={[
+        {
+          id: 'provisional',
+          label: 'Business Rules (Provisional)',
+          icon: <Settings2 size={16} />,
+          count: provisionalSettings.length,
+        },
+        { id: 'branding', label: 'Branding & Shell', icon: <Palette size={16} /> },
+        {
+          id: 'general',
+          label: 'General Settings',
+          icon: <Building2 size={16} />,
+          count: generalSettings.length,
+        },
+      ]}
+      active={activeCategory}
+      onSelect={(id) => {
+        setActiveCategory(id as Section);
       }}
+      notice={
+        success || error ? (
+          <div className="flex flex-col gap-2">
+            {success ? (
+              <Callout tone="success" role="status">
+                {success}
+              </Callout>
+            ) : null}
+            {error ? (
+              <Callout tone="danger" role="alert">
+                {error}
+              </Callout>
+            ) : null}
+          </div>
+        ) : undefined
+      }
     >
-      {/* Top Banner */}
-      <div
-        style={{
-          backgroundColor: '#f8fafc',
-          border: '1px solid #e2e8f0',
-          borderRadius: '8px',
-          padding: '1.25rem 1.5rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '8px',
-              backgroundColor: '#fef3c7',
-              color: '#d97706',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Sliders size={22} />
-          </div>
-          <div>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
-              System Settings & Provisional Business Rules
-            </h2>
-            <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.875rem', color: '#64748b' }}>
-              Provisional business rules and application shell branding settings.
-            </p>
-          </div>
-        </div>
-
-        {/* Tab buttons */}
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveCategory('provisional');
-            }}
-            style={{
-              padding: '0.5rem 1rem',
-              borderRadius: '6px',
-              border: activeCategory === 'provisional' ? '2px solid #3f63fb' : '1px solid #cbd5e1',
-              backgroundColor: activeCategory === 'provisional' ? '#eef3ff' : '#ffffff',
-              color: activeCategory === 'provisional' ? '#2236d6' : '#334155',
-              fontWeight: 600,
-              fontSize: '0.875rem',
-              cursor: 'pointer',
-            }}
-          >
-            Business Rules (Provisional)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveCategory('branding');
-            }}
-            style={{
-              padding: '0.5rem 1rem',
-              borderRadius: '6px',
-              border: activeCategory === 'branding' ? '2px solid #3f63fb' : '1px solid #cbd5e1',
-              backgroundColor: activeCategory === 'branding' ? '#eef3ff' : '#ffffff',
-              color: activeCategory === 'branding' ? '#2236d6' : '#334155',
-              fontWeight: 600,
-              fontSize: '0.875rem',
-              cursor: 'pointer',
-            }}
-          >
-            Branding & Shell
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveCategory('general');
-            }}
-            style={{
-              padding: '0.5rem 1rem',
-              borderRadius: '6px',
-              border: activeCategory === 'general' ? '2px solid #3f63fb' : '1px solid #cbd5e1',
-              backgroundColor: activeCategory === 'general' ? '#eef3ff' : '#ffffff',
-              color: activeCategory === 'general' ? '#2236d6' : '#334155',
-              fontWeight: 600,
-              fontSize: '0.875rem',
-              cursor: 'pointer',
-            }}
-          >
-            General Settings
-          </button>
-        </div>
-      </div>
-
-      {success && (
-        <div
-          style={{
-            padding: '0.75rem 1rem',
-            backgroundColor: '#f0fdf4',
-            border: '1px solid #bbf7d0',
-            borderRadius: '6px',
-            color: '#15803d',
-            fontSize: '0.875rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-          }}
-        >
-          <CheckCircle2 size={16} /> {success}
-        </div>
-      )}
-      {error && (
-        <div
-          style={{
-            padding: '0.75rem 1rem',
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            borderRadius: '6px',
-            color: '#b91c1c',
-            fontSize: '0.875rem',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-          }}
-        >
-          <AlertCircle size={16} /> {error}
-        </div>
-      )}
-
-      {/* Provisional Decisions Tab */}
-      {activeCategory === 'provisional' && (
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            overflow: 'hidden',
-          }}
-        >
-          <div
-            style={{
-              padding: '1rem 1.5rem',
-              backgroundColor: '#fffbeb',
-              borderBottom: '1px solid #fde68a',
-              color: '#92400e',
-              fontSize: '0.875rem',
-            }}
-          >
-            <strong>Master Plan §5 Policy:</strong> None of these decisions are silently decided in
-            code. Each provisional approach is configurable below so the business owner can change
-            it without code rewrites.
-          </div>
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              textAlign: 'left',
-              fontSize: '0.875rem',
-            }}
-          >
-            <thead
-              style={{
-                backgroundColor: '#f8fafc',
-                borderBottom: '1px solid #e2e8f0',
-                color: '#475569',
-              }}
-            >
-              <tr>
-                <th style={{ padding: '0.75rem 1rem', width: '100px' }}>DEC ID</th>
-                <th style={{ padding: '0.75rem 1rem' }}>Key & Description</th>
-                <th style={{ padding: '0.75rem 1rem', width: '220px' }}>Current Value / Toggle</th>
-              </tr>
-            </thead>
-            <tbody>
-              {provisionalSettings.map((s) => {
-                const isBool = typeof s.value === 'boolean';
-                return (
-                  <tr key={s.key} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '0.75rem 1rem', verticalAlign: 'top' }}>
-                      <span
-                        style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          fontFamily: 'monospace',
-                          backgroundColor: '#fef3c7',
-                          color: '#92400e',
-                          padding: '0.2rem 0.5rem',
-                          borderRadius: '4px',
-                        }}
-                      >
-                        {s.source_ref || 'DEC'}
-                      </span>
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem', verticalAlign: 'top' }}>
-                      <div
-                        style={{
-                          fontWeight: 600,
-                          color: '#0f172a',
-                          fontFamily: 'monospace',
-                          fontSize: '0.8125rem',
-                        }}
-                      >
-                        {s.key}
-                      </div>
-                      <div
-                        style={{ color: '#475569', fontSize: '0.8125rem', marginTop: '0.25rem' }}
-                      >
-                        {s.description}
-                      </div>
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem', verticalAlign: 'top' }}>
-                      {isBool ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void updateSettingValue(s.key, !s.value);
-                          }}
-                          style={{
-                            padding: '0.35rem 0.75rem',
-                            borderRadius: '9999px',
-                            border: 'none',
-                            fontSize: '0.8125rem',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            backgroundColor: s.value ? '#dcfce7' : '#fee2e2',
-                            color: s.value ? '#15803d' : '#b91c1c',
-                          }}
-                        >
-                          {s.value ? 'Enabled (True)' : 'Disabled (False)'}
-                        </button>
-                      ) : (
-                        <div
-                          style={{
-                            fontFamily: 'monospace',
-                            fontSize: '0.8125rem',
-                            color: '#0f172a',
-                          }}
-                        >
-                          {JSON.stringify(s.value)}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Branding Tab */}
-      {activeCategory === 'branding' && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
-          {/* Controls */}
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              border: '1px solid #e2e8f0',
-              borderRadius: '8px',
-              padding: '1.5rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1.25rem',
-            }}
-          >
-            <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0, color: '#0f172a' }}>
-              Shell Branding & Primary Color
-            </h3>
-
-            <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  color: '#475569',
-                  marginBottom: '0.35rem',
-                }}
+      {activeCategory === 'provisional' ? (
+        provisionalSettings.length === 0 ? (
+          <p className="m-0 text-sm text-foreground-muted">No provisional rules are configured.</p>
+        ) : (
+          provisionalSettings.map((s) => {
+            const isBool = typeof s.value === 'boolean';
+            return (
+              <SettingCard
+                key={s.key}
+                tag={<Badge variant="warning">{s.source_ref || 'DEC'}</Badge>}
+                title={<span className="font-mono text-sm">{s.key}</span>}
+                description={s.description}
               >
+                {isBool ? (
+                  <Button
+                    type="button"
+                    variant={s.value ? 'secondary' : 'outline'}
+                    aria-pressed={Boolean(s.value)}
+                    aria-label={`${s.key}: ${s.value ? 'enabled' : 'disabled'}`}
+                    onClick={() => {
+                      void updateSettingValue(s.key, !s.value);
+                    }}
+                    leftIcon={
+                      <span
+                        aria-hidden="true"
+                        className={
+                          s.value
+                            ? 'h-2.5 w-2.5 rounded-full bg-success'
+                            : 'h-2.5 w-2.5 rounded-full bg-ink-300'
+                        }
+                      />
+                    }
+                  >
+                    {s.value ? 'Enabled (True)' : 'Disabled (False)'}
+                  </Button>
+                ) : (
+                  <code className="break-all rounded-control bg-raised px-2 py-1 font-mono text-sm text-ink-900">
+                    {JSON.stringify(s.value)}
+                  </code>
+                )}
+              </SettingCard>
+            );
+          })
+        )
+      ) : null}
+
+      {activeCategory === 'branding' ? (
+        <>
+          <SettingCard
+            title="Shell Branding & Primary Color"
+            description="Primary header colour (hex). White text on it should pass WCAG AA."
+            footer={
+              contrastRatio !== null ? (
+                <p
+                  className={
+                    contrastAA
+                      ? 'm-0 flex items-center gap-2 text-sm text-success-fg'
+                      : 'm-0 flex items-center gap-2 text-sm text-danger-fg'
+                  }
+                >
+                  {contrastAA ? (
+                    <CheckCircle2 size={16} aria-hidden="true" />
+                  ) : (
+                    <AlertCircle size={16} aria-hidden="true" />
+                  )}
+                  <span>
+                    WCAG Contrast Ratio with white text: <strong>{contrastRatio}:1</strong> (
+                    {contrastAA ? 'Passes AA' : 'Fails AA'})
+                  </span>
+                </p>
+              ) : undefined
+            }
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="color"
+                aria-label="Primary Header Color picker"
+                value={primaryColor}
+                onChange={(e) => {
+                  setPrimaryColor(e.target.value);
+                }}
+                className="h-11 w-12 cursor-pointer rounded-control border border-border bg-surface p-1"
+              />
+              <label htmlFor="branding-color" className="sr-only">
                 Primary Header Color (Hex)
               </label>
-              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                <input
-                  type="color"
-                  value={primaryColor}
-                  onChange={(e) => {
-                    setPrimaryColor(e.target.value);
-                  }}
-                  style={{
-                    width: '42px',
-                    height: '42px',
-                    padding: 0,
-                    border: 'none',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                  }}
-                />
-                <input
-                  type="text"
-                  value={primaryColor}
-                  onChange={(e) => {
-                    setPrimaryColor(e.target.value);
-                  }}
-                  style={{
-                    padding: '0.5rem',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '0.875rem',
-                    fontFamily: 'monospace',
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    void updateSettingValue('branding_primary_color', primaryColor);
-                  }}
-                  style={{
-                    padding: '0.5rem 1rem',
-                    borderRadius: '6px',
-                    border: 'none',
-                    backgroundColor: '#2a47f0',
-                    color: '#ffffff',
-                    fontWeight: 600,
-                    fontSize: '0.875rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Save Color
-                </button>
-              </div>
+              <Input
+                id="branding-color"
+                type="text"
+                value={primaryColor}
+                onChange={(e) => {
+                  setPrimaryColor(e.target.value);
+                }}
+                className="w-32 font-mono"
+              />
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => {
+                  void updateSettingValue('branding_primary_color', primaryColor);
+                }}
+              >
+                Save Color
+              </Button>
             </div>
+          </SettingCard>
 
-            {/* Contrast Check Indicator */}
-            {contrastRatio !== null && (
-              <div
-                style={{
-                  padding: '0.75rem',
-                  backgroundColor: contrastAA ? '#f0fdf4' : '#fef2f2',
-                  border: `1px solid ${contrastAA ? '#bbf7d0' : '#fecaca'}`,
-                  borderRadius: '6px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.5rem',
-                  fontSize: '0.8125rem',
-                  color: contrastAA ? '#15803d' : '#b91c1c',
-                }}
-              >
-                {contrastAA ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-                <span>
-                  WCAG Contrast Ratio with white text: <strong>{contrastRatio}:1</strong> (
-                  {contrastAA ? 'Passes AA' : 'Fails AA'})
-                </span>
-              </div>
-            )}
-
-            <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  color: '#475569',
-                  marginBottom: '0.35rem',
-                }}
-              >
+          <SettingCard title="Logo URL / Path" description="Shown in the shell and print headers.">
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="branding-logo" className="sr-only">
                 Logo URL / Path
               </label>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                <input
-                  type="text"
-                  value={logoUrl}
-                  onChange={(e) => {
-                    setLogoUrl(e.target.value);
-                  }}
-                  placeholder="/assets/logo.png"
-                  style={{
-                    flex: 1,
-                    padding: '0.5rem',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '0.875rem',
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    void updateSettingValue('branding_logo_url', logoUrl);
-                  }}
-                  style={{
-                    padding: '0.5rem 1rem',
-                    borderRadius: '6px',
-                    border: 'none',
-                    backgroundColor: '#2a47f0',
-                    color: '#ffffff',
-                    fontWeight: 600,
-                    fontSize: '0.875rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Save Logo
-                </button>
-              </div>
+              <Input
+                id="branding-logo"
+                type="text"
+                value={logoUrl}
+                onChange={(e) => {
+                  setLogoUrl(e.target.value);
+                }}
+                placeholder="/assets/logo.png"
+                className="min-w-0 flex-1"
+              />
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => {
+                  void updateSettingValue('branding_logo_url', logoUrl);
+                }}
+              >
+                Save Logo
+              </Button>
             </div>
-          </div>
+          </SettingCard>
 
-          {/* Live Shell Preview */}
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              border: '1px solid #e2e8f0',
-              borderRadius: '8px',
-              padding: '1.5rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1rem',
-            }}
-          >
-            <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0, color: '#0f172a' }}>
-              Live Shell Header Preview
-            </h3>
+          {companyKeysPresent.length > 0 ? (
+            <Card className="flex flex-col gap-4 p-4 sm:p-5" data-testid="company-identity">
+              <div>
+                <h3 className="m-0 text-body font-semibold text-ink-950">
+                  Company identity on documents
+                </h3>
+                <p className="m-0 mt-1 text-sm text-foreground-muted">
+                  Printed in the header of Credit Note documents. An empty value is not printed.
+                </p>
+              </div>
+              {companyKeysPresent.map((k) => {
+                const dirty = company[k] !== savedCompany(k);
+                const id = `setting-${k}`;
+                return (
+                  <div key={k} className="flex flex-col gap-1.5">
+                    <label htmlFor={id} className="form-label">
+                      {COMPANY_LABEL[k]}
+                    </label>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                      {k === 'company_address' ? (
+                        <Textarea
+                          id={id}
+                          rows={2}
+                          maxLength={300}
+                          value={company[k]}
+                          onChange={(e) => {
+                            setCompany((c) => ({ ...c, [k]: e.target.value }));
+                          }}
+                          className="min-w-0 flex-1"
+                        />
+                      ) : (
+                        <Input
+                          id={id}
+                          type="text"
+                          maxLength={k === 'company_gstin' ? 15 : 200}
+                          value={company[k]}
+                          onChange={(e) => {
+                            setCompany((c) => ({
+                              ...c,
+                              [k]:
+                                k === 'company_gstin'
+                                  ? e.target.value.toUpperCase()
+                                  : e.target.value,
+                            }));
+                          }}
+                          className={
+                            k === 'company_gstin' ? 'min-w-0 flex-1 font-mono' : 'min-w-0 flex-1'
+                          }
+                        />
+                      )}
+                      <Button
+                        type="button"
+                        variant={dirty ? 'primary' : 'outline'}
+                        disabled={!dirty}
+                        onClick={() => {
+                          void updateSettingValue(k, company[k].trim());
+                        }}
+                        aria-label={`Save ${COMPANY_LABEL[k]}`}
+                      >
+                        Save
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </Card>
+          ) : null}
+
+          <Card className="flex flex-col gap-3 p-4 sm:p-5">
+            <h3 className="m-0 text-body font-semibold text-ink-950">Live Shell Header Preview</h3>
+            {/* The preview colour is the admin's draft value: a dynamic inline style by design. */}
             <div
-              style={{
-                backgroundColor: primaryColor,
-                color: '#ffffff',
-                padding: '0.75rem 1.25rem',
-                borderRadius: '6px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-              }}
+              className="flex items-center justify-between gap-3 rounded-control px-5 py-3 text-white shadow-elev-sm"
+              style={{ backgroundColor: primaryColor }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                {logoUrl && (
-                  <div
-                    style={{
-                      background: '#ffffff',
-                      padding: '2px 6px',
-                      borderRadius: '6px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                    }}
-                  >
+              <div className="flex min-w-0 items-center gap-3">
+                {logoUrl ? (
+                  <span className="inline-flex items-center rounded-control bg-white px-1.5 py-0.5">
                     <img
                       src={logoUrl}
                       alt="Logo"
                       loading="lazy"
-                      style={{ height: '26px', objectFit: 'contain' }}
+                      className="h-[26px] object-contain"
                       onError={(e) => {
                         (e.target as HTMLElement).style.display = 'none';
                       }}
                     />
-                  </div>
-                )}
-                <span style={{ fontWeight: 700, fontSize: '1rem' }}>
-                  Replacement Management System
-                </span>
+                  </span>
+                ) : null}
+                <span className="truncate text-body font-bold">Replacement Management System</span>
               </div>
-              <span style={{ fontSize: '0.75rem', opacity: 0.8 }}>Live Shell Preview</span>
+              <span className="shrink-0 text-xs opacity-80">Live Shell Preview</span>
             </div>
-            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+            <p className="m-0 text-xs text-foreground-muted">
               The header bar reflects the brand color immediately without requiring an application
               rebuild.
-            </div>
-          </div>
-        </div>
-      )}
+            </p>
+          </Card>
+        </>
+      ) : null}
 
-      {/* General Settings Tab */}
-      {activeCategory === 'general' && (
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            overflow: 'hidden',
-          }}
-        >
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              textAlign: 'left',
-              fontSize: '0.875rem',
-            }}
-          >
-            <thead
-              style={{
-                backgroundColor: '#f8fafc',
-                borderBottom: '1px solid #e2e8f0',
-                color: '#475569',
-              }}
+      {activeCategory === 'general' ? (
+        generalSettings.length === 0 ? (
+          <p className="m-0 text-sm text-foreground-muted">No general settings.</p>
+        ) : (
+          generalSettings.map((s) => (
+            <SettingCard
+              key={s.key}
+              title={<span className="font-mono text-sm">{s.key}</span>}
+              description={s.description || '—'}
             >
-              <tr>
-                <th style={{ padding: '0.75rem 1rem' }}>Key</th>
-                <th style={{ padding: '0.75rem 1rem' }}>Description</th>
-                <th style={{ padding: '0.75rem 1rem' }}>Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {generalSettings.map((s) => (
-                <tr key={s.key} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ padding: '0.75rem 1rem', fontFamily: 'monospace', fontWeight: 600 }}>
-                    {s.key}
-                  </td>
-                  <td style={{ padding: '0.75rem 1rem', color: '#475569' }}>
-                    {s.description || '—'}
-                  </td>
-                  <td style={{ padding: '0.75rem 1rem', fontFamily: 'monospace' }}>
-                    {JSON.stringify(s.value)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+              <code className="break-all rounded-control bg-raised px-2 py-1 font-mono text-sm text-ink-900">
+                {JSON.stringify(s.value)}
+              </code>
+            </SettingCard>
+          ))
+        )
+      ) : null}
+    </SettingsLayout>
   );
 }

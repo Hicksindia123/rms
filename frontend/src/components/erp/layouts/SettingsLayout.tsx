@@ -41,7 +41,7 @@ export function SettingsLayout({
     <PageFrame width="default" data-testid="layout-settings">
       {header}
       {notice}
-      <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
         <div
           role="tablist"
           aria-label={navLabel}
@@ -77,7 +77,7 @@ export function SettingsLayout({
                   onSelect(s.id);
                 }}
                 className={cn(
-                  'flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-control border px-3 text-left text-sm font-medium transition-colors duration-150 focus-visible:shadow-focus focus-visible:outline-none',
+                  'flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-control border px-3 py-2 text-left lg:whitespace-normal text-sm font-medium transition-colors duration-150 focus-visible:shadow-focus focus-visible:outline-none',
                   selected
                     ? 'border-brand-200 bg-brand-50 text-brand-800'
                     : 'border-transparent bg-transparent text-ink-700 hover:bg-raised hover:text-ink-950',
