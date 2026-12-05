@@ -16,6 +16,8 @@ export interface WorkspaceLayoutProps {
   asideLabel?: string;
   /** ONE StickyActionBar with the progress summary + Back / Next / Submit. */
   actionBar?: ReactNode;
+  /** Test hook on the page root (default `layout-workspace`). */
+  testId?: string;
 }
 
 /**
@@ -30,9 +32,10 @@ export function WorkspaceLayout({
   aside,
   asideLabel = 'Context',
   actionBar,
+  testId = 'layout-workspace',
 }: WorkspaceLayoutProps) {
   return (
-    <PageFrame width="wide" data-testid="layout-workspace">
+    <PageFrame width="wide" data-testid={testId}>
       {header}
       {stepper}
       {notice}

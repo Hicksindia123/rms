@@ -30,15 +30,19 @@ import {
 import {
   Badge,
   Button,
+  Callout,
+  Card,
   EmptyState,
   ErrorState,
   LoadingState,
   Modal,
+  Progress,
   QtyStepper,
+  StickyActionBar,
   Textarea,
   toast,
 } from '@/components/ui';
-import { PageHeader } from '@/components/erp';
+import { PageHeader, WorkspaceLayout } from '@/components/erp';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '@/features/goods-slips/format';
@@ -411,96 +415,174 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
   const noteInvalid = note.trim().length > 0 && note.trim().length < 3;
   const sendNoteInvalid = sendNote.trim().length > 0 && sendNote.trim().length < 3;
 
+  const submittedStores = data.stores.filter((s) => s.analysis_status === 'SUBMITTED');
+
   return (
-    <div
-      className="mx-auto max-w-5xl space-y-4 p-4 pb-28 sm:p-6 sm:pb-28"
-      data-testid="store-analysis-gs"
-    >
-      <PageHeader
-        title={
-          <span className="flex flex-wrap items-center gap-2">
-            Analysis <span className="font-mono text-indigo-600">{data.gs_no}</span>
-          </span>
-        }
-        subtitle={`${data.party_name ?? '—'}${data.station_name ? ` · ${data.station_name}` : ''}`}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" className="min-h-[44px]" onClick={onBack}>
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
-            </Button>
+    <WorkspaceLayout
+      testId="store-analysis-gs"
+      header={
+        <PageHeader
+          back={{ label: 'Analysis', onClick: onBack }}
+          icon={<ClipboardCheck size={20} />}
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              Analysis <span className="font-mono text-brand-700">{data.gs_no}</span>
+            </span>
+          }
+          subtitle={`${data.party_name ?? '—'}${data.station_name ? ` · ${data.station_name}` : ''}`}
+          meta={
+            <>
+              <StatusChip status={data.status} />
+              {data.stores.map((s) => (
+                <StoreAnalysisChip key={s.store_id} s={s} />
+              ))}
+            </>
+          }
+          actions={
             <Button
               type="button"
-              variant="ghost"
-              className="min-h-[44px]"
+              variant="outline"
               onClick={() => {
                 onOpenGs(data.gs_id);
               }}
+              leftIcon={<ExternalLink size={16} aria-hidden="true" />}
             >
-              <ExternalLink className="h-4 w-4" aria-hidden="true" /> Open goods slip
+              Open goods slip
             </Button>
+          }
+        />
+      }
+      notice={
+        submitted || sentLines.some((l) => l.request_status === 'OPEN') || error ? (
+          <div className="flex flex-col gap-3">
+            {submitted ? (
+              <Callout
+                role="status"
+                tone="success"
+                icon={<CheckCircle2 size={18} aria-hidden="true" />}
+                title={`Analysis submitted for ${submitted}`}
+              >
+                {data.status === 'ANALYSIS_COMPLETED'
+                  ? 'Every store has submitted. The goods slip waits for Management approval.'
+                  : data.status === 'ACCOUNTS_PENDING'
+                    ? 'Every store has submitted. The goods slip has gone to Accounts with its action sheet.'
+                    : data.status === 'NOT_ALLOWED_HOLD'
+                      ? 'Every store has submitted. Everything is Not Allowed, so the goods slip is on hold.'
+                      : 'The goods slip waits for the other stores.'}
+              </Callout>
+            ) : null}
+            {sentLines.some((l) => l.request_status === 'OPEN') ? (
+              <section data-testid="approval-request" aria-label="Waiting for Management">
+                <Callout
+                  tone="info"
+                  icon={<UserCheck size={18} aria-hidden="true" />}
+                  title="With Management for approval"
+                >
+                  <ul className="m-0 mt-1 list-none space-y-1 p-0">
+                    {sentLines
+                      .filter((l) => l.request_status === 'OPEN')
+                      .map((l) => (
+                        <li key={l.id} className="break-words">
+                          <span className="font-semibold">
+                            #{l.line_no} {l.product_name}
+                          </span>
+                          {l.condition_label ? ` · ${l.condition_label}` : ''}: {l.qty} pcs{' '}
+                          {l.from_action_label} → <strong>{l.proposed_action_label}</strong>
+                          <span>
+                            {' '}
+                            · {l.requested_by_name ?? 'Store user'},{' '}
+                            {formatDateTime(l.requested_at)}
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                </Callout>
+              </section>
+            ) : null}
+            {error ? <ErrorState error={error} onRetry={load} title="Could not refresh" /> : null}
           </div>
-        }
-      />
-
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusChip status={data.status} />
-        {data.stores.map((s) => (
-          <StoreAnalysisChip key={s.store_id} s={s} />
-        ))}
-      </div>
-
-      {submitted ? (
-        <div
-          role="status"
-          className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-white p-4 text-sm text-emerald-900"
-        >
-          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
-          <div>
-            <p className="m-0 font-semibold">Analysis submitted for {submitted}</p>
-            <p className="m-0 mt-1 text-emerald-800">
-              {data.status === 'ANALYSIS_COMPLETED'
-                ? 'Every store has submitted. The goods slip waits for Management approval.'
-                : data.status === 'ACCOUNTS_PENDING'
-                  ? 'Every store has submitted. The goods slip has gone to Accounts with its action sheet.'
-                  : data.status === 'NOT_ALLOWED_HOLD'
-                    ? 'Every store has submitted. Everything is Not Allowed, so the goods slip is on hold.'
-                    : 'The goods slip waits for the other stores.'}
-            </p>
-          </div>
-        </div>
-      ) : null}
-
-      {sentLines.some((l) => l.request_status === 'OPEN') ? (
-        <section
-          className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-4"
-          data-testid="approval-request"
-          aria-label="Waiting for Management"
-        >
-          <p className="m-0 flex items-center gap-2 text-sm font-semibold text-violet-900">
-            <UserCheck className="h-4 w-4" aria-hidden="true" /> With Management for approval
-          </p>
-          <ul className="m-0 mt-2 list-none space-y-1 p-0 text-sm text-violet-900/90">
-            {sentLines
-              .filter((l) => l.request_status === 'OPEN')
-              .map((l) => (
-                <li key={l.id} className="break-words">
-                  <span className="font-semibold">
-                    #{l.line_no} {l.product_name}
-                  </span>
-                  {l.condition_label ? ` · ${l.condition_label}` : ''}: {l.qty} pcs{' '}
-                  {l.from_action_label} → <strong>{l.proposed_action_label}</strong>
-                  <span className="text-violet-700/80">
-                    {' '}
-                    · {l.requested_by_name ?? 'Store user'}, {formatDateTime(l.requested_at)}
-                  </span>
-                </li>
-              ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {error ? <ErrorState error={error} onRetry={load} title="Could not refresh" /> : null}
-
+        ) : undefined
+      }
+      asideLabel="Analysis progress"
+      aside={
+        editItems.length > 0 || submittedStores.length > 0 ? (
+          <Card className="flex flex-col gap-3 p-4 sm:p-5">
+            {editItems.length > 0 ? (
+              <>
+                <p className="m-0 flex items-center gap-2 text-sm font-semibold text-ink-900">
+                  <ClipboardCheck size={16} className="text-module" aria-hidden="true" />
+                  {openGroups.length - pending.length} of {openGroups.length} decided
+                </p>
+                <Progress
+                  value={progress}
+                  label="Decided item conditions"
+                  tone={ready ? 'success' : 'brand'}
+                />
+                <p className="m-0 text-xs text-foreground-muted">
+                  Step 1: {allowedLabel} / {notAllowedLabel} · Step 2: what goes to the party
+                </p>
+              </>
+            ) : null}
+            {submittedStores.length > 0 ? (
+              <ul className="m-0 flex list-none flex-col gap-1.5 border-t border-border p-0 pt-3 text-xs text-foreground-muted first:border-t-0 first:pt-0">
+                {submittedStores.map((s) => (
+                  <li key={s.store_id}>
+                    {s.store_name}: submitted by {s.submitted_by_name ?? '—'}
+                    {s.submitted_at ? `, ${formatDateTime(s.submitted_at)}` : ''}
+                    {s.remarks ? ` · “${s.remarks}”` : ''}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </Card>
+        ) : undefined
+      }
+      actionBar={
+        editItems.length > 0 || data.can_send_to_management ? (
+          <StickyActionBar
+            label="Analysis actions"
+            summary={
+              <span className="flex items-center gap-2">
+                <ShieldCheck size={18} className="shrink-0 text-success" aria-hidden="true" />
+                {editItems.length > 0
+                  ? ready
+                    ? 'Every piece has its decision. Review and submit.'
+                    : `${String(pending.length)} item condition(s) still to decide.`
+                  : 'You can send pieces to Management until Accounts completes this goods slip.'}
+              </span>
+            }
+          >
+            {data.can_send_to_management ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setSendError(null);
+                  setSendOpen(true);
+                }}
+                leftIcon={<Send size={16} aria-hidden="true" />}
+              >
+                Send for Management approval
+              </Button>
+            ) : null}
+            {editItems.length > 0 ? (
+              <Button
+                type="button"
+                variant="primary"
+                disabled={!ready}
+                onClick={() => {
+                  setSubmitError(null);
+                  setConfirming(true);
+                }}
+                leftIcon={<CheckCircle2 size={16} aria-hidden="true" />}
+              >
+                Review & submit
+              </Button>
+            ) : null}
+          </StickyActionBar>
+        ) : undefined
+      }
+    >
       {myStores.length > 1 ? (
         <div className="flex flex-wrap gap-2" role="group" aria-label="Analyse for store">
           {myStores.map((s) => (
@@ -513,35 +595,15 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                 resetDraft();
               }}
               className={cn(
-                'min-h-[44px] rounded-xl px-4 text-sm font-semibold transition-all',
+                'min-h-[44px] rounded-control px-4 text-sm font-semibold transition-colors duration-150 focus-visible:shadow-focus focus-visible:outline-none',
                 activeStore?.store_id === s.store_id
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                  : 'border border-slate-200 bg-white text-slate-700 hover:border-indigo-300',
+                  ? 'bg-brand-600 text-white shadow-elev-sm'
+                  : 'border border-border bg-surface text-ink-700 hover:border-border-strong',
               )}
             >
               {s.store_name}
             </button>
           ))}
-        </div>
-      ) : null}
-
-      {editItems.length > 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="flex items-center gap-2 font-semibold text-slate-800">
-              <ClipboardCheck className="h-4 w-4 text-indigo-600" aria-hidden="true" />
-              {openGroups.length - pending.length} of {openGroups.length} decided
-            </span>
-            <span className="text-xs text-slate-500">
-              Step 1: {allowedLabel} / {notAllowedLabel} · Step 2: what goes to the party
-            </span>
-          </div>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-500"
-              style={{ width: `${String(progress)}%` }}
-            />
-          </div>
         </div>
       ) : null}
 
@@ -579,7 +641,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                 <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-3">
                   <div className="min-w-0">
                     <div className="break-words text-sm font-semibold text-slate-900">
-                      <span className="text-slate-400">#{it.line_no}</span>{' '}
+                      <span className="text-foreground-muted">#{it.line_no}</span>{' '}
                       {it.product_code ? (
                         <span className="font-mono text-xs text-slate-500">
                           {it.product_code} ·{' '}
@@ -812,60 +874,6 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
         </ul>
       )}
 
-      {data.stores
-        .filter((s) => s.analysis_status === 'SUBMITTED')
-        .map((s) => (
-          <p key={s.store_id} className="m-0 text-xs text-slate-500">
-            {s.store_name}: submitted by {s.submitted_by_name ?? '—'}
-            {s.submitted_at ? `, ${formatDateTime(s.submitted_at)}` : ''}
-            {s.remarks ? ` · “${s.remarks}”` : ''}
-          </p>
-        ))}
-
-      {editItems.length > 0 || data.can_send_to_management ? (
-        <div className="sticky bottom-[4.5rem] z-20 sm:bottom-3 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-xl shadow-slate-900/10 backdrop-blur sm:p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span className="flex items-center gap-2 text-sm text-slate-600">
-              <ShieldCheck className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
-              {editItems.length > 0
-                ? ready
-                  ? 'Every piece has its decision. Review and submit.'
-                  : `${String(pending.length)} item condition(s) still to decide.`
-                : 'You can send pieces to Management until Accounts completes this goods slip.'}
-            </span>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              {data.can_send_to_management ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-[44px]"
-                  onClick={() => {
-                    setSendError(null);
-                    setSendOpen(true);
-                  }}
-                >
-                  <Send className="h-4 w-4" aria-hidden="true" /> Send for Management approval
-                </Button>
-              ) : null}
-              {editItems.length > 0 ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  className="min-h-[44px]"
-                  disabled={!ready}
-                  onClick={() => {
-                    setSubmitError(null);
-                    setConfirming(true);
-                  }}
-                >
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Review & submit
-                </Button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       <Modal
         isOpen={confirming}
         size="lg"
@@ -1070,6 +1078,6 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
           {sendError ? <ErrorState error={sendError} title="Nothing was sent" /> : null}
         </div>
       </Modal>
-    </div>
+    </WorkspaceLayout>
   );
 };
