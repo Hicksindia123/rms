@@ -12,15 +12,23 @@ export interface QueueLayoutProps {
   /** Notices between the toolbar and the list. */
   notice?: ReactNode;
   children: ReactNode;
+  /** Test hook on the page root (default `layout-queue`). */
+  testId?: string;
 }
 
 /**
  * Archetype C: Queue / Inbox (DEC-79 §5). Header, filter + search toolbar, then a list of rich
  * row cards (QueueList + QueueRowCard) or a dense table on desktop.
  */
-export function QueueLayout({ header, toolbar, notice, children }: QueueLayoutProps) {
+export function QueueLayout({
+  header,
+  toolbar,
+  notice,
+  children,
+  testId = 'layout-queue',
+}: QueueLayoutProps) {
   return (
-    <PageFrame width="default" data-testid="layout-queue">
+    <PageFrame width="default" data-testid={testId}>
       {header}
       {toolbar ? (
         <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-3 shadow-elev-sm sm:flex-row sm:flex-wrap sm:items-center">

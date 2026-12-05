@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { Package, Plus, Search, X } from 'lucide-react';
 
-import { DataView } from '@/components/erp';
+import { DataView, PageHeader, RegisterLayout } from '@/components/erp';
 import { Badge, Button, Checkbox, Input } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 
@@ -75,89 +75,89 @@ export function GoodsSlipListPage({
   const { data, error, loading, reload: load } = useApiQuery<Page<GsListItem>>(fetcher);
 
   return (
-    <div className="page">
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          gap: '0.75rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <div>
-          <h1 className="page__title">Goods Slips</h1>
-          <p className="page__subtitle">Gate inward consignments</p>
-        </div>
-        {canCreate ? (
-          <Button type="button" variant="primary" onClick={onNew}>
-            <Plus size={16} aria-hidden="true" /> New Goods Slip
-          </Button>
-        ) : null}
-      </div>
-
-      <div
-        style={{
-          display: 'flex',
-          gap: '0.75rem',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          marginBottom: '1rem',
-        }}
-      >
-        <div style={{ flex: '1 1 240px', position: 'relative' }}>
-          <Input
-            id="gs-search"
-            type="search"
-            aria-label="Search by GS number or party"
-            placeholder="Search GS no. or party"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-            }}
-            style={{ paddingLeft: '2.25rem' }}
-          />
-          <Search
-            size={16}
-            aria-hidden="true"
-            style={{
-              position: 'absolute',
-              left: '0.75rem',
-              top: '14px',
-              color: 'var(--color-muted)',
-            }}
-          />
-        </div>
-        <Checkbox
-          id="gs-filter-missing-docs"
-          label="Missing documentation only"
-          checked={missingDocsOnly}
-          onChange={(e) => {
-            setMissingDocsOnly(e.target.checked);
-            setPage(1);
-          }}
+    <RegisterLayout
+      header={
+        <PageHeader
+          title="Goods Slips"
+          subtitle="Gate inward consignments"
+          icon={<Package size={20} />}
+          meta={
+            data ? (
+              <span className="tabular-nums">
+                {data.total} goods slip{data.total === 1 ? '' : 's'}
+              </span>
+            ) : undefined
+          }
+          actions={
+            canCreate ? (
+              <Button
+                type="button"
+                variant="primary"
+                onClick={onNew}
+                leftIcon={<Plus size={16} aria-hidden="true" />}
+              >
+                New Goods Slip
+              </Button>
+            ) : undefined
+          }
         />
-      </div>
-
-      {urlFilters.length > 0 ? (
-        <div
-          role="group"
-          aria-label="Active filters"
-          style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}
-        >
-          {urlFilters.map((f) => (
-            <Badge key={f} variant="info">
-              {f}
-            </Badge>
-          ))}
-          {onClearFilters ? (
-            <Button type="button" variant="secondary" onClick={onClearFilters}>
-              Clear filters <X size={14} aria-hidden="true" />
-            </Button>
+      }
+      toolbar={
+        <>
+          <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-3 shadow-elev-sm sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative min-w-0 flex-[1_1_240px] [&_.input]:pl-9">
+              <Input
+                id="gs-search"
+                type="search"
+                aria-label="Search by GS number or party"
+                placeholder="Search GS no. or party"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                }}
+              />
+              <Search
+                size={16}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-foreground-muted"
+              />
+            </div>
+            <Checkbox
+              id="gs-filter-missing-docs"
+              label="Missing documentation only"
+              checked={missingDocsOnly}
+              onChange={(e) => {
+                setMissingDocsOnly(e.target.checked);
+                setPage(1);
+              }}
+            />
+          </div>
+          {urlFilters.length > 0 ? (
+            <div
+              role="group"
+              aria-label="Active filters"
+              className="flex flex-wrap items-center gap-2"
+            >
+              {urlFilters.map((f) => (
+                <Badge key={f} variant="info">
+                  {f}
+                </Badge>
+              ))}
+              {onClearFilters ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={onClearFilters}
+                  rightIcon={<X size={14} aria-hidden="true" />}
+                >
+                  Clear filters
+                </Button>
+              ) : null}
+            </div>
           ) : null}
-        </div>
-      ) : null}
-
+        </>
+      }
+    >
       <DataView<GsListItem>
         rows={data?.items ?? null}
         rowKey={(r) => r.id}
@@ -179,7 +179,15 @@ export function GoodsSlipListPage({
         {...(data ? { total: data.total } : {})}
         onPageChange={setPage}
         columns={[
-          { key: 'gs_no', header: 'GS No.', render: (r) => r.gs_no },
+          {
+            key: 'gs_no',
+            header: 'GS No.',
+            render: (r) => (
+              <span className="whitespace-nowrap font-mono font-semibold text-ink-950">
+                {r.gs_no}
+              </span>
+            ),
+          },
           {
             key: 'party',
             header: 'Party',
@@ -187,7 +195,7 @@ export function GoodsSlipListPage({
               <>
                 {r.party_name}
                 {r.party_is_provisional ? (
-                  <span style={{ color: 'var(--color-muted)' }}> (provisional)</span>
+                  <span className="text-foreground-muted"> (provisional)</span>
                 ) : null}
               </>
             ),
@@ -198,7 +206,7 @@ export function GoodsSlipListPage({
             key: 'status',
             header: 'Status',
             render: (r) => (
-              <div style={{ display: 'inline-flex', gap: '0.35rem', alignItems: 'center' }}>
+              <div className="inline-flex flex-wrap items-center gap-1.5">
                 <StatusChip status={r.status} />
                 {r.has_open_pendency ? <Badge variant="warning">Pending (BP)</Badge> : null}
               </div>
@@ -209,41 +217,28 @@ export function GoodsSlipListPage({
             key: 'created',
             header: 'Created',
             render: (r) => (
-              <span title={formatDateTime(r.created_at)}>{age(r.created_at)} ago</span>
+              <span className="whitespace-nowrap" title={formatDateTime(r.created_at)}>
+                {age(r.created_at)} ago
+              </span>
             ),
           },
         ]}
         renderCard={(r) => (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                gap: '0.5rem',
-                alignItems: 'center',
-              }}
-            >
-              <strong style={{ wordBreak: 'break-all' }}>{r.gs_no}</strong>
-              <div style={{ display: 'inline-flex', gap: '0.35rem', alignItems: 'center' }}>
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <strong className="break-all font-mono text-ink-950">{r.gs_no}</strong>
+              <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                 <StatusChip status={r.status} />
                 {r.has_open_pendency ? <Badge variant="warning">Pending (BP)</Badge> : null}
               </div>
             </div>
-            <span>
+            <span className="text-ink-800">
               {r.party_name}
               {r.party_is_provisional ? (
-                <span style={{ color: 'var(--color-muted)' }}> (provisional)</span>
+                <span className="text-foreground-muted"> (provisional)</span>
               ) : null}
             </span>
-            <span
-              style={{
-                display: 'flex',
-                gap: '0.5rem',
-                alignItems: 'center',
-                color: 'var(--color-muted)',
-                fontSize: '0.8125rem',
-              }}
-            >
+            <span className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-foreground-muted">
               {r.station_name ? <span>{r.station_name}</span> : null}
               <span>
                 {String(r.carton_count)} carton{r.carton_count === 1 ? '' : 's'}
@@ -254,6 +249,6 @@ export function GoodsSlipListPage({
           </div>
         )}
       />
-    </div>
+    </RegisterLayout>
   );
 }
