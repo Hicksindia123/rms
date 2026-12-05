@@ -34,12 +34,15 @@ export function GsTagPrintPage({ gsId, onBack }: Props) {
   const [layout, setLayout] = useState<Layout>('a4');
 
   const toolbar = (
-    <div
-      className="no-print"
-      style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1rem' }}
-    >
-      <Button type="button" variant="ghost" onClick={onBack} style={{ alignSelf: 'flex-start' }}>
-        <ArrowLeft size={16} aria-hidden="true" /> Back to goods slip
+    <div className="no-print mb-4 flex flex-col gap-3">
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={onBack}
+        className="-ml-2 self-start"
+        leftIcon={<ArrowLeft size={16} aria-hidden="true" />}
+      >
+        Back to goods slip
       </Button>
       <h1 className="page__title">Print GS tag</h1>
     </div>
@@ -69,10 +72,7 @@ export function GsTagPrintPage({ gsId, onBack }: Props) {
   return (
     <div className="page">
       {toolbar}
-      <div
-        className="no-print"
-        style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1rem' }}
-      >
+      <div className="no-print mb-4 flex flex-col gap-3">
         <RadioGroup
           id="tag-layout"
           name="tag-layout"
@@ -96,7 +96,7 @@ export function GsTagPrintPage({ gsId, onBack }: Props) {
           <Printer size={18} aria-hidden="true" /> Print {String(tag.labels.length)} label
           {tag.labels.length === 1 ? '' : 's'}
         </Button>
-        <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--color-muted)' }}>
+        <p className="m-0 text-xs text-foreground-muted">
           Template {tag.template_code} v{String(tag.template_version)}
         </p>
       </div>
@@ -105,7 +105,7 @@ export function GsTagPrintPage({ gsId, onBack }: Props) {
         {tag.labels.map((l) => (
           <article key={l.box_no} className="tag-label" aria-label={`${tag.gs_no} ${l.caption}`}>
             <img className="tag-label__qr" src={qr} alt={`QR code for ${tag.gs_no}`} />
-            <div style={{ minWidth: 0 }}>
+            <div className="min-w-0">
               {tag.layout.header_title ? (
                 <p className="tag-label__title">{tag.layout.header_title}</p>
               ) : null}

@@ -114,14 +114,20 @@ export function ChartFrame<R>({
 }
 
 /** Legend labels wear the text colour; the swatch beside them carries the series identity. */
-const legendText = (value: string) => <span style={{ color: 'var(--color-fg)' }}>{value}</span>;
+const legendText = (value: string) => <span className="text-ink-800">{value}</span>;
 
-const AXIS = { fontSize: 12, fill: 'var(--color-muted)' };
+// Recharts takes SVG props / style objects, so the tokens go in as CSS variables (DEC-79 §7):
+// grid ink-150, axis text fg-muted (AA on white), tooltip = popover surface.
+const GRID = 'hsl(var(--ink-150))';
+const CURSOR = { fill: 'hsl(var(--ink-50))' };
+const AXIS = { fontSize: 12, fill: 'hsl(var(--fg-muted))' };
 const TOOLTIP_STYLE = {
-  border: '1px solid var(--color-border)',
-  borderRadius: 8,
+  background: 'hsl(var(--surface))',
+  border: '1px solid hsl(var(--border))',
+  borderRadius: 'var(--radius-control)',
+  boxShadow: 'var(--shadow-popover)',
   fontSize: 13,
-  color: 'var(--color-fg)',
+  color: 'hsl(var(--fg))',
 };
 
 /** Horizontal single-series bars (magnitude per category). */
@@ -151,7 +157,7 @@ export function HorizontalBars({
         layout="vertical"
         margin={{ top: 4, right: 16, bottom: 4, left: 4 }}
       >
-        <CartesianGrid horizontal={false} stroke="var(--color-border)" />
+        <CartesianGrid horizontal={false} stroke={GRID} />
         <XAxis type="number" allowDecimals={false} tick={AXIS} axisLine={false} tickLine={false} />
         <YAxis
           type="category"
@@ -161,7 +167,7 @@ export function HorizontalBars({
           axisLine={false}
           tickLine={false}
         />
-        <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: 'var(--color-bg)' }} />
+        <Tooltip contentStyle={TOOLTIP_STYLE} cursor={CURSOR} />
         <Bar
           dataKey="value"
           name={valueName}
@@ -208,10 +214,10 @@ export function GroupedBars({
         margin={{ top: 8, right: 16, bottom: 4, left: 0 }}
         barGap={2}
       >
-        <CartesianGrid vertical={false} stroke="var(--color-border)" />
+        <CartesianGrid vertical={false} stroke={GRID} />
         <XAxis dataKey="x" tick={AXIS} axisLine={false} tickLine={false} minTickGap={8} />
         <YAxis allowDecimals={false} tick={AXIS} axisLine={false} tickLine={false} width={32} />
-        <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: 'var(--color-bg)' }} />
+        <Tooltip contentStyle={TOOLTIP_STYLE} cursor={CURSOR} />
         <Legend wrapperStyle={{ fontSize: 13 }} formatter={legendText} />
         {series.map((s) => (
           <Bar
@@ -263,7 +269,7 @@ export function StackedBars({
         data={data}
         margin={{ top: 8, right: 16, bottom: 4, left: 8 }}
       >
-        <CartesianGrid vertical={false} stroke="var(--color-border)" />
+        <CartesianGrid vertical={false} stroke={GRID} />
         <XAxis dataKey="x" tick={AXIS} axisLine={false} tickLine={false} />
         <YAxis
           tick={AXIS}
@@ -274,7 +280,7 @@ export function StackedBars({
         />
         <Tooltip
           contentStyle={TOOLTIP_STYLE}
-          cursor={{ fill: 'var(--color-bg)' }}
+          cursor={CURSOR}
           formatter={(v) => format(Number(v ?? 0))}
         />
         <Legend wrapperStyle={{ fontSize: 13 }} formatter={legendText} />
@@ -285,7 +291,7 @@ export function StackedBars({
             name={s.name}
             stackId="a"
             fill={s.color}
-            stroke="var(--color-surface)"
+            stroke="hsl(var(--surface))"
             strokeWidth={2}
             maxBarSize={36}
             radius={i === series.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}

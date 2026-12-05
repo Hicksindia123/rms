@@ -2,9 +2,11 @@
 /**
  * Design-token burn-down report (DEC-79, docs/UI_TRANSFORMATION_PROMPT.md §3.3 / Phase 0 step 7).
  *
- * REPORT-ONLY for now: prints, per source folder of frontend/src, how much styling still bypasses
- * the design tokens. Later phases switch on enforcement folder by folder (allow-list shrinks every
- * wave until empty). The exit code is always 0 unless the scan itself fails.
+ * Prints, per source folder of frontend/src, how much styling still bypasses the design tokens.
+ * With --enforce (part of `pnpm lint` since DEC-79 wave 5.1) every folder in ENFORCED below must
+ * have zero hex / palette / alias / native dialogs and at most its recorded inline-style budget
+ * (dynamic geometry only, each one justified next to the entry); a violation exits 1. Each wave
+ * adds its migrated folders; Phase 8 enforces everything.
  *
  * Columns
  *   styles   inline style objects:      style={{ … }}
@@ -19,7 +21,7 @@
  * Plus every .css file under src with its line count (feature CSS files and the index.css
  * monolith are burned down too).
  *
- * Usage:  node scripts/check-design-tokens.mjs [--json]
+ * Usage:  node scripts/check-design-tokens.mjs [--json] [--enforce]
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -53,6 +55,17 @@ const RE = {
   // window.confirm / alert / prompt, plus bare alert(). A bare confirm() / prompt() is not counted:
   // several screens have their own local `confirm` functions (ItemizationPage, TransferDetailPage …).
   dialogs: /(?<![\w.])(?:window\.(?:confirm|alert|prompt)|alert)\(/g,
+};
+
+/** Migrated folders (DEC-79 Phase 5 waves) -> allowed inline style objects. */
+const ENFORCED = {
+  // wave 5.1 — daily ops core
+  "features/mywork": 0,
+  "features/journey": 0,
+  "features/dashboard": 1, // charts.tsx: chart box height computed from the row count
+  "features/goods-slips": 0,
+  "features/notifications": 0,
+  "features/search": 0,
 };
 
 function walk(dir, out = []) {
@@ -163,4 +176,31 @@ if (process.argv.includes("--json")) {
   console.log("\nCSS files (lines)");
   for (const c of cssFiles)
     console.log(`${String(c.lines).padStart(6)}  ${c.file}`);
+}
+
+if (process.argv.includes("--enforce")) {
+  const problems = [];
+  for (const [group, styleBudget] of Object.entries(ENFORCED)) {
+    const r = rows.get(group);
+    if (!r) {
+      problems.push(`${group}: folder not found (update ENFORCED)`);
+      continue;
+    }
+    for (const k of ["hex", "palette", "alias", "dialogs"]) {
+      if (r[k] > 0) problems.push(`${group}: ${k} = ${r[k]} (must be 0)`);
+    }
+    if (r.styles > styleBudget) {
+      problems.push(`${group}: inline styles = ${r.styles} (budget ${styleBudget})`);
+    }
+  }
+  if (problems.length > 0) {
+    const list = problems.join("\n  ");
+    process.stderr.write(
+      `\ncheck-design-tokens --enforce: ${problems.length} violation(s)\n  ${list}\n`,
+    );
+    process.exitCode = 1;
+  } else {
+    const n = Object.keys(ENFORCED).length;
+    process.stdout.write(`\ncheck-design-tokens --enforce: OK (${n} enforced folders)\n`);
+  }
 }

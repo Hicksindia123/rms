@@ -819,10 +819,7 @@ function CancelDialog({
   const [error, setError] = useState<ApiError | null>(null);
   return (
     <Modal isOpen onClose={onClose} title={`Cancel ${gsNo}`}>
-      <label
-        htmlFor="cancel-reason"
-        style={{ display: 'block', fontWeight: 500, marginBottom: '0.375rem' }}
-      >
+      <label htmlFor="cancel-reason" className="form-label">
         Reason (mandatory)
       </label>
       <Textarea
@@ -833,19 +830,11 @@ function CancelDialog({
         }}
       />
       {error ? (
-        <div style={{ marginTop: '0.75rem' }}>
+        <div className="mt-3">
           <ErrorState error={error} title="Cancellation failed" />
         </div>
       ) : null}
-      <div
-        style={{
-          display: 'flex',
-          gap: '0.5rem',
-          justifyContent: 'flex-end',
-          marginTop: '1rem',
-          flexWrap: 'wrap',
-        }}
-      >
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
           Keep GS
         </Button>
