@@ -106,11 +106,16 @@ test.describe('Print pages — 40-line documents (DEC-79 Phase 6)', () => {
       await expect(page.getByText(/Loading|Preparing/).filter({ visible: true })).toHaveCount(0, {
         timeout: 20_000,
       });
-      expect(inflated, 'a line array was inflated').toBeGreaterThan(0);
       // The newest record of a kind can have no lines (e.g. a transfer another spec left empty);
-      // an empty array has no row shape to repeat, so there is nothing long to print.
+      // an empty array has no row shape to repeat, so there is nothing long to print. Skip only
+      // then — a record that has lines must have been inflated to TARGET rows.
       const rows = await page.locator('main tbody tr').count();
-      test.skip(rows < TARGET, `the newest ${route.record ?? ''} record has no lines to inflate`);
+      test.skip(
+        inflated === 0 && rows === 0,
+        `the newest ${route.record ?? ''} record has no lines to inflate`,
+      );
+      expect(inflated, 'a line array was inflated').toBeGreaterThan(0);
+      expect(rows, `${route.id}: rows on the sheet`).toBeGreaterThanOrEqual(TARGET);
 
       await page.emulateMedia({ media: 'print' });
       await expect(page.locator('.no-print').filter({ visible: true })).toHaveCount(0);
