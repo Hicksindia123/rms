@@ -62,6 +62,9 @@
   .no-print {
     display: none !important;
   }
+  /* :root too: Chromium paints the root background over the page content box, so a canvas-tinted
+     :root left a grey band under the last line of every printed document. */
+  :root,
   body,
   .app-shell {
     background: #ffffff !important;
@@ -330,6 +333,11 @@
   .doc-sheet h3 {
     break-after: avoid;
     page-break-after: avoid;
+  }
+  /* Watermarks (REPRINT / revision) repeat on every page of a long document: a fixed element is
+     painted on each printed page. */
+  .print-note__watermark {
+    position: fixed;
   }
   /* A block that must not split across pages: totals, the signature row, or a wrapper holding
      both so they land on the last page together. */

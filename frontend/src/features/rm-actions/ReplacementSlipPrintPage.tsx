@@ -79,9 +79,10 @@ export function ReplacementSlipPrintPage({ gsId, onBack }: Props) {
       sheetLabel="Replacement Slip"
       sheetClassName="replacement-slip-sheet relative text-[11pt] leading-[1.4]"
     >
-      {/* Reprint / Revision Watermark (clipped to the sheet so it never adds a scrollbar) */}
+      {/* Reprint / Revision watermark: clipped to the sheet on screen; fixed in print so Chromium
+          repeats it on every page of a long slip. */}
       {slip.watermark ? (
-        <div className="pointer-events-none absolute inset-0 z-0 select-none overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 z-0 select-none overflow-hidden print:fixed">
           <div className="absolute left-1/2 top-[40%] -translate-x-1/2 -translate-y-1/2 -rotate-[30deg] whitespace-nowrap text-[52pt] font-extrabold tracking-[0.15em] text-border-strong/35">
             {slip.watermark}
           </div>
