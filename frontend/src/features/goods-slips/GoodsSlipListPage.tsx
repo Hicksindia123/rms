@@ -105,7 +105,7 @@ export function GoodsSlipListPage({
       toolbar={
         <>
           <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-3 shadow-elev-sm sm:flex-row sm:flex-wrap sm:items-center">
-            <div className="relative min-w-0 flex-[1_1_240px] [&_.input]:pl-9">
+            <div className="relative min-w-0 sm:flex-[1_1_240px] [&_.input]:pl-9">
               <Input
                 id="gs-search"
                 type="search"

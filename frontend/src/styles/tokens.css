@@ -362,6 +362,9 @@
    dark theme (generated from the .dark block: every variable it overrides, with its :root value),
    and printing always uses the light theme. */
 .dark :is(.doc-sheet, .tag-sheet, .report-print, .replacement-slip-sheet) {
+  /* The text colour is inherited as a computed value from <body> (dark theme), so set it from
+     the light tokens here too, or sheets without their own text class read light-on-white. */
+  color: hsl(var(--fg));
   /* derived tokens re-declared so they resolve against the light ink scale here */
   --font-display: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', var(--font-sans);
   --canvas: var(--ink-25);

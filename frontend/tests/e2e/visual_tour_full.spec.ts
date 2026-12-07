@@ -176,9 +176,13 @@ test.describe('Full visual tour (DEC-79)', () => {
         const m = await measure(d.page);
         const axe = A11Y_WIDTHS.has(vp.width) ? await axeSerious(d.page) : null;
         const smallTargets = vp.width === 360 ? await smallTapTargets(d.page) : null;
+        // Full page, clipped at 16,000 px: long lists on a busy test DB exceed WebKit's 32,767 px
+        // screenshot limit (the checks above already measured the whole page).
+        const pageHeight = await d.page.evaluate(() => document.documentElement.scrollHeight);
         await d.page.screenshot({
           path: `${OUT}/${shotName(route, vp.width)}.png`,
           fullPage: true,
+          ...(pageHeight > 16_000 ? { clip: { x: 0, y: 0, width: vp.width, height: 16_000 } } : {}),
         });
         const f: WidthFindings = {
           width: vp.width,
