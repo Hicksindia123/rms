@@ -196,8 +196,8 @@ export function NumberSeriesManager() {
         <Callout tone="warning" icon={<AlertCircle size={20} aria-hidden="true" />}>
           <strong>Provisional Goods Slip Format:</strong> The workbook specifies that Goods Slips
           are auto-generated with "existing formatting". The placeholder format below is fully
-          configurable without code changes. Set your desired prefix, FY token, sequence length,
-          and starting value.
+          configurable without code changes. Set your desired prefix, FY token, sequence length, and
+          starting value.
         </Callout>
       )}
 

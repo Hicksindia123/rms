@@ -389,7 +389,12 @@ export function AuditExplorerPage() {
             {inspectDiffs.length > 0 && (
               <div>
                 <h4 className="m-0 mb-2 text-sm font-semibold">Field Diffs</h4>
-                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Field Diffs">
+                <div
+                  className="overflow-x-auto"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Field Diffs"
+                >
                   <table className="w-full border-collapse text-[0.8125rem]">
                     <thead>
                       <tr className="border-b border-border text-left text-foreground-muted">

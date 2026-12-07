@@ -161,9 +161,7 @@ export function PrintTemplatesManager() {
                 <tbody>
                   {sampleData?.data_dictionary.map((d) => (
                     <tr key={d.field} className="border-b border-border">
-                      <td className="break-all px-2.5 py-1.5 font-mono font-semibold">
-                        {d.field}
-                      </td>
+                      <td className="break-all px-2.5 py-1.5 font-mono font-semibold">{d.field}</td>
                       <td className="px-2.5 py-1.5 text-foreground-muted">{d.description}</td>
                     </tr>
                   ))}
