@@ -57,8 +57,15 @@ const RE = {
   dialogs: /(?<![\w.])(?:window\.(?:confirm|alert|prompt)|alert)\(/g,
 };
 
-/** Migrated folders (DEC-79 Phase 5 waves) -> allowed inline style objects. */
+/**
+ * Inline-style budgets (DEC-79). Since Phase 8 `--enforce` checks EVERY folder of frontend/src
+ * (empty allow-list): hex / palette / alias / native dialogs must be 0 everywhere, and inline
+ * style objects must stay within the budget below (0 for any folder not listed). Every budget is
+ * genuinely dynamic geometry or data, justified by a comment at the call site.
+ */
 const ENFORCED = {
+  // kit: computed fill widths (Progress, Meter, Stepper phone bar)
+  "components/ui": 3,
   // wave 5.1 — daily ops core
   "features/mywork": 0,
   "features/journey": 0,
@@ -226,12 +233,11 @@ if (process.argv.includes("--json")) {
 
 if (process.argv.includes("--enforce")) {
   const problems = [];
-  for (const [group, styleBudget] of Object.entries(ENFORCED)) {
-    const r = rows.get(group);
-    if (!r) {
-      problems.push(`${group}: folder not found (update ENFORCED)`);
-      continue;
-    }
+  for (const group of Object.keys(ENFORCED)) {
+    if (!rows.has(group)) problems.push(`${group}: folder not found (update ENFORCED)`);
+  }
+  for (const [group, r] of rows) {
+    const styleBudget = ENFORCED[group] ?? 0;
     for (const k of ["hex", "palette", "alias", "dialogs"]) {
       if (r[k] > 0) problems.push(`${group}: ${k} = ${r[k]} (must be 0)`);
     }
@@ -246,7 +252,8 @@ if (process.argv.includes("--enforce")) {
     );
     process.exitCode = 1;
   } else {
-    const n = Object.keys(ENFORCED).length;
-    process.stdout.write(`\ncheck-design-tokens --enforce: OK (${n} enforced folders)\n`);
+    process.stdout.write(
+      `\ncheck-design-tokens --enforce: OK (all ${rows.size} folders, empty allow-list)\n`,
+    );
   }
 }

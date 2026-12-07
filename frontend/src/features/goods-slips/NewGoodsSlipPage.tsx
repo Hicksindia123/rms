@@ -55,7 +55,6 @@ import {
 import { TransporterInput } from './GatePickers';
 import type { PartySelection } from './useStations';
 import { defaultValues, optionOf, toDynamicFormSnapshot } from './snapshot';
-import './gateForm.css';
 
 // Which return type shows the gate entry fields is configured on the form version (visible_when on
 // the RETURN_TYPE code, AMD-02 / DEC-39); nothing here keys off labels (CLAUDE.md rule e).

@@ -59,6 +59,11 @@ export default {
   corePlugins: { preflight: false },
   theme: {
     extend: {
+      // Default colour of a bare `ring` (no colour class): the brand token, not Tailwind's stock
+      // blue (DEC-79 Phase 8, after the blue / indigo aliases were removed).
+      ringColor: {
+        DEFAULT: 'hsl(var(--brand-500) / 0.5)',
+      },
       fontFamily: {
         sans: ['var(--font-sans)'],
         display: ['var(--font-display)'],
@@ -79,10 +84,8 @@ export default {
       },
       colors: {
         ink: scale('ink', INK_STEPS),
-        // Brand scale. Tailwind blue + indigo stay aliases of it until Phase 8 (forces tokens).
+        // Brand scale (the blue / indigo aliases were removed in DEC-79 Phase 8).
         brand: BRAND,
-        blue: BRAND,
-        indigo: BRAND,
         hicks: {
           DEFAULT: 'hsl(var(--hicks) / <alpha-value>)',
           600: 'hsl(var(--hicks) / <alpha-value>)',
@@ -124,35 +127,6 @@ export default {
           soft: 'hsl(var(--module-accent-soft) / <alpha-value>)',
           ...Object.fromEntries(MODULES.map((m) => [m, `hsl(var(--accent-${m}) / <alpha-value>)`])),
         },
-        // --- Transitional aliases (DEC-79 Phase 1): shadcn-style names used by a few screens
-        // compiled to nothing (no such theme keys), e.g. missed days on the container-audit
-        // calendar never coloured. They now resolve to tokens; the screens move to the real
-        // token names in their wave and these go in Phase 8.
-        muted: {
-          DEFAULT: 'hsl(var(--raised) / <alpha-value>)',
-          foreground: 'hsl(var(--fg-muted) / <alpha-value>)',
-        },
-        card: {
-          DEFAULT: 'hsl(var(--surface) / <alpha-value>)',
-          foreground: 'hsl(var(--fg) / <alpha-value>)',
-        },
-        accent: {
-          DEFAULT: 'hsl(var(--raised) / <alpha-value>)',
-          foreground: 'hsl(var(--fg) / <alpha-value>)',
-        },
-        secondary: {
-          DEFAULT: 'hsl(var(--ink-100) / <alpha-value>)',
-          foreground: 'hsl(var(--fg) / <alpha-value>)',
-        },
-        destructive: {
-          DEFAULT: 'hsl(var(--danger) / <alpha-value>)',
-          foreground: 'hsl(var(--fg-on-brand) / <alpha-value>)',
-        },
-        popover: {
-          DEFAULT: 'hsl(var(--surface) / <alpha-value>)',
-          foreground: 'hsl(var(--fg) / <alpha-value>)',
-        },
-        input: 'hsl(var(--border-strong) / <alpha-value>)',
       },
       borderRadius: {
         xs: 'var(--radius-xs)',

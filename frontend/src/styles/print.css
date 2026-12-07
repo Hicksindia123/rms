@@ -92,7 +92,7 @@
 .print-note {
   position: relative;
   background: #ffffff;
-  border: 1px solid var(--color-border);
+  border: 1px solid hsl(var(--border));
   border-radius: 0.5rem;
   padding: 1rem;
   overflow: hidden;
@@ -118,7 +118,7 @@
 }
 .print-note__table th,
 .print-note__table td {
-  border: 1px solid var(--color-border);
+  border: 1px solid hsl(var(--border));
   padding: 0.375rem 0.5rem;
   text-align: left;
 }
@@ -175,7 +175,7 @@
 .report-print {
   page: report-landscape;
   background: #ffffff;
-  border: 1px solid var(--color-border);
+  border: 1px solid hsl(var(--border));
   border-radius: 8px;
   padding: 1rem;
   overflow-x: auto;

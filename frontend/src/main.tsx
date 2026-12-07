@@ -12,7 +12,6 @@ import '@/styles/tokens.css';
 import '@/styles/base.css';
 import '@/styles/tailwind.css';
 import '@/styles/components.css';
-import '@/styles/legacy.css';
 import '@/styles/print.css';
 
 const rootElement = document.getElementById('root');

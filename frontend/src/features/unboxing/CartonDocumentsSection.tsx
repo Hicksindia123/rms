@@ -11,7 +11,6 @@ import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 
 import { unboxingApi } from './api';
 import { downscaleImage } from './imageDownscale';
-import '@/features/goods-slips/gateForm.css';
 
 const CARTON_STAGE = 'S1_UNBOX';
 const CARTON_SOURCE = 'CARTON';
