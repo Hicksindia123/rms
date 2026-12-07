@@ -85,6 +85,20 @@ const ENFORCED = {
   "features/final-actions": 0,
   "features/dispatch": 0,
   "features/store-issue": 0,
+  // wave 5.5 — custody & transfers
+  "features/intermediate-stores": 0,
+  // wave 5.6 — e-commerce
+  "features/ecommerce-returns": 0,
+  // wave 5.7 — inventory & service
+  "features/inventory": 0,
+  "features/servicing": 0,
+  "features/container-audit": 0,
+  // wave 5.8 — admin & config
+  "features/users": 0,
+  "features/masters": 0,
+  "features/config": 1, // SystemSettingsManager: live header preview = the admin's draft colour
+  "features/admin": 0,
+  "features/party-notifications": 0,
 };
 
 function walk(dir, out = []) {
@@ -135,7 +149,15 @@ for (const file of files) {
   };
   r.files += 1;
   r.styles += count(text, RE.style);
-  r.hex += count(text, RE.hex);
+  // A hex literal that is DATA (a colour value sent to the API / an editable setting default), not
+  // styling, is exempted line by line with the marker `design-tokens: data-colour` + a reason.
+  r.hex += count(
+    text
+      .split("\n")
+      .filter((l) => !l.includes("design-tokens: data-colour"))
+      .join("\n"),
+    RE.hex,
+  );
   r.palette += count(text, RE.palette);
   r.alias += count(text, RE.alias);
   r.dialogs += count(text, RE.dialogs);

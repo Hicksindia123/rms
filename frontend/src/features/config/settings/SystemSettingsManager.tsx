@@ -39,7 +39,8 @@ export function SystemSettingsManager() {
   const [error, setError] = useState<string | null>(null);
 
   // Branding state
-  const [primaryColor, setPrimaryColor] = useState('#0f172a');
+  // Hex below = default of the editable branding colour (a setting value, not styling).
+  const [primaryColor, setPrimaryColor] = useState('#0f172a'); // design-tokens: data-colour
   const [logoUrl, setLogoUrl] = useState('/assets/logo.png');
   const [contrastRatio, setContrastRatio] = useState<number | null>(null);
   const [contrastAA, setContrastAA] = useState<boolean>(true);
@@ -90,7 +91,7 @@ export function SystemSettingsManager() {
       '/config/settings/branding/contrast-check',
       {
         method: 'POST',
-        body: { foreground_color: '#ffffff', background_color: primaryColor },
+        body: { foreground_color: '#ffffff', background_color: primaryColor }, // design-tokens: data-colour
       },
     )
       .then((data) => {
