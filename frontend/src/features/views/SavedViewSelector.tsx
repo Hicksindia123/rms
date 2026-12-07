@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Bookmark } from 'lucide-react';
-import { Button, Modal, Input } from '@/components/ui';
+import { Button, ErrorState, Field, Input, Modal, Select } from '@/components/ui';
+import { toApiError, type ApiError } from '@/lib/api/client';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { viewsApi, type SavedView, type SavedViewIn } from './api';
 
@@ -27,9 +28,12 @@ export function SavedViewSelector({
   const { data: viewsData, setData: setViews } = useApiQuery(fetchViews);
   const views: SavedView[] = viewsData ?? [];
 
+  const [failure, setFailure] = useState<ApiError | null>(null);
+
   const handleCreate = async () => {
     if (!newViewName.trim()) return;
     setSaving(true);
+    setFailure(null);
     try {
       const payload: SavedViewIn = {
         resource_code: resourceCode,
@@ -43,41 +47,28 @@ export function SavedViewSelector({
       setIsDefault(false);
       setViews(await viewsApi.fetchSavedViews(resourceCode));
       onSelectView(created);
-    } catch {
-      // ignore
+    } catch (err) {
+      // CLAUDE.md j: no swallowed errors — log with context and show it (with the request id).
+      console.error(`[views] saving a view preset for ${resourceCode} failed`, err);
+      setFailure(toApiError(err));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-      <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-        <select
-          value={selectedViewId || ''}
-          onChange={(e) => {
-            const v = views.find((item) => item.id === e.target.value);
-            if (v) onSelectView(v);
-          }}
-          style={{
-            height: '36px',
-            borderRadius: '6px',
-            border: '1px solid #cbd5e1',
-            padding: '0 2rem 0 0.75rem',
-            fontSize: '0.8125rem',
-            backgroundColor: '#fff',
-            cursor: 'pointer',
-            minWidth: '150px',
-          }}
-        >
-          <option value="">Default View</option>
-          {views.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.name} {v.is_default ? '★' : ''}
-            </option>
-          ))}
-        </select>
-      </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <Select
+        aria-label="Saved view"
+        className="min-w-[150px] text-sm"
+        value={selectedViewId || ''}
+        placeholder="Default View"
+        options={views.map((v) => ({ value: v.id, label: `${v.name} ${v.is_default ? '★' : ''}` }))}
+        onChange={(e) => {
+          const v = views.find((item) => item.id === e.target.value);
+          if (v) onSelectView(v);
+        }}
+      />
 
       <Button
         variant="secondary"
@@ -86,8 +77,9 @@ export function SavedViewSelector({
           setSaveModalOpen(true);
         }}
         title="Save current filters as a view preset"
+        leftIcon={<Bookmark size={14} aria-hidden="true" />}
       >
-        <Bookmark size={14} style={{ marginRight: '0.25rem' }} /> Save View
+        Save View
       </Button>
 
       {saveModalOpen && (
@@ -98,38 +90,23 @@ export function SavedViewSelector({
           }}
           title="Save Current View Preset"
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <div>
-              <label
-                style={{
-                  display: 'block',
-                  fontSize: '0.8125rem',
-                  fontWeight: 600,
-                  marginBottom: '0.25rem',
-                }}
-              >
-                View Name
-              </label>
-              <Input
-                type="text"
-                placeholder="e.g. Inward Pendencies, High Value Returns..."
-                value={newViewName}
-                onChange={(e) => {
-                  setNewViewName(e.target.value);
-                }}
-                autoFocus
-              />
-            </div>
+          <div className="flex flex-col gap-4">
+            <Field label="View Name">
+              {(control) => (
+                <Input
+                  {...control}
+                  type="text"
+                  placeholder="e.g. Inward Pendencies, High Value Returns..."
+                  value={newViewName}
+                  onChange={(e) => {
+                    setNewViewName(e.target.value);
+                  }}
+                  autoFocus
+                />
+              )}
+            </Field>
 
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                fontSize: '0.8125rem',
-                cursor: 'pointer',
-              }}
-            >
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-ink-800">
               <input
                 type="checkbox"
                 checked={isDefault}
@@ -140,14 +117,9 @@ export function SavedViewSelector({
               <span>Set as my default view for this page</span>
             </label>
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'flex-end',
-                gap: '0.5rem',
-                marginTop: '0.5rem',
-              }}
-            >
+            {failure ? <ErrorState error={failure} title="View not saved" /> : null}
+
+            <div className="mt-2 flex flex-wrap justify-end gap-2">
               <Button
                 variant="secondary"
                 onClick={() => {

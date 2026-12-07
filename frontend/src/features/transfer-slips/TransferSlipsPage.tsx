@@ -18,8 +18,21 @@ import {
   Send,
 } from 'lucide-react';
 
-import { Badge, Button, Modal } from '@/components/ui';
-import { PageHeader } from '@/components/erp';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  Field,
+  Input,
+  LoadingState,
+  Modal,
+  Select,
+  StickyActionBar,
+  Tabs,
+  Textarea,
+} from '@/components/ui';
+import { PageHeader, QueueLayout, QueueList, QueueRowCard } from '@/components/erp';
 import { newIdempotencyKey } from '@/lib/api/client';
 import { formatDate, formatDateTime } from '@/features/goods-slips/format';
 
@@ -39,23 +52,35 @@ interface Props {
   onOpenSlip: (slipId: string) => void;
 }
 
-const card = 'rounded-xl border border-border bg-white shadow-sm';
-const field =
-  'min-h-[44px] w-full rounded-lg border border-border-strong bg-white px-3 text-sm text-ink-900';
-
+/** Error with the request id (slipErrorMessage appends it) and an optional retry. */
 function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div
+    <Callout
+      tone="danger"
       role="alert"
-      className="flex flex-col items-center gap-3 rounded-xl border border-danger-border bg-danger-soft p-4 text-center text-sm font-medium text-danger-fg"
+      {...(onRetry
+        ? {
+            actions: (
+              <Button type="button" variant="outline" onClick={onRetry}>
+                Retry
+              </Button>
+            ),
+          }
+        : {})}
     >
-      <span className="break-words">{message}</span>
-      {onRetry ? (
-        <Button type="button" variant="outline" onClick={onRetry}>
-          Retry
-        </Button>
-      ) : null}
-    </div>
+      <span className="break-words font-medium">{message}</span>
+    </Callout>
+  );
+}
+
+/** Empty list: same look as the kit EmptyState, keeping the h3 title the screen always had. */
+function EmptyBox({ title, hint }: { title: string; hint?: string }) {
+  return (
+    <Card className="flex flex-col items-center px-6 py-10 text-center">
+      <Inbox className="mb-2 h-10 w-10 text-foreground-muted" aria-hidden="true" />
+      <h3 className="m-0 text-sm font-semibold text-ink-900">{title}</h3>
+      {hint ? <p className="m-0 mt-1 text-sm text-foreground-muted">{hint}</p> : null}
+    </Card>
   );
 }
 
@@ -73,17 +98,17 @@ function openQtyByStore(gs: PendingGs): Map<string, { name: string; qty: number 
 
 const GsItems: React.FC<{ gs: PendingGs }> = ({ gs }) => (
   <ul
-    className="divide-y divide-ink-100 rounded-lg border border-border text-xs"
+    className="m-0 list-none divide-y divide-border rounded-control border border-border p-0 text-xs"
     data-testid="pending-gs-items"
   >
     {gs.lines.map((ln) => (
       <li key={ln.item_id} className="px-3 py-2">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="min-w-0 font-semibold text-ink-900 break-words">
+          <span className="min-w-0 break-words font-semibold text-ink-900">
             #{ln.line_no} {ln.product_code ? `${ln.product_code} · ` : ''}
             {ln.product_name}
           </span>
-          <span className="shrink-0 text-ink-600">
+          <span className="shrink-0 tabular-nums text-foreground-muted">
             Doc {ln.documented_qty} · Physical <b>{ln.received_qty}</b>
           </span>
         </div>
@@ -93,7 +118,7 @@ const GsItems: React.FC<{ gs: PendingGs }> = ({ gs }) => (
           {ln.buckets.map((b) => (
             <span
               key={`${ln.item_id}-${b.field_code ?? b.label}`}
-              className="rounded-full bg-ink-100 px-2 py-0.5 text-ink-700"
+              className="rounded-full bg-neutral-soft px-2 py-0.5 text-ink-700"
             >
               {b.label}: {b.qty}
             </span>
@@ -153,24 +178,24 @@ const EditRequestModal: React.FC<{
         </>
       }
     >
-      <div className="space-y-3 text-sm">
-        <p className="text-ink-600">
+      <div className="grid gap-3 text-sm">
+        <p className="m-0 text-foreground-muted">
           Management and Super Admin are notified. This goods slip stays off the transfer slips
           until they edit it or reject the request.
         </p>
-        <label htmlFor="edit-request-reason" className="block font-medium">
-          What should be corrected?
-        </label>
-        <textarea
-          id="edit-request-reason"
-          value={reason}
-          onChange={(e) => {
-            setReason(e.target.value);
-          }}
-          rows={4}
-          maxLength={2000}
-          className="w-full rounded-lg border border-border-strong bg-white p-3 text-sm text-ink-900"
-        />
+        <Field id="edit-request-reason" label="What should be corrected?">
+          {(control) => (
+            <Textarea
+              {...control}
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value);
+              }}
+              rows={4}
+              maxLength={2000}
+            />
+          )}
+        </Field>
         {error ? <ErrorBox message={error} /> : null}
       </div>
     </Modal>
@@ -308,90 +333,81 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
 
   if (loading && rows.length === 0) {
     return (
-      <div role="status" className={`${card} p-10 text-center text-foreground-muted animate-pulse`}>
-        Loading goods slips pending a transfer slip…
-      </div>
+      <Card>
+        <LoadingState label="Loading goods slips pending a transfer slip…" />
+      </Card>
     );
   }
   if (error) return <ErrorBox message={error} onRetry={refresh} />;
 
   return (
-    <div className="space-y-4 pb-24">
-      <div className={`${card} grid grid-cols-1 gap-3 p-3 sm:grid-cols-4`}>
-        <label className="text-xs font-medium text-ink-600">
-          Party
-          <select
-            className={field}
-            value={party}
-            onChange={(e) => {
-              setParty(e.target.value);
-            }}
-          >
-            <option value="">All parties</option>
-            {parties.map(([id, name]) => (
-              <option key={id || 'none'} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs font-medium text-ink-600">
-          Store involved
-          <select
-            className={field}
-            value={store}
-            onChange={(e) => {
-              setStore(e.target.value);
-            }}
-          >
-            <option value="">All stores</option>
-            {stores.map(([code, name]) => (
-              <option key={code} value={code}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs font-medium text-ink-600">
-          Locked from
-          <input
-            type="date"
-            className={field}
-            value={from}
-            onChange={(e) => {
-              setFrom(e.target.value);
-            }}
-          />
-        </label>
-        <label className="text-xs font-medium text-ink-600">
-          Locked to
-          <input
-            type="date"
-            className={field}
-            value={to}
-            onChange={(e) => {
-              setTo(e.target.value);
-            }}
-          />
-        </label>
-      </div>
+    <div className="flex flex-col gap-4">
+      <Card className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-4">
+        <Field label="Party">
+          {(control) => (
+            <Select
+              {...control}
+              value={party}
+              placeholder="All parties"
+              options={parties.map(([id, name]) => ({ value: id, label: name }))}
+              onChange={(e) => {
+                setParty(e.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <Field label="Store involved">
+          {(control) => (
+            <Select
+              {...control}
+              value={store}
+              placeholder="All stores"
+              options={stores.map(([code, name]) => ({ value: code, label: name }))}
+              onChange={(e) => {
+                setStore(e.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <Field label="Locked from">
+          {(control) => (
+            <Input
+              {...control}
+              type="date"
+              value={from}
+              onChange={(e) => {
+                setFrom(e.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <Field label="Locked to">
+          {(control) => (
+            <Input
+              {...control}
+              type="date"
+              value={to}
+              onChange={(e) => {
+                setTo(e.target.value);
+              }}
+            />
+          )}
+        </Field>
+      </Card>
 
       {visible.length === 0 ? (
-        <div className={`${card} p-10 text-center text-foreground-muted`}>
-          <Inbox className="mx-auto mb-2 h-10 w-10 text-foreground-muted" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-ink-900">
-            {rows.length === 0 ? 'No goods slip is waiting for a transfer slip' : 'No match'}
-          </h3>
-          <p className="mt-1 text-xs text-foreground-muted">
-            {rows.length === 0
+        <EmptyBox
+          title={rows.length === 0 ? 'No goods slip is waiting for a transfer slip' : 'No match'}
+          hint={
+            rows.length === 0
               ? 'Goods slips appear here when the Replacement Executive locks the categorisation.'
-              : 'Change the filters to see more goods slips.'}
-          </p>
-        </div>
+              : 'Change the filters to see more goods slips.'
+          }
+        />
       ) : (
         <>
           {canGenerate ? (
-            <label className="flex min-h-[44px] items-center gap-3 px-1 text-sm font-medium">
+            <label className="flex min-h-[44px] items-center gap-3 px-1 text-sm font-medium text-ink-800">
               <input
                 type="checkbox"
                 className="h-5 w-5"
@@ -403,108 +419,110 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
               Select all ({selectable.length})
             </label>
           ) : null}
-          <ul className="space-y-3" data-testid="pending-gs-list">
+          <ul className="m-0 flex list-none flex-col gap-3 p-0" data-testid="pending-gs-list">
             {visible.map((gs) => {
               const blocked = Boolean(gs.open_edit_request);
               const isOpen = open.has(gs.gs_id);
               return (
-                <li key={gs.gs_id} className={`${card} p-3 sm:p-4`} data-testid="pending-gs">
-                  <div className="flex items-start gap-3">
-                    {canGenerate ? (
-                      <input
-                        type="checkbox"
-                        className="mt-1 h-5 w-5 shrink-0"
-                        checked={selected.has(gs.gs_id) && !blocked}
-                        disabled={blocked}
-                        onChange={() => {
-                          toggle(gs.gs_id);
-                        }}
-                        aria-label={`Select ${gs.gs_no}`}
-                      />
-                    ) : null}
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          className="font-mono text-sm font-bold text-brand-700 underline-offset-2 hover:underline"
-                          onClick={() => {
-                            onOpenGs(gs.gs_id);
+                <li key={gs.gs_id} data-testid="pending-gs">
+                  <Card as="div" className="p-3 sm:p-4">
+                    <div className="flex items-start gap-3">
+                      {canGenerate ? (
+                        <input
+                          type="checkbox"
+                          className="mt-1 h-5 w-5 shrink-0"
+                          checked={selected.has(gs.gs_id) && !blocked}
+                          disabled={blocked}
+                          onChange={() => {
+                            toggle(gs.gs_id);
                           }}
-                        >
-                          {gs.gs_no}
-                        </button>
-                        {blocked ? <Badge variant="warning">Edit requested</Badge> : null}
-                        {gs.partially_on_slips ? (
-                          <Badge variant="neutral">Partly on slips</Badge>
+                          aria-label={`Select ${gs.gs_no}`}
+                        />
+                      ) : null}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            className="inline-flex min-h-[44px] items-center break-all border-0 bg-transparent p-0 font-mono text-sm font-bold text-brand-700 underline-offset-2 hover:underline"
+                            onClick={() => {
+                              onOpenGs(gs.gs_id);
+                            }}
+                          >
+                            {gs.gs_no}
+                          </button>
+                          {blocked ? <Badge variant="warning">Edit requested</Badge> : null}
+                          {gs.partially_on_slips ? (
+                            <Badge variant="neutral">Partly on slips</Badge>
+                          ) : null}
+                        </div>
+                        <p className="m-0 break-words text-sm text-ink-700">
+                          {gs.party_name ?? '—'}
+                          {gs.station_name ? ` · ${gs.station_name}` : ''}
+                          {gs.state_name ? `, ${gs.state_name}` : ''}
+                        </p>
+                        <p className="m-0 text-xs text-foreground-muted">
+                          {gs.cartons ?? '—'} carton(s) · received {formatDate(gs.received_date)} ·
+                          locked {formatDateTime(gs.locked_at)} · <b>{gs.physical_qty} pc</b>
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {gs.stores.map((s) => (
+                            <Badge key={s.code} variant="info">
+                              {s.name}
+                            </Badge>
+                          ))}
+                        </div>
+                        {gs.open_edit_request ? (
+                          <p className="m-0 break-words text-xs text-warning-fg">
+                            Edit request by {gs.open_edit_request.requested_by_name ?? '—'}:{' '}
+                            {gs.open_edit_request.reason}
+                          </p>
                         ) : null}
                       </div>
-                      <p className="text-xs text-ink-600 break-words">
-                        {gs.party_name ?? '—'}
-                        {gs.station_name ? ` · ${gs.station_name}` : ''}
-                        {gs.state_name ? `, ${gs.state_name}` : ''}
-                      </p>
-                      <p className="text-xs text-foreground-muted">
-                        {gs.cartons ?? '—'} carton(s) · received {formatDate(gs.received_date)} ·
-                        locked {formatDateTime(gs.locked_at)} · <b>{gs.physical_qty} pc</b>
-                      </p>
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {gs.stores.map((s) => (
-                          <Badge key={s.code} variant="info">
-                            {s.name}
-                          </Badge>
-                        ))}
-                      </div>
-                      {gs.open_edit_request ? (
-                        <p className="text-xs text-warning-fg break-words">
-                          Edit request by {gs.open_edit_request.requested_by_name ?? '—'}:{' '}
-                          {gs.open_edit_request.reason}
-                        </p>
-                      ) : null}
                     </div>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="min-h-[44px]"
-                      aria-expanded={isOpen}
-                      onClick={() => {
-                        setOpen((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(gs.gs_id)) next.delete(gs.gs_id);
-                          else next.add(gs.gs_id);
-                          return next;
-                        });
-                      }}
-                    >
-                      {isOpen ? (
-                        <ChevronUp className="h-4 w-4" aria-hidden="true" />
-                      ) : (
-                        <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                      )}
-                      {isOpen ? 'Hide items' : 'View items'}
-                    </Button>
-                    {canGenerate && !blocked ? (
+                    <div className="mt-3 flex flex-wrap gap-2">
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="min-h-[44px]"
+                        aria-expanded={isOpen}
+                        leftIcon={
+                          isOpen ? (
+                            <ChevronUp size={16} aria-hidden="true" />
+                          ) : (
+                            <ChevronDown size={16} aria-hidden="true" />
+                          )
+                        }
                         onClick={() => {
-                          setRequestFor(gs);
+                          setOpen((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(gs.gs_id)) next.delete(gs.gs_id);
+                            else next.add(gs.gs_id);
+                            return next;
+                          });
                         }}
                       >
-                        <MessageSquareWarning className="h-4 w-4" aria-hidden="true" />
-                        Send Edit Request
+                        {isOpen ? 'Hide items' : 'View items'}
                       </Button>
-                    ) : null}
-                  </div>
-                  {isOpen ? (
-                    <div className="mt-3">
-                      <GsItems gs={gs} />
+                      {canGenerate && !blocked ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          leftIcon={<MessageSquareWarning size={16} aria-hidden="true" />}
+                          onClick={() => {
+                            setRequestFor(gs);
+                          }}
+                        >
+                          Send Edit Request
+                        </Button>
+                      ) : null}
                     </div>
-                  ) : null}
+                    {isOpen ? (
+                      <div className="mt-3">
+                        <GsItems gs={gs} />
+                      </div>
+                    ) : null}
+                  </Card>
                 </li>
               );
             })}
@@ -513,27 +531,24 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
       )}
 
       {canGenerate ? (
-        // Above the phone bottom bar (56px, fixed) on narrow screens.
-        <div className="sticky bottom-2 z-10 max-[640px]:bottom-[64px]">
-          <div
-            className={`${card} flex flex-wrap items-center justify-between gap-2 p-3 shadow-lg`}
+        // Sticks above the phone bottom bar (--bottom-bar-h, kit StickyActionBar).
+        <StickyActionBar
+          label="Transfer slip actions"
+          summary={<span>{chosen.length} goods slip(s) selected</span>}
+        >
+          <Button
+            type="button"
+            variant="primary"
+            disabled={chosen.length === 0}
+            leftIcon={<Send size={16} aria-hidden="true" />}
+            onClick={() => {
+              setGenError(null);
+              setConfirming(true);
+            }}
           >
-            <span className="text-sm text-ink-700">{chosen.length} goods slip(s) selected</span>
-            <Button
-              type="button"
-              variant="primary"
-              className="min-h-[44px]"
-              disabled={chosen.length === 0}
-              onClick={() => {
-                setGenError(null);
-                setConfirming(true);
-              }}
-            >
-              <Send className="h-4 w-4" aria-hidden="true" />
-              Generate Transfer Slip
-            </Button>
-          </div>
-        </div>
+            Generate Transfer Slip
+          </Button>
+        </StickyActionBar>
       ) : null}
 
       <Modal
@@ -566,16 +581,16 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
           </>
         }
       >
-        <div className="space-y-3 text-sm">
-          <p className="text-ink-600">
+        <div className="grid gap-3 text-sm">
+          <p className="m-0 text-foreground-muted">
             One slip per Intermediate Store, covering the {chosen.length} selected goods slip(s).
             The goods move to “in transit” until the store acknowledges its slip.
           </p>
-          <ul className="divide-y divide-ink-100 rounded-lg border border-border">
+          <ul className="m-0 list-none divide-y divide-border rounded-control border border-border p-0">
             {plan.map(([code, p]) => (
               <li key={code} className="flex items-center justify-between gap-2 px-3 py-2">
-                <span className="font-medium">{p.name}</span>
-                <span className="text-ink-600">
+                <span className="font-medium text-ink-900">{p.name}</span>
+                <span className="tabular-nums text-foreground-muted">
                   {p.gs} GS · {p.qty} pc
                 </span>
               </li>
@@ -603,14 +618,16 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
           </Button>
         }
       >
-        <ul className="space-y-2 text-sm" data-testid="generated-slips">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm" data-testid="generated-slips">
           {result?.slips.map((s) => (
             <li
               key={s.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border p-3"
             >
               <span className="min-w-0">
-                <span className="block font-mono font-bold">{s.slip_no}</span>
+                <span className="block break-all font-mono font-bold text-ink-950">
+                  {s.slip_no}
+                </span>
                 <span className="text-xs text-foreground-muted">
                   {s.store.name} · {s.relevant_qty} pc · {s.gs_count} GS
                 </span>
@@ -620,25 +637,25 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="min-h-[44px]"
+                  leftIcon={<FileText size={16} aria-hidden="true" />}
                   onClick={() => {
                     onOpenSlip(s.id);
                   }}
                 >
-                  <FileText className="h-4 w-4" aria-hidden="true" /> View
+                  View
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="min-h-[44px]"
+                  leftIcon={<FileDown size={16} aria-hidden="true" />}
                   onClick={() => {
                     transferSlipsApi.downloadPdf(s).catch((err: unknown) => {
                       setGenError(slipErrorMessage(err));
                     });
                   }}
                 >
-                  <FileDown className="h-4 w-4" aria-hidden="true" /> PDF
+                  PDF
                 </Button>
               </span>
             </li>
@@ -705,53 +722,55 @@ export const SlipsTab: React.FC<{
 
   const pages = Math.max(1, Math.ceil(total / 25));
   return (
-    <div className="space-y-4">
-      <form
-        className={`${card} grid grid-cols-1 gap-3 p-3 sm:grid-cols-[1fr_2fr_auto]`}
-        onSubmit={(e) => {
-          e.preventDefault();
-          setPage(1);
-          setQuery(q);
-        }}
-      >
-        <label className="text-xs font-medium text-ink-600">
-          Status
-          <select
-            className={field}
-            value={status}
-            onChange={(e) => {
-              setPage(1);
-              setStatus(e.target.value as SlipStatus | '');
-            }}
-          >
-            <option value="">All</option>
-            <option value="GENERATED">Generated</option>
-            <option value="ACKNOWLEDGED">Acknowledged</option>
-            <option value="VOIDED">Voided</option>
-          </select>
-        </label>
-        <label className="text-xs font-medium text-ink-600">
-          Slip or GS number
-          <input
-            className={field}
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-            }}
-            placeholder="TRF/… or GS/…"
-          />
-        </label>
-        <Button type="submit" variant="outline" className="min-h-[44px] self-end">
-          Search
-        </Button>
-      </form>
-      {loading ? (
-        <div
-          role="status"
-          className={`${card} p-10 text-center text-foreground-muted animate-pulse`}
+    <div className="flex flex-col gap-4">
+      <Card as="div" className="p-3">
+        <form
+          className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setPage(1);
+            setQuery(q);
+          }}
         >
-          Loading transfer slips…
-        </div>
+          <Field label="Status">
+            {(control) => (
+              <Select
+                {...control}
+                value={status}
+                placeholder="All"
+                options={[
+                  { value: 'GENERATED', label: 'Generated' },
+                  { value: 'ACKNOWLEDGED', label: 'Acknowledged' },
+                  { value: 'VOIDED', label: 'Voided' },
+                ]}
+                onChange={(e) => {
+                  setPage(1);
+                  setStatus(e.target.value as SlipStatus | '');
+                }}
+              />
+            )}
+          </Field>
+          <Field label="Slip or GS number">
+            {(control) => (
+              <Input
+                {...control}
+                value={q}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                }}
+                placeholder="TRF/… or GS/…"
+              />
+            )}
+          </Field>
+          <Button type="submit" variant="outline">
+            Search
+          </Button>
+        </form>
+      </Card>
+      {loading ? (
+        <Card>
+          <LoadingState label="Loading transfer slips…" />
+        </Card>
       ) : error ? (
         <ErrorBox
           message={error}
@@ -760,48 +779,47 @@ export const SlipsTab: React.FC<{
           }}
         />
       ) : items.length === 0 ? (
-        <div className={`${card} p-10 text-center text-sm text-foreground-muted`}>
-          <Inbox className="mx-auto mb-2 h-10 w-10 text-foreground-muted" aria-hidden="true" />
+        <Card className="flex flex-col items-center px-6 py-10 text-center text-sm text-foreground-muted">
+          <Inbox className="mb-2 h-10 w-10 text-foreground-muted" aria-hidden="true" />
           No transfer slips found.
-        </div>
+        </Card>
       ) : (
-        <ul className="m-0 list-none space-y-3 p-0" data-testid="slip-list">
-          {items.map((s) => (
-            <li key={s.id}>
-              <button
-                type="button"
-                onClick={() => {
+        <div data-testid="slip-list">
+          <QueueList label="Transfer slips">
+            {items.map((s) => (
+              <QueueRowCard
+                key={s.id}
+                onOpen={() => {
                   onOpenSlip(s.id);
                 }}
-                className={`${card} block w-full p-3 text-left hover:border-brand-300 sm:p-4`}
-              >
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm font-bold">{s.slip_no}</span>
-                  <SlipStatusBadge status={s.status} />
-                </span>
-                <span className="mt-1 block text-xs text-ink-600 break-words">
-                  {s.store.name} · {s.gs_nos.join(', ')}
-                </span>
-                <span className="mt-1 block text-xs text-foreground-muted">
-                  {s.relevant_qty} pc for the store · {s.grand_total_qty} pc in total ·{' '}
-                  {formatDateTime(s.generated_at)} · {s.generated_by_name ?? '—'}
-                </span>
-                {s.discrepancy_count > 0 ? (
-                  <span className="mt-1 block text-xs font-semibold text-warning-fg">
-                    {s.discrepancy_count} discrepancy report(s)
+                docNo={s.slip_no}
+                badges={<SlipStatusBadge status={s.status} />}
+                title={
+                  <span className="break-words">
+                    {s.store.name} · {s.gs_nos.join(', ')}
                   </span>
-                ) : null}
-              </button>
-            </li>
-          ))}
-        </ul>
+                }
+                meta={
+                  <>
+                    {s.relevant_qty} pc for the store · {s.grand_total_qty} pc in total ·{' '}
+                    {formatDateTime(s.generated_at)} · {s.generated_by_name ?? '—'}
+                    {s.discrepancy_count > 0 ? (
+                      <span className="mt-1 block font-semibold text-warning-fg">
+                        {s.discrepancy_count} discrepancy report(s)
+                      </span>
+                    ) : null}
+                  </>
+                }
+              />
+            ))}
+          </QueueList>
+        </div>
       )}
       {pages > 1 ? (
         <div className="flex items-center justify-between gap-2">
           <Button
             type="button"
             variant="outline"
-            className="min-h-[44px]"
             disabled={page <= 1}
             onClick={() => {
               setPage((p) => p - 1);
@@ -809,13 +827,12 @@ export const SlipsTab: React.FC<{
           >
             Previous
           </Button>
-          <span className="text-xs text-foreground-muted">
+          <span className="text-xs tabular-nums text-foreground-muted">
             Page {page} of {pages}
           </span>
           <Button
             type="button"
             variant="outline"
-            className="min-h-[44px]"
             disabled={page >= pages}
             onClick={() => {
               setPage((p) => p + 1);
@@ -832,48 +849,47 @@ export const SlipsTab: React.FC<{
 export const TransferSlipsPage: React.FC<Props> = (props) => {
   const [tab, setTab] = useState<'pending' | 'slips'>('pending');
   const [key, setKey] = useState(0);
-  const tabBtn = (id: 'pending' | 'slips', label: string) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === id}
-      onClick={() => {
-        setTab(id);
-      }}
-      className={`min-h-[44px] flex-1 rounded-lg px-4 text-sm font-semibold sm:flex-none ${
-        tab === id ? 'bg-brand-600 text-white' : 'bg-white text-ink-700 border border-border-strong'
-      }`}
-    >
-      {label}
-    </button>
-  );
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
-      <PageHeader
-        title="Transfer Slips"
-        subtitle="Select locked goods slips and generate one transfer slip per Intermediate Store."
-        actions={
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-[44px]"
-            onClick={() => {
-              setKey((k) => k + 1);
-            }}
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh
-          </Button>
-        }
-      />
-      <div role="tablist" className="flex gap-2">
-        {tabBtn('pending', 'Pending Transfer Slip')}
-        {tabBtn('slips', 'Generated slips')}
-      </div>
-      {tab === 'pending' ? (
-        <PendingTab key={key} {...props} />
-      ) : (
-        <SlipsTab key={key} onOpenSlip={props.onOpenSlip} />
-      )}
-    </div>
+    <QueueLayout
+      header={
+        <PageHeader
+          title="Transfer Slips"
+          icon={<FileText size={20} />}
+          subtitle="Select locked goods slips and generate one transfer slip per Intermediate Store."
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              leftIcon={<RefreshCw size={16} aria-hidden="true" />}
+              onClick={() => {
+                setKey((k) => k + 1);
+              }}
+            >
+              Refresh
+            </Button>
+          }
+        />
+      }
+    >
+      <Tabs
+        label="Transfer slips"
+        items={[
+          { id: 'pending', label: 'Pending Transfer Slip' },
+          { id: 'slips', label: 'Generated slips' },
+        ]}
+        value={tab}
+        onChange={(id) => {
+          setTab(id === 'slips' ? 'slips' : 'pending');
+        }}
+      >
+        <div className="pt-4">
+          {tab === 'pending' ? (
+            <PendingTab key={key} {...props} />
+          ) : (
+            <SlipsTab key={key} onOpenSlip={props.onOpenSlip} />
+          )}
+        </div>
+      </Tabs>
+    </QueueLayout>
   );
 };

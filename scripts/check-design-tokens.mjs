@@ -87,18 +87,23 @@ const ENFORCED = {
   "features/store-issue": 0,
   // wave 5.5 — custody & transfers
   "features/intermediate-stores": 0,
+  "features/custody": 0,
+  "features/transfer-slips": 0,
   // wave 5.6 — e-commerce
   "features/ecommerce-returns": 0,
   // wave 5.7 — inventory & service
   "features/inventory": 0,
   "features/servicing": 0,
   "features/container-audit": 0,
+  "features/dismantling": 0,
   // wave 5.8 — admin & config
   "features/users": 0,
   "features/masters": 0,
   "features/config": 1, // SystemSettingsManager: live header preview = the admin's draft colour
   "features/admin": 0,
   "features/party-notifications": 0,
+  "features/reports": 0,
+  "features/views": 0,
 };
 
 function walk(dir, out = []) {

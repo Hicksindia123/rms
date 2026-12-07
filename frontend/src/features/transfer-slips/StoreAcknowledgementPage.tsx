@@ -5,10 +5,10 @@
  * or reports a discrepancy.
  */
 import React, { useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { ClipboardCheck, RefreshCw } from 'lucide-react';
 
 import { Button } from '@/components/ui';
-import { PageHeader } from '@/components/erp';
+import { PageHeader, QueueLayout } from '@/components/erp';
 
 import { SlipsTab } from './TransferSlipsPage';
 
@@ -19,24 +19,29 @@ interface Props {
 export const StoreAcknowledgementPage: React.FC<Props> = ({ onOpenSlip }) => {
   const [key, setKey] = useState(0);
   return (
-    <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6" data-testid="store-ack-page">
-      <PageHeader
-        title="Acknowledge Transfer Slips"
-        subtitle="Transfer slips sent to your Intermediate Store. Open one, check the goods and acknowledge receipt."
-        actions={
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-[44px]"
-            onClick={() => {
-              setKey((k) => k + 1);
-            }}
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh
-          </Button>
-        }
-      />
+    <QueueLayout
+      testId="store-ack-page"
+      header={
+        <PageHeader
+          title="Acknowledge Transfer Slips"
+          icon={<ClipboardCheck size={20} />}
+          subtitle="Transfer slips sent to your Intermediate Store. Open one, check the goods and acknowledge receipt."
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              leftIcon={<RefreshCw size={16} aria-hidden="true" />}
+              onClick={() => {
+                setKey((k) => k + 1);
+              }}
+            >
+              Refresh
+            </Button>
+          }
+        />
+      }
+    >
       <SlipsTab key={key} onOpenSlip={onOpenSlip} initialStatus="GENERATED" />
-    </div>
+    </QueueLayout>
   );
 };

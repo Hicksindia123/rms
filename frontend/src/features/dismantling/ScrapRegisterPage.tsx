@@ -1,7 +1,21 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle, Filter, RefreshCw, Trash2 } from 'lucide-react';
-import { Badge, Button, ErrorState, Input, LoadingState, Modal } from '@/components/ui';
-import { newIdempotencyKey } from '@/lib/api/client';
+
+import { PageHeader, RegisterLayout } from '@/components/erp';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  LoadingState,
+  Modal,
+  type ErrorLike,
+} from '@/components/ui';
+import { ApiError, newIdempotencyKey } from '@/lib/api/client';
 import { dismantlingApi } from './api';
 import type { DisposableLot, DisposalStatusCode, ScrapRecord } from './types';
 
@@ -34,10 +48,19 @@ async function fetchDisposable(): Promise<DisposableLot[]> {
     .filter((l) => l.qty > 0);
 }
 
+/** Keeps the screen's message (and fallback text) and adds the request id (CLAUDE.md h / j). */
+function toErrorLike(err: unknown, fallback: string): ErrorLike {
+  console.error(`[scrap] ${fallback}`, err);
+  return {
+    message: err instanceof Error ? err.message : fallback,
+    requestId: err instanceof ApiError ? err.requestId : null,
+  };
+}
+
 export function ScrapRegisterPage() {
   const [scrapRecords, setScrapRecords] = useState<ScrapRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorLike | null>(null);
 
   // Filters
   const [statusFilter, setStatusFilter] = useState<DisposalStatusCode | 'ALL'>('ALL');
@@ -47,12 +70,12 @@ export function ScrapRegisterPage() {
   const [selectedScrap, setSelectedScrap] = useState<ScrapRecord | null>(null);
   const [manifestRef, setManifestRef] = useState('');
   const [disposing, setDisposing] = useState(false);
-  const [disposeError, setDisposeError] = useState<string | null>(null);
+  const [disposeError, setDisposeError] = useState<ErrorLike | null>(null);
   const [disposeSuccess, setDisposeSuccess] = useState<string | null>(null);
 
   // Stock awaiting disposal (P3-08: DEC-11 / DEC-18 lot-linked scrap)
   const [disposable, setDisposable] = useState<DisposableLot[]>([]);
-  const [disposableError, setDisposableError] = useState<string | null>(null);
+  const [disposableError, setDisposableError] = useState<ErrorLike | null>(null);
   const [markQty, setMarkQty] = useState<Record<string, string>>({});
   const [marking, setMarking] = useState<string | null>(null);
 
@@ -61,7 +84,7 @@ export function ScrapRegisterPage() {
     try {
       setDisposable(await fetchDisposable());
     } catch (err: unknown) {
-      setDisposableError(err instanceof Error ? err.message : 'Failed to load stock to dispose');
+      setDisposableError(toErrorLike(err, 'Failed to load stock to dispose'));
     }
   };
 
@@ -70,7 +93,7 @@ export function ScrapRegisterPage() {
       try {
         setDisposable(await fetchDisposable());
       } catch (err: unknown) {
-        setDisposableError(err instanceof Error ? err.message : 'Failed to load stock to dispose');
+        setDisposableError(toErrorLike(err, 'Failed to load stock to dispose'));
       }
     })();
   }, []);
@@ -78,7 +101,9 @@ export function ScrapRegisterPage() {
   const handleMark = async (lot: DisposableLot) => {
     const qty = Number(markQty[lot.lot_id] ?? lot.qty);
     if (!Number.isInteger(qty) || qty < 1 || qty > lot.qty) {
-      setDisposableError(`Enter 1 to ${String(lot.qty)} pieces for ${lot.gs_no ?? 'this lot'}.`);
+      setDisposableError({
+        message: `Enter 1 to ${String(lot.qty)} pieces for ${lot.gs_no ?? 'this lot'}.`,
+      });
       return;
     }
     setMarking(lot.lot_id);
@@ -91,7 +116,7 @@ export function ScrapRegisterPage() {
       setDisposeSuccess(`${String(qty)} piece(s) marked for disposal.`);
       await Promise.all([loadDisposable(), loadScrap()]);
     } catch (err: unknown) {
-      setDisposableError(err instanceof Error ? err.message : 'Failed to mark stock for disposal');
+      setDisposableError(toErrorLike(err, 'Failed to mark stock for disposal'));
     } finally {
       setMarking(null);
     }
@@ -107,7 +132,7 @@ export function ScrapRegisterPage() {
       });
       setScrapRecords(records);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load scrap records');
+      setError(toErrorLike(err, 'Failed to load scrap records'));
     } finally {
       setLoading(false);
     }
@@ -123,7 +148,7 @@ export function ScrapRegisterPage() {
         setScrapRecords(records);
         setLoading(false);
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Failed to load scrap records');
+        setError(toErrorLike(err, 'Failed to load scrap records'));
         setLoading(false);
       }
     })();
@@ -140,7 +165,7 @@ export function ScrapRegisterPage() {
 
     // DEC-11: Hazardous scrap requires manifest reference
     if (selectedScrap.hazardous && !manifestRef.trim()) {
-      setDisposeError('Manifest reference is mandatory for hazardous scrap disposal.');
+      setDisposeError({ message: 'Manifest reference is mandatory for hazardous scrap disposal.' });
       return;
     }
 
@@ -161,7 +186,7 @@ export function ScrapRegisterPage() {
       setSelectedScrap(null);
       await loadScrap();
     } catch (err: unknown) {
-      setDisposeError(err instanceof Error ? err.message : 'Failed to dispose scrap record');
+      setDisposeError(toErrorLike(err, 'Failed to dispose scrap record'));
     } finally {
       setDisposing(false);
     }
@@ -173,279 +198,288 @@ export function ScrapRegisterPage() {
   });
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto p-4 sm:p-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-ink-900 flex items-center gap-2">
-            <Trash2 className="w-6 h-6 text-danger-fg" />
-            Scrap & Safe Disposal Register
-          </h1>
-          <p className="text-sm text-foreground-muted mt-1">
-            Track and authorize scrap disposal with manifest verification for hazardous waste.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              void loadScrap();
-            }}
-            disabled={loading}
-            className="flex items-center gap-1.5"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
-        </div>
-      </div>
-
-      {error && (
-        <ErrorState
-          error={{ message: error }}
-          onRetry={() => {
-            void loadScrap();
-          }}
-        />
-      )}
-
-      {disposeSuccess && (
-        <div className="p-4 rounded-lg bg-success-soft border border-success-border text-success-fg text-sm flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CheckCircle className="w-5 h-5 text-success-fg" />
-            <span>{disposeSuccess}</span>
-          </div>
-          <button
-            type="button"
-            aria-label="Dismiss message"
-            onClick={() => {
-              setDisposeSuccess(null);
-            }}
-            style={{ minWidth: 44, minHeight: 44 }}
-            className="text-success-fg hover:text-success-fg font-bold"
-          >
-            &times;
-          </button>
-        </div>
-      )}
-
-      {/* Stock awaiting disposal (DEC-11 / DEC-18) */}
-      <section
-        aria-labelledby="awaiting-disposal-heading"
-        className="space-y-3 p-4 bg-white border border-border rounded-lg shadow-sm"
-      >
-        <h2 id="awaiting-disposal-heading" className="text-base font-semibold text-ink-900">
-          Stock awaiting disposal
-        </h2>
-        <p className="text-xs text-foreground-muted">
-          Mercury-hazard stock in quarantine and non-good stock that cannot be dismantled. Mark it
-          as scrap, then dispose of it below with the manifest.
-        </p>
-        {disposableError && (
-          <ErrorState
-            error={{ message: disposableError }}
-            onRetry={() => {
-              void loadDisposable();
-            }}
-          />
-        )}
-        {disposable.length === 0 ? (
-          <p className="text-sm text-foreground-muted">No stock is waiting for disposal.</p>
-        ) : (
-          <ul className="grid gap-3 sm:grid-cols-2" aria-label="Stock awaiting disposal">
-            {disposable.map((lot) => (
-              <li
-                key={lot.lot_id}
-                data-testid={`disposable-${lot.lot_id}`}
-                className="p-3 border border-border rounded-lg space-y-2"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono font-bold text-ink-900">{lot.gs_no ?? '-'}</span>
-                  {lot.hazard ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-danger-soft text-danger-fg">
-                      <AlertTriangle className="w-3 h-3 text-danger-fg" />
-                      HAZARDOUS
-                    </span>
-                  ) : (
-                    <Badge variant="warning">{lot.condition_class}</Badge>
-                  )}
-                </div>
-                <div className="text-sm text-ink-700">{lot.product_name ?? '-'}</div>
-                <div className="text-xs text-foreground-muted">
-                  {lot.location_code} - {String(lot.qty)} pcs
-                </div>
-                <div className="flex flex-wrap items-end gap-2">
-                  <div className="w-28">
-                    <label
-                      htmlFor={`mark-qty-${lot.lot_id}`}
-                      className="block text-xs font-semibold text-ink-700 mb-1"
-                    >
-                      Pieces to scrap
-                    </label>
-                    <Input
-                      id={`mark-qty-${lot.lot_id}`}
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={lot.qty}
-                      value={markQty[lot.lot_id] ?? String(lot.qty)}
-                      onChange={(e) => {
-                        setMarkQty((prev) => ({ ...prev, [lot.lot_id]: e.target.value }));
-                      }}
-                    />
-                  </div>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    style={{ minHeight: 44 }}
-                    disabled={marking !== null}
-                    onClick={() => {
-                      void handleMark(lot);
-                    }}
-                  >
-                    {marking === lot.lot_id ? 'Marking...' : 'Mark for disposal'}
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {/* Filters Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-white border border-border rounded-lg shadow-sm">
-        <div className="flex items-center gap-2">
-          <Filter className="w-4 h-4 text-foreground-muted" />
-          <span className="text-xs font-semibold text-ink-700 uppercase tracking-wide">
-            Status:
-          </span>
-          {(['ALL', 'MARKED', 'DISPOSED'] as const).map((st) => (
-            <button
-              key={st}
+    <RegisterLayout
+      header={
+        <PageHeader
+          title="Scrap & Safe Disposal Register"
+          icon={<Trash2 size={20} />}
+          subtitle="Track and authorize scrap disposal with manifest verification for hazardous waste."
+          actions={
+            <Button
               type="button"
+              variant="outline"
               onClick={() => {
-                setStatusFilter(st);
+                void loadScrap();
               }}
-              // Rule h: 44 px touch target (P3-04 E2E finding).
-              style={{ minHeight: 44 }}
-              className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
-                statusFilter === st
-                  ? 'bg-brand-600 text-white'
-                  : 'bg-ink-100 text-ink-700 hover:bg-ink-200'
-              }`}
+              disabled={loading}
+              leftIcon={
+                <RefreshCw
+                  size={16}
+                  aria-hidden="true"
+                  className={loading ? 'animate-spin' : undefined}
+                />
+              }
             >
-              {st === 'ALL' ? 'All Records' : st}
-            </button>
-          ))}
-        </div>
-
-        <label
-          className="flex items-center gap-2 text-xs font-semibold text-ink-700 cursor-pointer"
-          style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
+              Refresh
+            </Button>
+          }
+        />
+      }
+      notice={
+        error || disposeSuccess ? (
+          <>
+            {error && (
+              <ErrorState
+                error={error}
+                onRetry={() => {
+                  void loadScrap();
+                }}
+              />
+            )}
+            {disposeSuccess && (
+              <Callout
+                tone="success"
+                role="status"
+                icon={<CheckCircle size={18} aria-hidden="true" />}
+                className="items-center"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 break-words">{disposeSuccess}</span>
+                  <button
+                    type="button"
+                    aria-label="Dismiss message"
+                    onClick={() => {
+                      setDisposeSuccess(null);
+                    }}
+                    className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-control border-0 bg-transparent font-bold text-success-fg hover:bg-success-border/40"
+                  >
+                    &times;
+                  </button>
+                </div>
+              </Callout>
+            )}
+          </>
+        ) : undefined
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {/* Stock awaiting disposal (DEC-11 / DEC-18) */}
+        <Card
+          aria-labelledby="awaiting-disposal-heading"
+          className="flex flex-col gap-3 p-4 sm:p-5"
         >
-          <input
-            type="checkbox"
-            checked={hazardousOnly}
-            onChange={(e) => {
-              setHazardousOnly(e.target.checked);
-            }}
-            className="w-4 h-4 text-danger-fg rounded border-border-strong focus:ring-danger"
-          />
-          <span>Hazardous Waste Only</span>
-        </label>
-      </div>
-
-      {/* Table */}
-      {loading && filteredRecords.length === 0 ? (
-        <LoadingState label="Loading scrap register..." />
-      ) : filteredRecords.length === 0 ? (
-        <div className="p-12 text-center border-2 border-dashed border-border rounded-lg text-foreground-muted text-sm">
-          No scrap records found matching the current filters.
-        </div>
-      ) : (
-        <div className="border border-border rounded-lg overflow-x-auto bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-ink-50 text-ink-700 font-semibold border-b border-border text-xs uppercase tracking-wider">
-              <tr>
-                <th className="p-3">Batch / Source</th>
-                <th className="p-3 text-right">Pieces</th>
-                <th className="p-3 text-right">Weight (kg)</th>
-                <th className="p-3">Hazardous Status</th>
-                <th className="p-3">Remarks</th>
-                <th className="p-3">Disposal Status</th>
-                <th className="p-3">Manifest Ref</th>
-                <th className="p-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-100 text-ink-700">
-              {filteredRecords.map((scrap) => (
-                <tr key={scrap.id} className="hover:bg-ink-50">
-                  <td className="p-3">
-                    <div className="font-mono font-bold text-ink-900">
-                      {scrap.batch_no ?? 'Direct Scrap'}
-                    </div>
-                    <div className="text-xs text-foreground-muted">
-                      {new Date(scrap.created_at).toLocaleDateString()}
-                    </div>
-                  </td>
-                  <td className="p-3 text-right font-mono font-bold text-ink-900">
-                    {scrap.qty_pieces}
-                  </td>
-                  <td className="p-3 text-right font-mono text-ink-700">
-                    {scrap.weight_kg !== null && scrap.weight_kg !== undefined
-                      ? scrap.weight_kg.toFixed(3)
-                      : '—'}
-                  </td>
-                  <td className="p-3">
-                    {scrap.hazardous ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-danger-soft text-danger-fg">
-                        <AlertTriangle className="w-3 h-3 text-danger-fg" />
+          <h2
+            id="awaiting-disposal-heading"
+            className="m-0 font-display text-h3 font-semibold text-ink-950"
+          >
+            Stock awaiting disposal
+          </h2>
+          <p className="m-0 text-xs text-foreground-muted">
+            Mercury-hazard stock in quarantine and non-good stock that cannot be dismantled. Mark it
+            as scrap, then dispose of it below with the manifest.
+          </p>
+          {disposableError && (
+            <ErrorState
+              error={disposableError}
+              onRetry={() => {
+                void loadDisposable();
+              }}
+            />
+          )}
+          {disposable.length === 0 ? (
+            <p className="m-0 text-sm text-foreground-muted">No stock is waiting for disposal.</p>
+          ) : (
+            <ul
+              className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2"
+              aria-label="Stock awaiting disposal"
+            >
+              {disposable.map((lot) => (
+                <li
+                  key={lot.lot_id}
+                  data-testid={`disposable-${lot.lot_id}`}
+                  className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface p-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="break-all font-mono font-bold text-ink-900">
+                      {lot.gs_no ?? '-'}
+                    </span>
+                    {lot.hazard ? (
+                      <Badge variant="danger" className="font-bold">
+                        <AlertTriangle size={12} aria-hidden="true" />
                         HAZARDOUS
-                      </span>
+                      </Badge>
                     ) : (
-                      <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-ink-100 text-ink-700">
-                        Standard
-                      </span>
+                      <Badge variant="warning">{lot.condition_class}</Badge>
                     )}
-                  </td>
-                  <td className="p-3 text-xs text-ink-600 max-w-xs truncate">
-                    {scrap.remarks ?? '—'}
-                  </td>
-                  <td className="p-3">
-                    <Badge variant={scrap.disposal_status === 'DISPOSED' ? 'success' : 'warning'}>
-                      {scrap.disposal_status}
-                    </Badge>
-                  </td>
-                  <td className="p-3 font-mono text-xs text-ink-700">
-                    {scrap.manifest_ref ?? '—'}
-                  </td>
-                  <td className="p-3 text-right">
-                    {scrap.disposal_status === 'MARKED' ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="primary"
-                        onClick={() => {
-                          handleOpenDisposeModal(scrap);
-                        }}
-                        className="inline-flex items-center gap-1 text-xs py-1"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        Dispose
-                      </Button>
-                    ) : (
-                      <div className="text-xs text-foreground-muted">
-                        Disposed by {scrap.disposed_by_name ?? 'SPM'}
-                      </div>
-                    )}
-                  </td>
-                </tr>
+                  </div>
+                  <div className="text-sm text-ink-700">{lot.product_name ?? '-'}</div>
+                  <div className="text-xs text-foreground-muted">
+                    {lot.location_code} - {String(lot.qty)} pcs
+                  </div>
+                  <div className="flex flex-wrap items-end gap-2">
+                    <Field id={`mark-qty-${lot.lot_id}`} label="Pieces to scrap" className="w-28">
+                      {(control) => (
+                        <Input
+                          {...control}
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={lot.qty}
+                          value={markQty[lot.lot_id] ?? String(lot.qty)}
+                          onChange={(e) => {
+                            setMarkQty((prev) => ({ ...prev, [lot.lot_id]: e.target.value }));
+                          }}
+                        />
+                      )}
+                    </Field>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      disabled={marking !== null}
+                      onClick={() => {
+                        void handleMark(lot);
+                      }}
+                    >
+                      {marking === lot.lot_id ? 'Marking...' : 'Mark for disposal'}
+                    </Button>
+                  </div>
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            </ul>
+          )}
+        </Card>
+
+        {/* Filters Bar */}
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Filter size={16} aria-hidden="true" className="text-foreground-muted" />
+            <span className="text-xs font-semibold uppercase tracking-wide text-ink-700">
+              Status:
+            </span>
+            {(['ALL', 'MARKED', 'DISPOSED'] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(st);
+                }}
+                aria-pressed={statusFilter === st}
+                // Rule h: 44 px touch target (P3-04 E2E finding).
+                className={`min-h-[44px] rounded-control border-0 px-3 py-1 text-xs font-medium transition-colors ${
+                  statusFilter === st
+                    ? 'bg-brand-600 text-white'
+                    : 'bg-neutral-soft text-ink-700 hover:bg-sunken'
+                }`}
+              >
+                {st === 'ALL' ? 'All Records' : st}
+              </button>
+            ))}
+          </div>
+
+          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-semibold text-ink-700">
+            <input
+              type="checkbox"
+              checked={hazardousOnly}
+              onChange={(e) => {
+                setHazardousOnly(e.target.checked);
+              }}
+              className="h-4 w-4 accent-danger"
+            />
+            <span>Hazardous Waste Only</span>
+          </label>
+        </Card>
+
+        {/* Table */}
+        {loading && filteredRecords.length === 0 ? (
+          <LoadingState label="Loading scrap register..." />
+        ) : filteredRecords.length === 0 ? (
+          <EmptyState title="No scrap records found matching the current filters." />
+        ) : (
+          <div
+            className="overflow-x-auto rounded-card border border-border bg-surface shadow-elev-sm"
+            tabIndex={0}
+            role="region"
+            aria-label="Scrap records"
+          >
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border bg-raised text-xs font-semibold uppercase tracking-wider text-ink-700">
+                <tr>
+                  <th className="p-3">Batch / Source</th>
+                  <th className="p-3 text-right">Pieces</th>
+                  <th className="p-3 text-right">Weight (kg)</th>
+                  <th className="p-3">Hazardous Status</th>
+                  <th className="p-3">Remarks</th>
+                  <th className="p-3">Disposal Status</th>
+                  <th className="p-3">Manifest Ref</th>
+                  <th className="p-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border text-ink-700">
+                {filteredRecords.map((scrap) => (
+                  <tr key={scrap.id} className="hover:bg-raised">
+                    <td className="p-3">
+                      <div className="font-mono font-bold text-ink-900">
+                        {scrap.batch_no ?? 'Direct Scrap'}
+                      </div>
+                      <div className="text-xs text-foreground-muted">
+                        {new Date(scrap.created_at).toLocaleDateString()}
+                      </div>
+                    </td>
+                    <td className="p-3 text-right font-mono font-bold tabular-nums text-ink-900">
+                      {scrap.qty_pieces}
+                    </td>
+                    <td className="p-3 text-right font-mono tabular-nums text-ink-700">
+                      {scrap.weight_kg !== null && scrap.weight_kg !== undefined
+                        ? scrap.weight_kg.toFixed(3)
+                        : '—'}
+                    </td>
+                    <td className="p-3">
+                      {scrap.hazardous ? (
+                        <Badge variant="danger" className="font-bold">
+                          <AlertTriangle size={12} aria-hidden="true" />
+                          HAZARDOUS
+                        </Badge>
+                      ) : (
+                        <Badge variant="neutral">Standard</Badge>
+                      )}
+                    </td>
+                    <td className="max-w-xs truncate p-3 text-xs text-foreground-muted">
+                      {scrap.remarks ?? '—'}
+                    </td>
+                    <td className="p-3">
+                      <Badge variant={scrap.disposal_status === 'DISPOSED' ? 'success' : 'warning'}>
+                        {scrap.disposal_status}
+                      </Badge>
+                    </td>
+                    <td className="p-3 font-mono text-xs text-ink-700">
+                      {scrap.manifest_ref ?? '—'}
+                    </td>
+                    <td className="p-3 text-right">
+                      {scrap.disposal_status === 'MARKED' ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="primary"
+                          onClick={() => {
+                            handleOpenDisposeModal(scrap);
+                          }}
+                          leftIcon={<Trash2 size={14} aria-hidden="true" />}
+                        >
+                          Dispose
+                        </Button>
+                      ) : (
+                        <div className="text-xs text-foreground-muted">
+                          Disposed by {scrap.disposed_by_name ?? 'SPM'}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       {/* Disposal Modal */}
       <Modal
@@ -456,28 +490,29 @@ export function ScrapRegisterPage() {
         title="Authorize Scrap Disposal"
       >
         {selectedScrap && (
-          <div className="space-y-4">
+          <div className="flex flex-col gap-4">
             {disposeError && (
-              <div className="p-3 rounded-lg bg-danger-soft border border-danger-border text-danger-fg text-xs">
-                {disposeError}
-              </div>
+              <Callout tone="danger" role="alert" className="text-xs">
+                {disposeError.message}
+                {disposeError.requestId ? ` (Request ID: ${disposeError.requestId})` : ''}
+              </Callout>
             )}
 
-            <div className="p-3 bg-ink-50 rounded-lg border border-border text-xs space-y-1.5">
-              <div className="flex justify-between">
+            <div className="flex flex-col gap-1.5 rounded-control border border-border bg-raised p-3 text-xs">
+              <div className="flex justify-between gap-2">
                 <span className="text-foreground-muted">Source Batch:</span>
                 <span className="font-mono font-bold text-ink-800">
                   {selectedScrap.batch_no ?? 'Direct Scrap'}
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-foreground-muted">Pieces / Weight:</span>
-                <span className="font-mono font-bold text-ink-800">
+                <span className="font-mono font-bold tabular-nums text-ink-800">
                   {String(selectedScrap.qty_pieces)} pcs{' '}
                   {selectedScrap.weight_kg ? `(${selectedScrap.weight_kg.toFixed(3)} kg)` : ''}
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span className="text-foreground-muted">Waste Class:</span>
                 <span
                   className={`font-bold ${
@@ -490,42 +525,35 @@ export function ScrapRegisterPage() {
             </div>
 
             {selectedScrap.hazardous && (
-              <div className="p-3 rounded-lg bg-warning-soft border border-warning-border text-xs text-warning-fg space-y-1">
-                <div className="flex items-center gap-1.5 font-bold">
-                  <AlertTriangle className="w-4 h-4 text-warning-fg" />
-                  Compliance Requirement
-                </div>
-                <p>
-                  Disposing hazardous waste requires a verified manifest reference number from the
-                  licensed recycler / waste management provider.
-                </p>
-              </div>
+              <Callout tone="warning" title="Compliance Requirement" className="text-xs">
+                Disposing hazardous waste requires a verified manifest reference number from the
+                licensed recycler / waste management provider.
+              </Callout>
             )}
 
-            <div>
-              <label
-                htmlFor="scrap-manifest-ref"
-                className="block text-xs font-semibold text-ink-700 mb-1"
-              >
-                Manifest Reference Number {selectedScrap.hazardous ? '*' : '(Optional)'}
-              </label>
-              <Input
-                id="scrap-manifest-ref"
-                value={manifestRef}
-                onChange={(e) => {
-                  setManifestRef(e.target.value);
-                }}
-                placeholder="e.g. HAZ-MAN-2026-9042"
-                required={selectedScrap.hazardous}
-              />
-              <p className="text-[11px] text-foreground-muted mt-1">
-                {selectedScrap.hazardous
+            <Field
+              id="scrap-manifest-ref"
+              label={`Manifest Reference Number ${selectedScrap.hazardous ? '*' : '(Optional)'}`}
+              hint={
+                selectedScrap.hazardous
                   ? 'Mandatory for hazardous scrap compliance.'
-                  : 'Optional external tracking reference.'}
-              </p>
-            </div>
+                  : 'Optional external tracking reference.'
+              }
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  value={manifestRef}
+                  onChange={(e) => {
+                    setManifestRef(e.target.value);
+                  }}
+                  placeholder="e.g. HAZ-MAN-2026-9042"
+                  required={selectedScrap.hazardous}
+                />
+              )}
+            </Field>
 
-            <div className="flex justify-end gap-3 pt-2">
+            <div className="flex flex-wrap justify-end gap-3 pt-2">
               <Button
                 type="button"
                 variant="outline"
@@ -543,24 +571,20 @@ export function ScrapRegisterPage() {
                   void handleDisposeSubmit();
                 }}
                 disabled={disposing || (selectedScrap.hazardous && !manifestRef.trim())}
-                className="flex items-center gap-2"
+                leftIcon={
+                  disposing ? (
+                    <RefreshCw size={16} aria-hidden="true" className="animate-spin" />
+                  ) : (
+                    <Trash2 size={16} aria-hidden="true" />
+                  )
+                }
               >
-                {disposing ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    Disposing...
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="w-4 h-4" />
-                    Confirm Disposal
-                  </>
-                )}
+                {disposing ? 'Disposing...' : 'Confirm Disposal'}
               </Button>
             </div>
           </div>
         )}
       </Modal>
-    </div>
+    </RegisterLayout>
   );
 }

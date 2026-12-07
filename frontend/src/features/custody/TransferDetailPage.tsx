@@ -1,7 +1,30 @@
 import { useCallback, useState } from 'react';
-import { AlertTriangle, ArrowLeft, CheckCircle2, Printer, ShieldCheck, Undo2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  CheckCircle2,
+  Printer,
+  ShieldCheck,
+  Undo2,
+} from 'lucide-react';
 
-import { Badge, Button, ErrorState, LoadingState, Modal, Select, Textarea } from '@/components/ui';
+import { PageHeader, RecordHubLayout } from '@/components/erp';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  CardHeader,
+  CardSection,
+  ErrorState,
+  Field,
+  KeyValueGrid,
+  LoadingState,
+  Modal,
+  Select,
+  Textarea,
+  type KeyValueItem,
+} from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 import { formatDateTime } from '@/features/goods-slips/format';
@@ -39,27 +62,19 @@ export function TransferDetailPage({
     [transferId],
   );
   const { data, error, loading, reload, setData } = useApiQuery<Loaded>(fetcher);
-  const back = (
-    <Button type="button" variant="ghost" onClick={onBack} className="no-print">
-      <ArrowLeft size={16} aria-hidden="true" /> Transfers
-    </Button>
-  );
+  const back = { label: 'Transfers', onClick: onBack };
   if (error) {
     return (
-      <div className="page page--narrow">
-        {back}
-        <h1 className="page__title">Custody transfer</h1>
+      <RecordHubLayout header={<PageHeader back={back} title="Custody transfer" />}>
         <ErrorState error={error} onRetry={reload} />
-      </div>
+      </RecordHubLayout>
     );
   }
   if (loading || !data) {
     return (
-      <div className="page page--narrow">
-        {back}
-        <h1 className="page__title">Custody transfer</h1>
+      <RecordHubLayout header={<PageHeader back={back} title="Custody transfer" />}>
         <LoadingState />
-      </div>
+      </RecordHubLayout>
     );
   }
   const t = data.transfer;
@@ -69,43 +84,18 @@ export function TransferDetailPage({
   const sum = (key: 'qty_counted' | 'qty_accepted' | 'qty_returned') =>
     t.lines.reduce((a, l) => a + (l[key] ?? 0), 0);
 
-  return (
-    <div className="page page--narrow">
-      {back}
-      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-        <h1 className="page__title" style={{ margin: 0 }}>
-          {t.transfer_no}
-        </h1>
-        <TransferStatusBadge status={t.status} inTransit={t.stock_moved} />
-        {t.with_packaging ? <Badge variant="info">With packaging</Badge> : null}
-      </div>
-      <p className="page__subtitle" style={{ marginTop: '0.25rem' }}>
-        {t.from_location_name} → {t.to_location_name}
-        {t.mode_label ? ` · ${t.mode_label}` : ''}
-      </p>
-
-      {t.status === 'INITIATED' && t.stock_moved ? (
-        <div className="banner" role="status" style={{ marginBottom: '1rem' }}>
-          In transit — neither {t.from_location_name} nor {t.to_location_name} holds these goods
-          until the count is accepted.
-        </div>
-      ) : null}
-      {t.status === 'DISCREPANCY' ? (
-        <div className="banner" role="alert" style={{ marginBottom: '1rem' }}>
-          <AlertTriangle size={18} aria-hidden="true" /> Discrepancy reported — the transfer is
-          frozen in transit until both parties reconcile it. {t.discrepancy_notes ?? ''}
-        </div>
-      ) : null}
-
-      <dl className="kv card" style={{ padding: '1rem', marginBottom: '1rem' }}>
-        {t.gs_no ? (
-          <div>
-            <dt>Goods slip</dt>
-            <dd>
-              {onOpenGs && t.gs_id ? (
+  const details: KeyValueItem[] = [
+    ...(t.gs_no
+      ? [
+          {
+            label: 'Goods slip',
+            mono: true,
+            value:
+              onOpenGs && t.gs_id ? (
                 <Button
                   type="button"
                   variant="ghost"
+                  className="-ml-3 font-mono"
                   onClick={() => {
                     onOpenGs(t.gs_id ?? '');
                   }}
@@ -114,66 +104,141 @@ export function TransferDetailPage({
                 </Button>
               ) : (
                 t.gs_no
-              )}
-            </dd>
-          </div>
-        ) : null}
-        <div>
-          <dt>Initiated</dt>
-          <dd>
-            {t.initiated_by_name} · {formatDateTime(t.initiated_at)}
-          </dd>
-        </div>
-        {t.accepted_by_name ? (
-          <div>
-            <dt>Counted by</dt>
-            <dd>
-              {t.accepted_by_name} · {formatDateTime(t.accepted_at)}
-              {t.acceptance_label ? ` · ${t.acceptance_label}` : ''}
-            </dd>
-          </div>
-        ) : null}
-        <div>
-          <dt>Quantity sent</dt>
-          <dd>
-            {t.total_qty === null
-              ? 'Hidden until your count is submitted'
-              : `${String(t.total_qty)} pcs`}
-          </dd>
-        </div>
-        {t.status !== 'INITIATED' && t.status !== 'CANCELLED' ? (
-          <div>
-            <dt>Counted / accepted / returned</dt>
-            <dd>
-              {String(sum('qty_counted'))} / {String(sum('qty_accepted'))} /{' '}
-              {String(sum('qty_returned'))}
-            </dd>
-          </div>
-        ) : null}
-        {t.cancel_reason ? (
-          <div>
-            <dt>Cancelled</dt>
-            <dd>{t.cancel_reason}</dd>
-          </div>
-        ) : null}
-        {t.supersedes_transfer_id ? (
-          <div>
-            <dt>Corrected resend of</dt>
-            <dd>
+              ),
+          },
+        ]
+      : []),
+    {
+      label: 'Initiated',
+      value: (
+        <>
+          {t.initiated_by_name} · {formatDateTime(t.initiated_at)}
+        </>
+      ),
+    },
+    ...(t.accepted_by_name
+      ? [
+          {
+            label: 'Counted by',
+            value: (
+              <>
+                {t.accepted_by_name} · {formatDateTime(t.accepted_at)}
+                {t.acceptance_label ? ` · ${t.acceptance_label}` : ''}
+              </>
+            ),
+          },
+        ]
+      : []),
+    {
+      label: 'Quantity sent',
+      value:
+        t.total_qty === null
+          ? 'Hidden until your count is submitted'
+          : `${String(t.total_qty)} pcs`,
+    },
+    ...(t.status !== 'INITIATED' && t.status !== 'CANCELLED'
+      ? [
+          {
+            label: 'Counted / accepted / returned',
+            value: (
+              <span className="tabular-nums">
+                {String(sum('qty_counted'))} / {String(sum('qty_accepted'))} /{' '}
+                {String(sum('qty_returned'))}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(t.cancel_reason ? [{ label: 'Cancelled', value: t.cancel_reason }] : []),
+    ...(t.supersedes_transfer_id
+      ? [
+          {
+            label: 'Corrected resend of',
+            value: (
               <Button
                 type="button"
                 variant="ghost"
+                className="-ml-3"
                 onClick={() => {
                   onOpenTransfer(t.supersedes_transfer_id ?? '');
                 }}
               >
                 Original transfer
               </Button>
-            </dd>
-          </div>
-        ) : null}
-      </dl>
+            ),
+          },
+        ]
+      : []),
+  ];
 
+  return (
+    <RecordHubLayout
+      header={
+        <PageHeader
+          sticky
+          back={back}
+          icon={<ArrowLeftRight size={20} />}
+          title={<span className="break-all font-mono">{t.transfer_no}</span>}
+          meta={
+            <>
+              <TransferStatusBadge status={t.status} inTransit={t.stock_moved} />
+              {t.with_packaging ? <Badge variant="info">With packaging</Badge> : null}
+              <span className="min-w-0 break-words text-ink-800">
+                {t.from_location_name} → {t.to_location_name}
+                {t.mode_label ? ` · ${t.mode_label}` : ''}
+              </span>
+            </>
+          }
+        />
+      }
+      notice={
+        <>
+          {t.status === 'INITIATED' && t.stock_moved ? (
+            <Callout tone="info" role="status">
+              In transit — neither {t.from_location_name} nor {t.to_location_name} holds these goods
+              until the count is accepted.
+            </Callout>
+          ) : null}
+          {t.status === 'DISCREPANCY' ? (
+            <Callout
+              tone="danger"
+              role="alert"
+              icon={<AlertTriangle size={18} aria-hidden="true" />}
+            >
+              Discrepancy reported — the transfer is frozen in transit until both parties reconcile
+              it. {t.discrepancy_notes ?? ''}
+            </Callout>
+          ) : null}
+        </>
+      }
+      rail={
+        <>
+          <Card aria-label="Transfer details">
+            <CardHeader title="Details" level={2} />
+            <CardSection>
+              <KeyValueGrid items={details} cols={1} />
+            </CardSection>
+          </Card>
+          {t.permissions.can_print || t.permissions.can_cancel ? (
+            <div className="no-print flex flex-wrap gap-2">
+              {t.permissions.can_print ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  leftIcon={<Printer size={16} aria-hidden="true" />}
+                  onClick={() => {
+                    onOpenNote(t.id);
+                  }}
+                >
+                  Transfer Note
+                </Button>
+              ) : null}
+              {t.permissions.can_cancel ? <CancelButton transfer={t} onDone={update} /> : null}
+            </div>
+          ) : null}
+        </>
+      }
+    >
       {t.permissions.can_accept ? (
         <ReceivePanel transfer={t} lookups={data.lookups} onDone={update} />
       ) : (
@@ -188,25 +253,7 @@ export function TransferDetailPage({
           onOpenTransfer={onOpenTransfer}
         />
       ) : null}
-
-      <div
-        style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '1rem' }}
-        className="no-print"
-      >
-        {t.permissions.can_print ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              onOpenNote(t.id);
-            }}
-          >
-            <Printer size={16} aria-hidden="true" /> Transfer Note
-          </Button>
-        ) : null}
-        {t.permissions.can_cancel ? <CancelButton transfer={t} onDone={update} /> : null}
-      </div>
-    </div>
+    </RecordHubLayout>
   );
 }
 
@@ -219,7 +266,7 @@ function LinesTable({ transfer }: { transfer: TransferDetail }) {
             <strong>{lineTitle(l)}</strong>
             {l.condition_label ? <Badge variant="info">{l.condition_label}</Badge> : null}
           </div>
-          <p style={{ margin: '0.25rem 0 0', fontSize: '0.875rem' }}>
+          <p className="m-0 mt-1 text-sm tabular-nums text-ink-800">
             Sent {l.qty_sent === null ? '—' : String(l.qty_sent)}
             {l.qty_counted !== null ? ` · counted ${String(l.qty_counted)}` : ''}
             {l.qty_accepted ? ` · accepted ${String(l.qty_accepted)}` : ''}
@@ -282,9 +329,9 @@ function ReceivePanel({
 
   return (
     <section aria-label="Count and accept">
-      <h2 style={{ fontSize: '1rem', margin: '0 0 0.5rem' }}>Physical count</h2>
+      <h2 className="m-0 mb-2 text-body font-semibold text-ink-950">Physical count</h2>
       {blind ? (
-        <p className="page__subtitle">
+        <p className="m-0 mb-3 text-sm text-foreground-muted">
           Blind count: enter what you counted; the sent quantity is shown afterwards.
         </p>
       ) : null}
@@ -309,31 +356,41 @@ function ReceivePanel({
           </li>
         ))}
       </ul>
-      <label className="form-label" htmlFor="receive-notes">
-        Discrepancy details {mismatched.size > 0 ? '(required)' : '(only if the count differs)'}
-      </label>
-      <Textarea
+      <Field
         id="receive-notes"
-        rows={2}
-        value={notes}
-        onChange={(e) => {
-          setNotes(e.target.value);
-        }}
-      />
-      {failure ? <ErrorState error={failure} title="Count not recorded" /> : null}
-      <div className="sticky-submit" style={{ display: 'grid', gap: '0.5rem' }}>
+        label={
+          <>
+            Discrepancy details {mismatched.size > 0 ? '(required)' : '(only if the count differs)'}
+          </>
+        }
+        className="mb-3"
+      >
+        {(control) => (
+          <Textarea
+            {...control}
+            rows={2}
+            value={notes}
+            onChange={(e) => {
+              setNotes(e.target.value);
+            }}
+          />
+        )}
+      </Field>
+      {failure ? <ErrorState error={failure} title="Count not recorded" className="mb-3" /> : null}
+      <div className="sticky-submit grid gap-2">
         {accepted ? (
           <Button
             type="button"
             variant="primary"
             size="lg"
             isLoading={busy === accepted.code}
+            leftIcon={<CheckCircle2 size={18} aria-hidden="true" />}
             disabled={busy !== null || (!blind && mismatched.size > 0)}
             onClick={() => {
               void submit(accepted.code);
             }}
           >
-            <CheckCircle2 size={18} aria-hidden="true" /> {accepted.label}
+            {accepted.label}
           </Button>
         ) : null}
         {discrepancy ? (
@@ -342,12 +399,13 @@ function ReceivePanel({
             variant="danger"
             size="lg"
             isLoading={busy === discrepancy.code}
+            leftIcon={<AlertTriangle size={18} aria-hidden="true" />}
             disabled={busy !== null || !notes.trim() || (!blind && mismatched.size === 0)}
             onClick={() => {
               void submit(discrepancy.code);
             }}
           >
-            <AlertTriangle size={18} aria-hidden="true" /> {discrepancy.label}
+            {discrepancy.label}
           </Button>
         ) : null}
       </div>
@@ -406,8 +464,8 @@ function ReconcilePanel({
   });
 
   return (
-    <section aria-label="Reconciliation" style={{ marginTop: '1rem' }}>
-      <h2 style={{ fontSize: '1rem', margin: '0 0 0.5rem' }}>Reconciliation</h2>
+    <section aria-label="Reconciliation">
+      <h2 className="m-0 mb-2 text-body font-semibold text-ink-950">Reconciliation</h2>
       {transfer.reconciliations.length > 0 ? (
         <ul className="custody-lines">
           {transfer.reconciliations.map((r) => (
@@ -432,14 +490,8 @@ function ReconcilePanel({
                 </Badge>
                 {r.is_rm_override ? <Badge variant="danger">RM override</Badge> : null}
               </div>
-              <p style={{ margin: '0.25rem 0 0', fontSize: '0.875rem' }}>{r.notes}</p>
-              <p
-                style={{
-                  margin: '0.25rem 0 0',
-                  fontSize: '0.8125rem',
-                  color: 'var(--color-muted)',
-                }}
-              >
+              <p className="m-0 mt-1 text-sm text-ink-800">{r.notes}</p>
+              <p className="m-0 mt-1 text-sm text-foreground-muted">
                 Sender: {r.initiator_signed_by_name ?? 'not signed'} · Receiver:{' '}
                 {r.receiver_signed_by_name ?? 'not signed'}
                 {r.rm_approved_by_name
@@ -463,118 +515,119 @@ function ReconcilePanel({
       ) : null}
 
       {canAct ? (
-        <div className="card" style={{ padding: '1rem', display: 'grid', gap: '0.75rem' }}>
-          <div>
-            <label className="form-label" htmlFor="recon-resolution">
-              Resolution
-            </label>
-            <Select
+        <Card aria-label="Resolve the discrepancy">
+          <div className="grid gap-3 p-4 sm:p-5">
+            <Field
               id="recon-resolution"
-              value={resolution}
-              options={lookups.resolution_options.map((o) => ({ value: o.code, label: o.label }))}
-              onChange={(e) => {
-                setResolution(e.target.value);
-              }}
-            />
-            {lookups.resolution_options.find((o) => o.code === resolution)?.description ? (
-              <p className="page__subtitle" style={{ margin: '0.25rem 0 0' }}>
-                {lookups.resolution_options.find((o) => o.code === resolution)?.description}
-              </p>
+              label="Resolution"
+              hint={lookups.resolution_options.find((o) => o.code === resolution)?.description}
+            >
+              {(control) => (
+                <Select
+                  {...control}
+                  value={resolution}
+                  options={lookups.resolution_options.map((o) => ({
+                    value: o.code,
+                    label: o.label,
+                  }))}
+                  onChange={(e) => {
+                    setResolution(e.target.value);
+                  }}
+                />
+              )}
+            </Field>
+            {needsDisposition ? (
+              <Field id="recon-disposition" label="Pieces not counted">
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={disposition}
+                    options={lookups.disposition_options.map((o) => ({
+                      value: o.code,
+                      label: o.label,
+                    }))}
+                    onChange={(e) => {
+                      setDisposition(e.target.value);
+                    }}
+                  />
+                )}
+              </Field>
             ) : null}
-          </div>
-          {needsDisposition ? (
-            <div>
-              <label className="form-label" htmlFor="recon-disposition">
-                Pieces not counted
-              </label>
-              <Select
-                id="recon-disposition"
-                value={disposition}
-                options={lookups.disposition_options.map((o) => ({
-                  value: o.code,
-                  label: o.label,
-                }))}
-                onChange={(e) => {
-                  setDisposition(e.target.value);
-                }}
-              />
+            <Field id="recon-notes" label="Notes">
+              {(control) => (
+                <Textarea
+                  {...control}
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => {
+                    setNotes(e.target.value);
+                  }}
+                />
+              )}
+            </Field>
+            {failure ? <ErrorState error={failure} title="Reconciliation not recorded" /> : null}
+            <div className="grid gap-2">
+              {perms.reconcile_side ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  isLoading={busy}
+                  leftIcon={<ShieldCheck size={18} aria-hidden="true" />}
+                  disabled={!resolution || !notes.trim() || (needsDisposition && !disposition)}
+                  onClick={() => {
+                    void run(() => custodyApi.reconcile(transfer.id, body(false), idemKey));
+                  }}
+                >
+                  Sign as {perms.reconcile_side === 'INITIATOR' ? 'sender' : 'receiver'}
+                </Button>
+              ) : null}
+              {perms.can_override ? (
+                <Button
+                  type="button"
+                  variant="danger"
+                  isLoading={busy}
+                  disabled={!resolution || !notes.trim() || (needsDisposition && !disposition)}
+                  onClick={() => {
+                    void run(() => custodyApi.reconcile(transfer.id, body(true), idemKey));
+                  }}
+                >
+                  RM override (audited)
+                </Button>
+              ) : null}
             </div>
-          ) : null}
-          <div>
-            <label className="form-label" htmlFor="recon-notes">
-              Notes
-            </label>
-            <Textarea
-              id="recon-notes"
-              rows={2}
-              value={notes}
-              onChange={(e) => {
-                setNotes(e.target.value);
-              }}
-            />
           </div>
-          {failure ? <ErrorState error={failure} title="Reconciliation not recorded" /> : null}
-          <div style={{ display: 'grid', gap: '0.5rem' }}>
-            {perms.reconcile_side ? (
-              <Button
-                type="button"
-                variant="primary"
-                size="lg"
-                isLoading={busy}
-                disabled={!resolution || !notes.trim() || (needsDisposition && !disposition)}
-                onClick={() => {
-                  void run(() => custodyApi.reconcile(transfer.id, body(false), idemKey));
-                }}
-              >
-                <ShieldCheck size={18} aria-hidden="true" /> Sign as{' '}
-                {perms.reconcile_side === 'INITIATOR' ? 'sender' : 'receiver'}
-              </Button>
-            ) : null}
-            {perms.can_override ? (
-              <Button
-                type="button"
-                variant="danger"
-                isLoading={busy}
-                disabled={!resolution || !notes.trim() || (needsDisposition && !disposition)}
-                onClick={() => {
-                  void run(() => custodyApi.reconcile(transfer.id, body(true), idemKey));
-                }}
-              >
-                RM override (audited)
-              </Button>
-            ) : null}
-          </div>
-        </div>
+        </Card>
       ) : null}
 
       {perms.can_approve_adjustment ? (
-        <div
-          className="card"
-          style={{ padding: '1rem', display: 'grid', gap: '0.75rem', marginTop: '0.75rem' }}
-        >
-          <label className="form-label" htmlFor="recon-approve">
-            Approve the stock adjustment — reason
-          </label>
-          <Textarea
-            id="recon-approve"
-            rows={2}
-            value={reason}
-            onChange={(e) => {
-              setReason(e.target.value);
-            }}
-          />
-          <Button
-            type="button"
-            variant="primary"
-            isLoading={busy}
-            disabled={!reason.trim()}
-            onClick={() => {
-              void run(() => custodyApi.approve(transfer.id, reason.trim(), idemKey));
-            }}
-          >
-            Approve adjustment
-          </Button>
-        </div>
+        <Card aria-label="Approve adjustment" className="mt-3">
+          <div className="grid gap-3 p-4 sm:p-5">
+            <Field id="recon-approve" label="Approve the stock adjustment — reason">
+              {(control) => (
+                <Textarea
+                  {...control}
+                  rows={2}
+                  value={reason}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                  }}
+                />
+              )}
+            </Field>
+            <Button
+              type="button"
+              variant="primary"
+              isLoading={busy}
+              disabled={!reason.trim()}
+              onClick={() => {
+                void run(() => custodyApi.approve(transfer.id, reason.trim(), idemKey));
+              }}
+            >
+              Approve adjustment
+            </Button>
+          </div>
+        </Card>
       ) : null}
     </section>
   );
@@ -611,11 +664,12 @@ function CancelButton({
       <Button
         type="button"
         variant="outline"
+        leftIcon={<Undo2 size={16} aria-hidden="true" />}
         onClick={() => {
           setOpen(true);
         }}
       >
-        <Undo2 size={16} aria-hidden="true" /> Cancel transfer
+        Cancel transfer
       </Button>
       <Modal
         isOpen={open}
@@ -637,18 +691,21 @@ function CancelButton({
           </Button>
         }
       >
-        <label className="form-label" htmlFor="cancel-reason">
-          Reason
-        </label>
-        <Textarea
-          id="cancel-reason"
-          rows={3}
-          value={reason}
-          onChange={(e) => {
-            setReason(e.target.value);
-          }}
-        />
-        {failure ? <ErrorState error={failure} title="Not cancelled" /> : null}
+        <div className="grid gap-3">
+          <Field id="cancel-reason" label="Reason">
+            {(control) => (
+              <Textarea
+                {...control}
+                rows={3}
+                value={reason}
+                onChange={(e) => {
+                  setReason(e.target.value);
+                }}
+              />
+            )}
+          </Field>
+          {failure ? <ErrorState error={failure} title="Not cancelled" /> : null}
+        </div>
       </Modal>
     </>
   );

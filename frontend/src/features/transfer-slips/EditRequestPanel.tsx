@@ -6,7 +6,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 
-import { Badge, Button, Modal } from '@/components/ui';
+import { Badge, Button, Callout, Card, Field, Modal, Textarea } from '@/components/ui';
 import { newIdempotencyKey } from '@/lib/api/client';
 import { formatDateTime } from '@/features/goods-slips/format';
 
@@ -52,19 +52,24 @@ export const EditRequestPanel: React.FC<Props> = ({ gsId, canResolve, version, o
 
   if (error) {
     return (
-      <div className="banner banner--warning" role="alert">
-        {error}{' '}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setReload((k) => k + 1);
-          }}
-        >
-          Retry
-        </Button>
-      </div>
+      <Callout
+        tone="warning"
+        role="alert"
+        actions={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setReload((k) => k + 1);
+            }}
+          >
+            Retry
+          </Button>
+        }
+      >
+        {error}
+      </Callout>
     );
   }
   if (!data || (!data.open_edit_request && data.slips.length === 0)) return null;
@@ -92,18 +97,22 @@ export const EditRequestPanel: React.FC<Props> = ({ gsId, canResolve, version, o
   };
 
   return (
-    <section className="card" aria-labelledby="gs-transfer-slips" data-testid="edit-request-panel">
-      <h2 id="gs-transfer-slips" className="card__title">
+    <Card
+      aria-labelledby="gs-transfer-slips"
+      data-testid="edit-request-panel"
+      className="flex flex-col gap-3 p-4 sm:p-5"
+    >
+      <h2 id="gs-transfer-slips" className="m-0 font-display text-h3 font-semibold text-ink-950">
         Transfer slips &amp; edit request
       </h2>
       {req ? (
-        <div className="banner banner--warning" role="status" data-testid="open-edit-request">
+        <Callout tone="warning" role="status" data-testid="open-edit-request">
           <strong>Edit requested</strong> by {req.requested_by_name ?? '—'} on{' '}
           {formatDateTime(req.requested_at)}: {req.reason}
-        </div>
+        </Callout>
       ) : null}
       {req && canResolve ? (
-        <div className="form-actions" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+        <div className="flex flex-wrap gap-2">
           <Button
             type="button"
             variant="primary"
@@ -128,17 +137,14 @@ export const EditRequestPanel: React.FC<Props> = ({ gsId, canResolve, version, o
         </div>
       ) : null}
       {actionError && !rejecting ? (
-        <p role="alert" className="form-control__error">
+        <p role="alert" className="m-0 text-sm text-danger-fg">
           {actionError}
         </p>
       ) : null}
       {data.slips.length ? (
-        <ul className="stack" style={{ listStyle: 'none', padding: 0, margin: '0.75rem 0 0' }}>
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {data.slips.map((s) => (
-            <li
-              key={s.id}
-              style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}
-            >
+            <li key={s.id} className="flex flex-wrap items-center gap-2">
               {onOpenSlip ? (
                 <Button
                   type="button"
@@ -148,10 +154,10 @@ export const EditRequestPanel: React.FC<Props> = ({ gsId, canResolve, version, o
                     onOpenSlip(s.id);
                   }}
                 >
-                  <span className="mono">{s.slip_no}</span>
+                  <span className="font-mono">{s.slip_no}</span>
                 </Button>
               ) : (
-                <span className="mono">{s.slip_no}</span>
+                <span className="font-mono text-sm text-ink-900">{s.slip_no}</span>
               )}
               <SlipStatusBadge status={s.status} />
               <Badge variant="neutral">{s.store.name}</Badge>
@@ -191,26 +197,30 @@ export const EditRequestPanel: React.FC<Props> = ({ gsId, canResolve, version, o
           </>
         }
       >
-        <label htmlFor="reject-note" className="form-control__label">
-          Why is no change needed? (sent to the Replacement Manager)
-        </label>
-        <textarea
-          id="reject-note"
-          className="input"
-          rows={3}
-          value={note}
-          maxLength={2000}
-          onChange={(e) => {
-            setNote(e.target.value);
-          }}
-          style={{ width: '100%' }}
-        />
-        {actionError ? (
-          <p role="alert" className="form-control__error">
-            {actionError}
-          </p>
-        ) : null}
+        <div className="grid gap-3">
+          <Field
+            id="reject-note"
+            label="Why is no change needed? (sent to the Replacement Manager)"
+          >
+            {(control) => (
+              <Textarea
+                {...control}
+                rows={3}
+                value={note}
+                maxLength={2000}
+                onChange={(e) => {
+                  setNote(e.target.value);
+                }}
+              />
+            )}
+          </Field>
+          {actionError ? (
+            <p role="alert" className="m-0 text-sm text-danger-fg">
+              {actionError}
+            </p>
+          ) : null}
+        </div>
       </Modal>
-    </section>
+    </Card>
   );
 };

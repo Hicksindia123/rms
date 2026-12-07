@@ -258,7 +258,7 @@ function ReportViewer({
         }}
       />
       <header className="report-viewer__head">
-        <div style={{ minWidth: 0 }}>
+        <div className="min-w-0">
           <p className="report-viewer__group">
             {definition.group_title} · {definition.code}
           </p>

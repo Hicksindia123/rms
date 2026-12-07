@@ -1,21 +1,26 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeft,
   Barcode,
   CheckCircle,
   Cpu,
   Layers,
   Minus,
+  PackageOpen,
   Plus,
   RefreshCw,
   Trash2,
   Wrench,
 } from 'lucide-react';
+
+import { PageHeader, WorkspaceLayout } from '@/components/erp';
 import {
   Badge,
   Button,
+  Callout,
+  Card,
   ErrorState,
+  Field,
   Input,
   LoadingState,
   Modal,
@@ -365,64 +370,95 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
   }
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto p-4 sm:p-6">
-      {/* Top Header */}
-      <div className="flex items-center justify-between border-b border-border pb-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-600 hover:text-ink-900 transition-colors min-h-[44px]"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Queue
-        </button>
-        <div className="flex items-center gap-2">
-          <Badge variant={batch.status === 'COMPLETED' ? 'success' : 'warning'}>
-            {batch.status}
-          </Badge>
-          <span className="font-mono font-bold text-sm text-ink-800">{batch.batch_no}</span>
-        </div>
-      </div>
-
-      {error && (
-        <ErrorState
-          error={{ message: error }}
-          onRetry={() => {
-            void loadData();
-          }}
+    <WorkspaceLayout
+      header={
+        <PageHeader
+          back={{ label: 'Back to Queue', onClick: onBack }}
+          icon={<PackageOpen size={20} />}
+          title={<span className="break-all font-mono">{batch.batch_no}</span>}
+          meta={
+            <Badge variant={batch.status === 'COMPLETED' ? 'success' : 'warning'}>
+              {batch.status}
+            </Badge>
+          }
         />
-      )}
-
+      }
+      notice={
+        error ? (
+          <ErrorState
+            error={{ message: error }}
+            onRetry={() => {
+              void loadData();
+            }}
+          />
+        ) : undefined
+      }
+      actionBar={
+        /* Kit sticky bar (DEC-79): sits above the phone bottom navigation (--bottom-bar-h). */
+        <StickyActionBar
+          label="Recovery actions"
+          summary={
+            <div>
+              <div className="text-xs text-foreground-muted">Dismantling:</div>
+              <div className="text-sm font-bold text-ink-900">
+                {unitsDismantled} Unit(s) &rarr;{' '}
+                {Object.values(partQuantities).reduce((a, b) => a + b, 0)} Recovered Parts
+              </div>
+            </div>
+          }
+        >
+          <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => {
+              const err = validateBeforeConfirm();
+              if (err) {
+                setError(err);
+                return;
+              }
+              setShowConfirmModal(true);
+            }}
+            disabled={submitting}
+            leftIcon={<CheckCircle size={16} aria-hidden="true" />}
+          >
+            Review & Confirm
+          </Button>
+        </StickyActionBar>
+      }
+    >
       {/* Reconciliation Card (DEC-19) */}
-      <div className="p-4 bg-white border border-border rounded-xl shadow-sm space-y-4">
+      <Card className="flex flex-col gap-4 p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-ink-900 flex items-center gap-2">
-              <Layers className="w-5 h-5 text-brand-600" />
+            <h2 className="m-0 flex items-center gap-2 font-display text-h3 font-semibold text-ink-950">
+              <Layers size={20} aria-hidden="true" className="text-module" />
               Units Dismantling Progress
             </h2>
-            <p className="text-xs text-foreground-muted mt-0.5">
+            <p className="m-0 mt-0.5 text-xs text-foreground-muted">
               Storage:{' '}
               <span className="font-semibold text-ink-700">{batch.storage_method_code}</span> |
               Technician:{' '}
               <span className="font-semibold text-ink-700">{batch.technician_name}</span>
             </p>
           </div>
-          <div className="text-right">
+          <div className="sm:text-right">
             <span className="text-xs text-foreground-muted">Total Progress:</span>
-            <div className="font-mono font-extrabold text-brand-600 text-lg">
+            <div className="font-mono text-lg font-extrabold tabular-nums text-brand-700">
               {batch.total_dismantled_qty} / {batch.total_input_qty} Units
             </div>
           </div>
         </div>
 
         {/* Stepper for units to dismantle in this recovery */}
-        <div className="p-3 bg-ink-50 rounded-lg border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col justify-between gap-3 rounded-control border border-border bg-raised p-3 sm:flex-row sm:items-center">
           <div>
             <label className="text-xs font-bold text-ink-800">
               Units Dismantled in This Session
             </label>
-            <p className="text-xs text-foreground-muted">
+            <p className="m-0 text-xs text-foreground-muted">
               {remainingBatchUnits} input unit(s) remaining in this batch
             </p>
           </div>
@@ -433,9 +469,10 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
               onClick={() => {
                 setUnitsDismantled((prev) => Math.max(1, prev - 1));
               }}
-              className="w-10 h-10 rounded-lg border border-border-strong bg-white flex items-center justify-center text-ink-700 hover:bg-ink-100 disabled:opacity-40 min-h-[44px] min-w-[44px]"
+              aria-label="Decrease units dismantled"
+              className="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-control border border-border-strong bg-surface text-ink-700 hover:bg-sunken disabled:opacity-40"
             >
-              <Minus className="w-4 h-4" />
+              <Minus size={16} aria-hidden="true" />
             </button>
             <input
               type="number"
@@ -449,7 +486,7 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
                   setUnitsDismantled(Math.max(1, Math.min(remainingBatchUnits, val)));
                 }
               }}
-              className="w-16 h-10 text-center font-mono font-bold text-base border border-border-strong rounded-lg focus:ring-2 focus:ring-brand-500"
+              className="h-11 w-16 rounded-input border border-border-strong bg-surface text-center font-mono text-base font-bold text-ink-900 focus:shadow-focus focus:outline-none"
             />
             <button
               type="button"
@@ -457,19 +494,20 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
               onClick={() => {
                 setUnitsDismantled((prev) => Math.min(remainingBatchUnits, prev + 1));
               }}
-              className="w-10 h-10 rounded-lg border border-border-strong bg-white flex items-center justify-center text-ink-700 hover:bg-ink-100 disabled:opacity-40 min-h-[44px] min-w-[44px]"
+              aria-label="Increase units dismantled"
+              className="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-control border border-border-strong bg-surface text-ink-700 hover:bg-sunken disabled:opacity-40"
             >
-              <Plus className="w-4 h-4" />
+              <Plus size={16} aria-hidden="true" />
             </button>
           </div>
         </div>
-      </div>
+      </Card>
 
       {/* Four Part-Type Cards (DEC-19 Free Quantities) */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-ink-900 flex items-center gap-2">
-            <Wrench className="w-5 h-5 text-brand-600" />
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="m-0 flex items-center gap-2 font-display text-h3 font-semibold text-ink-950">
+            <Wrench size={20} aria-hidden="true" className="text-module" />
             Recovered Spare Parts (Free 0..n yield)
           </h3>
           <span className="text-xs text-foreground-muted">Recorded into Spare Parts Store</span>
@@ -492,19 +530,19 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
             return (
               <div
                 key={part.type}
-                className={`p-4 rounded-xl border-2 transition-all shadow-sm ${part.color} space-y-3`}
+                className={`flex min-w-0 flex-col gap-3 rounded-card border-2 p-4 shadow-elev-sm transition-all ${part.color}`}
               >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="font-mono font-bold text-xs uppercase px-2 py-0.5 rounded bg-white/80 border border-border-strong text-ink-800">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="rounded-xs border border-border-strong bg-surface/80 px-2 py-0.5 font-mono text-xs font-bold uppercase text-ink-800">
                       {part.type}
                     </span>
-                    <h4 className="font-bold text-ink-900 mt-1">{part.title}</h4>
-                    <p className="text-xs text-ink-600">{part.desc}</p>
+                    <h4 className="m-0 mt-1 font-bold text-ink-900">{part.title}</h4>
+                    <p className="m-0 text-xs text-foreground-muted">{part.desc}</p>
                   </div>
 
                   {/* Quantity Stepper */}
-                  <div className="flex items-center gap-1.5 bg-white p-1 rounded-lg border border-border">
+                  <div className="flex items-center gap-1.5 rounded-control border border-border bg-surface p-1">
                     <button
                       type="button"
                       disabled={qty <= 0}
@@ -514,9 +552,10 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
                           [part.type]: Math.max(0, prev[part.type] - 1),
                         }));
                       }}
-                      className="w-8 h-8 rounded flex items-center justify-center text-ink-600 hover:bg-ink-100 disabled:opacity-30 min-h-[44px] min-w-[44px]"
+                      aria-label={`Decrease ${part.title} quantity`}
+                      className="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-control border-0 bg-transparent text-ink-700 hover:bg-sunken disabled:opacity-30"
                     >
-                      <Minus className="w-4 h-4" />
+                      <Minus size={16} aria-hidden="true" />
                     </button>
                     <input
                       type="number"
@@ -530,7 +569,7 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
                           [part.type]: Math.max(0, isNaN(val) ? 0 : val),
                         }));
                       }}
-                      className="w-12 text-center font-mono font-bold text-sm border-none focus:ring-0 p-0"
+                      className="w-12 border-0 bg-transparent p-0 text-center font-mono text-sm font-bold text-ink-900"
                     />
                     <button
                       type="button"
@@ -540,18 +579,19 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
                           [part.type]: prev[part.type] + 1,
                         }));
                       }}
-                      className="w-8 h-8 rounded flex items-center justify-center text-ink-600 hover:bg-ink-100 min-h-[44px] min-w-[44px]"
+                      aria-label={`Increase ${part.title} quantity`}
+                      className="flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-control border-0 bg-transparent text-ink-700 hover:bg-sunken"
                     >
-                      <Plus className="w-4 h-4" />
+                      <Plus size={16} aria-hidden="true" />
                     </button>
                   </div>
                 </div>
 
                 {/* Storage Target Selector */}
                 {qty > 0 && (
-                  <div className="pt-2 border-t border-border/80 space-y-2">
-                    <label className="text-xs font-semibold text-ink-800 flex items-center gap-1">
-                      <Barcode className="w-3.5 h-3.5 text-foreground-muted" />
+                  <div className="flex flex-col gap-2 border-t border-border pt-2">
+                    <label className="flex items-center gap-1 text-xs font-semibold text-ink-800">
+                      <Barcode size={14} aria-hidden="true" className="text-foreground-muted" />
                       {isDedicated ? 'Dedicated Container' : 'Partition Compartment'}
                     </label>
 
@@ -593,22 +633,22 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
 
                 {/* PCB Model and Supplier Expandable Section (G-11) */}
                 {isPcb && qty > 0 && (
-                  <div className="pt-3 border-t border-pending-border bg-pending-soft/50 -mx-4 -mb-4 p-4 rounded-b-xl space-y-3">
+                  <div className="-mx-4 -mb-4 flex flex-col gap-3 rounded-b-card border-t border-pending-border bg-pending-soft/50 p-4">
                     <div className="flex items-center gap-1.5 text-xs font-bold text-pending-fg">
-                      <Cpu className="w-4 h-4 text-pending-fg" />
+                      <Cpu size={16} aria-hidden="true" />
                       PCB Mandatory Details
                     </div>
 
                     {/* PCB Model */}
                     <div>
-                      <div className="flex items-center justify-between mb-1">
+                      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                         <label className="text-xs font-semibold text-pending-fg">PCB Model *</label>
                         <button
                           type="button"
                           onClick={() => {
                             setShowAddModelModal(true);
                           }}
-                          className="text-[11px] font-bold text-pending-fg hover:text-pending-fg underline"
+                          className="inline-flex min-h-[44px] items-center border-0 bg-transparent p-0 text-xs font-bold text-pending-fg underline"
                         >
                           + New Model
                         </button>
@@ -629,7 +669,7 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
 
                     {/* PCB Supplier */}
                     <div>
-                      <div className="flex items-center justify-between mb-1">
+                      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                         <label className="text-xs font-semibold text-pending-fg">
                           PCB Supplier *
                         </label>
@@ -638,7 +678,7 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
                           onClick={() => {
                             setShowAddSupplierModal(true);
                           }}
-                          className="text-[11px] font-bold text-pending-fg hover:text-pending-fg underline"
+                          className="inline-flex min-h-[44px] items-center border-0 bg-transparent p-0 text-xs font-bold text-pending-fg underline"
                         >
                           + New Supplier
                         </button>
@@ -665,50 +705,50 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
       </div>
 
       {/* Scrap Section */}
-      <div className="p-5 bg-white border border-border rounded-xl shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-ink-900 flex items-center gap-2">
-            <Trash2 className="w-5 h-5 text-ink-600" />
+      <Card className="flex flex-col gap-4 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="m-0 flex items-center gap-2 font-display text-h3 font-semibold text-ink-950">
+            <Trash2 size={20} aria-hidden="true" className="text-foreground-muted" />
             Dismantling Scrap & Waste
           </h3>
           <span className="text-xs text-foreground-muted">Marked for Disposal Register</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-ink-700 mb-1">
-              Scrap Pieces Count
-            </label>
-            <Input
-              type="number"
-              min={0}
-              value={scrapPieces}
-              onChange={(e) => {
-                setScrapPieces(Math.max(0, parseInt(e.target.value, 10) || 0));
-              }}
-            />
-          </div>
+          <Field label="Scrap Pieces Count">
+            {(control) => (
+              <Input
+                {...control}
+                type="number"
+                min={0}
+                value={scrapPieces}
+                onChange={(e) => {
+                  setScrapPieces(Math.max(0, parseInt(e.target.value, 10) || 0));
+                }}
+              />
+            )}
+          </Field>
 
-          <div>
-            <label className="block text-xs font-semibold text-ink-700 mb-1">
-              Weight in Kg (Optional)
-            </label>
-            <Input
-              type="number"
-              step="0.001"
-              min={0}
-              placeholder="e.g. 0.250"
-              value={scrapWeight}
-              onChange={(e) => {
-                setScrapWeight(e.target.value);
-              }}
-            />
-          </div>
+          <Field label="Weight in Kg (Optional)">
+            {(control) => (
+              <Input
+                {...control}
+                type="number"
+                step="0.001"
+                min={0}
+                placeholder="e.g. 0.250"
+                value={scrapWeight}
+                onChange={(e) => {
+                  setScrapWeight(e.target.value);
+                }}
+              />
+            )}
+          </Field>
         </div>
 
         {/* Hazardous Toggle */}
-        <div className="p-4 rounded-lg border border-border bg-ink-50 space-y-2">
-          <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-2 rounded-control border border-border bg-raised p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -717,7 +757,7 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
                 onChange={(e) => {
                   setScrapHazardous(e.target.checked);
                 }}
-                className="w-5 h-5 text-danger-fg rounded border-border-strong focus:ring-danger cursor-pointer min-h-[44px] min-w-[44px]"
+                className="h-5 min-h-[44px] w-5 min-w-[44px] cursor-pointer accent-danger"
               />
               <label
                 htmlFor="hazardous-scrap"
@@ -727,71 +767,40 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
               </label>
             </div>
             {scrapHazardous && (
-              <span className="inline-flex px-2 py-0.5 rounded text-xs font-bold bg-danger-soft text-danger-fg">
+              <Badge variant="danger" className="font-bold">
                 HAZARDOUS
-              </span>
+              </Badge>
             )}
           </div>
 
           {scrapHazardous && (
-            <div className="flex items-start gap-2 text-xs text-danger-fg bg-danger-soft p-2.5 rounded border border-danger-border">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-danger-fg mt-0.5" />
+            <Callout
+              tone="danger"
+              icon={<AlertTriangle size={16} aria-hidden="true" />}
+              className="text-xs"
+            >
               <span>
                 Hazardous scrap cannot be disposed without an official manifest reference (
                 <code className="font-mono">manifest_ref</code>) from authorized waste agencies.
               </span>
-            </div>
+            </Callout>
           )}
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-ink-700 mb-1">
-            Scrap Remarks / Reason
-          </label>
-          <Textarea
-            rows={2}
-            placeholder="e.g. Broken casing, crushed PCB traces, oxidization"
-            value={scrapRemarks}
-            onChange={(e) => {
-              setScrapRemarks(e.target.value);
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Kit sticky bar (DEC-79): the fixed bar sat under the phone bottom navigation. */}
-      <StickyActionBar
-        label="Recovery actions"
-        summary={
-          <div>
-            <div className="text-xs text-foreground-muted">Dismantling:</div>
-            <div className="font-bold text-sm text-ink-900">
-              {unitsDismantled} Unit(s) &rarr;{' '}
-              {Object.values(partQuantities).reduce((a, b) => a + b, 0)} Recovered Parts
-            </div>
-          </div>
-        }
-      >
-        <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
-          Cancel
-        </Button>
-        <Button
-          type="button"
-          variant="primary"
-          onClick={() => {
-            const err = validateBeforeConfirm();
-            if (err) {
-              setError(err);
-              return;
-            }
-            setShowConfirmModal(true);
-          }}
-          disabled={submitting}
-          leftIcon={<CheckCircle className="w-4 h-4" aria-hidden="true" />}
-        >
-          Review & Confirm
-        </Button>
-      </StickyActionBar>
+        <Field label="Scrap Remarks / Reason">
+          {(control) => (
+            <Textarea
+              {...control}
+              rows={2}
+              placeholder="e.g. Broken casing, crushed PCB traces, oxidization"
+              value={scrapRemarks}
+              onChange={(e) => {
+                setScrapRemarks(e.target.value);
+              }}
+            />
+          )}
+        </Field>
+      </Card>
 
       {/* Confirmation Modal */}
       <Modal
@@ -801,24 +810,24 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
         }}
         title="Confirm Parts Recovery"
       >
-        <div className="space-y-4">
-          <p className="text-sm text-ink-600">
+        <div className="flex flex-col gap-4">
+          <p className="m-0 text-sm text-foreground-muted">
             You are recording the recovery of parts from <strong>{unitsDismantled}</strong>{' '}
             dismantled unit(s). This will add salvaged stock to the{' '}
             <strong>Spare Parts Store</strong>.
           </p>
 
-          <div className="border border-border rounded-lg p-3 bg-ink-50 text-xs space-y-2">
-            <div className="font-bold text-ink-800 border-b border-border pb-1">
+          <div className="flex flex-col gap-2 rounded-control border border-border bg-raised p-3 text-xs">
+            <div className="border-b border-border pb-1 font-bold text-ink-800">
               Recovered Parts Summary:
             </div>
             {PART_TYPES.map((p) => (
-              <div key={p.type} className="flex justify-between items-center">
+              <div key={p.type} className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-ink-700">{p.type}:</span>
-                <span className="font-mono font-bold text-ink-900">
+                <span className="font-mono font-bold tabular-nums text-ink-900">
                   {String(partQuantities[p.type])} pcs
                   {p.type === 'PCB' && partQuantities.PCB > 0 && selectedPcbModel && (
-                    <span className="text-[11px] font-normal text-pending-fg ml-1">
+                    <span className="ml-1 text-xs font-normal text-pending-fg">
                       ({pcbModels.find((m) => m.id === selectedPcbModel)?.name})
                     </span>
                   )}
@@ -826,7 +835,7 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
               </div>
             ))}
             {(scrapPieces > 0 || scrapWeight) && (
-              <div className="pt-2 border-t border-border flex justify-between items-center text-ink-700">
+              <div className="flex items-center justify-between gap-2 border-t border-border pt-2 text-ink-700">
                 <span className="font-semibold">Scrap:</span>
                 <span className="font-mono font-bold text-danger-fg">
                   {String(scrapPieces)} pcs {scrapWeight ? `(${scrapWeight} kg)` : ''}
@@ -836,7 +845,7 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
             )}
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="flex flex-wrap justify-end gap-3 pt-2">
             <Button
               type="button"
               variant="outline"
@@ -854,19 +863,15 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
                 void handleSubmitRecovery();
               }}
               disabled={submitting}
-              className="flex items-center gap-2"
+              leftIcon={
+                submitting ? (
+                  <RefreshCw size={16} aria-hidden="true" className="animate-spin" />
+                ) : (
+                  <CheckCircle size={16} aria-hidden="true" />
+                )
+              }
             >
-              {submitting ? (
-                <>
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                  Recording...
-                </>
-              ) : (
-                <>
-                  <CheckCircle className="w-4 h-4" />
-                  Confirm Recovery
-                </>
-              )}
+              {submitting ? 'Recording...' : 'Confirm Recovery'}
             </Button>
           </div>
         </div>
@@ -880,21 +885,25 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
         }}
         title="Add PCB Supplier"
       >
-        <div className="space-y-4">
+        <div className="flex flex-col gap-4">
           {modalError && (
-            <div className="text-xs text-danger-fg bg-danger-soft p-2 rounded">{modalError}</div>
+            <Callout tone="danger" role="alert" className="text-xs">
+              {modalError}
+            </Callout>
           )}
-          <div>
-            <label className="block text-xs font-semibold text-ink-700 mb-1">Supplier Name *</label>
-            <Input
-              value={newSupplierName}
-              onChange={(e) => {
-                setNewSupplierName(e.target.value);
-              }}
-              placeholder="e.g. Apex Electronics Ltd"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
+          <Field label="Supplier Name *">
+            {(control) => (
+              <Input
+                {...control}
+                value={newSupplierName}
+                onChange={(e) => {
+                  setNewSupplierName(e.target.value);
+                }}
+                placeholder="e.g. Apex Electronics Ltd"
+              />
+            )}
+          </Field>
+          <div className="flex flex-wrap justify-end gap-2">
             <Button
               type="button"
               variant="outline"
@@ -925,36 +934,40 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
         }}
         title="Add PCB Model"
       >
-        <div className="space-y-4">
+        <div className="flex flex-col gap-4">
           {modalError && (
-            <div className="text-xs text-danger-fg bg-danger-soft p-2 rounded">{modalError}</div>
+            <Callout tone="danger" role="alert" className="text-xs">
+              {modalError}
+            </Callout>
           )}
-          <div>
-            <label className="block text-xs font-semibold text-ink-700 mb-1">
-              Model Code / Name *
-            </label>
-            <Input
-              value={newModelName}
-              onChange={(e) => {
-                setNewModelName(e.target.value);
-              }}
-              placeholder="e.g. DMT-PCB-PRO-V3"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-ink-700 mb-1">Supplier *</label>
-            <Select
-              value={selectedPcbSupplier}
-              onChange={(e) => {
-                setSelectedPcbSupplier(e.target.value);
-              }}
-              options={[
-                { value: '', label: '-- Select Supplier --' },
-                ...pcbSuppliers.map((s) => ({ value: s.id, label: s.name })),
-              ]}
-            />
-          </div>
-          <div className="flex justify-end gap-2">
+          <Field label="Model Code / Name *">
+            {(control) => (
+              <Input
+                {...control}
+                value={newModelName}
+                onChange={(e) => {
+                  setNewModelName(e.target.value);
+                }}
+                placeholder="e.g. DMT-PCB-PRO-V3"
+              />
+            )}
+          </Field>
+          <Field label="Supplier *">
+            {(control) => (
+              <Select
+                {...control}
+                value={selectedPcbSupplier}
+                onChange={(e) => {
+                  setSelectedPcbSupplier(e.target.value);
+                }}
+                options={[
+                  { value: '', label: '-- Select Supplier --' },
+                  ...pcbSuppliers.map((s) => ({ value: s.id, label: s.name })),
+                ]}
+              />
+            )}
+          </Field>
+          <div className="flex flex-wrap justify-end gap-2">
             <Button
               type="button"
               variant="outline"
@@ -976,6 +989,6 @@ export function RecoveryPage({ batchId, onBack, onCompleted }: RecoveryPageProps
           </div>
         </div>
       </Modal>
-    </div>
+    </WorkspaceLayout>
   );
 }
