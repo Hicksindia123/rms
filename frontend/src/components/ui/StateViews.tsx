@@ -12,13 +12,18 @@ export const LoadingState: React.FC<{ label?: string; className?: string }> = ({
   <div
     role="status"
     aria-live="polite"
-    className={cn(
-      'flex items-center justify-center gap-2.5 py-10 px-4 text-ink-500 font-medium text-sm',
-      className,
-    )}
+    className={cn('flex flex-col items-center gap-4 px-4 py-10', className)}
   >
-    <Loader2 size={18} className="animate-spin text-brand-600 flex-shrink-0" aria-hidden="true" />
-    <span>{label}</span>
+    <div className="flex items-center justify-center gap-2.5 text-sm font-medium text-ink-500">
+      <Loader2 size={18} className="flex-shrink-0 animate-spin text-brand-600" aria-hidden="true" />
+      <span>{label}</span>
+    </div>
+    {/* DEC-79 P7: skeleton rows hint at the content that is coming (decorative). */}
+    <div className="flex w-full max-w-md flex-col gap-2.5" aria-hidden="true">
+      <span className="block h-3 w-3/4 animate-pulse rounded-full bg-sunken motion-reduce:animate-none" />
+      <span className="block h-3 w-full animate-pulse rounded-full bg-sunken motion-reduce:animate-none" />
+      <span className="block h-3 w-5/6 animate-pulse rounded-full bg-sunken motion-reduce:animate-none" />
+    </div>
   </div>
 );
 

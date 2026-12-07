@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { useForm, Controller, useWatch } from 'react-hook-form';
 import { evaluateRule, evaluateValidation } from '@/lib/rules';
 import type { FormSnapshot, FormFieldSnapshot } from '@/features/config/forms/types';
@@ -139,6 +139,22 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
     };
   }, [formSnapshot.fields, formValues, context]);
 
+  const formRef = useRef<HTMLFormElement>(null);
+  /** DEC-79 P7: focus the first invalid field and scroll it to the middle of the screen (a plain
+   * focus can leave it under the sticky header / phone bottom bar; Controller-rendered fields
+   * have no ref react-hook-form could focus). Waits for React to commit aria-invalid. */
+  const revealFirstError = () => {
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        const first = formRef.current?.querySelector('[aria-invalid="true"]');
+        if (!(first instanceof HTMLElement)) return;
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        first.focus({ preventScroll: true });
+        first.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+      }, 0);
+    });
+  };
+
   const handleFormSubmit = async (data: Record<string, unknown>) => {
     if (!onSubmit || readOnly) return;
 
@@ -169,6 +185,7 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
     }
 
     if (hasErrors) {
+      revealFirstError();
       return;
     }
 
@@ -405,9 +422,10 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
 
   return (
     <form
+      ref={formRef}
       className={`dynamic-form ${className}`}
       onSubmit={(e) => {
-        void handleSubmit(handleFormSubmit)(e);
+        void handleSubmit(handleFormSubmit, revealFirstError)(e);
       }}
       noValidate
       style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%' }}

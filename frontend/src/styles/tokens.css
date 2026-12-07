@@ -170,7 +170,8 @@
   --shadow-xl:
     0 8px 16px -4px hsl(var(--shadow-color) / 0.08),
     0 28px 56px -12px hsl(var(--shadow-color) / 0.18);
-  --ring-focus: 0 0 0 3px hsl(var(--brand-500) / 0.28);
+  /* DEC-79 P7 focus audit: solid ring (>= 3:1) with a surface gap, was brand-500 at 28 %. */
+  --ring-focus: 0 0 0 2px hsl(var(--surface)), 0 0 0 4px hsl(var(--brand-600));
 
   /* --- Motion -------------------------------------------------------------------------------- */
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
