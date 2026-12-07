@@ -4,6 +4,8 @@ import { Plus } from 'lucide-react';
 import {
   Badge,
   Button,
+  Callout,
+  Card,
   Checkbox,
   EmptyState,
   ErrorState,
@@ -32,10 +34,10 @@ export function DepartmentsPanel({
   const [notice, setNotice] = useState<string | null>(null);
 
   return (
-    <div className="masters-panel">
+    <div className="flex min-w-0 flex-col gap-3">
       {canConfigure && (
-        <div className="filters">
-          <div className="masters-field masters-field--action">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex min-h-11 flex-none flex-col justify-end">
             <Button
               type="button"
               variant="primary"
@@ -43,16 +45,17 @@ export function DepartmentsPanel({
                 setNotice(null);
                 setEditing({ mode: 'create' });
               }}
+              leftIcon={<Plus size={16} aria-hidden="true" />}
             >
-              <Plus size={16} aria-hidden="true" /> Add department
+              Add department
             </Button>
           </div>
         </div>
       )}
       {notice && (
-        <p className="masters-notice" role="status">
+        <Callout tone="success" role="status">
           {notice}
-        </p>
+        </Callout>
       )}
       {departments.error ? (
         <ErrorState error={departments.error} onRetry={departments.reload} />
@@ -61,35 +64,40 @@ export function DepartmentsPanel({
       ) : departments.data.length === 0 ? (
         <EmptyState title="No departments yet" />
       ) : (
-        <ul className="masters-list">
-          {departments.data.map((d) => (
-            <li key={d.id} className="masters-row">
-              <div className="masters-row__main">
-                <div className="masters-row__title">
-                  <span>{d.name}</span>
-                  <Badge variant="info">{d.code}</Badge>
-                  {!d.is_active && <Badge variant="neutral">Inactive</Badge>}
+        <Card as="div" className="overflow-hidden">
+          <ul className="m-0 list-none p-0">
+            {departments.data.map((d) => (
+              <li
+                key={d.id}
+                className="flex items-center gap-3 border-t border-border px-4 py-3 first:border-t-0"
+              >
+                <div className="min-w-0 flex-auto">
+                  <div className="flex flex-wrap items-center gap-1.5 break-words font-semibold text-ink-900">
+                    <span>{d.name}</span>
+                    <Badge variant="info">{d.code}</Badge>
+                    {!d.is_active && <Badge variant="neutral">Inactive</Badge>}
+                  </div>
+                  <div className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
+                    {d.user_count} {d.user_count === 1 ? 'user' : 'users'}
+                  </div>
                 </div>
-                <div className="masters-row__meta">
-                  {d.user_count} {d.user_count === 1 ? 'user' : 'users'}
-                </div>
-              </div>
-              {canConfigure && (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="masters-row__action"
-                  onClick={() => {
-                    setNotice(null);
-                    setEditing({ mode: 'edit', dept: d });
-                  }}
-                >
-                  Edit
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
+                {canConfigure && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="min-w-16 flex-none"
+                    onClick={() => {
+                      setNotice(null);
+                      setEditing({ mode: 'edit', dept: d });
+                    }}
+                  >
+                    Edit
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
       {editing && (
         <DepartmentDialog
@@ -170,13 +178,13 @@ function DepartmentDialog({
         </>
       }
     >
-      <div className="masters-form">
+      <div className="flex flex-col gap-3">
         {dept ? (
-          <p className="masters-row__meta">
+          <p className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
             Code: <strong>{dept.code}</strong> (cannot be changed)
           </p>
         ) : (
-          <label className="masters-field">
+          <label className="flex min-w-0 flex-col">
             <span className="form-label">
               Code<span className="required-star">*</span>
             </span>
@@ -191,7 +199,7 @@ function DepartmentDialog({
             />
           </label>
         )}
-        <label className="masters-field">
+        <label className="flex min-w-0 flex-col">
           <span className="form-label">
             Name<span className="required-star">*</span>
           </span>
@@ -215,10 +223,10 @@ function DepartmentDialog({
           />
         )}
         {error && (
-          <p className="user-form__error" role="alert">
+          <Callout tone="danger" role="alert" icon={null} className="px-2.5 py-2">
             {error.message}
             {error.requestId ? ` (ref ${error.requestId})` : ''}
-          </p>
+          </Callout>
         )}
       </div>
     </Modal>

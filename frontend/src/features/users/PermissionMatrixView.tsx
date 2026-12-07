@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 
+import { PageFrame, PageHeader } from '@/components/erp';
 import {
   Badge,
   Button,
+  Callout,
   EmptyState,
   ErrorState,
   Input,
@@ -13,7 +15,6 @@ import {
   useConfirm,
 } from '@/components/ui';
 import { useAuth } from '@/features/auth/useAuth';
-import './users.css';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError, type ApiError } from '@/lib/api/client';
 
@@ -28,6 +29,10 @@ import {
 } from './api';
 
 type Grants = Record<string, Scope>; // key "module.action"
+
+const HEAD_CELL =
+  'sticky top-0 z-[1] border-b border-border bg-raised px-2 py-2.5 font-semibold capitalize text-ink-700';
+const CHECK = 'h-[18px] w-[18px] cursor-pointer';
 
 const SCOPES: Array<{ value: Scope; label: string }> = [
   { value: 'all', label: 'All records' },
@@ -90,15 +95,12 @@ export function PermissionMatrixView() {
   if (!roles.data || !catalogue.data) return <LoadingState label="Loading roles…" />;
 
   return (
-    <div className="masters">
-      <header>
-        <h1 className="masters__title">Roles &amp; Permissions</h1>
-        <p className="masters__subtitle">What each role can see and do</p>
-      </header>
+    <PageFrame>
+      <PageHeader title="Roles & Permissions" subtitle="What each role can see and do" />
 
-      <div className="roles-layout">
-        <aside className="roles-list" aria-label="Roles">
-          <div className="roles-list__pick">
+      <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[240px_minmax(0,1fr)]">
+        <aside className="flex flex-col gap-2.5" aria-label="Roles">
+          <div className="md:hidden">
             <Select
               aria-label="Role"
               value={selected?.id ?? ''}
@@ -108,19 +110,21 @@ export function PermissionMatrixView() {
               }}
             />
           </div>
-          <ul className="roles-list__items">
+          <ul className="m-0 hidden list-none flex-col gap-0.5 p-0 md:flex">
             {roles.data.map((r) => (
               <li key={r.id}>
                 <button
                   type="button"
-                  className="roles-list__item"
+                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-input px-3 text-left text-sm text-ink-800 hover:bg-raised aria-[current=true]:bg-sunken aria-[current=true]:font-semibold aria-[current=true]:text-ink-950"
                   aria-current={selected?.id === r.id}
                   onClick={() => {
                     void choose(r.id);
                   }}
                 >
                   <span>{r.name}</span>
-                  <span className="roles-list__count">{r.user_count}</span>
+                  <span className="min-w-6 rounded-full bg-raised px-1.5 text-center text-xs text-foreground-muted">
+                    {r.user_count}
+                  </span>
                 </button>
               </li>
             ))}
@@ -131,17 +135,18 @@ export function PermissionMatrixView() {
               onClick={() => {
                 setDialog({ mode: 'create' });
               }}
+              leftIcon={<Plus size={16} aria-hidden="true" />}
             >
-              <Plus size={16} aria-hidden="true" /> New role
+              New role
             </Button>
           )}
         </aside>
 
-        <section className="roles-detail">
+        <section className="flex min-w-0 flex-col gap-3">
           {notice && (
-            <p className="masters-notice" role="status">
+            <Callout tone="success" role="status">
               {notice}
-            </p>
+            </Callout>
           )}
           {selected ? (
             <RoleMatrix
@@ -195,7 +200,7 @@ export function PermissionMatrixView() {
           }}
         />
       )}
-    </div>
+    </PageFrame>
   );
 }
 
@@ -326,18 +331,18 @@ function RoleMatrix({
   if (!saved.data) return <LoadingState label="Loading permissions…" />;
 
   return (
-    <div className="roles-matrix">
-      <div className="roles-matrix__head">
-        <div>
-          <h2 className="roles-matrix__title">
+    <div className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="m-0 flex flex-wrap items-center gap-2 font-display text-lg font-semibold text-ink-950">
             {role.name} {role.is_system && <Badge variant="neutral">System</Badge>}
           </h2>
-          <p className="masters-row__meta">
+          <p className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
             {role.code} · {role.user_count} {role.user_count === 1 ? 'user' : 'users'}
             {role.description ? ` · ${role.description}` : ''}
           </p>
         </div>
-        <div className="user-form__inline">
+        <div className="flex flex-wrap items-center gap-2">
           {canEdit && (
             <Button type="button" size="sm" onClick={onEdit}>
               Rename
@@ -359,31 +364,50 @@ function RoleMatrix({
         </div>
       </div>
 
-      {readOnlyReason && <p className="masters-row__meta">{readOnlyReason}</p>}
+      {readOnlyReason && (
+        <p className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
+          {readOnlyReason}
+        </p>
+      )}
 
       {/* Desktop: grid with sticky header. */}
-      <div className="perm-grid" role="region" aria-label={`Permissions of ${role.name}`}>
-        <table>
+      <div
+        className="hidden max-h-[60vh] overflow-auto rounded-card border border-border bg-surface md:block"
+        role="region"
+        aria-label={`Permissions of ${role.name}`}
+        tabIndex={0}
+      >
+        <table className="w-full border-separate border-spacing-0 text-[0.8125rem]">
           <thead>
             <tr>
-              <th scope="col">Module</th>
+              <th scope="col" className={HEAD_CELL}>
+                Module
+              </th>
               {actions.map((a) => (
-                <th key={a} scope="col">
+                <th key={a} scope="col" className={HEAD_CELL}>
                   {a}
                 </th>
               ))}
-              <th scope="col">Scope</th>
+              <th scope="col" className={HEAD_CELL}>
+                Scope
+              </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="[&>tr+tr>*]:border-t [&>tr+tr>*]:border-border">
             {modules.map(([module, available]) => (
               <tr key={module}>
-                <th scope="row">{moduleLabel(module)}</th>
+                <th
+                  scope="row"
+                  className="whitespace-nowrap px-3 py-2 text-left font-medium text-ink-950"
+                >
+                  {moduleLabel(module)}
+                </th>
                 {actions.map((a) => (
-                  <td key={a}>
+                  <td key={a} className="px-2 py-1.5 text-center">
                     {available.has(a) && (
                       <input
                         type="checkbox"
+                        className={CHECK}
                         aria-label={`${moduleLabel(module)} ${a}`}
                         checked={`${module}.${a}` in current}
                         disabled={readOnly}
@@ -394,7 +418,7 @@ function RoleMatrix({
                     )}
                   </td>
                 ))}
-                <td>
+                <td className="px-2 py-1.5 text-center">
                   <ScopeSelect
                     value={rowScope(module)}
                     disabled={readOnly}
@@ -411,22 +435,28 @@ function RoleMatrix({
       </div>
 
       {/* Phones: one accordion per module. */}
-      <div className="perm-accordion">
+      <div className="md:hidden">
         {modules.map(([module, available]) => {
           const count = [...available].filter((a) => `${module}.${a}` in current).length;
           return (
-            <details key={module} className="perm-accordion__item">
-              <summary>
+            <details
+              key={module}
+              className="rounded-card border border-solid border-border bg-surface [&+&]:mt-2"
+            >
+              <summary className="flex min-h-11 cursor-pointer items-center justify-between px-3 font-medium">
                 <span>{moduleLabel(module)}</span>
-                <span className="roles-list__count">{count}</span>
+                <span className="min-w-6 rounded-full bg-raised px-1.5 text-center text-xs text-foreground-muted">
+                  {count}
+                </span>
               </summary>
-              <div className="perm-accordion__body">
+              <div className="flex flex-col gap-1 px-3 pb-3">
                 {actions
                   .filter((a) => available.has(a))
                   .map((a) => (
-                    <label key={a} className="perm-accordion__check">
+                    <label key={a} className="flex min-h-11 items-center gap-2.5 capitalize">
                       <input
                         type="checkbox"
+                        className={CHECK}
                         checked={`${module}.${a}` in current}
                         disabled={readOnly}
                         onChange={(e) => {
@@ -451,7 +481,7 @@ function RoleMatrix({
       </div>
 
       {!readOnly && (
-        <div className="roles-matrix__save">
+        <div className="flex flex-wrap items-center justify-between gap-2 [&>:first-child]:flex-[1_1_240px]">
           <Input
             aria-label="Reason for the change"
             placeholder="Reason for the change (optional)"
@@ -461,7 +491,7 @@ function RoleMatrix({
               setReason(e.target.value);
             }}
           />
-          <div className="user-form__inline">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               disabled={!dirty || busy}
@@ -486,10 +516,10 @@ function RoleMatrix({
         </div>
       )}
       {error && (
-        <p className="user-form__error" role="alert">
+        <Callout tone="danger" role="alert" icon={null} className="px-2.5 py-2">
           {error.message}
           {error.requestId ? ` (ref ${error.requestId})` : ''}
-        </p>
+        </Callout>
       )}
     </div>
   );
@@ -508,7 +538,7 @@ function ScopeSelect({
 }) {
   return (
     <select
-      className="perm-scope"
+      className="min-h-9 rounded-input border border-solid border-border-strong bg-surface px-1.5 text-[0.8125rem]"
       aria-label={label}
       value={value}
       disabled={disabled}
@@ -590,13 +620,13 @@ function RoleDialog({
         </>
       }
     >
-      <div className="masters-form">
+      <div className="flex flex-col gap-3">
         {role ? (
-          <p className="masters-row__meta">
+          <p className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
             Code: <strong>{role.code}</strong> (cannot be changed)
           </p>
         ) : (
-          <label className="masters-field">
+          <label className="flex min-w-0 flex-col">
             <span className="form-label">
               Code<span className="required-star">*</span>
             </span>
@@ -611,7 +641,7 @@ function RoleDialog({
             />
           </label>
         )}
-        <label className="masters-field">
+        <label className="flex min-w-0 flex-col">
           <span className="form-label">
             Name<span className="required-star">*</span>
           </span>
@@ -624,7 +654,7 @@ function RoleDialog({
             }}
           />
         </label>
-        <label className="masters-field">
+        <label className="flex min-w-0 flex-col">
           <span className="form-label">Description</span>
           <Input
             id="role-description"
@@ -636,10 +666,10 @@ function RoleDialog({
           />
         </label>
         {error && (
-          <p className="user-form__error" role="alert">
+          <Callout tone="danger" role="alert" icon={null} className="px-2.5 py-2">
             {error.message}
             {error.requestId ? ` (ref ${error.requestId})` : ''}
-          </p>
+          </Callout>
         )}
       </div>
     </Modal>

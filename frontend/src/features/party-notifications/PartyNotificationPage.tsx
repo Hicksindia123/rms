@@ -1,9 +1,12 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ArrowLeft, Check, Copy, FileText, Send } from 'lucide-react';
+import { Check, Copy, FileText, Send } from 'lucide-react';
 
+import { PageFrame, PageHeader } from '@/components/erp';
 import {
   Badge,
   Button,
+  Callout,
+  Card,
   EmptyState,
   ErrorState,
   FileUpload,
@@ -60,46 +63,40 @@ async function uploadProof(gsId: string, file: File): Promise<string> {
 export function PartyNotificationPage({ gsId, onBack }: Props) {
   const fetcher = useCallback(() => partyNotificationsApi.state(gsId), [gsId]);
   const query = useApiQuery<PartyNotificationState>(fetcher);
-  const back = (
-    <Button type="button" variant="ghost" onClick={onBack}>
-      <ArrowLeft size={16} aria-hidden="true" /> Goods slip
-    </Button>
-  );
+  const back = { label: 'Goods slip', onClick: onBack };
 
   if (query.error) {
     return (
-      <div className="page">
-        {back}
-        <h1 className="page__title">Notify party</h1>
+      <PageFrame width="narrow">
+        <PageHeader title="Notify party" back={back} />
         <ErrorState error={query.error} onRetry={query.reload} />
-      </div>
+      </PageFrame>
     );
   }
   if (!query.data || query.data.gs_id !== gsId) {
     return (
-      <div className="page">
-        {back}
-        <h1 className="page__title">Notify party</h1>
+      <PageFrame width="narrow">
+        <PageHeader title="Notify party" back={back} />
         <LoadingState />
-      </div>
+      </PageFrame>
     );
   }
   const state = query.data;
   return (
-    <div className="page">
-      {back}
-      <h1 className="page__title" style={{ wordBreak: 'break-all' }}>
-        Notify party · {state.gs_no}
-      </h1>
-      <p className="page__subtitle" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-        <StatusChip status={state.status} />
-        {state.status_label ? <Badge variant="info">{state.status_label}</Badge> : null}
-      </p>
+    <PageFrame width="narrow">
+      <PageHeader
+        title={<span className="break-all">Notify party · {state.gs_no}</span>}
+        back={back}
+        meta={
+          <>
+            <StatusChip status={state.status} />
+            {state.status_label ? <Badge variant="info">{state.status_label}</Badge> : null}
+          </>
+        }
+      />
 
       {state.party_email ? (
-        <div style={{ marginBottom: '1rem' }}>
-          <PartyEmailPanel gsId={state.gs_id} email={state.party_email} onChanged={query.reload} />
-        </div>
+        <PartyEmailPanel gsId={state.gs_id} email={state.party_email} onChanged={query.reload} />
       ) : null}
 
       {state.drafts.length === 0 ? (
@@ -114,61 +111,59 @@ export function PartyNotificationPage({ gsId, onBack }: Props) {
       ) : state.can_record ? (
         <NotificationForm state={state} onRecorded={query.reload} />
       ) : (
-        <div className="banner" role="status">
+        <Callout tone="info" role="status">
           You can view the notifications of this goods slip. Recording one needs the Step-7 party
           notification role while the GS awaits closure.
-        </div>
+        </Callout>
       )}
 
-      <section style={{ marginTop: '1.5rem' }}>
-        <h2 style={{ fontSize: '1rem', margin: '0 0 0.5rem' }}>Recorded notifications</h2>
+      <section className="mt-2">
+        <h2 className="m-0 mb-2 font-display text-base font-semibold text-ink-950">
+          Recorded notifications
+        </h2>
         {state.notifications.length === 0 ? (
           <EmptyState title="No notification recorded" />
         ) : (
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '0.5rem' }}>
+          <ul className="m-0 grid list-none gap-2 p-0">
             {state.notifications.map((n) => (
-              <li key={n.id} className="card" style={{ padding: '0.75rem 1rem', minWidth: 0 }}>
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', fontWeight: 600 }}>
-                  <span>
-                    {n.voucher_no ??
-                      (n.party_email_id !== null || 'cn_lines' in n.message_snapshot
-                        ? 'Accounts values'
-                        : 'Dispatch details')}
-                  </span>
-                  <Badge variant="success">{n.status_label ?? humanize(n.status_code)}</Badge>
-                  <Badge variant="neutral">
-                    {n.delivery_mode === 'EMAIL_SENT' ? 'Sent by RMS email' : 'Recorded manually'}
-                  </Badge>
-                </div>
-                <div style={{ fontSize: '0.8125rem', color: 'var(--color-muted)' }}>
-                  {humanize(n.channel_code)} · {n.recipient} · {formatDateTime(n.sent_at)}
-                  {n.sent_by_name ? ` · ${n.sent_by_name}` : ''}
-                </div>
-                <pre
-                  style={{
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                    margin: '0.5rem 0 0',
-                    fontFamily: 'inherit',
-                    fontSize: '0.875rem',
-                  }}
-                >
-                  {n.message}
-                </pre>
-                {n.proof_attachment_id ? <ProofLink attachmentId={n.proof_attachment_id} /> : null}
+              <li key={n.id} className="min-w-0">
+                <Card as="article" className="min-w-0 px-4 py-3">
+                  <div className="flex flex-wrap gap-2 font-semibold text-ink-900">
+                    <span>
+                      {n.voucher_no ??
+                        (n.party_email_id !== null || 'cn_lines' in n.message_snapshot
+                          ? 'Accounts values'
+                          : 'Dispatch details')}
+                    </span>
+                    <Badge variant="success">{n.status_label ?? humanize(n.status_code)}</Badge>
+                    <Badge variant="neutral">
+                      {n.delivery_mode === 'EMAIL_SENT' ? 'Sent by RMS email' : 'Recorded manually'}
+                    </Badge>
+                  </div>
+                  <div className="mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
+                    {humanize(n.channel_code)} · {n.recipient} · {formatDateTime(n.sent_at)}
+                    {n.sent_by_name ? ` · ${n.sent_by_name}` : ''}
+                  </div>
+                  <pre className="m-0 mt-2 whitespace-pre-wrap break-words font-[inherit] text-sm text-ink-800">
+                    {n.message}
+                  </pre>
+                  {n.proof_attachment_id ? (
+                    <ProofLink attachmentId={n.proof_attachment_id} />
+                  ) : null}
+                </Card>
               </li>
             ))}
           </ul>
         )}
       </section>
-    </div>
+    </PageFrame>
   );
 }
 
 function ProofLink({ attachmentId }: { attachmentId: string }) {
   const [error, setError] = useState<ApiError | null>(null);
   return (
-    <div style={{ marginTop: '0.5rem' }}>
+    <div className="mt-2 flex flex-col gap-2">
       <Button
         type="button"
         size="sm"
@@ -184,8 +179,9 @@ function ProofLink({ attachmentId }: { attachmentId: string }) {
               setError(toApiError(err));
             });
         }}
+        leftIcon={<FileText size={14} aria-hidden="true" />}
       >
-        <FileText size={14} aria-hidden="true" /> View proof
+        View proof
       </Button>
       {error ? <ErrorState error={error} title="Could not open the proof" /> : null}
     </div>
@@ -246,7 +242,7 @@ function NotificationForm({
   };
 
   return (
-    <section className="card" style={{ padding: '1rem', display: 'grid', gap: '0.875rem' }}>
+    <Card className="grid gap-3.5 p-4">
       <Select
         id="pn-draft"
         aria-label="Credit note / JV"
@@ -305,7 +301,10 @@ function NotificationForm({
           type="button"
           variant="outline"
           size="sm"
-          style={{ marginTop: '0.5rem' }}
+          className="mt-2"
+          leftIcon={
+            copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />
+          }
           onClick={() => {
             void navigator.clipboard.writeText(message).then(
               () => {
@@ -320,7 +319,6 @@ function NotificationForm({
             );
           }}
         >
-          {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{' '}
           {copied ? 'Copied' : 'Copy message'}
         </Button>
       </div>
@@ -335,17 +333,17 @@ function NotificationForm({
         error={fieldErrors.proof_attachment_id?.[0]}
         helperText="Optional proof: screenshot, scanned letter or PDF"
       />
-      <div className="banner" role="note">
+      <Callout tone="neutral" role="note">
         Recorded manually — RMS does not send this message. Send it by the chosen channel, then
         record it here.
-      </div>
+      </Callout>
       {error ? <ErrorState error={error} title="The notification was not recorded" /> : null}
       {done ? (
-        <div className="banner" role="status">
+        <Callout tone="success" role="status">
           {done}
-        </div>
+        </Callout>
       ) : null}
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+      <div className="flex justify-end">
         <Button
           type="button"
           variant="primary"
@@ -354,10 +352,11 @@ function NotificationForm({
           onClick={() => {
             void submit();
           }}
+          leftIcon={<Send size={16} aria-hidden="true" />}
         >
-          <Send size={16} aria-hidden="true" /> Record notification
+          Record notification
         </Button>
       </div>
-    </section>
+    </Card>
   );
 }

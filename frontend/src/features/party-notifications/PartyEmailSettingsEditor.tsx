@@ -1,7 +1,16 @@
 import { useCallback, useState } from 'react';
 import { Eye, Save } from 'lucide-react';
 
-import { Button, ErrorState, Input, LoadingState, Select, Textarea } from '@/components/ui';
+import {
+  Button,
+  Callout,
+  Card,
+  ErrorState,
+  Input,
+  LoadingState,
+  Select,
+  Textarea,
+} from '@/components/ui';
 import { humanize } from '@/features/goods-slips/format';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError, type ApiError } from '@/lib/api/client';
@@ -101,8 +110,8 @@ function Editor({
   };
 
   return (
-    <section className="card" style={{ padding: '1rem', display: 'grid', gap: '0.875rem' }}>
-      <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--color-muted)' }}>
+    <Card className="grid min-w-0 gap-3.5 p-4">
+      <p className="m-0 text-sm text-foreground-muted">
         The email Accounts sends to the party, built from the CN / Challan / Dispatch values entered
         in RMS. A body line whose placeholders are all empty is left out.
         {settings.smtp_enabled
@@ -173,11 +182,11 @@ function Editor({
       ) : null}
       {error ? <ErrorState error={error} title="The party email settings were not saved" /> : null}
       {saved ? (
-        <div className="banner" role="status">
+        <Callout tone="success" role="status">
           Party email settings saved.
-        </div>
+        </Callout>
       ) : null}
-      <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+      <div className="flex flex-wrap justify-end gap-2">
         <Button
           type="button"
           variant="outline"
@@ -186,8 +195,9 @@ function Editor({
           onClick={() => {
             run('preview');
           }}
+          leftIcon={<Eye size={16} aria-hidden="true" />}
         >
-          <Eye size={16} aria-hidden="true" /> Preview with sample values
+          Preview with sample values
         </Button>
         {canEdit ? (
           <Button
@@ -198,27 +208,20 @@ function Editor({
             onClick={() => {
               run('save');
             }}
+            leftIcon={<Save size={16} aria-hidden="true" />}
           >
-            <Save size={16} aria-hidden="true" /> Save
+            Save
           </Button>
         ) : null}
       </div>
       {preview ? (
-        <div className="card" style={{ padding: '0.75rem 1rem', minWidth: 0 }}>
-          <div style={{ fontWeight: 600, wordBreak: 'break-word' }}>{preview.subject}</div>
-          <pre
-            style={{
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-word',
-              margin: '0.5rem 0 0',
-              fontFamily: 'inherit',
-              fontSize: '0.875rem',
-            }}
-          >
+        <div className="min-w-0 rounded-card border border-border bg-raised px-4 py-3">
+          <div className="break-words font-semibold text-ink-900">{preview.subject}</div>
+          <pre className="m-0 mt-2 whitespace-pre-wrap break-words font-[inherit] text-sm text-ink-800">
             {preview.body}
           </pre>
         </div>
       ) : null}
-    </section>
+    </Card>
   );
 }

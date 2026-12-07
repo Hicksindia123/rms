@@ -4,6 +4,7 @@ import { KeyRound, Plus, Trash2, UserCheck, UserX } from 'lucide-react';
 import {
   Badge,
   Button,
+  Callout,
   Checkbox,
   Drawer,
   ErrorState,
@@ -11,6 +12,7 @@ import {
   LoadingState,
   Modal,
   Select,
+  Tabs,
 } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError, type ApiError } from '@/lib/api/client';
@@ -56,10 +58,10 @@ function generatePassword(): string {
 function ErrorLine({ error }: { error: ApiError | null }) {
   if (!error) return null;
   return (
-    <p className="user-form__error" role="alert">
+    <Callout tone="danger" role="alert" icon={null} className="px-2.5 py-2">
       {error.message}
       {error.requestId ? ` (ref ${error.requestId})` : ''}
-    </p>
+    </Callout>
   );
 }
 
@@ -74,26 +76,24 @@ export function UserDrawer(props: Props) {
       title={title}
       {...(user?.email ? { subtitle: user.email } : {})}
     >
-      {user && (
-        <div className="tabs" role="tablist" aria-label="User details">
-          {(['profile', 'access'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              className="tabs__tab"
-              aria-selected={tab === t}
-              onClick={() => {
-                setTab(t);
-              }}
-            >
-              {t === 'profile' ? 'Profile' : 'Access'}
-            </button>
-          ))}
-        </div>
-      )}
-      {user && tab === 'access' ? (
-        <AccessTab user={user} canEdit={props.canEdit && user.id !== props.selfId} />
+      {user ? (
+        <Tabs
+          items={[
+            { id: 'profile', label: 'Profile' },
+            { id: 'access', label: 'Access' },
+          ]}
+          value={tab}
+          label="User details"
+          onChange={(id) => {
+            setTab(id as Tab);
+          }}
+        >
+          {tab === 'access' ? (
+            <AccessTab user={user} canEdit={props.canEdit && user.id !== props.selfId} />
+          ) : (
+            <ProfileTab {...props} />
+          )}
+        </Tabs>
       ) : (
         <ProfileTab {...props} />
       )}
@@ -174,15 +174,15 @@ function ProfileTab({
     fullName.trim().length > 0 && (user !== null || (email.includes('@') && password.length >= 8));
 
   return (
-    <div className="user-form">
+    <div className="flex flex-col gap-3.5 pt-3">
       {user && !editable && (
-        <p className="masters-row__meta">
+        <p className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
           {user.is_super_admin && !isSuperAdmin
             ? 'Only a Super Admin can change a Super Admin.'
             : 'You can view this user but not change it.'}
         </p>
       )}
-      <label className="masters-field">
+      <label className="flex min-w-0 flex-col">
         <span className="form-label">
           Full name<span className="required-star">*</span>
         </span>
@@ -197,7 +197,7 @@ function ProfileTab({
         />
       </label>
       {!user && (
-        <label className="masters-field">
+        <label className="flex min-w-0 flex-col">
           <span className="form-label">
             Email<span className="required-star">*</span>
           </span>
@@ -212,8 +212,8 @@ function ProfileTab({
           />
         </label>
       )}
-      <div className="user-form__row">
-        <label className="masters-field">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <label className="flex min-w-0 flex-col">
           <span className="form-label">Employee code</span>
           <Input
             id="user-employee-code"
@@ -225,7 +225,7 @@ function ProfileTab({
             }}
           />
         </label>
-        <label className="masters-field">
+        <label className="flex min-w-0 flex-col">
           <span className="form-label">Phone</span>
           <Input
             id="user-phone"
@@ -239,7 +239,7 @@ function ProfileTab({
           />
         </label>
       </div>
-      <label className="masters-field">
+      <label className="flex min-w-0 flex-col">
         <span className="form-label">Department</span>
         <Select
           id="user-department"
@@ -253,9 +253,16 @@ function ProfileTab({
         />
       </label>
 
-      <fieldset className="user-form__roles" disabled={!editable || isSelf}>
+      <fieldset
+        className="m-0 flex flex-col gap-2 rounded-card border border-border p-3"
+        disabled={!editable || isSelf}
+      >
         <legend className="form-label">Roles</legend>
-        {isSelf && <p className="masters-row__meta">You cannot change your own roles.</p>}
+        {isSelf && (
+          <p className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
+            You cannot change your own roles.
+          </p>
+        )}
         {rolesError ? (
           <ErrorLine error={rolesError} />
         ) : (
@@ -286,11 +293,11 @@ function ProfileTab({
 
       {!user && (
         <>
-          <label className="masters-field">
+          <label className="flex min-w-0 flex-col">
             <span className="form-label">
               Initial password<span className="required-star">*</span>
             </span>
-            <div className="user-form__inline">
+            <div className="flex flex-wrap items-center gap-2 [&>.form-control-wrapper]:min-w-0 [&>.form-control-wrapper]:flex-[1_1_160px]">
               <Input
                 id="user-initial-password"
                 value={password}
@@ -323,7 +330,7 @@ function ProfileTab({
       <ErrorLine error={error} />
 
       {editable && (
-        <div className="user-form__actions">
+        <div className="flex justify-end">
           <Button
             type="button"
             variant="primary"
@@ -339,16 +346,20 @@ function ProfileTab({
       )}
 
       {user && editable && !isSelf && (
-        <section className="user-form__account" aria-label="Account actions">
-          <h3 className="form-label">Account</h3>
-          <div className="user-form__inline">
+        <section
+          className="flex flex-col gap-2 border-t border-border pt-3.5"
+          aria-label="Account actions"
+        >
+          <h3 className="form-label m-0">Account</h3>
+          <div className="flex flex-wrap items-center gap-2 [&>.form-control-wrapper]:min-w-0 [&>.form-control-wrapper]:flex-[1_1_160px]">
             <Button
               type="button"
               onClick={() => {
                 setDialog('reset');
               }}
+              leftIcon={<KeyRound size={16} aria-hidden="true" />}
             >
-              <KeyRound size={16} aria-hidden="true" /> Reset password
+              Reset password
             </Button>
             {user.is_active ? (
               <Button
@@ -357,8 +368,9 @@ function ProfileTab({
                 onClick={() => {
                   setDialog('deactivate');
                 }}
+                leftIcon={<UserX size={16} aria-hidden="true" />}
               >
-                <UserX size={16} aria-hidden="true" /> Deactivate
+                Deactivate
               </Button>
             ) : (
               <Button
@@ -366,8 +378,9 @@ function ProfileTab({
                 onClick={() => {
                   setDialog('reactivate');
                 }}
+                leftIcon={<UserCheck size={16} aria-hidden="true" />}
               >
-                <UserCheck size={16} aria-hidden="true" /> Reactivate
+                Reactivate
               </Button>
             )}
           </div>
@@ -466,16 +479,16 @@ function AccountDialog({
         </>
       }
     >
-      <div className="masters-form">
+      <div className="flex flex-col gap-3">
         {kind === 'deactivate' && (
-          <p className="masters-row__meta">
+          <p className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
             The user is signed out and can no longer use RMS. Their history is kept.
           </p>
         )}
         {kind === 'reset' && (
-          <label className="masters-field">
+          <label className="flex min-w-0 flex-col">
             <span className="form-label">Temporary password</span>
-            <div className="user-form__inline">
+            <div className="flex flex-wrap items-center gap-2 [&>.form-control-wrapper]:min-w-0 [&>.form-control-wrapper]:flex-[1_1_160px]">
               <Input
                 id="reset-password-value"
                 value={password}
@@ -495,7 +508,7 @@ function AccountDialog({
             </div>
           </label>
         )}
-        <label className="masters-field">
+        <label className="flex min-w-0 flex-col">
           <span className="form-label">
             Reason<span className="required-star">*</span>
           </span>
@@ -593,17 +606,24 @@ function AccessTab({ user, canEdit }: { user: AdminUser; canEdit: boolean }) {
 
   const valid = rows.every((r) => r.module_code && r.action && r.reason.trim().length >= 3);
   return (
-    <div className="user-form">
+    <div className="flex flex-col gap-3.5 pt-3">
       <section aria-label="Permission overrides">
         <h3 className="form-label">Exceptions to the user’s roles</h3>
-        <p className="masters-row__meta">
+        <p className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
           A deny always wins over a role. Expired exceptions are ignored.
         </p>
         {catalogue.error && <ErrorLine error={catalogue.error} />}
-        {rows.length === 0 && <p className="masters-row__meta">No exceptions.</p>}
-        <ul className="user-overrides">
+        {rows.length === 0 && (
+          <p className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
+            No exceptions.
+          </p>
+        )}
+        <ul className="my-2.5 flex list-none flex-col gap-2.5 p-0">
           {rows.map((r) => (
-            <li key={r.key} className="user-override">
+            <li
+              key={r.key}
+              className="grid grid-cols-1 gap-2 rounded-card border border-border p-2.5 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] [&>:nth-child(3)]:col-span-full"
+            >
               <Select
                 aria-label="Permission"
                 value={r.module_code ? `${r.module_code}.${r.action}` : ''}
@@ -661,7 +681,7 @@ function AccessTab({ user, canEdit }: { user: AdminUser; canEdit: boolean }) {
           ))}
         </ul>
         {canEdit && (
-          <div className="user-form__inline">
+          <div className="flex flex-wrap items-center gap-2 [&>.form-control-wrapper]:min-w-0 [&>.form-control-wrapper]:flex-[1_1_160px]">
             <Button
               type="button"
               onClick={() => {
@@ -677,8 +697,9 @@ function AccessTab({ user, canEdit }: { user: AdminUser; canEdit: boolean }) {
                   },
                 ]);
               }}
+              leftIcon={<Plus size={16} aria-hidden="true" />}
             >
-              <Plus size={16} aria-hidden="true" /> Add exception
+              Add exception
             </Button>
             <Button
               type="button"
@@ -695,30 +716,35 @@ function AccessTab({ user, canEdit }: { user: AdminUser; canEdit: boolean }) {
         )}
         <ErrorLine error={error} />
         {notice && (
-          <p className="masters-notice" role="status">
+          <Callout tone="success" role="status">
             {notice}
-          </p>
+          </Callout>
         )}
       </section>
 
-      <section aria-label="Effective permissions" className="user-effective">
+      <section aria-label="Effective permissions" className="border-t border-border pt-3.5">
         <h3 className="form-label">What this user can do</h3>
         {effective.error ? (
           <ErrorState error={effective.error} onRetry={effective.reload} />
         ) : !effective.data ? (
           <LoadingState label="Calculating…" />
         ) : effective.data.is_super_admin ? (
-          <p className="masters-row__meta">
+          <p className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
             <Badge variant="info">Super Admin</Badge> Every permission. System guards still apply.
           </p>
         ) : grouped.length === 0 ? (
-          <p className="masters-row__meta">No permissions.</p>
+          <p className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
+            No permissions.
+          </p>
         ) : (
-          <dl className="user-effective__list">
+          <dl className="mb-0 mt-2">
             {grouped.map(([module, actions]) => (
-              <div key={module} className="user-effective__row">
-                <dt>{moduleLabel(module)}</dt>
-                <dd>{actions.join(', ')}</dd>
+              <div
+                key={module}
+                className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2 border-b border-border py-1.5 text-sm"
+              >
+                <dt className="font-semibold text-ink-800">{moduleLabel(module)}</dt>
+                <dd className="m-0 text-ink-700">{actions.join(', ')}</dd>
               </div>
             ))}
           </dl>

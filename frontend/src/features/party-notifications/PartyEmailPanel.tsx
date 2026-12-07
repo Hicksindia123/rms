@@ -1,7 +1,17 @@
 import { useState } from 'react';
 import { Mail, RefreshCw, RotateCcw, Send } from 'lucide-react';
 
-import { Badge, Button, EmptyState, ErrorState, Input, Textarea } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  Callout,
+  Card,
+  CardHeader,
+  EmptyState,
+  ErrorState,
+  Input,
+  Textarea,
+} from '@/components/ui';
 import type { BadgeVariant } from '@/components/ui/Badge';
 import { formatDateTime, humanize } from '@/features/goods-slips/format';
 import { toApiError, type ApiError } from '@/lib/api/client';
@@ -34,17 +44,18 @@ interface Props {
 
 export function PartyEmailPanel({ gsId, email, onChanged }: Props) {
   return (
-    <section className="card" style={{ padding: '1rem', display: 'grid', gap: '0.875rem' }}>
-      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-        <Mail size={18} aria-hidden="true" />
-        <h2 style={{ fontSize: '1rem', margin: 0 }}>Party email</h2>
-        <Badge variant="neutral">Auto-send: {humanize(email.auto_send)}</Badge>
-      </div>
+    <Card className="grid min-w-0 gap-3.5 p-4">
+      <CardHeader
+        className="items-center p-0 sm:p-0"
+        icon={<Mail size={18} aria-hidden="true" />}
+        title="Party email"
+        actions={<Badge variant="neutral">Auto-send: {humanize(email.auto_send)}</Badge>}
+      />
 
       {!email.ready ? (
-        <div className="banner" role="status">
+        <Callout tone="info" role="status">
           {email.blocker ?? 'The party email is not available yet.'}
-        </div>
+        </Callout>
       ) : email.template_error ? (
         <ErrorState
           title="The party email template is invalid"
@@ -53,22 +64,22 @@ export function PartyEmailPanel({ gsId, email, onChanged }: Props) {
       ) : (
         <>
           {!email.smtp_enabled ? (
-            <div className="banner" role="status">
+            <Callout tone="warning" role="status">
               E-mail is not configured on the server
               {email.smtp_reason ? ` (${email.smtp_reason})` : ''}. Send the message yourself and
               record it below as a manual notification.
-            </div>
+            </Callout>
           ) : null}
           <EmailForm gsId={gsId} email={email} onSent={onChanged} />
         </>
       )}
 
       <div>
-        <h3 style={{ fontSize: '0.9375rem', margin: '0 0 0.5rem' }}>Email log</h3>
+        <h3 className="m-0 mb-2 text-[0.9375rem] font-semibold text-ink-950">Email log</h3>
         {email.emails.length === 0 ? (
           <EmptyState title="No party email yet" />
         ) : (
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '0.5rem' }}>
+          <ul className="m-0 grid list-none gap-2 p-0">
             {email.emails.map((m) => (
               <EmailLogItem
                 key={m.id}
@@ -81,7 +92,7 @@ export function PartyEmailPanel({ gsId, email, onChanged }: Props) {
           </ul>
         )}
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -130,7 +141,7 @@ function EmailForm({
   };
 
   return (
-    <div style={{ display: 'grid', gap: '0.75rem' }}>
+    <div className="grid gap-3">
       <Input
         id="pe-to"
         aria-label="To"
@@ -173,7 +184,7 @@ function EmailForm({
       />
       {error ? <ErrorState error={error} title="The email was not sent" /> : null}
       {result ? <SendResult mail={result} /> : null}
-      <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+      <div className="flex flex-wrap justify-end gap-2">
         {edited ? (
           <Button
             type="button"
@@ -182,8 +193,9 @@ function EmailForm({
               setSubject(generatedSubject);
               setBody(generatedBody);
             }}
+            leftIcon={<RotateCcw size={16} aria-hidden="true" />}
           >
-            <RotateCcw size={16} aria-hidden="true" /> Reset text
+            Reset text
           </Button>
         ) : null}
         <Button
@@ -192,12 +204,13 @@ function EmailForm({
           isLoading={busy}
           disabled={!email.can_send || to.trim().length < 3 || body.trim().length === 0}
           onClick={send}
+          leftIcon={<Send size={16} aria-hidden="true" />}
         >
-          <Send size={16} aria-hidden="true" /> Send email
+          Send email
         </Button>
       </div>
       {!email.can_send && email.smtp_enabled ? (
-        <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--color-muted)' }}>
+        <p className="m-0 text-[0.8125rem] text-foreground-muted">
           Sending needs the Accounts party-notification role.
         </p>
       ) : null}
@@ -214,10 +227,18 @@ function SendResult({ mail }: { mail: PartyEmail }) {
         : mail.status === 'FAILED'
           ? `Sending failed: ${mail.last_error ?? 'unknown error'}.`
           : `Skipped: ${humanize(mail.skip_reason)}.`;
+  const tone =
+    mail.status === 'SENT'
+      ? 'success'
+      : mail.status === 'FAILED'
+        ? 'danger'
+        : mail.status === 'QUEUED'
+          ? 'warning'
+          : 'neutral';
   return (
-    <div className="banner" role="status">
+    <Callout tone={tone} role="status">
       {text}
-    </div>
+    </Callout>
   );
 }
 
@@ -254,22 +275,13 @@ function EmailLogItem({
   };
 
   return (
-    <li className="card" style={{ padding: '0.75rem 1rem', minWidth: 0 }}>
-      <div
-        style={{
-          display: 'flex',
-          gap: '0.5rem',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          fontWeight: 600,
-          wordBreak: 'break-word',
-        }}
-      >
-        <span style={{ minWidth: 0 }}>{mail.subject || '(no subject)'}</span>
+    <li className="min-w-0 rounded-card border border-border bg-surface px-4 py-3 shadow-xs">
+      <div className="flex flex-wrap items-center gap-2 break-words font-semibold text-ink-900">
+        <span className="min-w-0">{mail.subject || '(no subject)'}</span>
         <Badge variant={STATUS_VARIANT[mail.status] ?? 'neutral'}>{humanize(mail.status)}</Badge>
         <Badge variant="neutral">{humanize(mail.trigger_code)}</Badge>
       </div>
-      <div style={{ fontSize: '0.8125rem', color: 'var(--color-muted)', wordBreak: 'break-word' }}>
+      <div className="mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
         {mail.email_to ?? 'No recipient'}
         {mail.cc.length > 0 ? ` · cc ${mail.cc.join(', ')}` : ''} ·{' '}
         {formatDateTime(mail.sent_at ?? mail.requested_at)}
@@ -277,37 +289,31 @@ function EmailLogItem({
         {mail.attempts > 1 ? ` · ${String(mail.attempts)} attempts` : ''}
       </div>
       {mail.skip_reason ? (
-        <div style={{ fontSize: '0.8125rem' }}>Skipped: {humanize(mail.skip_reason)}</div>
+        <div className="text-[0.8125rem] text-ink-800">Skipped: {humanize(mail.skip_reason)}</div>
       ) : null}
       {mail.last_error && mail.status !== 'SENT' ? (
-        <div style={{ fontSize: '0.8125rem', color: 'var(--color-danger, #b91c1c)' }}>
-          {mail.last_error}
-        </div>
+        <div className="break-words text-[0.8125rem] text-danger-fg">{mail.last_error}</div>
       ) : null}
       {mail.body ? (
-        <details style={{ marginTop: '0.5rem' }}>
-          <summary
-            style={{ cursor: 'pointer', minHeight: 44, display: 'flex', alignItems: 'center' }}
-          >
+        <details className="mt-2">
+          <summary className="flex min-h-11 cursor-pointer items-center font-medium text-brand-700">
             Show message
           </summary>
-          <pre
-            style={{
-              whiteSpace: 'pre-wrap',
-              wordBreak: 'break-word',
-              margin: '0.5rem 0 0',
-              fontFamily: 'inherit',
-              fontSize: '0.875rem',
-            }}
-          >
+          <pre className="m-0 mt-2 whitespace-pre-wrap break-words font-[inherit] text-sm text-ink-800">
             {mail.body}
           </pre>
         </details>
       ) : null}
       {resendable ? (
-        <div style={{ marginTop: '0.5rem' }}>
-          <Button type="button" variant="outline" isLoading={busy} onClick={resend}>
-            <RefreshCw size={14} aria-hidden="true" /> Resend
+        <div className="mt-2">
+          <Button
+            type="button"
+            variant="outline"
+            isLoading={busy}
+            onClick={resend}
+            leftIcon={<RefreshCw size={14} aria-hidden="true" />}
+          >
+            Resend
           </Button>
         </div>
       ) : null}

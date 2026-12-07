@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useState } from 'react';
 import { MapPin, Pencil, Plus, Star, Users } from 'lucide-react';
 
-import { PageHeader } from '@/components/erp';
+import { PageFrame, PageHeader } from '@/components/erp';
 import {
   Badge,
   Button,
+  Callout,
+  Card,
   Checkbox,
   EmptyState,
   ErrorState,
@@ -25,7 +27,6 @@ import {
   type MappingConflict,
   type StoreMapping,
 } from './api';
-import './intermediate-stores.css';
 
 export interface IntermediateStoresPageProps {
   canCreate: boolean;
@@ -86,7 +87,7 @@ export function IntermediateStoresPage({
   };
 
   return (
-    <div className="page istore-page">
+    <PageFrame>
       <PageHeader
         title="Intermediate Stores"
         subtitle="Stores that receive goods by product category, and the users of each store"
@@ -98,17 +99,18 @@ export function IntermediateStoresPage({
               onClick={() => {
                 setAdding(true);
               }}
+              leftIcon={<Plus size={16} aria-hidden="true" />}
             >
-              <Plus size={16} aria-hidden="true" /> Add store
+              Add store
             </Button>
           ) : undefined
         }
       />
 
       {notice ? (
-        <p className="istore-notice" role="status">
+        <Callout tone="success" role="status">
           {notice}
-        </p>
+        </Callout>
       ) : null}
       {actionError ? <ErrorState error={actionError} title="The change was not saved" /> : null}
 
@@ -126,122 +128,134 @@ export function IntermediateStoresPage({
           }
         />
       ) : (
-        <ul className="istore-list">
+        <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 lg:grid-cols-[repeat(auto-fill,minmax(min(100%,420px),1fr))]">
           {data.map((s) => (
-            <li key={s.id} className="card istore-card" data-testid={`istore-${s.code}`}>
-              <div className="istore-card__head">
-                <h2 className="istore-card__title">{s.name}</h2>
-                <span className="istore-badges">
-                  <Badge variant="neutral">{s.code}</Badge>
-                  {s.is_default ? <Badge variant="info">Default store</Badge> : null}
-                  {s.is_active ? (
-                    <Badge variant="success">Active</Badge>
-                  ) : (
-                    <Badge variant="warning">Inactive</Badge>
-                  )}
-                </span>
-              </div>
-              <dl className="istore-facts">
-                <div>
-                  <dt>Role</dt>
-                  <dd>{s.role.code}</dd>
+            <li key={s.id} className="min-w-0">
+              <Card
+                as="article"
+                className="flex h-full min-w-0 flex-col gap-3 p-4"
+                data-testid={`istore-${s.code}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="m-0 break-words font-display text-h3 font-semibold text-ink-950 [overflow-wrap:anywhere]">
+                    {s.name}
+                  </h2>
+                  <span className="flex flex-wrap gap-1.5">
+                    <Badge variant="neutral">{s.code}</Badge>
+                    {s.is_default ? <Badge variant="info">Default store</Badge> : null}
+                    {s.is_active ? (
+                      <Badge variant="success">Active</Badge>
+                    ) : (
+                      <Badge variant="warning">Inactive</Badge>
+                    )}
+                  </span>
                 </div>
+                <dl className="m-0 grid grid-cols-1 gap-1.5 text-sm [&>div]:flex [&>div]:flex-wrap [&>div]:gap-1.5 [&_dd]:m-0 [&_dd]:[overflow-wrap:anywhere] [&_dt]:inline-flex [&_dt]:min-w-[5.5rem] [&_dt]:items-center [&_dt]:gap-1 [&_dt]:text-foreground-muted">
+                  <div>
+                    <dt>Role</dt>
+                    <dd>{s.role.code}</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <MapPin size={14} aria-hidden="true" /> Location
+                    </dt>
+                    <dd>{s.location.code}</dd>
+                  </div>
+                  <div>
+                    <dt>Mapped</dt>
+                    <dd>
+                      {s.category_count} categor{s.category_count === 1 ? 'y' : 'ies'},{' '}
+                      {s.subcategory_count} sub-categor{s.subcategory_count === 1 ? 'y' : 'ies'}
+                      {s.is_default ? ' + everything unmapped' : ''}
+                    </dd>
+                  </div>
+                </dl>
                 <div>
-                  <dt>
-                    <MapPin size={14} aria-hidden="true" /> Location
-                  </dt>
-                  <dd>{s.location.code}</dd>
-                </div>
-                <div>
-                  <dt>Mapped</dt>
-                  <dd>
-                    {s.category_count} categor{s.category_count === 1 ? 'y' : 'ies'},{' '}
-                    {s.subcategory_count} sub-categor{s.subcategory_count === 1 ? 'y' : 'ies'}
-                    {s.is_default ? ' + everything unmapped' : ''}
-                  </dd>
-                </div>
-              </dl>
-              <div className="istore-users">
-                <p className="istore-users__title">
-                  <Users size={14} aria-hidden="true" /> Users with this store role
-                </p>
-                {s.users.length === 0 ? (
-                  <p className="istore-muted">
-                    Nobody holds this role yet. Assign it in Administration → Users.
+                  <p className="m-0 mb-1 flex items-center gap-1.5 font-semibold text-ink-900">
+                    <Users size={14} aria-hidden="true" /> Users with this store role
                   </p>
-                ) : (
-                  <ul className="istore-users__list">
-                    {s.users.map((u) => (
-                      <li key={u.id}>
-                        {u.full_name}
-                        {u.email ? <span className="istore-muted"> · {u.email}</span> : null}
-                        {u.is_active ? null : <Badge variant="warning">Inactive user</Badge>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              {canEdit || canConfigure ? (
-                <div className="istore-actions">
-                  {canConfigure ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => {
-                        setMapping(s);
-                      }}
-                    >
-                      Map categories
-                    </Button>
-                  ) : null}
-                  {canEdit ? (
-                    <>
+                  {s.users.length === 0 ? (
+                    <p className="m-0 break-words text-sm text-foreground-muted">
+                      Nobody holds this role yet. Assign it in Administration → Users.
+                    </p>
+                  ) : (
+                    <ul className="m-0 pl-5 [overflow-wrap:anywhere]">
+                      {s.users.map((u) => (
+                        <li key={u.id}>
+                          {u.full_name}
+                          {u.email ? (
+                            <span className="text-sm text-foreground-muted"> · {u.email}</span>
+                          ) : null}
+                          {u.is_active ? null : <Badge variant="warning">Inactive user</Badge>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                {canEdit || canConfigure ? (
+                  <div className="flex flex-wrap gap-2">
+                    {canConfigure ? (
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="secondary"
                         onClick={() => {
-                          setRenaming(s);
+                          setMapping(s);
                         }}
                       >
-                        <Pencil size={16} aria-hidden="true" /> Rename
+                        Map categories
                       </Button>
-                      {!s.is_default && s.is_active ? (
+                    ) : null}
+                    {canEdit ? (
+                      <>
                         <Button
                           type="button"
                           variant="outline"
-                          disabled={busyId === s.id}
                           onClick={() => {
-                            patch(s, { is_default: true }, `${s.name} is now the default store.`);
+                            setRenaming(s);
                           }}
+                          leftIcon={<Pencil size={16} aria-hidden="true" />}
                         >
-                          <Star size={16} aria-hidden="true" /> Make default
+                          Rename
                         </Button>
-                      ) : null}
-                      {s.is_default ? null : (
-                        <Button
-                          type="button"
-                          variant={s.is_active ? 'ghost' : 'outline'}
-                          disabled={busyId === s.id}
-                          onClick={() => {
-                            patch(
-                              s,
-                              { is_active: !s.is_active },
-                              `${s.name} is now ${s.is_active ? 'inactive' : 'active'}.`,
-                            );
-                          }}
-                        >
-                          {s.is_active ? 'Deactivate' : 'Activate'}
-                        </Button>
-                      )}
-                    </>
-                  ) : null}
-                </div>
-              ) : null}
-              {s.is_default && canEdit ? (
-                <p className="istore-muted">
-                  The default store cannot be deactivated. Make another store the default first.
-                </p>
-              ) : null}
+                        {!s.is_default && s.is_active ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={busyId === s.id}
+                            onClick={() => {
+                              patch(s, { is_default: true }, `${s.name} is now the default store.`);
+                            }}
+                            leftIcon={<Star size={16} aria-hidden="true" />}
+                          >
+                            Make default
+                          </Button>
+                        ) : null}
+                        {s.is_default ? null : (
+                          <Button
+                            type="button"
+                            variant={s.is_active ? 'ghost' : 'outline'}
+                            disabled={busyId === s.id}
+                            onClick={() => {
+                              patch(
+                                s,
+                                { is_active: !s.is_active },
+                                `${s.name} is now ${s.is_active ? 'inactive' : 'active'}.`,
+                              );
+                            }}
+                          >
+                            {s.is_active ? 'Deactivate' : 'Activate'}
+                          </Button>
+                        )}
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
+                {s.is_default && canEdit ? (
+                  <p className="m-0 break-words text-sm text-foreground-muted">
+                    The default store cannot be deactivated. Make another store the default first.
+                  </p>
+                ) : null}
+              </Card>
             </li>
           ))}
         </ul>
@@ -284,7 +298,7 @@ export function IntermediateStoresPage({
           }}
         />
       ) : null}
-    </div>
+    </PageFrame>
   );
 }
 
@@ -361,7 +375,7 @@ function StoreFormModal({
         </>
       }
     >
-      <div className="istore-form">
+      <div className="flex min-w-0 flex-col gap-3.5">
         {mode === 'create' ? (
           <div>
             <label htmlFor="istore-code" className="form-label">
@@ -382,7 +396,7 @@ function StoreFormModal({
             />
           </div>
         ) : (
-          <p className="istore-muted">
+          <p className="m-0 break-words text-sm text-foreground-muted">
             Code {store?.code} (fixed). The role and location are renamed too.
           </p>
         )}
@@ -576,16 +590,16 @@ function MappingModal({
           hint="Add categories in Administration → Masters."
         />
       ) : (
-        <div className="istore-form">
-          <p className="istore-muted">
+        <div className="flex min-w-0 flex-col gap-3.5">
+          <p className="m-0 break-words text-sm text-foreground-muted">
             A sub-category mapping wins over its category. Products of categories that no store owns
             go to the default store
             {data.default_store ? ` (${data.default_store.name})` : ''}.
           </p>
-          <ul className="istore-tree" aria-label="Categories and sub-categories">
+          <ul className="m-0 list-none p-0" aria-label="Categories and sub-categories">
             {data.tree.map((c) => (
-              <li key={c.id}>
-                <div className="istore-tree__row">
+              <li key={c.id} className="border-b border-border py-1">
+                <div className="flex min-h-11 items-center">
                   <Checkbox
                     id={`map-cat-${c.id}`}
                     checked={selection.cats.has(c.id)}
@@ -593,7 +607,7 @@ function MappingModal({
                       toggle('cats', c.id, e.target.checked, c.store);
                     }}
                     label={
-                      <span className="istore-tree__label">
+                      <span className="inline-flex flex-wrap items-center gap-1.5 [overflow-wrap:anywhere]">
                         <strong>{c.name}</strong>
                         <OwnerBadge owner={c.store} storeId={store.id} />
                         {c.is_active ? null : <Badge variant="neutral">Inactive</Badge>}
@@ -602,9 +616,9 @@ function MappingModal({
                   />
                 </div>
                 {c.subcategories.length > 0 ? (
-                  <ul className="istore-tree__subs">
+                  <ul className="m-0 list-none py-0 pl-7 pr-0">
                     {c.subcategories.map((s) => (
-                      <li key={s.id} className="istore-tree__row">
+                      <li key={s.id} className="flex min-h-11 items-center">
                         <Checkbox
                           id={`map-sub-${s.id}`}
                           checked={selection.subs.has(s.id)}
@@ -612,7 +626,7 @@ function MappingModal({
                             toggle('subs', s.id, e.target.checked, s.store);
                           }}
                           label={
-                            <span className="istore-tree__label">
+                            <span className="inline-flex flex-wrap items-center gap-1.5 [overflow-wrap:anywhere]">
                               {s.name}
                               <OwnerBadge owner={s.store} storeId={store.id} />
                               {s.is_active ? null : <Badge variant="neutral">Inactive</Badge>}
@@ -628,11 +642,11 @@ function MappingModal({
           </ul>
 
           {conflicts.length > 0 ? (
-            <div className="istore-conflicts" role="alert">
-              <p>
+            <Callout tone="warning" role="alert" icon={null}>
+              <p className="m-0 mb-1">
                 <strong>Already mapped to another store:</strong>
               </p>
-              <ul>
+              <ul className="m-0 mb-2 pl-5">
                 {conflicts.map((c) => (
                   <li key={c.id}>
                     {c.name} — now {c.store_name}
@@ -647,7 +661,7 @@ function MappingModal({
                   setConfirmMove(e.target.checked);
                 }}
               />
-            </div>
+            </Callout>
           ) : null}
 
           <div>
