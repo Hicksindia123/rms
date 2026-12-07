@@ -453,7 +453,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
               }}
               className={`min-h-[44px] rounded-control px-4 text-sm font-semibold ${
                 activeStore?.store_id === s.store_id
-                  ? 'bg-brand-600 text-white'
+                  ? 'bg-brand-600 text-primary-foreground'
                   : 'border border-border-strong bg-surface text-ink-700'
               }`}
             >

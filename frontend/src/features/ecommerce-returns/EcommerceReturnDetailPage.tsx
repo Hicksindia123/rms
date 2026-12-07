@@ -134,7 +134,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
         </p>
       ) : null}
 
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-xl border border-border bg-white p-4 sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-xl border border-border bg-surface p-4 sm:grid-cols-2">
         {facts.map(([k, v]) => (
           <div key={k} className="min-w-0">
             <dt className="text-xs text-foreground-muted">{k}</dt>
@@ -155,7 +155,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
             {live.map((m) => (
               <li
                 key={m.id}
-                className="flex min-h-[44px] flex-wrap items-center gap-2 rounded-lg border border-border bg-white px-3 py-2"
+                className="flex min-h-[44px] flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2"
               >
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {m.kind === 'PACKAGE_VIDEO' ? 'Package opening video' : 'Image'}
@@ -182,7 +182,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
       </section>
 
       {r.ticket ? (
-        <section className="space-y-2 rounded-xl border border-border bg-white p-4">
+        <section className="space-y-2 rounded-xl border border-border bg-surface p-4">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="m-0 text-base font-semibold">Platform ticket</h2>
             {r.status !== 'VOIDED' ? <SlaChip ticket={r.ticket} /> : null}
@@ -212,7 +212,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
 
       {r.resolution_code ? (
         <section
-          className="space-y-1 rounded-xl border border-border bg-white p-4 text-sm"
+          className="space-y-1 rounded-xl border border-border bg-surface p-4 text-sm"
           data-testid="ecom-resolution"
         >
           <h2 className="m-0 text-base font-semibold">Portal resolution</h2>
@@ -229,7 +229,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
 
       {r.settlement ? (
         <section
-          className="space-y-2 rounded-xl border border-border bg-white p-4 text-sm"
+          className="space-y-2 rounded-xl border border-border bg-surface p-4 text-sm"
           data-testid="ecom-settlement"
         >
           <h2 className="m-0 text-base font-semibold">Unboxing and settlement</h2>

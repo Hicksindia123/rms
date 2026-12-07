@@ -3,9 +3,11 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
+  Sun,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -13,6 +15,7 @@ import { LoadingState, Tooltip } from '@/components/ui';
 import type { JourneyEntry } from '@/features/journey/api';
 import { EntryIcon } from '@/features/journey/screens';
 import type { ApiError } from '@/lib/api/client';
+import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 import type { NavTab } from './navigation';
@@ -222,6 +225,7 @@ export function Sidebar(p: SidebarProps) {
         ) : null}
       </nav>
       <div className="rms-sidebar__foot">
+        <ThemeToggle />
         <button
           type="button"
           className="rms-nav-item rms-sidebar__collapse"
@@ -236,5 +240,24 @@ export function Sidebar(p: SidebarProps) {
         </button>
       </div>
     </aside>
+  );
+}
+
+/** Light / dark theme switch (DEC-79 Phase 9). Name stays "Dark mode"; aria-pressed = on. */
+function ThemeToggle() {
+  const { theme, toggle } = useTheme();
+  const dark = theme === 'dark';
+  return (
+    <button
+      type="button"
+      className="rms-nav-item rms-sidebar__theme"
+      aria-pressed={dark}
+      onClick={toggle}
+    >
+      <span className="rms-nav-item__icon" aria-hidden="true">
+        {dark ? <Sun size={17} /> : <Moon size={17} />}
+      </span>
+      <span className="rms-nav-item__label">Dark mode</span>
+    </button>
   );
 }

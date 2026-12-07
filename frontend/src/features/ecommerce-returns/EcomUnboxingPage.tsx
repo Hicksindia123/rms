@@ -205,7 +205,7 @@ export const EcomUnboxingPage: React.FC<Props> = ({ canEdit, onOpen, onOpenSheet
                       return (
                         <li
                           key={r.return_id}
-                          className={`space-y-3 rounded-xl border bg-white p-4 shadow-sm ${
+                          className={`space-y-3 rounded-xl border bg-surface p-4 shadow-sm ${
                             problem ? 'border-danger-border' : 'border-border'
                           }`}
                           data-testid={`unbox-${r.return_no}`}
@@ -354,7 +354,7 @@ export const EcomUnboxingPage: React.FC<Props> = ({ canEdit, onOpen, onOpenSheet
       {error ? <ErrorState error={error} title="Could not create the action sheet" /> : null}
 
       {canEdit && data && rows.length > 0 ? (
-        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] z-20 rounded-2xl border border-border bg-white/95 p-3 shadow-xl shadow-ink-900/10 backdrop-blur sm:bottom-3 sm:p-4">
+        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] z-20 rounded-2xl border border-border bg-surface/95 p-3 shadow-xl shadow-ink-900/10 backdrop-blur sm:bottom-3 sm:p-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <p className="m-0 flex-1 text-sm">
               <strong>{activeLabel}</strong> · {chosen.length} order(s) · Qty Issue CN {cnTotal}
@@ -441,7 +441,7 @@ function RepairSection({
           {repairs.map((r) => (
             <li
               key={r.repair_id}
-              className="flex flex-col gap-2 rounded-xl border border-border bg-white p-3 sm:flex-row sm:items-center"
+              className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-3 sm:flex-row sm:items-center"
               data-testid={`repair-${r.return_no}`}
             >
               <button

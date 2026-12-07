@@ -51,7 +51,7 @@ export const PortalCheckPage: React.FC<Props> = ({ canEdit, onOpen }) => {
           {query.data.rows.map((r) => (
             <li
               key={r.return_id}
-              className="space-y-2 rounded-xl border border-border bg-white p-4 shadow-sm"
+              className="space-y-2 rounded-xl border border-border bg-surface p-4 shadow-sm"
               data-testid={`portal-${r.return_no}`}
             >
               <button

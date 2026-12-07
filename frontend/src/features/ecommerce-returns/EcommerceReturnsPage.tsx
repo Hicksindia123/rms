@@ -104,7 +104,7 @@ export const EcommerceReturnsPage: React.FC<Props> = ({ onOpen, onNew }) => {
                 onClick={() => {
                   onOpen(r.id);
                 }}
-                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-border bg-white p-4 text-left shadow-sm hover:border-brand-300"
+                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-border bg-surface p-4 text-left shadow-sm hover:border-brand-300"
               >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">

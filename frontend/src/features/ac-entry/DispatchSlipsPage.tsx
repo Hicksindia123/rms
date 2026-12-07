@@ -180,7 +180,7 @@ export function DispatchSlipsPage({ onOpenGs }: Props) {
         ) : (
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {slips.map((s) => (
-              <li key={s.id} className="rounded-xl border border-border bg-white p-4 shadow-sm">
+              <li key={s.id} className="rounded-xl border border-border bg-surface p-4 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="m-0 flex flex-wrap items-center gap-2 font-semibold">

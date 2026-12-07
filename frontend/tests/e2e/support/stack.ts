@@ -391,6 +391,12 @@ export async function asUser(browser: Browser, email: string, path: string): Pro
     },
     [`sb-${ref ?? ''}-auth-token`, JSON.stringify(s)] as const,
   );
+  // DEC-79 Phase 9: RMS_E2E_THEME=dark runs any spec in the dark theme (same key as lib/theme.ts).
+  if (process.env.RMS_E2E_THEME === 'dark') {
+    await context.addInitScript(() => {
+      window.localStorage.setItem('rms-theme', 'dark');
+    });
+  }
   const page = await context.newPage();
   const errors = trackConsole(page);
   await page.goto(`/#${path}`);

@@ -338,7 +338,7 @@ function EcomForm({
     const failed = draft.items.some((it) => it.state === 'failed');
     return (
       <section className="space-y-4" aria-live="polite" data-testid="ecom-uploading">
-        <div className="rounded-xl border border-border bg-white p-4">
+        <div className="rounded-xl border border-border bg-surface p-4">
           <p className="m-0 text-sm text-ink-600">Recorded as</p>
           <p className="m-0 text-lg font-semibold">{draft.ret.return_no}</p>
           <p className="m-0 text-sm text-ink-600">Uploading files… keep this page open.</p>
@@ -347,7 +347,7 @@ function EcomForm({
           {draft.items.map((it, i) => (
             <li
               key={it.ticket.media.id}
-              className="flex min-h-[44px] flex-wrap items-center gap-2 rounded-lg border border-border bg-white px-3 py-2"
+              className="flex min-h-[44px] flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2"
             >
               <span className="min-w-0 flex-1 truncate text-sm">
                 {it.ticket.media.kind === 'PACKAGE_VIDEO' ? 'Video: ' : 'Image: '}

@@ -340,7 +340,7 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
       ) : null}
 
       {data.per_gs && data.ac_action_slip_id ? (
-        <div className="mt-3 flex flex-col gap-2 rounded-xl border border-border bg-white p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="m-0 font-semibold">
               {slipTitle} {data.slip_no} v{data.version_no}
@@ -412,7 +412,7 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
       ) : null}
 
       {editable ? (
-        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] mt-4 flex flex-col gap-2 border-t border-border bg-white/95 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] mt-4 flex flex-col gap-2 border-t border-border bg-surface/95 py-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="m-0 text-xs text-foreground-muted">
             {issues.length > 0
               ? issues[0]
@@ -551,7 +551,7 @@ function EntryLineCard({
 
   return (
     <article
-      className="rounded-xl border border-border bg-white p-4 shadow-sm"
+      className="rounded-xl border border-border bg-surface p-4 shadow-sm"
       aria-label={`Line ${String(line.line_no)}${line.condition_label ? ` ${line.condition_label}` : ''} ${line.action_label}`}
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -635,7 +635,7 @@ function GsEntryCard({
   const complete = gsDraftComplete(entry, draft);
   return (
     <article
-      className="mt-4 rounded-xl border border-border bg-white p-4 shadow-sm"
+      className="mt-4 rounded-xl border border-border bg-surface p-4 shadow-sm"
       aria-label="Accounts entry of the goods slip"
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -682,11 +682,11 @@ function ReadOnlyLines({ lines }: { lines: AcEntryLine[] }) {
   const pcs = lines.reduce((s, l) => s + l.qty, 0);
   return (
     <section
-      className="mt-4 overflow-hidden rounded-2xl border border-border bg-white shadow-sm"
+      className="mt-4 overflow-hidden rounded-2xl border border-border bg-surface shadow-sm"
       aria-label="Action sheet"
       data-testid="action-sheet"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-gradient-to-r from-brand-50 to-white px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-gradient-to-r from-brand-50 to-surface px-4 py-3">
         <h2 className="m-0 text-sm font-semibold text-ink-900">Action sheet</h2>
         <span className="text-xs font-medium text-foreground-muted">
           {lines.length} line(s) · {pcs} pcs
@@ -699,7 +699,7 @@ function ReadOnlyLines({ lines }: { lines: AcEntryLine[] }) {
             className="inline-flex items-center gap-2 rounded-full border border-border bg-ink-50 px-3 py-1 text-xs font-semibold text-ink-700"
           >
             {t.label}
-            <span className="rounded-full bg-brand-600 px-2 py-0.5 font-mono text-[11px] text-white">
+            <span className="rounded-full bg-brand-600 px-2 py-0.5 font-mono text-[11px] text-primary-foreground">
               {t.qty}
             </span>
           </span>
@@ -748,7 +748,7 @@ function ReadOnlyLines({ lines }: { lines: AcEntryLine[] }) {
         {lines.map((l) => (
           <li
             key={l.id}
-            className="flex items-start justify-between gap-3 rounded-xl border border-border bg-white p-3 text-sm"
+            className="flex items-start justify-between gap-3 rounded-xl border border-border bg-surface p-3 text-sm"
           >
             <div className="min-w-0">
               <p className="m-0 font-medium break-words">

@@ -91,7 +91,7 @@ export const ManagementPicker: React.FC<Props> = ({ rows, proposals, picks, onCh
                         className={cn(
                           'min-h-[44px] rounded-card border px-4 text-sm font-semibold transition-all',
                           on
-                            ? 'border-brand-600 bg-brand-600 text-white shadow-elev-sm shadow-brand-600/20'
+                            ? 'border-brand-600 bg-brand-600 text-primary-foreground shadow-elev-sm shadow-brand-600/20'
                             : 'border-border bg-surface text-ink-700 hover:border-brand-300 hover:text-brand-700',
                         )}
                       >

@@ -115,7 +115,7 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
             return (
               <li
                 key={t.id}
-                className={`space-y-2 rounded-xl border bg-white p-4 shadow-sm ${
+                className={`space-y-2 rounded-xl border bg-surface p-4 shadow-sm ${
                   t.sla_state === 'OVERDUE' ? 'border-danger' : 'border-border'
                 }`}
                 data-testid={`ticket-${r.return_no}`}

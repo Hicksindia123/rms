@@ -23,7 +23,7 @@ export const HazardBanner: React.FC<HazardBannerProps> = ({ hazardQty, message, 
             MERCURY HAZARD — QUARANTINE PROTOCOL ACTIVATED
           </span>
           {hazardQty !== undefined && hazardQty > 0 && (
-            <span className="rounded-full bg-danger px-2 py-0.5 text-xs font-bold text-white">
+            <span className="rounded-full bg-danger px-2 py-0.5 text-xs font-bold text-primary-foreground">
               {hazardQty} {hazardQty === 1 ? 'piece' : 'pieces'}
             </span>
           )}

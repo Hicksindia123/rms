@@ -21,7 +21,7 @@ export const Tooltip: React.FC<{
           side={side}
           sideOffset={6}
           collisionPadding={8}
-          className="kit-tooltip z-[1200] max-w-xs rounded-input bg-ink-900 px-2.5 py-1.5 text-xs font-medium text-white shadow-elev-md animate-fade-in motion-reduce:animate-none"
+          className="kit-tooltip z-[1200] max-w-xs rounded-input bg-ink-900 px-2.5 py-1.5 text-xs font-medium text-surface shadow-elev-md animate-fade-in motion-reduce:animate-none"
         >
           {content}
           <RadixTooltip.Arrow className="fill-ink-900" />

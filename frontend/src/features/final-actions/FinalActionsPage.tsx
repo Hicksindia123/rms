@@ -343,7 +343,7 @@ export function FinalActionsPage({ gsId, onBack }: Props) {
       )}
 
       {data.on_final_action_flow && data.can_edit ? (
-        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] mt-4 flex flex-col gap-2 border-t border-border bg-white/95 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="sticky bottom-[calc(var(--bottom-bar-h)+env(safe-area-inset-bottom))] mt-4 flex flex-col gap-2 border-t border-border bg-surface/95 py-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="m-0 text-xs text-foreground-muted">
             {locked
               ? 'Actions are finalised. Use Revise to change them.'
@@ -501,7 +501,7 @@ function LineCard({
   );
   return (
     <article
-      className="rounded-xl border border-border bg-white p-4 shadow-sm"
+      className="rounded-xl border border-border bg-surface p-4 shadow-sm"
       aria-label={`Line ${String(line.line_no)}`}
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
@@ -641,7 +641,7 @@ function GroupInputs({
                 inputMode="numeric"
                 pattern="[0-9]*"
                 aria-label={`${c.label} qty, line ${String(line.line_no)}${where}`}
-                className="h-11 w-20 rounded-md border border-border-strong bg-white px-2 text-right text-base"
+                className="h-11 w-20 rounded-md border border-border-strong bg-surface px-2 text-right text-base"
                 value={String(row[c.code] ?? 0)}
                 disabled={!editable || (!c.allowed && (row[c.code] ?? 0) === 0)}
                 onFocus={(e) => {

@@ -15,6 +15,17 @@
       href="./node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"
     />
     <title>Hicks India | Replacement Management System</title>
+    <!-- DEC-79 Phase 9: apply the saved theme before the first paint (no light flash in dark
+         mode). Same key and rule as src/lib/theme.ts. -->
+    <script>
+      try {
+        if (localStorage.getItem('rms-theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {
+        /* storage blocked: stay light */
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

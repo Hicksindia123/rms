@@ -55,7 +55,7 @@ export const Stepper: React.FC<{
               <span
                 className={cn(
                   'grid h-7 w-7 shrink-0 place-items-center rounded-full border text-xs font-bold tabular-nums',
-                  state === 'done' && 'border-module bg-module text-white',
+                  state === 'done' && 'border-module bg-module text-primary-foreground',
                   state === 'current' && 'border-module bg-module-soft text-module',
                   state === 'upcoming' && 'border-border-strong bg-surface text-foreground-muted',
                 )}

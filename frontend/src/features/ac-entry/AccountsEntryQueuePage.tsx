@@ -112,7 +112,7 @@ export function AccountsEntryQueuePage({ onOpen, onOpenGs }: Props) {
                 <li key={h.gs_id}>
                   <button
                     type="button"
-                    className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-border bg-white p-4 text-left shadow-sm hover:border-info"
+                    className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 text-left shadow-sm hover:border-info"
                     onClick={() => {
                       onOpenGs(h.gs_id);
                     }}
@@ -157,7 +157,7 @@ export function AccountsEntryQueuePage({ onOpen, onOpenGs }: Props) {
               <li key={q.ac_action_slip_id}>
                 <button
                   type="button"
-                  className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-border bg-white p-4 text-left shadow-sm hover:border-info"
+                  className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4 text-left shadow-sm hover:border-info"
                   onClick={() => {
                     onOpen(q.gs_id);
                   }}

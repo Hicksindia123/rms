@@ -367,7 +367,7 @@ export function ScrapRegisterPage() {
                 // Rule h: 44 px touch target (P3-04 E2E finding).
                 className={`min-h-[44px] rounded-control border-0 px-3 py-1 text-xs font-medium transition-colors ${
                   statusFilter === st
-                    ? 'bg-brand-600 text-white'
+                    ? 'bg-brand-600 text-primary-foreground'
                     : 'bg-neutral-soft text-ink-700 hover:bg-sunken'
                 }`}
               >

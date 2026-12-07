@@ -597,7 +597,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
               className={cn(
                 'min-h-[44px] rounded-control px-4 text-sm font-semibold transition-colors duration-150 focus-visible:shadow-focus focus-visible:outline-none',
                 activeStore?.store_id === s.store_id
-                  ? 'bg-brand-600 text-white shadow-elev-sm'
+                  ? 'bg-brand-600 text-primary-foreground shadow-elev-sm'
                   : 'border border-border bg-surface text-ink-700 hover:border-border-strong',
               )}
             >
@@ -735,7 +735,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                   className="flex min-h-[44px] min-w-[7.5rem] flex-1 items-center gap-2 rounded-control border-0 bg-transparent p-0 text-left text-sm font-semibold text-success-fg disabled:cursor-not-allowed disabled:opacity-40"
                                   aria-label={`All ${String(allowable)} pcs ${allowedLabel}`}
                                 >
-                                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-success text-white">
+                                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-success text-primary-foreground">
                                     <ThumbsUp className="h-4 w-4" aria-hidden="true" />
                                   </span>
                                   {allowedLabel}
@@ -769,7 +769,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                   className="flex min-h-[44px] min-w-[7.5rem] flex-1 items-center gap-2 rounded-control border-0 bg-transparent p-0 text-left text-sm font-semibold text-danger-fg disabled:cursor-not-allowed disabled:opacity-40"
                                   aria-label={`All ${String(g.qty)} pcs ${notAllowedLabel}`}
                                 >
-                                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-danger text-white">
+                                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-danger text-primary-foreground">
                                     <CircleSlash className="h-4 w-4" aria-hidden="true" />
                                   </span>
                                   {notAllowedLabel}

@@ -68,7 +68,7 @@ export const MediaPicker: React.FC<Props> = ({
           {files.map((f, i) => (
             <li
               key={`${f.name}-${String(i)}`}
-              className="flex min-h-[44px] items-center gap-2 rounded-lg border border-border bg-white px-3 py-2"
+              className="flex min-h-[44px] items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2"
             >
               <Icon className="h-4 w-4 shrink-0 text-foreground-muted" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate text-sm">{f.name}</span>

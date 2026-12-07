@@ -299,9 +299,9 @@
 }
 
 .badge-core {
-  background-color: #ede9fe;
-  color: #6d28d9;
-  border: 1px solid #ddd6fe;
+  background-color: hsl(var(--pending-soft));
+  color: hsl(var(--pending-fg));
+  border: 1px solid hsl(var(--pending-border));
 }
 
 .badge-status {
@@ -315,22 +315,22 @@
   border: 1px solid hsl(var(--ink-150));
   border-radius: 14px;
   box-shadow:
-    0 1px 3px 0 rgba(15, 23, 42, 0.05),
-    0 1px 2px -1px rgba(15, 23, 42, 0.03);
+    0 1px 3px 0 hsl(var(--shadow-color, 222 47% 11%) / 0.05),
+    0 1px 2px -1px hsl(var(--shadow-color, 222 47% 11%) / 0.03);
   overflow: hidden;
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
   /* folded from the RMS THEME 2026 block (DEC-79) */
   border-radius: 18px;
-  border-color: rgba(15, 23, 42, 0.07);
+  border-color: hsl(var(--ink-900) / 0.07);
   box-shadow: var(--shadow-card);
 }
 
 .card-header {
   padding: 1rem 1.25rem;
   border-bottom: 1px solid hsl(var(--ink-50));
-  background: #fafbfc;
+  background: hsl(var(--raised));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -385,7 +385,7 @@
 
 .form-control:focus {
   border-color: hsl(var(--brand-500));
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+  box-shadow: 0 0 0 3px hsl(var(--brand-500) / 0.15);
 }
 
 .form-control.is-invalid {
@@ -468,7 +468,8 @@
   color: hsl(var(--ink-600));
   border-bottom: 1px solid hsl(var(--border));
   /* folded from the RMS THEME 2026 block (DEC-79) */
-  background: #f8faff;
+  /* pale brand tint over the surface (was the f8faff literal) */
+  background: hsl(var(--brand-50) / 0.5);
   color: hsl(var(--ink-500));
   font-size: 0.72rem;
   font-weight: 700;
@@ -492,7 +493,8 @@
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background-color: rgba(15, 23, 42, 0.6);
+  /* backdrop: fixed dark in both themes, DEC-79 P9 */
+  background-color: hsl(222 47% 11% / 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -500,14 +502,15 @@
   z-index: 50;
   backdrop-filter: blur(2px);
   /* folded from the RMS THEME 2026 block (DEC-79) */
-  background: rgba(11, 18, 48, 0.55);
+  /* backdrop: fixed dark in both themes, DEC-79 P9 */
+  background: hsl(229 63% 12% / 0.55);
   backdrop-filter: blur(6px);
 }
 
 .modal-content {
   background-color: hsl(var(--surface));
   border-radius: 0.5rem;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 10px 25px -5px hsl(var(--shadow-color, 222 47% 11%) / 0.2);
   width: 100%;
   max-width: 38rem;
   max-height: 90vh;
@@ -549,11 +552,11 @@
 .phone-frame {
   width: 360px;
   max-width: 100%;
-  background-color: #ffffff;
+  background-color: hsl(var(--surface));
   border-radius: 1.25rem;
   box-shadow:
-    0 20px 25px -5px rgba(0, 0, 0, 0.2),
-    0 8px 10px -6px rgba(0, 0, 0, 0.1);
+    0 20px 25px -5px hsl(var(--shadow-color, 222 47% 11%) / 0.2),
+    0 8px 10px -6px hsl(var(--shadow-color, 222 47% 11%) / 0.1);
   overflow: hidden;
   border: 8px solid hsl(var(--ink-800));
   min-height: 600px;
@@ -778,7 +781,7 @@ button.dataview__card:focus-visible {
   z-index: 5;
   margin: 0 -1rem;
   padding: 0.75rem 1rem;
-  background: rgba(248, 250, 252, 0.96);
+  background: hsl(var(--raised) / 0.96);
   border-top: 1px solid hsl(var(--border));
 }
 .banner {
@@ -789,7 +792,7 @@ button.dataview__card:focus-visible {
   border-radius: 0.5rem;
   border: 1px solid hsl(var(--warning-border));
   background: hsl(var(--warning-soft));
-  color: #78350f;
+  color: hsl(var(--warning-fg));
   font-size: 0.875rem;
   /* folded from the RMS THEME 2026 block (DEC-79) */
   border-radius: 14px;
@@ -1021,7 +1024,8 @@ button.dataview__card:focus-visible {
   padding: 0 0.375rem;
   border: 1px solid hsl(var(--border));
   border-radius: var(--radius-control);
-  background: #ffffff;
+  /* white logo plate in both themes: the logo artwork is drawn for white (DEC-79 P9) */
+  background: hsl(0 0% 100%);
 }
 .rms-brand__logo img {
   display: block;
@@ -1265,7 +1269,7 @@ button.dataview__card:focus-visible {
   border: 2px solid hsl(var(--surface));
   border-radius: var(--radius-full);
   background: hsl(var(--danger));
-  color: #ffffff;
+  color: hsl(var(--fg-on-brand));
   font-size: 0.6875rem;
   font-weight: 700;
   line-height: 1rem;
@@ -1395,7 +1399,8 @@ button.dataview__card:focus-visible {
   flex: 0 0 var(--sidebar-w);
   width: var(--sidebar-w);
   height: calc(100vh - var(--topbar-h));
-  background: hsl(var(--ink-950));
+  /* fixed dark (light-theme ink-950): stays dark in both themes, DEC-79 P9 */
+  background: hsl(var(--chrome));
   color: hsl(222 40% 86%);
   transition:
     width var(--duration-overlay) var(--ease-overlay),
@@ -1436,7 +1441,8 @@ button.dataview__card:focus-visible {
   cursor: pointer;
 }
 .rms-nav-accordion:hover {
-  color: #ffffff;
+  /* dark sidebar in both themes (DEC-79 P9) */
+  color: hsl(0 0% 100%);
   background: hsl(0 0% 100% / 0.05);
 }
 .rms-nav-accordion:focus-visible {
@@ -1466,7 +1472,8 @@ button.dataview__card:focus-visible {
 }
 .rms-nav-item:hover {
   background: hsl(0 0% 100% / 0.06);
-  color: #ffffff;
+  /* dark sidebar in both themes (DEC-79 P9) */
+  color: hsl(0 0% 100%);
 }
 .rms-nav-item:focus-visible {
   outline: none;
@@ -1474,7 +1481,8 @@ button.dataview__card:focus-visible {
 }
 .rms-nav-item.is-active {
   background: hsl(var(--brand-500) / 0.22);
-  color: #ffffff;
+  /* dark sidebar in both themes (DEC-79 P9) */
+  color: hsl(0 0% 100%);
   font-weight: 600;
 }
 .rms-nav-item.is-active::before {
@@ -1516,7 +1524,8 @@ button.dataview__card:focus-visible {
   padding: 0 0.4rem;
   border-radius: var(--radius-full);
   background: hsl(0 0% 100% / 0.12);
-  color: #ffffff;
+  /* dark sidebar in both themes (DEC-79 P9) */
+  color: hsl(0 0% 100%);
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.375rem;
@@ -1530,18 +1539,24 @@ button.dataview__card:focus-visible {
   color: hsl(222 30% 72%);
 }
 .rms-sidebar__foot {
-  display: none;
+  /* Shown at every width since DEC-79 Phase 9: the Dark mode switch lives here (in the drawer on
+     phones); the desktop-only Collapse button hides below 1024 px. */
+  display: block;
   padding: 0.5rem 0.625rem 0.75rem;
   border-top: 1px solid hsl(0 0% 100% / 0.08);
 }
-.rms-sidebar__collapse .rms-nav-item__icon {
+.rms-sidebar__collapse {
+  display: none;
+}
+.rms-sidebar__collapse .rms-nav-item__icon,
+.rms-sidebar__theme .rms-nav-item__icon {
   background: transparent;
   color: hsl(222 30% 72%);
   filter: none;
 }
 @media (min-width: 1024px) {
-  .rms-sidebar__foot {
-    display: block;
+  .rms-sidebar__collapse {
+    display: flex;
   }
   /* Rail: icons only; labels stay as accessible names (visually hidden). */
   .rms-sidebar.is-rail .rms-sidebar__nav {
@@ -1605,7 +1620,8 @@ button.dataview__card:focus-visible {
   position: fixed;
   inset: var(--topbar-h) 0 0;
   z-index: 45;
-  background: hsl(var(--ink-950) / 0.4);
+  /* fixed dark (light-theme ink-950): stays dark in both themes, DEC-79 P9 */
+  background: hsl(var(--chrome) / 0.4);
   animation: kit-fade-in var(--duration-overlay) var(--ease-overlay) both;
 }
 @media (min-width: 1024px) {
@@ -1644,11 +1660,13 @@ button.dataview__card:focus-visible {
   gap: 0.25rem;
   height: calc(var(--bottom-bar-h) + env(safe-area-inset-bottom));
   padding: 0.25rem 0.375rem env(safe-area-inset-bottom);
-  background: hsl(var(--ink-950) / 0.96);
+  /* fixed dark (light-theme ink-950): stays dark in both themes, DEC-79 P9 */
+  background: hsl(var(--chrome) / 0.96);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid hsl(0 0% 100% / 0.08);
-  box-shadow: 0 -10px 30px -12px hsl(var(--ink-950) / 0.5);
+  /* fixed dark (light-theme ink-950): stays dark in both themes, DEC-79 P9 */
+  box-shadow: 0 -10px 30px -12px hsl(var(--chrome) / 0.5);
 }
 .mobile-bottom-bar__item {
   flex: 1 1 0;
@@ -1676,7 +1694,8 @@ button.dataview__card:focus-visible {
 }
 .mobile-bottom-bar__item--active {
   background: hsl(var(--brand-500) / 0.32);
-  color: #ffffff;
+  /* dark bottom bar in both themes (DEC-79 P9) */
+  color: hsl(0 0% 100%);
 }
 @media (min-width: 641px) {
   .mobile-bottom-bar {
@@ -1769,14 +1788,16 @@ button.dataview__card:focus-visible {
   height: 44px;
   border-radius: var(--radius-control);
   background: var(--auth-accent);
-  color: #ffffff;
+  /* on --auth-accent: the admin's branding colour, chosen for white text (DEC-79 P9) */
+  color: hsl(0 0% 100%);
 }
 .auth-brand__mark--logo {
   width: auto;
   min-width: 44px;
   padding: 0.25rem 0.5rem;
   border: 1px solid hsl(var(--border));
-  background: #ffffff;
+  /* white logo plate in both themes: the logo artwork is drawn for white (DEC-79 P9) */
+  background: hsl(0 0% 100%);
 }
 .auth-brand__mark img {
   display: block;
@@ -1924,7 +1945,8 @@ button.dataview__card:focus-visible {
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: var(--auth-accent);
-  color: #ffffff;
+  /* on --auth-accent: the admin's branding colour, chosen for white text (DEC-79 P9) */
+  color: hsl(0 0% 100%);
   font: inherit;
   font-size: 1rem;
   font-weight: 600;
@@ -2002,12 +2024,14 @@ button.dataview__card:focus-visible {
     align-items: center;
     overflow: hidden;
     padding: 3.5rem;
-    color: #ffffff;
+    /* the hero gradient stays dark in both themes (DEC-79 P9) */
+    color: hsl(0 0% 100%);
+    /* gradient ends in a fixed dark (light-theme ink-950): stays dark in both themes, DEC-79 P9 */
     background:
       radial-gradient(42rem 26rem at 12% 8%, hsl(var(--brand-500) / 0.85), transparent 60%),
       radial-gradient(36rem 30rem at 90% 85%, hsl(255 80% 55% / 0.55), transparent 60%),
       radial-gradient(18rem 14rem at 85% 12%, hsl(var(--hicks) / 0.35), transparent 70%),
-      linear-gradient(160deg, hsl(var(--brand-800)), hsl(var(--ink-950)) 70%);
+      linear-gradient(160deg, hsl(var(--brand-800)), hsl(var(--chrome)) 70%);
   }
   .auth-hero::after {
     /* fine grid texture */
@@ -2212,9 +2236,9 @@ button.dataview__card:focus-visible {
   margin-top: 0.75rem;
 }
 .banner--success {
-  border-color: #6ee7b7;
+  border-color: hsl(var(--success-border));
   background: hsl(var(--success-soft));
-  color: #064e3b;
+  color: hsl(var(--success-fg));
   flex-wrap: wrap;
 }
 .banner--warning {
@@ -2326,6 +2350,7 @@ button.dataview__card:focus-visible {
   width: 100%;
   max-height: 60vh;
   border-radius: 0.5rem;
+  /* video letterbox: black in both themes */
   background: #000;
 }
 .thumb {
@@ -2785,7 +2810,7 @@ button.dataview__card:focus-visible {
   background: hsl(var(--surface));
   border-top-left-radius: 1rem;
   border-top-right-radius: 1rem;
-  box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.18);
+  box-shadow: 0 -8px 24px hsl(var(--shadow-color, 222 47% 11%) / 0.18);
 }
 .doc-panel--open {
   display: block;
@@ -2858,7 +2883,8 @@ button.dataview__card:focus-visible {
   z-index: 1000;
   display: flex;
   justify-content: flex-end;
-  background-color: hsl(var(--ink-950) / 0.45);
+  /* fixed dark (light-theme ink-950): stays dark in both themes, DEC-79 P9 */
+  background-color: hsl(var(--chrome) / 0.45);
   backdrop-filter: blur(2px);
   animation: kit-fade-in var(--duration-overlay) var(--ease-overlay) both;
 }
@@ -3508,7 +3534,7 @@ button.dataview__card:focus-visible {
   border-radius: 12px;
   padding: 1rem 1.25rem;
   margin-bottom: 0.75rem;
-  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+  box-shadow: 0 1px 2px 0 hsl(var(--shadow-color, 222 47% 11%) / 0.04);
 }
 .filterbar__grid {
   display: grid;
@@ -3528,7 +3554,7 @@ button.dataview__card:focus-visible {
 .filterbar__field .input:focus,
 .filterbar__field .select:focus {
   border-color: hsl(var(--brand-600));
-  box-shadow: 0 0 0 3px rgba(42, 71, 240, 0.15);
+  box-shadow: 0 0 0 3px hsl(var(--brand-600) / 0.15);
 }
 .filterbar__actions,
 .filterbar__extra,
@@ -3949,7 +3975,7 @@ button.dataview__card:focus-visible {
   padding: 0.5rem 0.75rem;
   border-radius: 6px;
   background: hsl(var(--warning-soft));
-  color: #78350f;
+  color: hsl(var(--warning-fg));
   font-size: 0.875rem;
 }
 .masters-pager {

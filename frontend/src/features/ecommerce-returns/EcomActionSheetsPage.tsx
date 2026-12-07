@@ -76,7 +76,7 @@ export const EcomActionSheetsPage: React.FC<Props> = ({ onOpen }) => {
             <li key={r.id}>
               <button
                 type="button"
-                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-border bg-white p-4 text-left shadow-sm"
+                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-border bg-surface p-4 text-left shadow-sm"
                 data-testid={`sheet-${r.sheet_no}`}
                 onClick={() => {
                   onOpen(r.id);

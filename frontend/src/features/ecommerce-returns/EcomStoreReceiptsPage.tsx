@@ -154,7 +154,7 @@ export const EcomStoreReceiptsPage: React.FC<Props> = ({ onOpen }) => {
             {rows.map((r) => (
               <li
                 key={r.id}
-                className="flex items-start gap-3 rounded-xl border border-border bg-white p-4 shadow-sm"
+                className="flex items-start gap-3 rounded-xl border border-border bg-surface p-4 shadow-sm"
                 data-testid={`receipt-${r.return_no}`}
               >
                 {r.can_acknowledge ? (
