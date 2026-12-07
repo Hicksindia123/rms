@@ -118,15 +118,19 @@ export function ItemLineCard({ item, actions }: { item: ItemLine; actions?: Reac
         </div>
         {actions}
       </div>
-      <dl className="item-line__qty">
-        <div>
-          <dt>As per document</dt>
-          <dd>{item.documented_qty}</dd>
-        </div>
-        <div>
-          <dt>Physically received</dt>
-          <dd>{item.received_qty}</dd>
-        </div>
+      {/* The row is the flex container; the <dl> holds only term/value pairs (axe
+          definition-list) and does not create a box of its own. */}
+      <div className="item-line__qty">
+        <dl className="contents">
+          <div>
+            <dt>As per document</dt>
+            <dd>{item.documented_qty}</dd>
+          </div>
+          <div>
+            <dt>Physically received</dt>
+            <dd>{item.received_qty}</dd>
+          </div>
+        </dl>
         <div className="item-line__badges">
           {item.removed_at ? (
             <Badge variant="danger" data-testid="line-removed">
@@ -144,7 +148,7 @@ export function ItemLineCard({ item, actions }: { item: ItemLine; actions?: Reac
             <Badge variant="neutral">In stock {item.stocked_qty}</Badge>
           ) : null}
         </div>
-      </dl>
+      </div>
       <LineSplit item={item} />
       {item.remarks ? <p className="item-line__remarks">{item.remarks}</p> : null}
     </li>
