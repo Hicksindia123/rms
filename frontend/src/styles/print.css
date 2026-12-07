@@ -1,5 +1,5 @@
 /* print.css (DEC-79): print-related rules (GS tag sheet, print notes, report print, shell
-   print). Loaded last. Consolidated into one A4 print system in Phase 6. */
+   print). Loaded last. Phase 6: archetype-H documents share the doc-a4 page + break rules at the end. */
 
 /* GS tag print view */
 .tag-sheet {
@@ -299,5 +299,49 @@
   .saas-main {
     animation: none;
     padding: 0;
+  }
+}
+
+/* --- DEC-79 Phase 6: one A4 print system for archetype-H documents (DocumentLayout) ----------
+   Every document sheet (.doc-sheet) prints on a named A4 portrait page with 12 mm margins. GS tag
+   label sheets and the landscape report keep their own page boxes (they are not .doc-sheet). */
+@page doc-a4 {
+  size: A4 portrait;
+  margin: 12mm;
+}
+@media print {
+  .doc-sheet {
+    page: doc-a4;
+  }
+  /* Long tables: the header row repeats on every page, rows never split, totals (tfoot) stay at
+     the end of the table instead of repeating on each page. */
+  .doc-sheet table thead {
+    display: table-header-group;
+  }
+  .doc-sheet table tfoot {
+    display: table-row-group;
+  }
+  .doc-sheet tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .doc-sheet h1,
+  .doc-sheet h2,
+  .doc-sheet h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  /* A block that must not split across pages: totals, the signature row, or a wrapper holding
+     both so they land on the last page together. */
+  .print-keep,
+  .print-note__signatures {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  /* Ruled / tinted table headers and totals keep their fill in print. */
+  .doc-sheet th,
+  .doc-sheet tfoot td {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }
