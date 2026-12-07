@@ -409,7 +409,7 @@ export function DailyAuditPage() {
                             onClick={() => {
                               updateLine(container.container_id, 'counted_qty', count - 1);
                             }}
-                            className="w-12 h-11 flex items-center justify-center rounded-lg bg-raised border border-border-strong text-foreground hover:bg-raised disabled:opacity-40 transition-colors"
+                            className="w-12 h-11 shrink-0 flex items-center justify-center rounded-lg bg-raised border border-border-strong text-foreground hover:bg-raised disabled:opacity-40 transition-colors"
                             aria-label={`Decrease count for ${container.container_code}`}
                           >
                             <Minus className="w-4 h-4" />
@@ -423,7 +423,7 @@ export function DailyAuditPage() {
                             onChange={(e) => {
                               updateLine(container.container_id, 'counted_qty', e.target.value);
                             }}
-                            className="flex-1 h-11 text-center bg-background border border-border-strong rounded-lg font-bold text-lg text-foreground focus:ring-2 focus:ring-primary/50"
+                            className="min-w-0 flex-1 h-11 text-center bg-background border border-border-strong rounded-lg font-bold text-lg text-foreground focus:ring-2 focus:ring-primary/50"
                           />
                           <button
                             type="button"
@@ -431,7 +431,7 @@ export function DailyAuditPage() {
                             onClick={() => {
                               updateLine(container.container_id, 'counted_qty', count + 1);
                             }}
-                            className="w-12 h-11 flex items-center justify-center rounded-lg bg-raised border border-border-strong text-foreground hover:bg-raised disabled:opacity-40 transition-colors"
+                            className="w-12 h-11 shrink-0 flex items-center justify-center rounded-lg bg-raised border border-border-strong text-foreground hover:bg-raised disabled:opacity-40 transition-colors"
                             aria-label={`Increase count for ${container.container_code}`}
                           >
                             <Plus className="w-4 h-4" />
@@ -455,7 +455,7 @@ export function DailyAuditPage() {
                                 packaging - 1,
                               );
                             }}
-                            className="w-12 h-11 flex items-center justify-center rounded-lg bg-raised border border-border-strong text-foreground hover:bg-raised disabled:opacity-40 transition-colors"
+                            className="w-12 h-11 shrink-0 flex items-center justify-center rounded-lg bg-raised border border-border-strong text-foreground hover:bg-raised disabled:opacity-40 transition-colors"
                             aria-label={`Decrease sellable packaging for ${container.container_code}`}
                           >
                             <Minus className="w-4 h-4" />
@@ -473,7 +473,7 @@ export function DailyAuditPage() {
                                 e.target.value,
                               );
                             }}
-                            className="flex-1 h-11 text-center bg-background border border-border-strong rounded-lg font-bold text-lg text-foreground focus:ring-2 focus:ring-primary/50"
+                            className="min-w-0 flex-1 h-11 text-center bg-background border border-border-strong rounded-lg font-bold text-lg text-foreground focus:ring-2 focus:ring-primary/50"
                           />
                           <button
                             type="button"
@@ -485,7 +485,7 @@ export function DailyAuditPage() {
                                 packaging + 1,
                               );
                             }}
-                            className="w-12 h-11 flex items-center justify-center rounded-lg bg-raised border border-border-strong text-foreground hover:bg-raised disabled:opacity-40 transition-colors"
+                            className="w-12 h-11 shrink-0 flex items-center justify-center rounded-lg bg-raised border border-border-strong text-foreground hover:bg-raised disabled:opacity-40 transition-colors"
                             aria-label={`Increase sellable packaging for ${container.container_code}`}
                           >
                             <Plus className="w-4 h-4" />
