@@ -13,38 +13,31 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
       <div className="form-control-wrapper">
         <label
           htmlFor={id}
-          className={clsx('checkbox-label', className)}
-          style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '0.625rem',
-            cursor: props.disabled ? 'not-allowed' : 'pointer',
-          }}
+          className={clsx(
+            'checkbox-label flex items-start gap-2.5',
+            props.disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+            className,
+          )}
         >
           <input
             ref={ref}
             type="checkbox"
             id={id}
-            className="checkbox-input"
+            className={clsx(
+              'checkbox-input mt-[0.15rem] min-h-5 min-w-5',
+              props.disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+            )}
             aria-invalid={error ? 'true' : 'false'}
-            style={{
-              marginTop: '0.15rem',
-              minWidth: '1.25rem',
-              minHeight: '1.25rem',
-              cursor: props.disabled ? 'not-allowed' : 'pointer',
-            }}
             {...props}
           />
-          <span style={{ fontSize: '0.9375rem', color: 'var(--color-fg)' }}>{label}</span>
+          <span className="text-body text-foreground">{label}</span>
         </label>
         {error ? (
-          <p className="form-control__error" role="alert" style={{ marginTop: '0.25rem' }}>
+          <p className="form-control__error" role="alert">
             {error}
           </p>
         ) : helperText ? (
-          <p className="form-control__helper" style={{ marginTop: '0.25rem' }}>
-            {helperText}
-          </p>
+          <p className="form-control__helper">{helperText}</p>
         ) : null}
       </div>
     );

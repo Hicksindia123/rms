@@ -37,6 +37,7 @@ export const Stepper: React.FC<{
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink-100" aria-hidden="true">
           <div
             className="h-full rounded-full bg-module transition-[width] duration-200"
+            // dynamic geometry: computed fill width (DEC-79 §9.3 item 9)
             style={{ width: `${String(Math.max(pct, 100 / Math.max(total, 1)))}%` }}
           />
         </div>

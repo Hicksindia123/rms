@@ -90,6 +90,7 @@ export const Progress: React.FC<{
     >
       <div
         className={cn('h-full rounded-full transition-[width] duration-200', BAR_TONE[tone])}
+        // dynamic geometry: computed fill width (DEC-79 §9.3 item 9)
         style={{ width: `${String(pct)}%` }}
       />
     </div>
@@ -138,6 +139,7 @@ export const Meter: React.FC<{
             'h-full rounded-full transition-[width] duration-200',
             BAR_TONE[tone[state]],
           )}
+          // dynamic geometry: computed fill width (DEC-79 §9.3 item 9)
           style={{ width: `${String(pct)}%` }}
         />
       </div>

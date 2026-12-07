@@ -44,7 +44,7 @@ export const Drawer: React.FC<DrawerProps> = ({
     >
       <aside className="drawer" role="dialog" aria-modal="true" aria-label={title}>
         <header className="drawer__header">
-          <div style={{ minWidth: 0 }}>
+          <div className="min-w-0">
             <h2 className="drawer__title">{title}</h2>
             {subtitle ? <p className="drawer__subtitle">{subtitle}</p> : null}
           </div>

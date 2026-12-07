@@ -1,4 +1,5 @@
 import React from 'react';
+import { clsx } from 'clsx';
 import { Badge } from './Badge';
 
 export interface MultiSelectOption {
@@ -43,20 +44,7 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
 
   return (
     <div className="form-control-wrapper" id={id}>
-      <div
-        className="multiselect-list"
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '0.375rem',
-          maxHeight: '220px',
-          overflowY: 'auto',
-          border: '1px solid var(--color-border)',
-          borderRadius: 'var(--radius-md)',
-          padding: '0.5rem',
-          backgroundColor: '#fff',
-        }}
-      >
+      <div className="multiselect-list flex max-h-[220px] flex-col gap-1.5 overflow-y-auto rounded-md border border-border bg-surface p-2">
         {options.map((opt) => {
           const isChecked = value.includes(opt.value);
           const isOptDisabled = disabled || opt.disabled;
@@ -64,15 +52,11 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
           return (
             <label
               key={opt.value}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.375rem 0.5rem',
-                borderRadius: 'var(--radius-sm)',
-                backgroundColor: isChecked ? 'var(--color-bg-subtle)' : 'transparent',
-                cursor: isOptDisabled ? 'not-allowed' : 'pointer',
-              }}
+              className={clsx(
+                'flex items-center gap-2 rounded-sm px-2 py-1.5',
+                isChecked ? 'bg-brand-50' : 'bg-transparent',
+                isOptDisabled ? 'cursor-not-allowed' : 'cursor-pointer',
+              )}
             >
               <input
                 type="checkbox"
@@ -83,9 +67,9 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
                 onChange={() => {
                   handleToggle(opt.value);
                 }}
-                style={{ minWidth: '1.125rem', minHeight: '1.125rem' }}
+                className="min-h-[1.125rem] min-w-[1.125rem]"
               />
-              <span style={{ fontSize: '0.875rem', flex: 1 }}>{opt.label}</span>
+              <span className="flex-1 text-sm">{opt.label}</span>
               {opt.allowed_status === 'NO' && <Badge variant="danger">Not allowed</Badge>}
               {opt.allowed_status === 'CONDITIONAL' && <Badge variant="warning">Conditional</Badge>}
             </label>
@@ -93,14 +77,13 @@ export const MultiSelect: React.FC<MultiSelectProps> = ({
         })}
       </div>
 
+      {/* `!mt-1.5`: the .form-control__* hook rules (unlayered, load after utilities) set margin. */}
       {error ? (
-        <p className="form-control__error" role="alert" style={{ marginTop: '0.375rem' }}>
+        <p className="form-control__error !mt-1.5" role="alert">
           {error}
         </p>
       ) : helperText ? (
-        <p className="form-control__helper" style={{ marginTop: '0.375rem' }}>
-          {helperText}
-        </p>
+        <p className="form-control__helper !mt-1.5">{helperText}</p>
       ) : null}
     </div>
   );

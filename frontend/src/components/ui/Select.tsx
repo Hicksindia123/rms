@@ -62,7 +62,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
 
         {/* Dynamic metadata display for the selected option */}
         {selectedOption?.allowed_status && selectedOption.allowed_status !== 'YES' ? (
-          <div className="mt-1 flex items-center gap-2" style={{ marginTop: '0.25rem' }}>
+          <div className="mt-1 flex items-center gap-2">
             {selectedOption.allowed_status === 'NO' && <Badge variant="danger">Not allowed</Badge>}
             {selectedOption.allowed_status === 'CONDITIONAL' && (
               <Badge variant="warning">Conditional</Badge>
@@ -71,10 +71,8 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         ) : null}
 
         {selectedOption?.rule_text ? (
-          <p
-            className="form-control__helper form-control__helper--rule"
-            style={{ marginTop: '0.25rem', color: '#b45309' }}
-          >
+          // `!text-warning-fg`: the .form-control__helper hook rule (unlayered) sets the colour.
+          <p className="form-control__helper form-control__helper--rule !text-warning-fg">
             ℹ️ {selectedOption.rule_text}
           </p>
         ) : null}

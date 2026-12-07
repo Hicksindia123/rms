@@ -94,11 +94,11 @@ export const AsyncCombobox: React.FC<AsyncComboboxProps> = ({
   };
 
   return (
-    <div ref={wrapperRef} className="form-control-wrapper" style={{ position: 'relative' }} id={id}>
-      <div style={{ display: 'flex', gap: '0.25rem' }}>
+    <div ref={wrapperRef} className="form-control-wrapper relative" id={id}>
+      <div className="flex gap-1">
         <input
           type="text"
-          className={clsx('input', error && 'input--error')}
+          className={clsx('input w-full', error && 'input--error')}
           placeholder={placeholder}
           value={displayValue}
           disabled={disabled}
@@ -115,18 +115,17 @@ export const AsyncCombobox: React.FC<AsyncComboboxProps> = ({
           }}
           aria-invalid={error ? 'true' : 'false'}
           aria-label={ariaLabel}
-          style={{ width: '100%' }}
         />
         {value && !disabled ? (
           <button
             type="button"
-            className="btn btn--ghost btn--sm"
+            // `!px-2`: the .btn--sm hook rule (unlayered, loads after utilities) sets the padding.
+            className="btn btn--ghost btn--sm !px-2"
             onClick={() => {
               setQuery('');
               onChange?.('');
             }}
             title="Clear selection"
-            style={{ padding: '0 0.5rem' }}
           >
             ×
           </button>
@@ -135,35 +134,13 @@ export const AsyncCombobox: React.FC<AsyncComboboxProps> = ({
 
       {isOpen && (
         <div
-          className="combobox-dropdown"
+          className="combobox-dropdown absolute inset-x-0 top-full z-50 mt-1 max-h-[200px] overflow-y-auto rounded-md border border-border bg-surface shadow-elev-md"
           role="listbox"
-          style={{
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            right: 0,
-            zIndex: 50,
-            marginTop: '0.25rem',
-            maxHeight: '200px',
-            overflowY: 'auto',
-            background: '#ffffff',
-            border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-md)',
-            boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)',
-          }}
         >
           {isLoading ? (
-            <div
-              style={{ padding: '0.5rem', color: 'var(--color-fg-muted)', fontSize: '0.875rem' }}
-            >
-              Loading...
-            </div>
+            <div className="p-2 text-sm text-foreground-muted">Loading...</div>
           ) : options.length === 0 ? (
-            <div
-              style={{ padding: '0.5rem', color: 'var(--color-fg-muted)', fontSize: '0.875rem' }}
-            >
-              No matches found
-            </div>
+            <div className="p-2 text-sm text-foreground-muted">No matches found</div>
           ) : (
             options.map((opt) => (
               <button
@@ -174,32 +151,14 @@ export const AsyncCombobox: React.FC<AsyncComboboxProps> = ({
                 onClick={() => {
                   handleSelect(opt);
                 }}
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  textAlign: 'left',
-                  font: 'inherit',
-                  color: 'inherit',
-                  border: 'none',
-                  minHeight: '44px',
-                  padding: '0.5rem 0.75rem',
-                  cursor: 'pointer',
-                  borderBottom: '1px solid var(--color-bg-subtle)',
-                  backgroundColor: value === opt.value ? 'var(--color-bg-subtle)' : '#ffffff',
-                }}
-                onMouseEnter={(e) => {
-                  (e.currentTarget as HTMLElement).style.backgroundColor = 'var(--color-bg-subtle)';
-                }}
-                onMouseLeave={(e) => {
-                  (e.currentTarget as HTMLElement).style.backgroundColor =
-                    value === opt.value ? 'var(--color-bg-subtle)' : '#ffffff';
-                }}
+                className={clsx(
+                  'block min-h-[44px] w-full cursor-pointer border-b border-border px-3 py-2 text-left text-inherit [font:inherit]',
+                  value === opt.value ? 'bg-brand-50' : 'bg-surface hover:bg-raised',
+                )}
               >
-                <div style={{ fontSize: '0.875rem', fontWeight: 500 }}>{opt.label}</div>
+                <div className="text-sm font-medium">{opt.label}</div>
                 {opt.sublabel ? (
-                  <div style={{ fontSize: '0.75rem', color: 'var(--color-fg-muted)' }}>
-                    {opt.sublabel}
-                  </div>
+                  <div className="text-xs text-foreground-muted">{opt.sublabel}</div>
                 ) : null}
               </button>
             ))
@@ -208,13 +167,11 @@ export const AsyncCombobox: React.FC<AsyncComboboxProps> = ({
       )}
 
       {error ? (
-        <p className="form-control__error" role="alert" style={{ marginTop: '0.25rem' }}>
+        <p className="form-control__error" role="alert">
           {error}
         </p>
       ) : helperText ? (
-        <p className="form-control__helper" style={{ marginTop: '0.25rem' }}>
-          {helperText}
-        </p>
+        <p className="form-control__helper">{helperText}</p>
       ) : null}
     </div>
   );

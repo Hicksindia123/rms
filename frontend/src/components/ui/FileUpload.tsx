@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { clsx } from 'clsx';
 import { Camera, Trash2 } from 'lucide-react';
 import { Button } from './Button';
 
@@ -86,43 +87,23 @@ export const FileUpload: React.FC<FileUploadProps> = ({
         accept={accept}
         onChange={handleFileChange}
         disabled={disabled}
-        style={{ display: 'none' }}
+        className="hidden"
         id={`${id ?? name}-file-input`}
       />
 
       {showPreview ? (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.85rem',
-            padding: '0.5rem 0.75rem',
-            border: '1px solid #cbd5e1',
-            borderRadius: 'var(--radius-md)',
-            backgroundColor: '#ffffff',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-          }}
-        >
+        <div className="flex items-center gap-[0.85rem] rounded-md border border-border-strong bg-surface px-3 py-2 shadow-xs">
           <img
             ref={previewImgRef}
             {...(isImageDataUrl ? { src: value } : {})}
             alt="Document Preview"
-            style={{
-              width: '54px',
-              height: '54px',
-              objectFit: 'cover',
-              borderRadius: '6px',
-              border: '1px solid #e2e8f0',
-              flexShrink: 0,
-            }}
+            className="h-[54px] w-[54px] shrink-0 rounded-[6px] border border-border object-cover"
           />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <span
-              style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#0f172a', display: 'block' }}
-            >
+          <div className="min-w-0 flex-1">
+            <span className="block text-[0.8125rem] font-semibold text-ink-950">
               Document Image Attached
             </span>
-            <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>
+            <span className="block text-xs text-foreground-muted">
               {fileName ?? 'Image captured and ready'}
             </span>
           </div>
@@ -141,7 +122,8 @@ export const FileUpload: React.FC<FileUploadProps> = ({
               size="sm"
               variant="ghost"
               onClick={handleClear}
-              style={{ color: 'var(--color-danger)' }}
+              // `!`: the .btn--ghost hook rule (unlayered, loads after utilities) sets the colour.
+              className="!text-danger-fg"
               aria-label="Remove photo"
             >
               <Trash2 size={15} aria-hidden="true" />
@@ -149,38 +131,23 @@ export const FileUpload: React.FC<FileUploadProps> = ({
           ) : null}
         </div>
       ) : (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.75rem',
-            padding: '0.5rem 0.75rem',
-            border: '1px dashed #cbd5e1',
-            borderRadius: 'var(--radius-md)',
-            backgroundColor: '#fafafa',
-          }}
-        >
+        <div className="flex items-center gap-3 rounded-md border border-dashed border-border-strong bg-raised px-3 py-2">
           <Button
             type="button"
             size="sm"
             variant="outline"
             disabled={disabled}
             onClick={() => fileInputRef.current?.click()}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+            leftIcon={<Camera size={15} aria-hidden="true" />}
           >
-            <Camera size={15} aria-hidden="true" />
             <span>{fileName ? 'Change File' : 'Take Photo / Choose File'}</span>
           </Button>
 
           <span
-            style={{
-              fontSize: '0.8125rem',
-              color: fileName ? 'var(--color-fg)' : 'var(--color-fg-muted)',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-              flex: 1,
-            }}
+            className={clsx(
+              'flex-1 truncate text-[0.8125rem]',
+              fileName ? 'text-foreground' : 'text-foreground-muted',
+            )}
           >
             {fileName || 'No picture selected (optional)'}
           </span>
@@ -191,7 +158,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
               size="sm"
               variant="ghost"
               onClick={handleClear}
-              style={{ color: 'var(--color-danger)' }}
+              className="!text-danger-fg"
             >
               Remove
             </Button>
@@ -200,19 +167,17 @@ export const FileUpload: React.FC<FileUploadProps> = ({
       )}
 
       {maxSizeBytes ? (
-        <p style={{ fontSize: '0.75rem', color: 'var(--color-fg-muted)', marginTop: '0.25rem' }}>
+        <p className="mt-1 text-xs text-foreground-muted">
           Max size: {Math.round(maxSizeBytes / (1024 * 1024))} MB
         </p>
       ) : null}
 
       {error ? (
-        <p className="form-control__error" role="alert" style={{ marginTop: '0.25rem' }}>
+        <p className="form-control__error" role="alert">
           {error}
         </p>
       ) : helperText ? (
-        <p className="form-control__helper" style={{ marginTop: '0.25rem' }}>
-          {helperText}
-        </p>
+        <p className="form-control__helper">{helperText}</p>
       ) : null}
     </div>
   );

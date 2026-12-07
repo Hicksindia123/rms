@@ -423,44 +423,26 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
   return (
     <form
       ref={formRef}
-      className={`dynamic-form ${className}`}
+      className={`dynamic-form flex w-full flex-col gap-6 ${className}`}
       onSubmit={(e) => {
         void handleSubmit(handleFormSubmit, revealFirstError)(e);
       }}
       noValidate
-      style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%' }}
     >
       {sections.map(([sectionTitle, fields]) => (
         <fieldset
           key={sectionTitle}
-          style={{
-            border: sections.length > 1 ? '1px solid var(--color-border)' : 'none',
-            borderRadius: 'var(--radius-md)',
-            padding: sections.length > 1 ? '1.25rem' : 0,
-            margin: 0,
-            backgroundColor: sections.length > 1 ? '#ffffff' : 'transparent',
-          }}
+          className={
+            sections.length > 1
+              ? 'm-0 rounded-md border border-solid border-border bg-surface p-5'
+              : 'm-0 rounded-md border-0 bg-transparent p-0'
+          }
         >
           {sections.length > 1 && sectionTitle !== 'General' ? (
-            <legend
-              style={{
-                fontSize: '0.9375rem',
-                fontWeight: 600,
-                padding: '0 0.5rem',
-                color: 'var(--color-fg)',
-              }}
-            >
-              {sectionTitle}
-            </legend>
+            <legend className="px-2 text-body font-semibold text-foreground">{sectionTitle}</legend>
           ) : null}
 
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1rem',
-            }}
-          >
+          <div className="flex flex-col gap-4">
             {fields.map((field) => {
               const isRequired = Boolean(requiredMap[field.field_key]);
               const isCheckbox = field.control_type === 'checkbox';
@@ -470,23 +452,11 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
                   {!isCheckbox && (
                     <label
                       htmlFor={`field-${field.field_key}`}
-                      style={{
-                        display: 'block',
-                        fontSize: '0.875rem',
-                        fontWeight: 500,
-                        marginBottom: '0.375rem',
-                        color: 'var(--color-fg)',
-                      }}
+                      className="mb-1.5 block text-sm font-medium text-foreground"
                     >
                       {field.label}
                       {isRequired ? (
-                        <span
-                          style={{
-                            color: 'var(--color-danger)',
-                            marginLeft: '0.25rem',
-                          }}
-                          aria-label="required"
-                        >
+                        <span className="ml-1 text-danger" aria-label="required">
                           *
                         </span>
                       ) : null}
@@ -501,14 +471,16 @@ export const DynamicForm: React.FC<DynamicFormProps> = ({
       ))}
 
       {!readOnly && onSubmit && (
-        <div className={stickySubmit ? 'sticky-submit' : undefined} style={{ marginTop: '0.5rem' }}>
-          {beforeSubmit ? <div style={{ marginBottom: '0.75rem' }}>{beforeSubmit}</div> : null}
+        // `!mt-2`: the .sticky-submit hook rule (unlayered, loads after utilities) sets margin.
+        <div className={stickySubmit ? 'sticky-submit !mt-2' : 'mt-2'}>
+          {beforeSubmit ? <div className="mb-3">{beforeSubmit}</div> : null}
           <Button
             type="submit"
             variant="primary"
             size={stickySubmit ? 'lg' : 'md'}
             isLoading={isSubmitting}
-            style={{ width: '100%', minHeight: stickySubmit ? '52px' : '44px' }}
+            // `!min-h-[52px]`: the .btn--lg hook rule (unlayered) sets min-height 48px.
+            className={stickySubmit ? 'w-full !min-h-[52px]' : 'w-full min-h-[44px]'}
           >
             {submitLabel}
           </Button>
