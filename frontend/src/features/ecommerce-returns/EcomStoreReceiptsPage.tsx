@@ -11,7 +11,7 @@ import { Badge, Button, EmptyState, ErrorState, LoadingState } from '@/component
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 import { formatDateTime } from '@/features/goods-slips/format';
-import '@/features/goods-slips/gateForm.css';
+import { CHOICE_OPTION, CHOICE_STRIP } from './choiceStrip';
 
 import { settlementApi } from './api';
 import type { StoreReceipts } from './types';
@@ -78,7 +78,7 @@ export const EcomStoreReceiptsPage: React.FC<Props> = ({ onOpen }) => {
           </Button>
         }
       />
-      <div className="gate-return-type" role="tablist" aria-label="Receipts">
+      <div className={CHOICE_STRIP} role="tablist" aria-label="Receipts">
         {(['PENDING', 'ACKNOWLEDGED'] as const).map((s) => (
           <button
             key={s}
@@ -86,7 +86,7 @@ export const EcomStoreReceiptsPage: React.FC<Props> = ({ onOpen }) => {
             role="tab"
             aria-selected={state === s}
             aria-checked={state === s}
-            className="gate-return-type__option"
+            className={CHOICE_OPTION}
             onClick={() => {
               setState(s);
               setSelected(new Set());

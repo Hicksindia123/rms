@@ -22,7 +22,7 @@ import {
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 import { formatDate, formatDateTime } from '@/features/goods-slips/format';
-import '@/features/goods-slips/gateForm.css';
+import { CHOICE_OPTION, CHOICE_STRIP } from './choiceStrip';
 
 import { ecomApi } from './api';
 import { FollowUpModal, ResolutionModal } from './ResolutionModal';
@@ -79,7 +79,7 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
           </Button>
         }
       />
-      <div className="gate-return-type" role="tablist" aria-label="Tickets">
+      <div className={CHOICE_STRIP} role="tablist" aria-label="Tickets">
         {(['OPEN', 'CLOSED'] as const).map((s) => (
           <button
             key={s}
@@ -87,7 +87,7 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
             role="tab"
             aria-selected={state === s}
             aria-checked={state === s}
-            className="gate-return-type__option"
+            className={CHOICE_OPTION}
             onClick={() => {
               setState(s);
             }}

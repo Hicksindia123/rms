@@ -1,10 +1,42 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-
-import { Badge, Button, LoadingState, ErrorState } from '@/components/ui';
+import {
+  Badge,
+  Calendar,
+  Card,
+  ErrorState,
+  KeyValueGrid,
+  LoadingState,
+  type CalendarDay as KitCalendarDay,
+  type CalendarTone,
+} from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { apiRequest } from '@/lib/api/client';
 import type { CalendarDay, CalendarSummary } from './types';
+
+const WEEKDAYS: [string, string, string, string, string, string, string] = [
+  'Mon',
+  'Tue',
+  'Wed',
+  'Thu',
+  'Fri',
+  'Sat',
+  'Sun',
+];
+
+/** Day status (API code) -> calendar colour. */
+const STATUS_TONE: Record<string, CalendarTone> = {
+  CONFIRMED: 'success',
+  LATE: 'warning',
+  MISSED: 'danger',
+  PENDING: 'neutral',
+};
+
+const LEGEND: Array<{ tone: CalendarTone; label: string }> = [
+  { tone: 'success', label: 'Confirmed On-Time' },
+  { tone: 'warning', label: 'Late Confirmation' },
+  { tone: 'danger', label: 'Missed Day' },
+  { tone: 'neutral', label: 'Pending / Uncounted' },
+];
 
 function formatMonthYear(d: Date): string {
   return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -48,28 +80,13 @@ export function ComplianceCalendar() {
     return map;
   }, [data?.days]);
 
-  const calendarGrid = useMemo(() => {
-    const y = currentDate.getFullYear();
-    const m = currentDate.getMonth();
-    const firstDay = new Date(y, m, 1);
-    const lastDay = new Date(y, m + 1, 0);
-
-    const totalDays = lastDay.getDate();
-    const startOffset = (firstDay.getDay() + 6) % 7;
-
-    const cells: Array<{ dateStr: string; dayNum: number } | null> = [];
-    for (let i = 0; i < startOffset; i++) {
-      cells.push(null);
-    }
-    for (let d = 1; d <= totalDays; d++) {
-      const dt = new Date(y, m, d);
-      cells.push({
-        dateStr: toIsoDate(dt),
-        dayNum: d,
-      });
-    }
-    return cells;
-  }, [currentDate]);
+  const kitDays = useMemo(() => {
+    const out: Record<string, KitCalendarDay> = {};
+    daysMap.forEach((d, date) => {
+      out[date] = { tone: STATUS_TONE[d.status] ?? 'neutral', label: d.status };
+    });
+    return out;
+  }, [daysMap]);
 
   const handlePrevMonth = () => {
     setCurrentDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
@@ -83,143 +100,51 @@ export function ComplianceCalendar() {
 
   return (
     <div className="space-y-6">
-      {/* Calendar Header */}
-      <div className="flex items-center justify-between bg-surface border border-border rounded-xl p-4">
-        <h2 className="font-bold text-lg text-foreground">{formatMonthYear(currentDate)}</h2>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handlePrevMonth}
-            aria-label="Previous month"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </Button>
-          <Button variant="secondary" size="sm" onClick={handleNextMonth} aria-label="Next month">
-            <ChevronRight className="w-4 h-4" />
-          </Button>
-        </div>
-      </div>
-
-      {/* Status Legend */}
-      <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-foreground-muted px-1">
-        <div className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-success inline-block" />
-          <span>Confirmed On-Time</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-warning inline-block" />
-          <span>Late Confirmation</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-danger inline-block" />
-          <span>Missed Day</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-full bg-foreground-muted/30 inline-block" />
-          <span>Pending / Uncounted</span>
-        </div>
-      </div>
-
-      {loading ? (
-        <LoadingState label="Loading monthly compliance data..." />
-      ) : error ? (
+      {loading ? <LoadingState label="Loading monthly compliance data..." /> : null}
+      {error ? (
         <ErrorState error={error} onRetry={reload} title="Failed to load compliance calendar." />
-      ) : (
-        <div className="bg-surface border border-border rounded-xl p-4 sm:p-6">
-          {/* Weekday headers */}
-          <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-foreground-muted pb-2 border-b border-border">
-            <span>Mon</span>
-            <span>Tue</span>
-            <span>Wed</span>
-            <span>Thu</span>
-            <span>Fri</span>
-            <span>Sat</span>
-            <span>Sun</span>
-          </div>
+      ) : null}
 
-          {/* Day Cells Grid */}
-          <div className="grid grid-cols-7 gap-1.5 mt-2">
-            {calendarGrid.map((cell, idx) => {
-              if (!cell) {
-                return (
-                  <div
-                    key={`empty-${String(idx)}`}
-                    className="h-16 sm:h-20 rounded-lg bg-raised/10"
-                  />
-                );
-              }
-
-              const dayData = daysMap.get(cell.dateStr);
-              const status = dayData?.status;
-              const isConfirmed = dayData?.confirmed;
-
-              let bgClass = 'bg-background hover:bg-raised/40 border-border';
-              let badgeColor = 'bg-foreground-muted/20 text-foreground-muted';
-
-              if (status === 'CONFIRMED') {
-                bgClass = 'bg-success/10 border-success/30 hover:bg-success/20';
-                badgeColor = 'bg-success text-white';
-              } else if (status === 'LATE') {
-                bgClass = 'bg-warning/10 border-warning/30 hover:bg-warning/20';
-                badgeColor = 'bg-warning text-white';
-              } else if (status === 'MISSED') {
-                bgClass = 'bg-danger/10 border-danger/30 hover:bg-danger/20';
-                badgeColor = 'bg-danger text-white';
-              }
-
-              const isSelected = selectedDay?.audit_date === cell.dateStr;
-
-              return (
-                <button
-                  type="button"
-                  key={cell.dateStr}
-                  // Status must not be conveyed by colour alone (WCAG 1.4.1, P2-08 fix).
-                  aria-label={`${cell.dateStr}: ${status ?? 'no audit recorded'}`}
-                  data-status={status ?? 'NONE'}
-                  onClick={() => {
-                    setSelectedDay(
-                      dayData ?? {
-                        audit_date: cell.dateStr,
-                        status: 'PENDING',
-                        is_late: false,
-                        confirmed: false,
-                        confirmed_at: null,
-                        total_containers_counted: 0,
-                        total_sellable_packaging_qty: 0,
-                        remarks: null,
-                      },
-                    );
-                  }}
-                  className={`h-16 sm:h-20 p-1.5 sm:p-2 rounded-lg border flex flex-col justify-between text-left transition-all ${bgClass} ${
-                    isSelected ? 'ring-2 ring-primary ring-offset-2' : ''
-                  }`}
-                >
-                  <div className="flex items-center justify-between w-full">
-                    <span className="text-xs sm:text-sm font-bold text-foreground">
-                      {cell.dayNum}
-                    </span>
-                    {status && <span className={`w-2 h-2 rounded-full ${badgeColor}`} />}
-                  </div>
-
-                  {dayData && isConfirmed ? (
-                    <div className="text-[10px] text-foreground-muted hidden sm:block truncate">
-                      {String(dayData.total_containers_counted)} pcs (
-                      {String(dayData.total_sellable_packaging_qty)} pkg)
-                    </div>
-                  ) : null}
-                </button>
+      {/* Kit calendar (DEC-79 §7): visible status colours + legend. Stays mounted while a month
+          loads so the month navigation is always reachable. */}
+      <Card className="p-4 sm:p-6" aria-label="Compliance calendar">
+        <div aria-busy={loading} className={loading ? 'opacity-60' : undefined}>
+          <Calendar
+            year={currentDate.getFullYear()}
+            month={currentDate.getMonth()}
+            title={formatMonthYear(currentDate)}
+            weekdays={WEEKDAYS}
+            days={kitDays}
+            legend={LEGEND}
+            selected={selectedDay?.audit_date ?? null}
+            onPrev={handlePrevMonth}
+            onNext={handleNextMonth}
+            // Status must not be conveyed by colour alone (WCAG 1.4.1, P2-08 fix); the wording
+            // is pinned by phase2_gate.spec ("<date>: MISSED").
+            dayLabel={(date) => `${date}: ${daysMap.get(date)?.status ?? 'no audit recorded'}`}
+            onSelect={(date) => {
+              setSelectedDay(
+                daysMap.get(date) ?? {
+                  audit_date: date,
+                  status: 'PENDING',
+                  is_late: false,
+                  confirmed: false,
+                  confirmed_at: null,
+                  total_containers_counted: 0,
+                  total_sellable_packaging_qty: 0,
+                  remarks: null,
+                },
               );
-            })}
-          </div>
+            }}
+          />
         </div>
-      )}
+      </Card>
 
       {/* Selected Day Details Card */}
       {selectedDay && (
-        <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold text-foreground">
+        <Card className="space-y-4 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="m-0 text-body font-semibold text-ink-950">
               Audit Details for {selectedDay.audit_date}
             </h3>
             <Badge
@@ -237,43 +162,35 @@ export function ComplianceCalendar() {
             </Badge>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="bg-background border border-border rounded p-2.5">
-              <span className="text-foreground-muted block">Confirmed</span>
-              <span className="font-semibold text-foreground">
-                {selectedDay.confirmed ? 'Yes' : 'No'}
-              </span>
-            </div>
-
-            <div className="bg-background border border-border rounded p-2.5">
-              <span className="text-foreground-muted block">DMT Pieces Counted</span>
-              <span className="font-semibold text-foreground">
-                {selectedDay.total_containers_counted} pcs
-              </span>
-            </div>
-
-            <div className="bg-background border border-border rounded p-2.5">
-              <span className="text-foreground-muted block">Sellable Packaging</span>
-              <span className="font-semibold text-foreground">
-                {selectedDay.total_sellable_packaging_qty} pcs
-              </span>
-            </div>
-
-            <div className="bg-background border border-border rounded p-2.5">
-              <span className="text-foreground-muted block">Late Entry</span>
-              <span className="font-semibold text-foreground">
-                {selectedDay.is_late ? 'Yes' : 'No'}
-              </span>
-            </div>
-          </div>
+          <KeyValueGrid
+            cols={4}
+            items={[
+              { label: 'Confirmed', value: selectedDay.confirmed ? 'Yes' : 'No' },
+              {
+                label: 'DMT Pieces Counted',
+                value: (
+                  <span className="tabular-nums">{selectedDay.total_containers_counted} pcs</span>
+                ),
+              },
+              {
+                label: 'Sellable Packaging',
+                value: (
+                  <span className="tabular-nums">
+                    {selectedDay.total_sellable_packaging_qty} pcs
+                  </span>
+                ),
+              },
+              { label: 'Late Entry', value: selectedDay.is_late ? 'Yes' : 'No' },
+            ]}
+          />
 
           {selectedDay.remarks && (
-            <p className="text-xs text-foreground-muted bg-background border border-border rounded p-2.5">
-              <span className="font-medium text-foreground">Remarks: </span>
+            <p className="m-0 rounded-control border border-border bg-raised p-3 text-sm text-ink-800">
+              <span className="font-medium text-ink-950">Remarks: </span>
               {selectedDay.remarks}
             </p>
           )}
-        </div>
+        </Card>
       )}
     </div>
   );

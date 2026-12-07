@@ -21,7 +21,7 @@ import type { ComboboxOption } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 import { formatDate, formatDateTime } from '@/features/goods-slips/format';
-import '@/features/goods-slips/gateForm.css';
+import { CHOICE_OPTION, CHOICE_STRIP } from './choiceStrip';
 
 import { ecomApi } from './api';
 import { MediaPicker } from './MediaPicker';
@@ -419,11 +419,7 @@ function EcomForm({
           <span className="form-control__label" id="ecom-return-type-label">
             Return Type
           </span>
-          <div
-            className="gate-return-type"
-            role="radiogroup"
-            aria-labelledby="ecom-return-type-label"
-          >
+          <div className={CHOICE_STRIP} role="radiogroup" aria-labelledby="ecom-return-type-label">
             {returnTypes.map((o) => (
               <button
                 key={o.code}
@@ -431,7 +427,7 @@ function EcomForm({
                 role="radio"
                 aria-checked={o.code === ECOMMERCE_RETURN}
                 data-testid={`return-type-${o.code}`}
-                className="gate-return-type__option"
+                className={CHOICE_OPTION}
                 disabled={busy}
                 onClick={() => {
                   if (o.code === OFFLINE_RETURN) onOffline?.();

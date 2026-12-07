@@ -26,7 +26,7 @@ import {
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 import { formatDate, formatDateTime } from '@/features/goods-slips/format';
-import '@/features/goods-slips/gateForm.css';
+import { CHOICE_OPTION, CHOICE_STRIP } from './choiceStrip';
 
 import { settlementApi } from './api';
 import type { RepairRow, UnboxingQueue, UnboxingRow } from './types';
@@ -171,7 +171,7 @@ export const EcomUnboxingPage: React.FC<Props> = ({ canEdit, onOpen, onOpenSheet
             />
           ) : (
             <>
-              <div className="gate-return-type" role="tablist" aria-label="Platform">
+              <div className={CHOICE_STRIP} role="tablist" aria-label="Platform">
                 {platforms.map((p) => (
                   <button
                     key={p.code}
@@ -179,7 +179,7 @@ export const EcomUnboxingPage: React.FC<Props> = ({ canEdit, onOpen, onOpenSheet
                     role="tab"
                     aria-selected={active === p.code}
                     aria-checked={active === p.code}
-                    className="gate-return-type__option"
+                    className={CHOICE_OPTION}
                     data-testid={`unbox-platform-${p.code}`}
                     onClick={() => {
                       setPlatform(p.code);

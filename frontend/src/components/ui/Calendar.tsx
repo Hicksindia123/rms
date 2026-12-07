@@ -49,6 +49,9 @@ export interface CalendarProps {
   title: string;
   /** Weekday headers starting Monday, formatted by the screen. */
   weekdays: [string, string, string, string, string, string, string];
+  /** Accessible name of a day button; default "<date>, <status label>". Screens whose tests pin
+   * another wording pass their own. */
+  dayLabel?: (isoDate: string, day: CalendarDay | undefined) => string;
   className?: string;
 }
 
@@ -68,6 +71,7 @@ export const Calendar: React.FC<CalendarProps> = ({
   onNext,
   title,
   weekdays,
+  dayLabel,
   className,
 }) => {
   const first = new Date(Date.UTC(year, month, 1));
@@ -127,7 +131,9 @@ export const Calendar: React.FC<CalendarProps> = ({
                   <td key={di} className="p-0">
                     <button
                       type="button"
-                      aria-label={`${date}${info ? `, ${info.label}` : ''}`}
+                      aria-label={
+                        dayLabel ? dayLabel(date, info) : `${date}${info ? `, ${info.label}` : ''}`
+                      }
                       aria-pressed={onSelect ? isSel : undefined}
                       disabled={!onSelect}
                       onClick={() => onSelect?.(date)}
