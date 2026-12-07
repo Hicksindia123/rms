@@ -346,8 +346,9 @@ describe('P3-06 Step-7 Credit Notes Frontend Suite', () => {
     expect(screen.getByText('CN-TALLY-2026-088')).toBeDefined();
     expect(screen.getByText('Sharma Electronics')).toBeDefined();
     expect(screen.getByText('Ceiling Fan Deluxe')).toBeDefined();
-    expect(screen.getAllByText(/12000\.00/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/14160\.00/).length).toBeGreaterThan(0);
+    // Indian digit grouping on the printed CN (DEC-79 P7, as the CN workspace shows amounts).
+    expect(screen.getAllByText(/12,000\.00/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/14,160\.00/).length).toBeGreaterThan(0);
 
     // Dual signatures
     expect(screen.getByText('Deepak Ji')).toBeDefined();

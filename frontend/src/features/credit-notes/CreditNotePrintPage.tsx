@@ -16,6 +16,11 @@ interface Props {
   onBack: () => void;
 }
 
+/** Money on the GST credit note: Indian digit grouping (as the CN workspace and queue show it),
+ * always two decimals — DEC-79 P7 (was toFixed(2), ungrouped). */
+const inr = (value: number | string): string =>
+  toNum(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export function CreditNotePrintPage({ cnId, onBack }: Props) {
   const fetcher = useCallback(() => creditNotesApi.getPrint(cnId), [cnId]);
   const { data, loading, error, reload } = useApiQuery<CreditNotePrint>(fetcher);
@@ -213,27 +218,27 @@ export function CreditNotePrintPage({ cnId, onBack }: Props) {
                   {line.qty}
                 </td>
                 <td className="border border-border-strong p-2 text-right font-mono">
-                  ₹{toNum(line.rate).toFixed(2)}
+                  ₹{inr(line.rate)}
                 </td>
                 <td className="border border-border-strong p-2 text-right font-mono font-medium">
-                  ₹{toNum(line.taxable_amount).toFixed(2)}
+                  ₹{inr(line.taxable_amount)}
                 </td>
                 {hasIgst ? (
                   <td className="border border-border-strong p-2 text-right font-mono">
-                    ₹{toNum(line.igst_amount).toFixed(2)}
+                    ₹{inr(line.igst_amount)}
                   </td>
                 ) : (
                   <>
                     <td className="border border-border-strong p-2 text-right font-mono">
-                      ₹{toNum(line.cgst_amount).toFixed(2)}
+                      ₹{inr(line.cgst_amount)}
                     </td>
                     <td className="border border-border-strong p-2 text-right font-mono">
-                      ₹{toNum(line.sgst_amount).toFixed(2)}
+                      ₹{inr(line.sgst_amount)}
                     </td>
                   </>
                 )}
                 <td className="border border-border-strong p-2 text-right font-mono font-bold text-ink-950">
-                  ₹{toNum(line.total_amount).toFixed(2)}
+                  ₹{inr(line.total_amount)}
                 </td>
               </tr>
             ))}
@@ -248,28 +253,28 @@ export function CreditNotePrintPage({ cnId, onBack }: Props) {
           <div className="w-full max-w-72 space-y-1.5 rounded-xs border border-border-strong p-3 text-xs tabular-nums">
             <div className="flex justify-between">
               <span className="text-ink-700">Taxable Value:</span>
-              <span className="font-mono font-medium">₹{toNum(data.taxable_value).toFixed(2)}</span>
+              <span className="font-mono font-medium">₹{inr(data.taxable_value)}</span>
             </div>
             {hasIgst ? (
               <div className="flex justify-between">
                 <span className="text-ink-700">IGST Amount:</span>
-                <span className="font-mono">₹{toNum(data.igst_amount).toFixed(2)}</span>
+                <span className="font-mono">₹{inr(data.igst_amount)}</span>
               </div>
             ) : (
               <>
                 <div className="flex justify-between">
                   <span className="text-ink-700">CGST Amount:</span>
-                  <span className="font-mono">₹{toNum(data.cgst_amount).toFixed(2)}</span>
+                  <span className="font-mono">₹{inr(data.cgst_amount)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-ink-700">SGST Amount:</span>
-                  <span className="font-mono">₹{toNum(data.sgst_amount).toFixed(2)}</span>
+                  <span className="font-mono">₹{inr(data.sgst_amount)}</span>
                 </div>
               </>
             )}
             <div className="border-t border-border-strong pt-1.5 flex justify-between font-bold text-sm text-ink-950">
               <span>Total Value:</span>
-              <span className="font-mono">₹{toNum(data.total_value).toFixed(2)}</span>
+              <span className="font-mono">₹{inr(data.total_value)}</span>
             </div>
           </div>
         </div>
