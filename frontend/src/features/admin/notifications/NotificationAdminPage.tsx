@@ -21,6 +21,7 @@ import {
 import { PartyEmailSettingsEditor } from '@/features/party-notifications/PartyEmailSettingsEditor';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError, type ApiError } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
 
 /**
  * Admin → Notifications (P4-03, master plan §10 "Notifications"): event → recipients → channel
@@ -117,10 +118,9 @@ export function NotificationAdminPage() {
 function SmtpStatus({ status }: { status: EmailStatus }) {
   return (
     <div
-      className={status.enabled ? 'notif-smtp notif-smtp--on' : 'banner'}
+      className={cn(status.enabled ? 'notif-smtp notif-smtp--on' : 'banner', 'mb-4')}
       role="status"
       data-testid="smtp-status"
-      style={{ marginBottom: '1rem' }}
     >
       {status.enabled ? (
         <Mail size={18} aria-hidden="true" />
@@ -260,7 +260,7 @@ function RulesEditor({ base }: { base: Base }) {
         </Button>
       </div>
       {message ? (
-        <p role="status" className="dash-chip" style={{ background: 'var(--color-success-bg)' }}>
+        <p role="status" className="dash-chip bg-success-soft text-success-fg">
           {message}
         </p>
       ) : null}
@@ -607,7 +607,7 @@ function EscalationEditor({ lookups }: { lookups: Lookups }) {
 
   return (
     <section aria-label="Escalation rules">
-      <p className="dash-muted" style={{ marginTop: 0 }}>
+      <p className="dash-muted mt-0">
         A level fires once per open task, <em>after</em> the step&apos;s SLA is breached by the
         given hours (seeded disabled). Levels are numbered by their hours among the step&apos;s
         active rules.
@@ -788,7 +788,7 @@ function EscalationEditor({ lookups }: { lookups: Lookups }) {
                       {r.is_active ? 'Active' : 'Inactive'}
                     </Badge>
                   </td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
+                  <td className="whitespace-nowrap">
                     <Button
                       type="button"
                       size="sm"
@@ -925,7 +925,7 @@ function TemplateEditor({ events }: { events: EventType[] }) {
             ))}
           </select>
         </label>
-        <p className="dash-muted" style={{ margin: 0 }}>
+        <p className="dash-muted m-0">
           Current: v{current?.version_no ?? '—'}
           {current ? `, published ${formatDateTime(current.published_at)}` : ''}
         </p>
@@ -952,7 +952,7 @@ function TemplateEditor({ events }: { events: EventType[] }) {
           />
         </label>
         {preview ? (
-          <p className="dash-muted" style={{ margin: 0 }}>
+          <p className="dash-muted m-0">
             Placeholders: {preview.placeholders.map((p) => `{${p}}`).join(' ')}
           </p>
         ) : null}
@@ -969,7 +969,7 @@ function TemplateEditor({ events }: { events: EventType[] }) {
         </label>
         {error ? <ErrorState error={error} title="Template problem" /> : null}
         {message ? (
-          <p role="status" className="dash-chip" style={{ background: 'var(--color-success-bg)' }}>
+          <p role="status" className="dash-chip bg-success-soft text-success-fg">
             {message}
           </p>
         ) : null}

@@ -1,7 +1,9 @@
 import { Fragment, useCallback, useState } from 'react';
 import { History, Filter, ChevronRight, ChevronDown } from 'lucide-react';
 
-import { ErrorState } from '@/components/ui';
+import { PageHeader, RegisterLayout } from '@/components/erp';
+import { Card, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { apiRequest } from '@/lib/api/client';
 
@@ -44,268 +46,144 @@ export function ConfigHistoryViewer() {
   const items = data?.items ?? [];
 
   return (
-    <div
-      style={{
-        maxWidth: '1200px',
-        margin: '0 auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '1.5rem',
-      }}
+    <RegisterLayout
+      header={
+        <PageHeader
+          icon={<History size={22} aria-hidden="true" />}
+          title="Configuration Change History & Audit Trail"
+          subtitle="Insert-only audit trail. Every change to workflows, forms, option sets, number series, settings, and templates is tracked with attribution and before/after diffs."
+          actions={
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <Filter size={16} className="shrink-0 text-foreground-muted" aria-hidden="true" />
+              <select
+                aria-label="Filter by entity type"
+                className="select sm:w-auto"
+                value={entityFilter}
+                onChange={(e) => {
+                  setEntityFilter(e.target.value);
+                }}
+              >
+                <option value="">All Entity Types</option>
+                <option value="workflow_version">Workflow Versions</option>
+                <option value="form_version">Form Versions</option>
+                <option value="option_item">Option Items</option>
+                <option value="number_series">Number Series</option>
+                <option value="system_setting">System Settings</option>
+                <option value="print_template">Print Templates</option>
+              </select>
+            </div>
+          }
+        />
+      }
     >
-      {/* Top Banner */}
-      <div
-        style={{
-          backgroundColor: '#f8fafc',
-          border: '1px solid #e2e8f0',
-          borderRadius: '8px',
-          padding: '1.25rem 1.5rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '8px',
-              backgroundColor: '#e0f2fe',
-              color: '#0284c7',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <History size={22} />
-          </div>
-          <div>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
-              Configuration Change History & Audit Trail
-            </h2>
-            <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.875rem', color: '#64748b' }}>
-              Insert-only audit trail. Every change to workflows, forms, option sets, number series,
-              settings, and templates is tracked with attribution and before/after diffs.
-            </p>
-          </div>
-        </div>
-
-        {/* Filter */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <Filter size={16} color="#64748b" />
-          <select
-            value={entityFilter}
-            onChange={(e) => {
-              setEntityFilter(e.target.value);
-            }}
-            style={{
-              padding: '0.4rem 0.75rem',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              fontSize: '0.875rem',
-              backgroundColor: '#ffffff',
-            }}
-          >
-            <option value="">All Entity Types</option>
-            <option value="workflow_version">Workflow Versions</option>
-            <option value="form_version">Form Versions</option>
-            <option value="option_item">Option Items</option>
-            <option value="number_series">Number Series</option>
-            <option value="system_setting">System Settings</option>
-            <option value="print_template">Print Templates</option>
-          </select>
-        </div>
-      </div>
-
-      {loading && (
-        <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>
-          Loading change log...
-        </div>
-      )}
+      {loading && <LoadingState label="Loading change log..." />}
 
       {!loading && error && (
         <ErrorState error={error} onRetry={reload} title="Could not load the change log" />
       )}
 
       {!loading && !error && items.length === 0 && (
-        <div
-          style={{
-            padding: '3rem',
-            textAlign: 'center',
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            color: '#64748b',
-          }}
-        >
-          No configuration change logs found for this filter.
-        </div>
+        <EmptyState title="No configuration change logs found for this filter." />
       )}
 
       {!loading && !error && items.length > 0 && (
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            overflow: 'hidden',
-          }}
-        >
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              textAlign: 'left',
-              fontSize: '0.875rem',
-            }}
+        <Card className="overflow-hidden">
+          <div
+            className="overflow-x-auto"
+            tabIndex={0}
+            role="region"
+            aria-label="Configuration change log"
           >
-            <thead
-              style={{
-                backgroundColor: '#f8fafc',
-                borderBottom: '1px solid #e2e8f0',
-                color: '#475569',
-              }}
-            >
-              <tr>
-                <th style={{ padding: '0.75rem 1rem', width: '40px' }} />
-                <th style={{ padding: '0.75rem 1rem' }}>Timestamp</th>
-                <th style={{ padding: '0.75rem 1rem' }}>Entity</th>
-                <th style={{ padding: '0.75rem 1rem' }}>Action</th>
-                <th style={{ padding: '0.75rem 1rem' }}>Reason / Version Notes</th>
-                <th style={{ padding: '0.75rem 1rem' }}>Changed By</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((log) => {
-                const isExpanded = expandedId === log.id;
-                return (
-                  <Fragment key={log.id}>
-                    <tr
-                      style={{
-                        borderBottom: '1px solid #f1f5f9',
-                        cursor: 'pointer',
-                        backgroundColor: isExpanded ? '#f8fafc' : 'transparent',
-                      }}
-                      onClick={() => {
-                        setExpandedId(isExpanded ? null : log.id);
-                      }}
-                    >
-                      <td style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>
-                        {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                      </td>
-                      <td
-                        style={{ padding: '0.75rem 1rem', whiteSpace: 'nowrap', color: '#64748b' }}
+            <table className="table min-w-[720px]">
+              <thead>
+                <tr>
+                  <th className="w-10">
+                    <span className="sr-only">Details</span>
+                  </th>
+                  <th>Timestamp</th>
+                  <th>Entity</th>
+                  <th>Action</th>
+                  <th>Reason / Version Notes</th>
+                  <th>Changed By</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((log) => {
+                  const isExpanded = expandedId === log.id;
+                  return (
+                    <Fragment key={log.id}>
+                      <tr
+                        className={cn('cursor-pointer', isExpanded && 'bg-raised')}
+                        onClick={() => {
+                          setExpandedId(isExpanded ? null : log.id);
+                        }}
                       >
-                        {new Date(log.changed_at).toLocaleString()}
-                      </td>
-                      <td style={{ padding: '0.75rem 1rem' }}>
-                        <span
-                          style={{
-                            fontSize: '0.75rem',
-                            fontWeight: 600,
-                            fontFamily: 'monospace',
-                            backgroundColor: '#e2e8f0',
-                            padding: '0.15rem 0.45rem',
-                            borderRadius: '4px',
-                          }}
-                        >
-                          {log.entity_type}
-                        </span>
-                        {log.entity_id && (
-                          <span
-                            style={{
-                              marginLeft: '0.5rem',
-                              color: '#64748b',
-                              fontSize: '0.8125rem',
-                            }}
+                        <td className="text-center">
+                          {/* Keyboard access: the click bubbles to the row's toggle. */}
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            aria-label={isExpanded ? 'Hide change details' : 'Show change details'}
+                            className="inline-grid h-11 w-11 place-items-center rounded-control text-ink-700 hover:bg-raised focus-visible:shadow-focus focus-visible:outline-none"
                           >
-                            {log.entity_id}
+                            {isExpanded ? (
+                              <ChevronDown size={16} aria-hidden="true" />
+                            ) : (
+                              <ChevronRight size={16} aria-hidden="true" />
+                            )}
+                          </button>
+                        </td>
+                        <td className="whitespace-nowrap text-foreground-muted">
+                          {new Date(log.changed_at).toLocaleString()}
+                        </td>
+                        <td>
+                          <span className="rounded-xs bg-sunken px-1.5 py-0.5 font-mono text-xs font-semibold text-ink-900">
+                            {log.entity_type}
                           </span>
-                        )}
-                      </td>
-                      <td style={{ padding: '0.75rem 1rem', fontWeight: 600, color: '#0f172a' }}>
-                        {log.action}
-                      </td>
-                      <td style={{ padding: '0.75rem 1rem', color: '#334155' }}>
-                        {log.reason || '—'}
-                      </td>
-                      <td style={{ padding: '0.75rem 1rem', color: '#64748b' }}>
-                        {log.actor_name || log.actor_email || 'System'}
-                      </td>
-                    </tr>
-                    {isExpanded && (
-                      <tr style={{ backgroundColor: '#f8fafc' }}>
-                        <td
-                          colSpan={6}
-                          style={{ padding: '1rem 1.5rem', borderBottom: '1px solid #e2e8f0' }}
-                        >
-                          <div
-                            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}
-                          >
-                            <div>
-                              <div
-                                style={{
-                                  fontSize: '0.75rem',
-                                  fontWeight: 700,
-                                  color: '#64748b',
-                                  marginBottom: '0.25rem',
-                                }}
-                              >
-                                BEFORE
-                              </div>
-                              <pre
-                                style={{
-                                  backgroundColor: '#ffffff',
-                                  border: '1px solid #e2e8f0',
-                                  borderRadius: '6px',
-                                  padding: '0.75rem',
-                                  fontSize: '0.75rem',
-                                  maxHeight: '200px',
-                                  overflow: 'auto',
-                                  margin: 0,
-                                }}
-                              >
-                                {log.before ? JSON.stringify(log.before, null, 2) : 'null'}
-                              </pre>
-                            </div>
-                            <div>
-                              <div
-                                style={{
-                                  fontSize: '0.75rem',
-                                  fontWeight: 700,
-                                  color: '#64748b',
-                                  marginBottom: '0.25rem',
-                                }}
-                              >
-                                AFTER
-                              </div>
-                              <pre
-                                style={{
-                                  backgroundColor: '#ffffff',
-                                  border: '1px solid #e2e8f0',
-                                  borderRadius: '6px',
-                                  padding: '0.75rem',
-                                  fontSize: '0.75rem',
-                                  maxHeight: '200px',
-                                  overflow: 'auto',
-                                  margin: 0,
-                                }}
-                              >
-                                {log.after ? JSON.stringify(log.after, null, 2) : 'null'}
-                              </pre>
-                            </div>
-                          </div>
+                          {log.entity_id && (
+                            <span className="ml-2 text-[0.8125rem] text-foreground-muted">
+                              {log.entity_id}
+                            </span>
+                          )}
+                        </td>
+                        <td className="font-semibold text-ink-950">{log.action}</td>
+                        <td className="text-ink-800">{log.reason || '—'}</td>
+                        <td className="text-foreground-muted">
+                          {log.actor_name || log.actor_email || 'System'}
                         </td>
                       </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      {isExpanded && (
+                        <tr className="bg-raised">
+                          <td colSpan={6} className="!px-4 !py-4 sm:!px-6">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                              <div className="min-w-0">
+                                <div className="mb-1 text-xs font-bold text-foreground-muted">
+                                  BEFORE
+                                </div>
+                                <pre className="m-0 max-h-[200px] overflow-auto rounded-control border border-border bg-surface p-3 text-xs">
+                                  {log.before ? JSON.stringify(log.before, null, 2) : 'null'}
+                                </pre>
+                              </div>
+                              <div className="min-w-0">
+                                <div className="mb-1 text-xs font-bold text-foreground-muted">
+                                  AFTER
+                                </div>
+                                <pre className="m-0 max-h-[200px] overflow-auto rounded-control border border-border bg-surface p-3 text-xs">
+                                  {log.after ? JSON.stringify(log.after, null, 2) : 'null'}
+                                </pre>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       )}
-    </div>
+    </RegisterLayout>
   );
 }

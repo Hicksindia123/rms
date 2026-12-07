@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Printer, Eye } from 'lucide-react';
 import { apiRequest, toApiError } from '@/lib/api/client';
+import { PageFrame, PageHeader } from '@/components/erp';
+import { Badge, Callout, Card } from '@/components/ui';
+import { cn } from '@/lib/utils';
 
 export interface PrintTemplateItem {
   id: string;
@@ -43,6 +46,7 @@ export function PrintTemplatesManager() {
       .catch((err: unknown) => {
         if (!ignore) {
           const e = toApiError(err);
+          console.error('[PrintTemplatesManager] failed to load /config/templates', e);
           setError(
             `Could not load the print templates: ${e.message}${e.requestId ? ` (Request ID: ${e.requestId})` : ''}`,
           );
@@ -65,6 +69,7 @@ export function PrintTemplatesManager() {
       .catch((err: unknown) => {
         if (!ignore) {
           const e = toApiError(err);
+          console.error('[PrintTemplatesManager] failed to load sample data', selectedCode, e);
           setError(
             `Could not load the sample data for ${selectedCode}: ${e.message}${e.requestId ? ` (Request ID: ${e.requestId})` : ''}`,
           );
@@ -78,89 +83,35 @@ export function PrintTemplatesManager() {
   const selectedTemplate = templates.find((t) => t.code === selectedCode);
 
   return (
-    <div
-      style={{
-        maxWidth: '1200px',
-        margin: '0 auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '1.5rem',
-      }}
-    >
-      {/* Top Banner */}
-      <div
-        style={{
-          backgroundColor: '#f8fafc',
-          border: '1px solid #e2e8f0',
-          borderRadius: '8px',
-          padding: '1.25rem 1.5rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '8px',
-              backgroundColor: '#ecfdf5',
-              color: '#059669',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Printer size={22} />
-          </div>
-          <div>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
-              Print Templates & Document Layout Designer
-            </h2>
-            <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.875rem', color: '#64748b' }}>
-              Master Plan §8.3 printable layouts with versioning, data dictionaries, signature
-              blocks, and live sample preview.
-            </p>
-          </div>
-        </div>
-      </div>
+    <PageFrame width="default">
+      <PageHeader
+        icon={<Printer size={22} aria-hidden="true" />}
+        title="Print Templates & Document Layout Designer"
+        subtitle="Master Plan §8.3 printable layouts with versioning, data dictionaries, signature blocks, and live sample preview."
+      />
 
       {error && (
-        <div
-          role="alert"
-          style={{
-            padding: '0.75rem 1rem',
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            borderRadius: '6px',
-            color: '#b91c1c',
-            fontSize: '0.875rem',
-          }}
-        >
+        <Callout tone="danger" role="alert">
           {error}
-        </div>
+        </Callout>
       )}
 
       {/* Template Selection Tabs */}
-      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+      <div className="flex flex-wrap gap-2">
         {templates.map((t) => (
           <button
             key={t.code}
             type="button"
+            aria-pressed={selectedCode === t.code}
             onClick={() => {
               setSelectedCode(t.code);
             }}
-            style={{
-              padding: '0.5rem 1rem',
-              borderRadius: '6px',
-              border: selectedCode === t.code ? '2px solid #3f63fb' : '1px solid #e2e8f0',
-              backgroundColor: selectedCode === t.code ? '#eef3ff' : '#ffffff',
-              color: selectedCode === t.code ? '#2236d6' : '#334155',
-              fontWeight: 600,
-              fontSize: '0.875rem',
-              cursor: 'pointer',
-            }}
+            className={cn(
+              'min-h-[44px] rounded-control border px-4 py-2 text-sm font-semibold transition-colors focus-visible:shadow-focus focus-visible:outline-none',
+              selectedCode === t.code
+                ? 'border-brand-600 bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-600'
+                : 'border-border bg-surface text-ink-800 hover:bg-raised',
+            )}
           >
             {t.name} (v{t.version_no})
           </button>
@@ -168,86 +119,52 @@ export function PrintTemplatesManager() {
       </div>
 
       {/* Main Grid: Layout Config & Live Print Preview */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: '1.5rem' }}>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.2fr]">
         {/* Layout Inspector */}
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            padding: '1.5rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '1.25rem',
-          }}
-        >
-          <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0, color: '#0f172a' }}>
+        <Card className="flex min-w-0 flex-col gap-5 p-4 sm:p-6">
+          <h3 className="m-0 break-words text-body font-semibold text-ink-950">
             Template Structure: {selectedTemplate?.name}
           </h3>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: '0.75rem',
-              fontSize: '0.8125rem',
-            }}
-          >
-            <div style={{ padding: '0.5rem', backgroundColor: '#f8fafc', borderRadius: '4px' }}>
+          <div className="grid grid-cols-1 gap-3 text-[0.8125rem] sm:grid-cols-2">
+            <div className="rounded-xs bg-raised p-2">
               <strong>Paper Size:</strong> {selectedTemplate?.layout.paper_size || 'A4'}
             </div>
-            <div style={{ padding: '0.5rem', backgroundColor: '#f8fafc', borderRadius: '4px' }}>
+            <div className="rounded-xs bg-raised p-2">
               <strong>Orientation:</strong> {selectedTemplate?.layout.orientation || 'portrait'}
             </div>
-            <div style={{ padding: '0.5rem', backgroundColor: '#f8fafc', borderRadius: '4px' }}>
+            <div className="rounded-xs bg-raised p-2">
               <strong>Show Logo:</strong> {selectedTemplate?.layout.show_logo ? 'Yes' : 'No'}
             </div>
-            <div style={{ padding: '0.5rem', backgroundColor: '#f8fafc', borderRadius: '4px' }}>
+            <div className="rounded-xs bg-raised p-2">
               <strong>Status:</strong> {selectedTemplate?.status}
             </div>
           </div>
 
           <div>
-            <h4
-              style={{
-                fontSize: '0.875rem',
-                fontWeight: 600,
-                color: '#334155',
-                margin: '0 0 0.5rem 0',
-              }}
-            >
+            <h4 className="m-0 mb-2 text-sm font-semibold text-ink-800">
               Whitelisted Data Dictionary Fields
             </h4>
             <div
-              style={{
-                maxHeight: '180px',
-                overflow: 'auto',
-                border: '1px solid #e2e8f0',
-                borderRadius: '6px',
-              }}
+              className="max-h-[180px] overflow-auto rounded-control border border-border"
+              tabIndex={0}
+              role="region"
+              aria-label="Whitelisted Data Dictionary Fields"
             >
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem' }}>
-                <thead style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+              <table className="w-full border-collapse text-xs">
+                <thead className="border-b border-border bg-raised">
                   <tr>
-                    <th style={{ padding: '0.4rem 0.6rem', textAlign: 'left' }}>Field</th>
-                    <th style={{ padding: '0.4rem 0.6rem', textAlign: 'left' }}>Description</th>
+                    <th className="px-2.5 py-1.5 text-left">Field</th>
+                    <th className="px-2.5 py-1.5 text-left">Description</th>
                   </tr>
                 </thead>
                 <tbody>
                   {sampleData?.data_dictionary.map((d) => (
-                    <tr key={d.field} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td
-                        style={{
-                          padding: '0.4rem 0.6rem',
-                          fontFamily: 'monospace',
-                          fontWeight: 600,
-                        }}
-                      >
+                    <tr key={d.field} className="border-b border-border">
+                      <td className="break-all px-2.5 py-1.5 font-mono font-semibold">
                         {d.field}
                       </td>
-                      <td style={{ padding: '0.4rem 0.6rem', color: '#64748b' }}>
-                        {d.description}
-                      </td>
+                      <td className="px-2.5 py-1.5 text-foreground-muted">{d.description}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -256,107 +173,35 @@ export function PrintTemplatesManager() {
           </div>
 
           <div>
-            <h4
-              style={{
-                fontSize: '0.875rem',
-                fontWeight: 600,
-                color: '#334155',
-                margin: '0 0 0.5rem 0',
-              }}
-            >
-              Layout JSON
-            </h4>
+            <h4 className="m-0 mb-2 text-sm font-semibold text-ink-800">Layout JSON</h4>
             <pre
-              style={{
-                backgroundColor: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: '6px',
-                padding: '0.75rem',
-                fontSize: '0.75rem',
-                maxHeight: '180px',
-                overflow: 'auto',
-                margin: 0,
-              }}
+              className="m-0 max-h-[180px] overflow-auto rounded-control border border-border bg-raised p-3 text-xs"
+              tabIndex={0}
+              aria-label="Layout JSON"
             >
               {JSON.stringify(selectedTemplate?.layout, null, 2)}
             </pre>
           </div>
-        </div>
+        </Card>
 
         {/* Live Print Preview Sheet */}
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            padding: '1.5rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '1rem',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0, color: '#0f172a' }}>
-              Live Print Preview
-            </h3>
-            <span
-              style={{
-                fontSize: '0.75rem',
-                fontWeight: 600,
-                backgroundColor: '#fef3c7',
-                color: '#92400e',
-                padding: '0.2rem 0.6rem',
-                borderRadius: '9999px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-              }}
-            >
-              <Eye size={12} /> SAMPLE PREVIEW (NO DATA PERSISTED)
-            </span>
+        <Card className="flex min-w-0 flex-col gap-4 p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="m-0 text-body font-semibold text-ink-950">Live Print Preview</h3>
+            <Badge variant="warning" className="inline-flex items-center gap-1.5">
+              <Eye size={12} aria-hidden="true" /> SAMPLE PREVIEW (NO DATA PERSISTED)
+            </Badge>
           </div>
 
           {/* Printable Document Box */}
-          <div
-            style={{
-              border: '2px dashed #cbd5e1',
-              borderRadius: '6px',
-              padding: '1.5rem',
-              backgroundColor: '#ffffff',
-              boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1.25rem',
-            }}
-          >
+          <div className="flex min-w-0 flex-col gap-5 rounded-control border-2 border-dashed border-border-strong bg-surface p-4 shadow-elev-sm sm:p-6">
             {/* Header */}
-            <div
-              style={{
-                borderBottom: '2px solid #0f172a',
-                paddingBottom: '0.75rem',
-                textAlign: 'center',
-              }}
-            >
-              <h2
-                style={{
-                  fontSize: '1.125rem',
-                  fontWeight: 800,
-                  margin: 0,
-                  color: '#0f172a',
-                  letterSpacing: '0.025em',
-                }}
-              >
+            <div className="border-b-2 border-ink-950 pb-3 text-center">
+              <h2 className="m-0 break-words text-lg font-extrabold tracking-wide text-ink-950">
                 {selectedTemplate?.layout.header_title}
               </h2>
               {selectedTemplate && selectedTemplate.layout.header_subtitle && (
-                <div
-                  style={{
-                    fontSize: '0.8125rem',
-                    color: '#475569',
-                    marginTop: '0.25rem',
-                    fontWeight: 500,
-                  }}
-                >
+                <div className="mt-1 text-[0.8125rem] font-medium text-ink-700">
                   {selectedTemplate.layout.header_subtitle}
                 </div>
               )}
@@ -364,38 +209,16 @@ export function PrintTemplatesManager() {
 
             {/* Document Body from Sample Data */}
             {sampleData && (
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '1rem',
-                  fontSize: '0.8125rem',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-                    gap: '0.5rem',
-                    backgroundColor: '#f8fafc',
-                    padding: '0.75rem',
-                    borderRadius: '4px',
-                  }}
-                >
+              <div className="flex flex-col gap-4 text-[0.8125rem]">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-2 rounded-xs bg-raised p-3">
                   {Object.entries(sampleData.sample_data)
                     .filter(
                       ([k]) =>
                         typeof sampleData.sample_data[k] !== 'object' && k !== 'is_sample_preview',
                     )
                     .map(([k, v]) => (
-                      <div key={k}>
-                        <span
-                          style={{
-                            color: '#64748b',
-                            fontSize: '0.75rem',
-                            textTransform: 'capitalize',
-                          }}
-                        >
+                      <div key={k} className="min-w-0 break-words">
+                        <span className="text-xs capitalize text-foreground-muted">
                           {k.replace(/_/g, ' ')}:
                         </span>{' '}
                         <strong>{String(v)}</strong>
@@ -406,76 +229,60 @@ export function PrintTemplatesManager() {
                 {/* Items list if available */}
                 {Array.isArray(sampleData.sample_data.items) && (
                   <div>
-                    <h4
-                      style={{
-                        fontSize: '0.8125rem',
-                        fontWeight: 700,
-                        margin: '0 0 0.35rem 0',
-                        color: '#1e293b',
-                      }}
-                    >
+                    <h4 className="m-0 mb-1.5 text-[0.8125rem] font-bold text-ink-900">
                       Item-Wise Actions Summary
                     </h4>
-                    <table
-                      style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.75rem' }}
+                    <div
+                      className="overflow-x-auto"
+                      tabIndex={0}
+                      role="region"
+                      aria-label="Item-Wise Actions Summary"
                     >
-                      <thead style={{ backgroundColor: '#e2e8f0' }}>
-                        <tr>
-                          <th style={{ padding: '0.35rem 0.5rem', textAlign: 'left' }}>#</th>
-                          <th style={{ padding: '0.35rem 0.5rem', textAlign: 'left' }}>Product</th>
-                          <th style={{ padding: '0.35rem 0.5rem', textAlign: 'right' }}>Qty</th>
-                          <th style={{ padding: '0.35rem 0.5rem', textAlign: 'left' }}>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(sampleData.sample_data.items as Array<Record<string, unknown>>).map(
-                          (item, i) => (
-                            <tr key={i} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                              <td style={{ padding: '0.35rem 0.5rem' }}>
-                                {typeof item.line_no === 'number' ||
-                                typeof item.line_no === 'string'
-                                  ? String(item.line_no)
-                                  : String(i + 1)}
-                              </td>
-                              <td style={{ padding: '0.35rem 0.5rem' }}>
-                                {typeof item.product_name === 'string' ? item.product_name : ''}
-                              </td>
-                              <td style={{ padding: '0.35rem 0.5rem', textAlign: 'right' }}>
-                                {typeof item.received_qty === 'number' ? item.received_qty : 0}
-                              </td>
-                              <td style={{ padding: '0.35rem 0.5rem', fontWeight: 600 }}>
-                                {typeof item.action_code === 'string' ? item.action_code : ''}
-                              </td>
-                            </tr>
-                          ),
-                        )}
-                      </tbody>
-                    </table>
+                      <table className="w-full border-collapse text-xs">
+                        <thead className="bg-sunken">
+                          <tr>
+                            <th className="px-2 py-1.5 text-left">#</th>
+                            <th className="px-2 py-1.5 text-left">Product</th>
+                            <th className="px-2 py-1.5 text-right">Qty</th>
+                            <th className="px-2 py-1.5 text-left">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(sampleData.sample_data.items as Array<Record<string, unknown>>).map(
+                            (item, i) => (
+                              <tr key={i} className="border-b border-border">
+                                <td className="px-2 py-1.5">
+                                  {typeof item.line_no === 'number' ||
+                                  typeof item.line_no === 'string'
+                                    ? String(item.line_no)
+                                    : String(i + 1)}
+                                </td>
+                                <td className="px-2 py-1.5">
+                                  {typeof item.product_name === 'string' ? item.product_name : ''}
+                                </td>
+                                <td className="px-2 py-1.5 text-right tabular-nums">
+                                  {typeof item.received_qty === 'number' ? item.received_qty : 0}
+                                </td>
+                                <td className="px-2 py-1.5 font-semibold">
+                                  {typeof item.action_code === 'string' ? item.action_code : ''}
+                                </td>
+                              </tr>
+                            ),
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
 
                 {/* Signature Blocks */}
                 {(selectedTemplate?.layout.signature_blocks?.length ?? 0) > 0 && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-around',
-                      marginTop: '1.5rem',
-                      paddingTop: '1rem',
-                      borderTop: '1px solid #e2e8f0',
-                    }}
-                  >
+                  <div className="mt-6 flex flex-wrap justify-around gap-4 border-t border-border pt-4">
                     {selectedTemplate?.layout.signature_blocks?.map((sig, idx) => (
-                      <div key={idx} style={{ textAlign: 'center', width: '180px' }}>
-                        <div
-                          style={{
-                            borderBottom: '1px solid #475569',
-                            height: '30px',
-                            marginBottom: '0.35rem',
-                          }}
-                        />
-                        <div style={{ fontWeight: 600, fontSize: '0.75rem' }}>{sig.label}</div>
-                        <div style={{ fontSize: '0.7rem', color: '#64748b' }}>({sig.role})</div>
+                      <div key={idx} className="w-[180px] max-w-full text-center">
+                        <div className="mb-1.5 h-[30px] border-b border-ink-700" />
+                        <div className="text-xs font-semibold">{sig.label}</div>
+                        <div className="text-[0.7rem] text-foreground-muted">({sig.role})</div>
                       </div>
                     ))}
                   </div>
@@ -483,23 +290,15 @@ export function PrintTemplatesManager() {
 
                 {/* Footer text */}
                 {selectedTemplate?.layout.footer_text && (
-                  <div
-                    style={{
-                      fontSize: '0.7rem',
-                      color: '#64748b',
-                      textAlign: 'center',
-                      marginTop: '0.5rem',
-                      fontStyle: 'italic',
-                    }}
-                  >
+                  <div className="mt-2 text-center text-[0.7rem] italic text-foreground-muted">
                     {selectedTemplate.layout.footer_text}
                   </div>
                 )}
               </div>
             )}
           </div>
-        </div>
+        </Card>
       </div>
-    </div>
+    </PageFrame>
   );
 }

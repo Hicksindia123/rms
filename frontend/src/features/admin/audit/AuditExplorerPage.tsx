@@ -1,11 +1,23 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Download, RefreshCw, Shield, Eye } from 'lucide-react';
-import { Button, Input, Badge, EmptyState, LoadingState, Modal } from '@/components/ui';
+import { PageHeader, RegisterLayout } from '@/components/erp';
+import {
+  Button,
+  Card,
+  Input,
+  Badge,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Modal,
+} from '@/components/ui';
 import { auditApi, type AuditLogRow, type AuditFilterParams } from '@/features/audit/api';
 import { formatDateTime } from '@/features/goods-slips/format';
 import { useApiQuery } from '@/hooks/useApiQuery';
 
 import { auditRowDiffs } from './auditDiffs';
+
+const LABEL = 'mb-1 block text-xs font-semibold text-ink-700';
 
 /** Render a diff value: primitives as text, objects/arrays as JSON. */
 function formatDiffValue(value: unknown): string {
@@ -60,9 +72,9 @@ export function AuditExplorerPage() {
   const { data: logData, error: logError, loading, reload } = useApiQuery(fetchLog);
   const items = logData?.items ?? [];
   const total = logData?.total ?? 0;
-  const error = logError
-    ? 'Failed to fetch audit log records. Ensure you have audit permissions.'
-    : null;
+  useEffect(() => {
+    if (logError) console.error('[AuditExplorerPage] failed to fetch the audit log', logError);
+  }, [logError]);
 
   const handleExportCsv = () => {
     const params: AuditFilterParams = {
@@ -94,358 +106,254 @@ export function AuditExplorerPage() {
   const inspectDiffs = inspectRow ? auditRowDiffs(inspectRow) : [];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      {/* Page Header */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Shield size={22} color="#2236d6" />
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
-              Audit Explorer
-            </h1>
-          </div>
-          <p style={{ margin: '0.25rem 0 0', fontSize: '0.875rem', color: '#64748b' }}>
-            System-wide tamper-evident immutable audit log.
-          </p>
-        </div>
-
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <Button variant="secondary" onClick={reload} disabled={loading}>
-            <RefreshCw size={15} style={{ marginRight: '0.35rem' }} /> Refresh
-          </Button>
-          <Button variant="primary" onClick={handleExportCsv}>
-            <Download size={15} style={{ marginRight: '0.35rem' }} /> Export CSV
-          </Button>
-        </div>
-      </div>
-
-      {/* Filter Controls Bar */}
-      <div
-        style={{
-          backgroundColor: '#fff',
-          border: '1px solid #e2e8f0',
-          borderRadius: '8px',
-          padding: '1rem',
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: '0.75rem',
-          alignItems: 'end',
-        }}
-      >
-        <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              color: '#475569',
-              marginBottom: '0.25rem',
-            }}
-          >
-            Table Name
-          </label>
-          <select
-            value={selectedTable}
-            onChange={(e) => {
-              setSelectedTable(e.target.value);
-              setPage(0);
-            }}
-            style={{
-              width: '100%',
-              height: '36px',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              padding: '0 0.5rem',
-              fontSize: '0.8125rem',
-            }}
-          >
-            <option value="">All Tables ({tables.length})</option>
-            {tables.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              color: '#475569',
-              marginBottom: '0.25rem',
-            }}
-          >
-            Action
-          </label>
-          <select
-            value={selectedAction}
-            onChange={(e) => {
-              setSelectedAction(e.target.value);
-              setPage(0);
-            }}
-            style={{
-              width: '100%',
-              height: '36px',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              padding: '0 0.5rem',
-              fontSize: '0.8125rem',
-            }}
-          >
-            <option value="">All Actions</option>
-            <option value="INSERT">INSERT</option>
-            <option value="UPDATE">UPDATE</option>
-            <option value="DELETE">DELETE</option>
-          </select>
-        </div>
-
-        <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              color: '#475569',
-              marginBottom: '0.25rem',
-            }}
-          >
-            From Date
-          </label>
-          <Input
-            type="date"
-            value={fromDate}
-            onChange={(e) => {
-              setFromDate(e.target.value);
-              setPage(0);
-            }}
-            style={{ height: '36px' }}
-          />
-        </div>
-
-        <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              color: '#475569',
-              marginBottom: '0.25rem',
-            }}
-          >
-            To Date
-          </label>
-          <Input
-            type="date"
-            value={toDate}
-            onChange={(e) => {
-              setToDate(e.target.value);
-              setPage(0);
-            }}
-            style={{ height: '36px' }}
-          />
-        </div>
-
-        <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              color: '#475569',
-              marginBottom: '0.25rem',
-            }}
-          >
-            Actor ID / Email
-          </label>
-          <Input
-            type="text"
-            placeholder="Search actor..."
-            value={actorId}
-            onChange={(e) => {
-              setActorId(e.target.value);
-              setPage(0);
-            }}
-            style={{ height: '36px' }}
-          />
-        </div>
-
-        <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              color: '#475569',
-              marginBottom: '0.25rem',
-            }}
-          >
-            Request ID
-          </label>
-          <Input
-            type="text"
-            placeholder="Search req-id..."
-            value={requestId}
-            onChange={(e) => {
-              setRequestId(e.target.value);
-              setPage(0);
-            }}
-            style={{ height: '36px' }}
-          />
-        </div>
-      </div>
-
-      {/* Audit Log Table */}
-      {loading && <LoadingState label="Fetching audit logs..." />}
-      {error && <div style={{ color: '#dc2626', fontSize: '0.875rem' }}>{error}</div>}
-
-      {!loading && items.length === 0 && (
-        <EmptyState
-          title="No audit entries matched"
-          hint="Adjust table, action, or date filters to widen your search."
+    <RegisterLayout
+      header={
+        <PageHeader
+          icon={<Shield size={22} aria-hidden="true" />}
+          title="Audit Explorer"
+          subtitle="System-wide tamper-evident immutable audit log."
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                onClick={reload}
+                disabled={loading}
+                leftIcon={<RefreshCw size={15} aria-hidden="true" />}
+              >
+                Refresh
+              </Button>
+              <Button
+                variant="primary"
+                onClick={handleExportCsv}
+                leftIcon={<Download size={15} aria-hidden="true" />}
+              >
+                Export CSV
+              </Button>
+            </>
+          }
         />
-      )}
+      }
+      toolbar={
+        /* Filter Controls Bar */
+        <Card className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-3 p-4">
+          <div className="min-w-0">
+            <label htmlFor="audit-filter-table" className={LABEL}>
+              Table Name
+            </label>
+            <select
+              id="audit-filter-table"
+              className="select"
+              value={selectedTable}
+              onChange={(e) => {
+                setSelectedTable(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">All Tables ({tables.length})</option>
+              {tables.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
 
-      {!loading && items.length > 0 && (
-        <div
-          style={{
-            backgroundColor: '#fff',
-            border: '1px solid #e2e8f0',
-            borderRadius: '8px',
-            overflow: 'hidden',
-          }}
-        >
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem' }}>
-              <thead>
-                <tr
-                  style={{
-                    backgroundColor: '#f8fafc',
-                    borderBottom: '1px solid #e2e8f0',
-                    color: '#64748b',
-                    textAlign: 'left',
+          <div className="min-w-0">
+            <label htmlFor="audit-filter-action" className={LABEL}>
+              Action
+            </label>
+            <select
+              id="audit-filter-action"
+              className="select"
+              value={selectedAction}
+              onChange={(e) => {
+                setSelectedAction(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">All Actions</option>
+              <option value="INSERT">INSERT</option>
+              <option value="UPDATE">UPDATE</option>
+              <option value="DELETE">DELETE</option>
+            </select>
+          </div>
+
+          <div className="min-w-0">
+            <label htmlFor="audit-filter-from" className={LABEL}>
+              From Date
+            </label>
+            <Input
+              id="audit-filter-from"
+              type="date"
+              value={fromDate}
+              onChange={(e) => {
+                setFromDate(e.target.value);
+                setPage(0);
+              }}
+            />
+          </div>
+
+          <div className="min-w-0">
+            <label htmlFor="audit-filter-to" className={LABEL}>
+              To Date
+            </label>
+            <Input
+              id="audit-filter-to"
+              type="date"
+              value={toDate}
+              onChange={(e) => {
+                setToDate(e.target.value);
+                setPage(0);
+              }}
+            />
+          </div>
+
+          <div className="min-w-0">
+            <label htmlFor="audit-filter-actor" className={LABEL}>
+              Actor ID / Email
+            </label>
+            <Input
+              id="audit-filter-actor"
+              type="text"
+              placeholder="Search actor..."
+              value={actorId}
+              onChange={(e) => {
+                setActorId(e.target.value);
+                setPage(0);
+              }}
+            />
+          </div>
+
+          <div className="min-w-0">
+            <label htmlFor="audit-filter-request" className={LABEL}>
+              Request ID
+            </label>
+            <Input
+              id="audit-filter-request"
+              type="text"
+              placeholder="Search req-id..."
+              value={requestId}
+              onChange={(e) => {
+                setRequestId(e.target.value);
+                setPage(0);
+              }}
+            />
+          </div>
+        </Card>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {/* Audit Log Table */}
+        {loading && <LoadingState label="Fetching audit logs..." />}
+        {logError && (
+          <ErrorState
+            title="Failed to fetch audit log records. Ensure you have audit permissions."
+            error={logError}
+            onRetry={reload}
+          />
+        )}
+
+        {!loading && items.length === 0 && (
+          <EmptyState
+            title="No audit entries matched"
+            hint="Adjust table, action, or date filters to widen your search."
+          />
+        )}
+
+        {!loading && items.length > 0 && (
+          <Card className="overflow-hidden">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Audit log">
+              <table className="w-full min-w-[760px] border-collapse text-[0.8125rem]">
+                <thead>
+                  <tr className="border-b border-border bg-raised text-left text-foreground-muted">
+                    <th className="px-4 py-3">Timestamp</th>
+                    <th className="px-4 py-3">Table</th>
+                    <th className="px-4 py-3">Action</th>
+                    <th className="px-4 py-3">Row ID</th>
+                    <th className="px-4 py-3">Actor</th>
+                    <th className="px-4 py-3">Diffs</th>
+                    <th className="px-4 py-3 text-right">Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((row) => (
+                    <tr
+                      key={row.id}
+                      className="border-b border-border transition-colors duration-100 hover:bg-raised"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3 text-ink-900">
+                        {formatDateTime(row.at)}
+                      </td>
+                      <td className="px-4 py-3 font-semibold text-ink-800">{row.table_name}</td>
+                      <td className="px-4 py-3">{getActionBadge(row.action)}</td>
+                      <td className="px-4 py-3 font-mono text-foreground-muted">
+                        {row.row_id.length > 18 ? `${row.row_id.substring(0, 18)}...` : row.row_id}
+                      </td>
+                      <td className="px-4 py-3 text-ink-800">
+                        {row.actor_name ||
+                          (row.actor_id ? `${row.actor_id.substring(0, 8)}...` : 'System')}
+                      </td>
+                      <td className="px-4 py-3">
+                        {row.changed_fields && row.changed_fields.length > 0 ? (
+                          <span className="font-medium text-brand-700">
+                            {row.changed_fields.length} field
+                            {row.changed_fields.length > 1 ? 's' : ''}
+                          </span>
+                        ) : (
+                          <span className="text-foreground-muted">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setInspectRow(row);
+                          }}
+                          title="Inspect diff and payload"
+                          leftIcon={<Eye size={14} aria-hidden="true" />}
+                        >
+                          View
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-raised px-4 py-3 text-[0.8125rem] text-foreground-muted">
+              <span>
+                Showing {page * pageSize + 1}–{Math.min((page + 1) * pageSize, total)} of {total}{' '}
+                entries
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={page === 0}
+                  onClick={() => {
+                    setPage((p) => Math.max(0, p - 1));
                   }}
                 >
-                  <th style={{ padding: '0.75rem 1rem' }}>Timestamp</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Table</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Action</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Row ID</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Actor</th>
-                  <th style={{ padding: '0.75rem 1rem' }}>Diffs</th>
-                  <th style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>Details</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((row) => (
-                  <tr
-                    key={row.id}
-                    style={{
-                      borderBottom: '1px solid #f1f5f9',
-                      transition: 'background-color 0.1s',
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.backgroundColor = '#f8fafc';
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.backgroundColor = '#fff';
-                    }}
-                  >
-                    <td style={{ padding: '0.75rem 1rem', color: '#1e293b', whiteSpace: 'nowrap' }}>
-                      {formatDateTime(row.at)}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem', fontWeight: 600, color: '#334155' }}>
-                      {row.table_name}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{getActionBadge(row.action)}</td>
-                    <td
-                      style={{ padding: '0.75rem 1rem', fontFamily: 'monospace', color: '#64748b' }}
-                    >
-                      {row.row_id.length > 18 ? `${row.row_id.substring(0, 18)}...` : row.row_id}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem', color: '#334155' }}>
-                      {row.actor_name ||
-                        (row.actor_id ? `${row.actor_id.substring(0, 8)}...` : 'System')}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      {row.changed_fields && row.changed_fields.length > 0 ? (
-                        <span style={{ color: '#2a47f0', fontWeight: 500 }}>
-                          {row.changed_fields.length} field
-                          {row.changed_fields.length > 1 ? 's' : ''}
-                        </span>
-                      ) : (
-                        <span style={{ color: '#94a3b8' }}>—</span>
-                      )}
-                    </td>
-                    <td style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          setInspectRow(row);
-                        }}
-                        title="Inspect diff and payload"
-                      >
-                        <Eye size={14} style={{ marginRight: '0.25rem' }} /> View
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Pagination */}
-          <div
-            style={{
-              padding: '0.75rem 1rem',
-              backgroundColor: '#f8fafc',
-              borderTop: '1px solid #e2e8f0',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              fontSize: '0.8125rem',
-              color: '#64748b',
-            }}
-          >
-            <span>
-              Showing {page * pageSize + 1}–{Math.min((page + 1) * pageSize, total)} of {total}{' '}
-              entries
-            </span>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={page === 0}
-                onClick={() => {
-                  setPage((p) => Math.max(0, p - 1));
-                }}
-              >
-                Previous
-              </Button>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={page + 1 >= totalPages}
-                onClick={() => {
-                  setPage((p) => p + 1);
-                }}
-              >
-                Next
-              </Button>
+                  Previous
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={page + 1 >= totalPages}
+                  onClick={() => {
+                    setPage((p) => p + 1);
+                  }}
+                >
+                  Next
+                </Button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </Card>
+        )}
+      </div>
 
       {/* Row Inspection Modal */}
       {inspectRow && (
@@ -456,18 +364,8 @@ export function AuditExplorerPage() {
           }}
           title={`Audit Entry: ${inspectRow.table_name} (${inspectRow.action})`}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '0.5rem',
-                backgroundColor: '#f8fafc',
-                padding: '0.75rem',
-                borderRadius: '6px',
-                fontSize: '0.8125rem',
-              }}
-            >
+          <div className="flex flex-col gap-4">
+            <div className="grid grid-cols-1 gap-2 break-words rounded-control bg-raised p-3 text-[0.8125rem] sm:grid-cols-2">
               <div>
                 <strong>Timestamp:</strong> {formatDateTime(inspectRow.at)}
               </div>
@@ -490,60 +388,43 @@ export function AuditExplorerPage() {
 
             {inspectDiffs.length > 0 && (
               <div>
-                <h4 style={{ margin: '0 0 0.5rem', fontSize: '0.875rem', fontWeight: 600 }}>
-                  Field Diffs
-                </h4>
-                <table style={{ width: '100%', fontSize: '0.8125rem', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr
-                      style={{
-                        textAlign: 'left',
-                        borderBottom: '1px solid #e2e8f0',
-                        color: '#64748b',
-                      }}
-                    >
-                      <th style={{ padding: '0.35rem 0.5rem' }}>Field</th>
-                      <th style={{ padding: '0.35rem 0.5rem' }}>Old Value</th>
-                      <th style={{ padding: '0.35rem 0.5rem' }}>New Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {inspectDiffs.map((d, idx) => (
-                      <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                        <td
-                          style={{ padding: '0.35rem 0.5rem', fontWeight: 500, color: '#1e293b' }}
-                        >
-                          {d.field_label || d.field}
-                        </td>
-                        <td style={{ padding: '0.35rem 0.5rem', color: '#dc2626' }}>
-                          {formatDiffValue(d.old_value)}
-                        </td>
-                        <td style={{ padding: '0.35rem 0.5rem', color: '#16a34a' }}>
-                          {formatDiffValue(d.new_value)}
-                        </td>
+                <h4 className="m-0 mb-2 text-sm font-semibold">Field Diffs</h4>
+                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Field Diffs">
+                  <table className="w-full border-collapse text-[0.8125rem]">
+                    <thead>
+                      <tr className="border-b border-border text-left text-foreground-muted">
+                        <th className="px-2 py-1.5">Field</th>
+                        <th className="px-2 py-1.5">Old Value</th>
+                        <th className="px-2 py-1.5">New Value</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {inspectDiffs.map((d, idx) => (
+                        <tr key={idx} className="border-b border-border">
+                          <td className="px-2 py-1.5 font-medium text-ink-900">
+                            {d.field_label || d.field}
+                          </td>
+                          <td className="break-all px-2 py-1.5 text-danger-fg">
+                            {formatDiffValue(d.old_value)}
+                          </td>
+                          <td className="break-all px-2 py-1.5 text-success-fg">
+                            {formatDiffValue(d.new_value)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
             <div>
-              <h4 style={{ margin: '0 0 0.25rem', fontSize: '0.875rem', fontWeight: 600 }}>
-                Raw Payload
-              </h4>
+              <h4 className="m-0 mb-1 text-sm font-semibold">Raw Payload</h4>
               <div
-                style={{
-                  maxHeight: '200px',
-                  overflowY: 'auto',
-                  backgroundColor: '#0f172a',
-                  color: '#f8fafc',
-                  padding: '0.75rem',
-                  borderRadius: '6px',
-                  fontFamily: 'monospace',
-                  fontSize: '0.75rem',
-                  whiteSpace: 'pre-wrap',
-                }}
+                className="max-h-[200px] overflow-y-auto whitespace-pre-wrap break-all rounded-control border border-border bg-sunken p-3 font-mono text-xs text-ink-900"
+                tabIndex={0}
+                role="region"
+                aria-label="Raw Payload"
               >
                 {JSON.stringify(
                   {
@@ -556,7 +437,7 @@ export function AuditExplorerPage() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+            <div className="mt-2 flex justify-end">
               <Button
                 variant="secondary"
                 onClick={() => {
@@ -569,6 +450,6 @@ export function AuditExplorerPage() {
           </div>
         </Modal>
       )}
-    </div>
+    </RegisterLayout>
   );
 }

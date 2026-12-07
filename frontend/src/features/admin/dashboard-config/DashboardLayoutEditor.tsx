@@ -190,7 +190,7 @@ export function DashboardLayoutEditor() {
         Choose and order the widgets each role lands on. Changes are recorded in the config history.
       </p>
 
-      <label className="dash-role" style={{ maxWidth: 360, marginBottom: '1rem' }}>
+      <label className="dash-role mb-4 max-w-[360px]">
         <span className="form-label">Role</span>
         <select
           className="input"
@@ -210,15 +210,7 @@ export function DashboardLayoutEditor() {
       </label>
 
       {saved ? (
-        <p
-          role="status"
-          className="dash-chip"
-          style={{
-            display: 'inline-block',
-            background: 'var(--color-success-bg)',
-            color: '#065f46',
-          }}
-        >
+        <p role="status" className="dash-chip inline-block bg-success-soft text-success-fg">
           {saved}
         </p>
       ) : null}
@@ -264,25 +256,21 @@ export function DashboardLayoutEditor() {
                       setDragIndex(null);
                     }}
                   >
-                    <GripVertical
-                      size={18}
-                      aria-hidden="true"
-                      style={{ color: 'var(--color-muted)' }}
-                    />
+                    <GripVertical size={18} aria-hidden="true" className="text-foreground-muted" />
                     <span className="dash-editor__name">
                       {i + 1}. {title}
                       {missing.length ? (
-                        <span className="dash-muted" style={{ display: 'block', fontWeight: 400 }}>
+                        <span className="dash-muted block font-normal">
                           Hidden for this role — needs{' '}
                           {missing.map((p) => `${p.module}.${p.action}`).join(', ')}
                         </span>
                       ) : null}
                     </span>
                     <select
-                      className="input"
+                      // `!w-auto`: the unlayered `.input` rule sets width: 100% after the utilities.
+                      className="input !w-auto min-h-[44px]"
                       aria-label={`Size of ${title}`}
                       value={e.size}
-                      style={{ width: 'auto', minHeight: 44 }}
                       onChange={(ev) => {
                         update(
                           entries.map((x) =>
@@ -417,14 +405,13 @@ export function DashboardLayoutEditor() {
             <h2 id="layout-preview" className="dash-card__title">
               Preview
             </h2>
-            <div role="group" aria-label="Preview device" style={{ display: 'flex', gap: 4 }}>
+            <div role="group" aria-label="Preview device" className="flex gap-1">
               {(['desktop', 'phone'] as const).map((d) => (
                 <button
                   key={d}
                   type="button"
-                  className="dash-link-button"
+                  className="dash-link-button aria-pressed:bg-raised"
                   aria-pressed={preview === d}
-                  style={preview === d ? { background: 'var(--color-bg)' } : undefined}
                   onClick={() => {
                     setPreview(d);
                   }}
@@ -438,22 +425,21 @@ export function DashboardLayoutEditor() {
             <EmptyState title="Empty dashboard" hint="This role would see no widgets." />
           ) : (
             <div
-              className={`dash-preview${preview === 'phone' ? ' dash-preview--phone' : ''}`}
-              style={
-                preview === 'phone' ? { maxWidth: 360, margin: '0 auto', width: '100%' } : undefined
+              // Phone preview: descendant variants out-rank the unlayered `.dash-grid` /
+              // `.dash-card--{size}` media rules (one column, no spans).
+              className={
+                preview === 'phone'
+                  ? 'dash-preview dash-preview--phone mx-auto w-full max-w-[360px] [&_.dash-card]:col-auto [&_.dash-grid]:grid-cols-[minmax(0,1fr)]'
+                  : 'dash-preview'
               }
             >
-              <div
-                className="dash-grid"
-                style={preview === 'phone' ? { gridTemplateColumns: 'minmax(0,1fr)' } : undefined}
-              >
+              <div className="dash-grid">
                 {previewWidgets.map((w) => {
                   const blocked = missingFor(catalogue.get(w.code), grants).length > 0;
                   return (
                     <div
                       key={w.code}
                       className={`dash-card dash-card--${w.size}${blocked ? ' dash-editor__item--blocked' : ''}`}
-                      style={preview === 'phone' ? { gridColumn: 'auto' } : undefined}
                     >
                       <span className="dash-card__title">{w.title}</span>
                       <span className="dash-muted">

@@ -6,6 +6,7 @@ import {
   Button,
   EmptyState,
   ErrorState,
+  Field,
   Input,
   LoadingState,
   Modal,
@@ -57,44 +58,36 @@ export function IntermediateStorePanel({ onOpenGs }: { onOpenGs: (id: string) =>
   return (
     <section aria-label="Intermediate Store stock">
       <form
-        style={{
-          display: 'flex',
-          gap: '0.75rem',
-          flexWrap: 'wrap',
-          alignItems: 'flex-end',
-          marginBottom: '1rem',
-        }}
+        className="mb-4 flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           setQuery(q.trim());
         }}
       >
-        <div style={{ flex: '1 1 200px' }}>
-          <label className="form-label" htmlFor="store-q">
-            Search GS / product
-          </label>
-          <Input
-            id="store-q"
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-            }}
-          />
-        </div>
-        <div style={{ flex: '1 1 160px' }}>
-          <label className="form-label" htmlFor="store-group">
-            Group by
-          </label>
-          <Select
-            id="store-group"
-            value={groupBy}
-            placeholder=""
-            options={GROUPS}
-            onChange={(e) => {
-              setGroupBy(e.target.value as GroupBy);
-            }}
-          />
-        </div>
+        <Field id="store-q" label="Search GS / product" className="flex-[1_1_200px]">
+          {(f) => (
+            <Input
+              {...f}
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <Field id="store-group" label="Group by" className="flex-[1_1_160px]">
+          {(f) => (
+            <Select
+              {...f}
+              value={groupBy}
+              placeholder=""
+              options={GROUPS}
+              onChange={(e) => {
+                setGroupBy(e.target.value as GroupBy);
+              }}
+            />
+          )}
+        </Field>
         <Button type="submit" variant="secondary">
           Search
         </Button>
@@ -111,8 +104,8 @@ export function IntermediateStorePanel({ onOpenGs }: { onOpenGs: (id: string) =>
         />
       ) : (
         groups.map(([title, rows]) => (
-          <div key={title} style={{ marginBottom: '1rem' }}>
-            <h2 style={{ fontSize: '0.9375rem', margin: '0 0 0.5rem' }}>
+          <div key={title} className="mb-4">
+            <h2 className="m-0 mb-2 text-body font-semibold text-ink-950">
               {title} · {String(rows.reduce((a, r) => a + r.qty, 0))} pcs
             </h2>
             <ul className="custody-lines">
@@ -126,13 +119,7 @@ export function IntermediateStorePanel({ onOpenGs }: { onOpenGs: (id: string) =>
                       {humanize(r.next_step)}
                     </Badge>
                   </div>
-                  <p
-                    style={{
-                      margin: '0.25rem 0 0',
-                      fontSize: '0.8125rem',
-                      color: 'var(--color-muted)',
-                    }}
-                  >
+                  <p className="m-0 mt-1 text-sm text-foreground-muted">
                     GS{' '}
                     <Button
                       type="button"
@@ -149,34 +136,29 @@ export function IntermediateStorePanel({ onOpenGs }: { onOpenGs: (id: string) =>
                       ? ` · packaging ${humanize(r.last_packaging_check.result_code)}`
                       : ''}
                   </p>
-                  <div
-                    style={{
-                      display: 'flex',
-                      gap: '0.5rem',
-                      flexWrap: 'wrap',
-                      marginTop: '0.5rem',
-                    }}
-                  >
+                  <div className="mt-2 flex flex-wrap gap-2">
                     {r.can_classify ? (
                       <Button
                         type="button"
                         variant="primary"
+                        leftIcon={<BadgeCheck size={16} aria-hidden="true" />}
                         onClick={() => {
                           setClassifyRow(r);
                         }}
                       >
-                        <BadgeCheck size={16} aria-hidden="true" /> Classify Functional Good
+                        Classify Functional Good
                       </Button>
                     ) : null}
                     {data.can_check_packaging ? (
                       <Button
                         type="button"
                         variant="outline"
+                        leftIcon={<Package size={16} aria-hidden="true" />}
                         onClick={() => {
                           setPackagingRow(r);
                         }}
                       >
-                        <Package size={16} aria-hidden="true" /> Packaging check
+                        Packaging check
                       </Button>
                     ) : null}
                   </div>
@@ -270,7 +252,7 @@ function ClassifyModal({
         </Button>
       }
     >
-      <p style={{ marginTop: 0 }}>Visually OK lots routed sellable skip the technician.</p>
+      <p className="mt-0">Visually OK lots routed sellable skip the technician.</p>
       <QtyStepper
         id="classify-qty"
         label={`Quantity (max ${String(row.qty)})`}
@@ -324,7 +306,7 @@ function PackagingModal({
       onClose={onClose}
       title={`Packaging check · ${lineTitle(row)}`}
       footer={
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <div className="flex flex-wrap gap-2">
           <Button
             type="button"
             variant="secondary"

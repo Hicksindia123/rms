@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Lock, ShieldCheck, AlertCircle } from 'lucide-react';
-import { apiRequest, toApiError } from '@/lib/api/client';
+import { Lock, ShieldCheck } from 'lucide-react';
+import { apiRequest, toApiError, type ApiError } from '@/lib/api/client';
+import { PageFrame, PageHeader } from '@/components/erp';
+import { Badge, Card, ErrorState, LoadingState } from '@/components/ui';
 
 export interface SystemGuardItem {
   code: string;
@@ -10,209 +12,93 @@ export interface SystemGuardItem {
   is_locked: boolean;
 }
 
+/** G-01 … G-18 catalogue (master plan §4.2): read-only, the guards cannot be configured. */
 export function SystemGuardsViewer() {
   const [guards, setGuards] = useState<SystemGuardItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     async function loadGuards() {
       try {
         setLoading(true);
+        setError(null);
         const data = await apiRequest<SystemGuardItem[]>('/config/system-guards');
         setGuards(data);
       } catch (err: unknown) {
         const e = toApiError(err);
-        setError(
-          `Failed to load system guards: ${e.message}${e.requestId ? ` (Request ID: ${e.requestId})` : ''}`,
-        );
+        console.error('[SystemGuardsViewer] failed to load /config/system-guards', e);
+        setError(e);
       } finally {
         setLoading(false);
       }
     }
     void loadGuards();
-  }, []);
+  }, [reloadKey]);
 
   return (
-    <div
-      style={{
-        maxWidth: '1200px',
-        margin: '0 auto',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '1.5rem',
-      }}
-    >
-      {/* Header Banner */}
-      <div
-        style={{
-          backgroundColor: '#f8fafc',
-          border: '1px solid #e2e8f0',
-          borderRadius: '8px',
-          padding: '1.25rem 1.5rem',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '8px',
-              backgroundColor: '#fee2e2',
-              color: '#dc2626',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Lock size={22} />
-          </div>
-          <div>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
-              System Guards Catalogue (G-01 … G-18)
-            </h2>
-            <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.875rem', color: '#64748b' }}>
-              Master Plan §4.2 Non-bypassable integrity constraints. These guards are enforced in
-              PostgreSQL and FastAPI services, and cannot be disabled by configuration.
-            </p>
-          </div>
-        </div>
-        <span
-          style={{
-            fontSize: '0.75rem',
-            fontWeight: 600,
-            backgroundColor: '#fee2e2',
-            color: '#b91c1c',
-            padding: '0.35rem 0.75rem',
-            borderRadius: '9999px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-          }}
-        >
-          <Lock size={12} /> Read-Only System Security
-        </span>
-      </div>
+    <PageFrame width="default">
+      <PageHeader
+        icon={<Lock size={22} aria-hidden="true" />}
+        title="System Guards Catalogue (G-01 … G-18)"
+        subtitle="Master Plan §4.2 Non-bypassable integrity constraints. These guards are enforced in PostgreSQL and FastAPI services, and cannot be disabled by configuration."
+        actions={
+          <Badge variant="danger" className="inline-flex items-center gap-1.5">
+            <Lock size={12} aria-hidden="true" /> Read-Only System Security
+          </Badge>
+        }
+      />
 
-      {loading && (
-        <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>
-          Loading system guards...
-        </div>
-      )}
+      {loading && <LoadingState label="Loading system guards..." />}
       {error && (
-        <div
-          style={{
-            padding: '1rem',
-            backgroundColor: '#fef2f2',
-            border: '1px solid #fecaca',
-            borderRadius: '6px',
-            color: '#b91c1c',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
+        <ErrorState
+          title="Failed to load system guards"
+          error={error}
+          onRetry={() => {
+            setReloadKey((k) => k + 1);
           }}
-        >
-          <AlertCircle size={18} /> {error}
-        </div>
+        />
       )}
 
-      {/* Grid of Guards */}
       {!loading && !error && (
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
-            gap: '1rem',
-          }}
-        >
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-4">
           {guards.map((g) => (
-            <div
+            <Card
               key={g.code}
-              style={{
-                backgroundColor: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: '8px',
-                padding: '1.25rem',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-              }}
+              as="article"
+              className="flex min-w-0 flex-col justify-between gap-4 p-4 sm:p-5"
             >
-              <div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: '0.75rem',
-                  }}
-                >
-                  <span
-                    style={{
-                      fontFamily: 'monospace',
-                      fontWeight: 700,
-                      fontSize: '0.875rem',
-                      backgroundColor: '#f1f5f9',
-                      padding: '0.2rem 0.5rem',
-                      borderRadius: '4px',
-                      color: '#0f172a',
-                    }}
-                  >
+              <div className="min-w-0">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded-xs bg-raised px-2 py-0.5 font-mono text-sm font-bold text-ink-950">
                     {g.code}
                   </span>
-                  <span
-                    style={{
-                      fontSize: '0.75rem',
-                      fontWeight: 600,
-                      color: '#15803d',
-                      backgroundColor: '#dcfce7',
-                      padding: '0.15rem 0.5rem',
-                      borderRadius: '9999px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.25rem',
-                    }}
-                  >
-                    <ShieldCheck size={12} /> Locked Guard
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="success" className="inline-flex items-center gap-1">
+                      <ShieldCheck size={12} aria-hidden="true" /> Locked Guard
+                    </Badge>
+                    <Badge variant="neutral" className="inline-flex items-center gap-1">
+                      <Lock size={12} aria-hidden="true" /> Enforced in database
+                    </Badge>
+                  </div>
                 </div>
-                <h3
-                  style={{
-                    fontSize: '1rem',
-                    fontWeight: 600,
-                    margin: '0 0 0.5rem 0',
-                    color: '#1e293b',
-                  }}
-                >
+                <h3 className="m-0 mb-2 text-body font-semibold text-ink-900 break-words">
                   {g.name}
                 </h3>
-                <p
-                  style={{ fontSize: '0.875rem', color: '#334155', lineHeight: '1.45', margin: 0 }}
-                >
+                <p className="m-0 text-sm leading-relaxed text-ink-800 break-words">
                   {g.statement}
                 </p>
               </div>
 
-              <div
-                style={{
-                  marginTop: '1rem',
-                  paddingTop: '0.75rem',
-                  borderTop: '1px solid #f1f5f9',
-                  fontSize: '0.75rem',
-                  color: '#64748b',
-                }}
-              >
-                <span style={{ fontWeight: 600 }}>Enforcement: </span>
+              <div className="border-t border-border pt-3 text-xs text-foreground-muted break-words">
+                <span className="font-semibold">Enforcement: </span>
                 {g.enforcement_layer}
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       )}
-    </div>
+    </PageFrame>
   );
 }

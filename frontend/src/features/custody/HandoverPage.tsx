@@ -4,8 +4,11 @@ import { ArrowLeft, Ban, PackageCheck, Send } from 'lucide-react';
 import {
   Badge,
   Button,
+  Callout,
+  Card,
   EmptyState,
   ErrorState,
+  Field,
   LoadingState,
   Select,
   Textarea,
@@ -29,8 +32,13 @@ export function HandoverPage({ gsId, onBack, onOpenTransfer }: Props) {
   const fetcher = useCallback(() => custodyApi.handoverPreview(gsId), [gsId]);
   const { data, error, loading, reload } = useApiQuery<HandoverPreview>(fetcher);
   const back = (
-    <Button type="button" variant="ghost" onClick={onBack}>
-      <ArrowLeft size={16} aria-hidden="true" /> Goods slip
+    <Button
+      type="button"
+      variant="ghost"
+      leftIcon={<ArrowLeft size={16} aria-hidden="true" />}
+      onClick={onBack}
+    >
+      Goods slip
     </Button>
   );
 
@@ -110,21 +118,23 @@ function HandoverForm({ data, onDone }: { data: HandoverPreview; onDone: (id: st
       </p>
 
       {data.blocked ? (
-        <div className="banner" role="status" style={{ marginBottom: '1rem' }}>
-          <Ban size={18} aria-hidden="true" /> {data.blocked.message}
-        </div>
+        <Callout
+          tone="warning"
+          role="status"
+          icon={<Ban size={18} aria-hidden="true" />}
+          className="mb-4"
+        >
+          {data.blocked.message}
+        </Callout>
       ) : null}
 
       {data.live_transfers.length > 0 ? (
-        <section className="card" style={{ marginBottom: '1rem' }} aria-label="Open transfers">
-          <div className="card-body">
-            <strong>Open transfers of this GS</strong>
-            <ul style={{ listStyle: 'none', padding: 0, margin: '0.5rem 0 0' }}>
+        <Card className="mb-4 p-4" aria-label="Open transfers">
+          <div>
+            <strong className="text-ink-950">Open transfers of this GS</strong>
+            <ul className="m-0 mt-2 list-none p-0">
               {data.live_transfers.map((t) => (
-                <li
-                  key={t.id}
-                  style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}
-                >
+                <li key={t.id} className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     variant="ghost"
@@ -139,11 +149,11 @@ function HandoverForm({ data, onDone }: { data: HandoverPreview; onDone: (id: st
               ))}
             </ul>
           </div>
-        </section>
+        </Card>
       ) : null}
 
-      <section aria-label="Eligible lines" style={{ marginBottom: '1rem' }}>
-        <h2 style={{ fontSize: '1rem', margin: '0 0 0.5rem' }}>
+      <section aria-label="Eligible lines" className="mb-4">
+        <h2 className="m-0 mb-2 text-body font-semibold text-ink-950">
           To hand over ({String(fixed ? data.eligible.reduce((a, e) => a + e.qty, 0) : total)} pcs)
         </h2>
         {data.eligible.length === 0 ? (
@@ -160,7 +170,7 @@ function HandoverForm({ data, onDone }: { data: HandoverPreview; onDone: (id: st
                   {e.condition_label ? <Badge variant="info">{e.condition_label}</Badge> : null}
                 </div>
                 {fixed ? (
-                  <p style={{ margin: '0.25rem 0 0' }}>{String(e.qty)} pcs</p>
+                  <p className="m-0 mt-1 tabular-nums">{String(e.qty)} pcs</p>
                 ) : (
                   <QtyStepper
                     id={`handover-${e.lot_id}`}
@@ -179,8 +189,10 @@ function HandoverForm({ data, onDone }: { data: HandoverPreview; onDone: (id: st
       </section>
 
       {data.excluded.length > 0 ? (
-        <section aria-label="Held back" style={{ marginBottom: '1rem' }}>
-          <h2 style={{ fontSize: '1rem', margin: '0 0 0.5rem' }}>Held back (not transferred)</h2>
+        <section aria-label="Held back" className="mb-4">
+          <h2 className="m-0 mb-2 text-body font-semibold text-ink-950">
+            Held back (not transferred)
+          </h2>
           <ul className="custody-lines">
             {data.excluded.map((x, i) => (
               <li
@@ -193,7 +205,7 @@ function HandoverForm({ data, onDone }: { data: HandoverPreview; onDone: (id: st
                     {x.reason_label}
                   </Badge>
                 </div>
-                <p style={{ margin: '0.25rem 0 0', fontSize: '0.875rem' }}>
+                <p className="m-0 mt-1 text-sm text-ink-700">
                   {String(x.qty)} pcs
                   {x.condition_label ? ` · ${x.condition_label}` : ''}
                   {x.location_name ? ` · ${x.location_name}` : ''}
@@ -206,57 +218,57 @@ function HandoverForm({ data, onDone }: { data: HandoverPreview; onDone: (id: st
       ) : null}
 
       {data.can_initiate ? (
-        <section className="card" aria-label="Confirm handover">
-          <div className="card-body" style={{ display: 'grid', gap: '0.75rem' }}>
-            <div>
-              <label className="form-label" htmlFor="handover-mode">
-                Custody transfer mode
-              </label>
-              <Select
-                id="handover-mode"
-                value={mode}
-                options={data.mode_options.map((o) => ({ value: o.code, label: o.label }))}
-                onChange={(e) => {
-                  setMode(e.target.value);
-                }}
-              />
-            </div>
-            <div>
-              <label className="form-label" htmlFor="handover-notes">
-                Notes (optional)
-              </label>
-              <Textarea
-                id="handover-notes"
-                rows={2}
-                value={notes}
-                onChange={(e) => {
-                  setNotes(e.target.value);
-                }}
-              />
-            </div>
+        <Card aria-label="Confirm handover">
+          <div className="grid gap-3 p-4 sm:p-5">
+            <Field id="handover-mode" label="Custody transfer mode">
+              {(f) => (
+                <Select
+                  {...f}
+                  value={mode}
+                  options={data.mode_options.map((o) => ({ value: o.code, label: o.label }))}
+                  onChange={(e) => {
+                    setMode(e.target.value);
+                  }}
+                />
+              )}
+            </Field>
+            <Field id="handover-notes" label="Notes (optional)">
+              {(f) => (
+                <Textarea
+                  {...f}
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => {
+                    setNotes(e.target.value);
+                  }}
+                />
+              )}
+            </Field>
             {failure ? <ErrorState error={failure} title="Handover not started" /> : null}
             <div className="sticky-submit">
               <Button
                 type="button"
                 variant="primary"
                 size="lg"
-                style={{ width: '100%' }}
+                className="w-full"
                 isLoading={busy}
                 disabled={!mode || (!fixed && total === 0)}
                 onClick={() => {
                   void submit();
                 }}
+                leftIcon={
+                  fixed ? (
+                    <PackageCheck size={18} aria-hidden="true" />
+                  ) : (
+                    <Send size={18} aria-hidden="true" />
+                  )
+                }
               >
-                {fixed ? (
-                  <PackageCheck size={18} aria-hidden="true" />
-                ) : (
-                  <Send size={18} aria-hidden="true" />
-                )}{' '}
                 Confirm handover
               </Button>
             </div>
           </div>
-        </section>
+        </Card>
       ) : null}
     </>
   );
