@@ -201,9 +201,9 @@ export function WorkflowDesigner() {
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="m-0 font-display text-h3 font-bold text-ink-950">
+              <h1 className="m-0 font-display text-h3 font-bold text-ink-950">
                 Workflow Designer: RMS Standard (v{workflow?.version_no || 1})
-              </h2>
+              </h1>
               <Badge variant={isDraft ? 'warning' : 'success'}>{workflow?.status}</Badge>
             </div>
             <p className="m-0 mt-1 text-sm text-foreground-muted">
