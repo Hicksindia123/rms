@@ -106,12 +106,12 @@ export function StoreIssuePrintPage({ issueId, onBack }: Props) {
         <table className="w-full border-collapse text-left text-xs tabular-nums sm:text-sm">
           <thead>
             <tr className="border-b border-border-strong bg-sunken">
-              <th className="p-3 font-semibold text-foreground-muted w-12 text-center">#</th>
-              <th className="p-3 font-semibold text-foreground-muted">Product Code</th>
-              <th className="p-3 font-semibold text-foreground-muted">Product Description</th>
-              <th className="p-3 font-semibold text-foreground-muted">Condition</th>
-              <th className="p-3 font-semibold text-foreground-muted">Source GS</th>
-              <th className="p-3 font-semibold text-foreground-muted text-right w-24">Qty (Pcs)</th>
+              <th className="p-3 font-semibold text-ink-700 w-12 text-center">#</th>
+              <th className="p-3 font-semibold text-ink-700">Product Code</th>
+              <th className="p-3 font-semibold text-ink-700">Product Description</th>
+              <th className="p-3 font-semibold text-ink-700">Condition</th>
+              <th className="p-3 font-semibold text-ink-700">Source GS</th>
+              <th className="p-3 font-semibold text-ink-700 text-right w-24">Qty (Pcs)</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
