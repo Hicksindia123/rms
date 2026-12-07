@@ -164,7 +164,7 @@ export function TechnicianBoardPage({ canAllot, onAllot, onReceive }: Props) {
               aria-label={col.title}
               className="flex min-w-0 flex-col gap-3 rounded-card bg-sunken p-3"
             >
-              <h2 className="m-0 flex items-center justify-between gap-2 px-1 text-overline uppercase text-foreground-muted">
+              <h2 className="m-0 flex items-center justify-between gap-2 px-1 text-overline uppercase text-ink-700">
                 <span>{col.title}</span>
                 <span className="tabular-nums">{col.items.length}</span>
               </h2>

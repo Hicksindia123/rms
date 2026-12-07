@@ -50,7 +50,6 @@ export const EcomActionSheetsPage: React.FC<Props> = ({ onOpen }) => {
               type="button"
               role="tab"
               aria-selected={status === t.code}
-              aria-checked={status === t.code}
               className={CHOICE_OPTION}
               onClick={() => {
                 setStatus(t.code);

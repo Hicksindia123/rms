@@ -178,7 +178,6 @@ export const EcomUnboxingPage: React.FC<Props> = ({ canEdit, onOpen, onOpenSheet
                     type="button"
                     role="tab"
                     aria-selected={active === p.code}
-                    aria-checked={active === p.code}
                     className={CHOICE_OPTION}
                     data-testid={`unbox-platform-${p.code}`}
                     onClick={() => {

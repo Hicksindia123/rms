@@ -17,7 +17,7 @@ export function ReportsCataloguePage({ onOpen }: Props) {
 
   return (
     <div className="page report-catalogue">
-      <h2 className="page__title">Reports &amp; MIS</h2>
+      <h1 className="page__title">Reports &amp; MIS</h1>
       <p className="page__subtitle">
         Operational reports with filters, totals, CSV / Excel export and printing.
       </p>

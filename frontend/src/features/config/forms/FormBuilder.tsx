@@ -307,9 +307,9 @@ export const FormBuilder: React.FC = () => {
   return (
     <PageFrame width="wide" className="form-builder">
       <header>
-        <h2 className="m-0 mb-2 font-display text-h2 font-bold text-ink-950">
+        <h1 className="m-0 mb-2 font-display text-h2 font-bold text-ink-950">
           Form Builder & Version Manager
-        </h2>
+        </h1>
         <p className="m-0 text-[0.9375rem] text-foreground-muted">
           Customize workflow step forms, configure conditional visibility, validate drafts, and
           publish version snapshots.

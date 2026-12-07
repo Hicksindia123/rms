@@ -86,7 +86,6 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
             type="button"
             role="tab"
             aria-selected={state === s}
-            aria-checked={state === s}
             className={CHOICE_OPTION}
             onClick={() => {
               setState(s);

@@ -232,9 +232,9 @@ export const OptionSetsManager: React.FC = () => {
   return (
     <PageFrame className="option-sets-manager">
       <header>
-        <h2 className="m-0 mb-2 font-display text-h2 font-bold text-ink-950">
+        <h1 className="m-0 mb-2 font-display text-h2 font-bold text-ink-950">
           Option Sets & Dropdown Catalogue
-        </h2>
+        </h1>
         <p className="m-0 text-[0.9375rem] text-foreground-muted">
           Manage dropdown values, system behaviors, and hazard guards across the RMS workflow.
         </p>

@@ -62,7 +62,7 @@ export function ReportColumnDefaultsEditor() {
 
   return (
     <div className="page">
-      <h2 className="page__title">Report columns</h2>
+      <h1 className="page__title">Report columns</h1>
       <p className="page__subtitle">
         Choose the columns each role sees by default. A user&apos;s own column choice still wins.
       </p>

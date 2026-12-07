@@ -311,6 +311,7 @@ export function DailyAuditPage() {
           <div className="relative">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground-muted" />
             <input
+              aria-label="Scan or enter container barcode / code"
               type="text"
               placeholder="Scan or enter container barcode / code to quick-jump..."
               value={barcodeSearch}
@@ -414,6 +415,7 @@ export function DailyAuditPage() {
                             <Minus className="w-4 h-4" />
                           </button>
                           <input
+                            aria-label={`Count for ${container.container_code}`}
                             type="number"
                             min="0"
                             disabled={isConfirmed}
@@ -459,6 +461,7 @@ export function DailyAuditPage() {
                             <Minus className="w-4 h-4" />
                           </button>
                           <input
+                            aria-label={`Sellable packaging for ${container.container_code}`}
                             type="number"
                             min="0"
                             disabled={isConfirmed}
@@ -494,6 +497,7 @@ export function DailyAuditPage() {
                     {/* Line Remarks */}
                     <div className="mt-3">
                       <input
+                        aria-label={`Remarks for ${container.container_code}`}
                         type="text"
                         placeholder="Remarks for this bin (optional)..."
                         disabled={isConfirmed}
@@ -513,10 +517,14 @@ export function DailyAuditPage() {
           {/* Past Date Late Reason Requirement */}
           {isPastDate && !isConfirmed && (
             <div className="bg-warning/10 border border-warning/30 rounded-xl p-4 space-y-2">
-              <label className="block text-xs font-bold text-warning-fg uppercase tracking-wide">
+              <label
+                htmlFor="audit-late-reason"
+                className="block text-xs font-bold text-warning-fg uppercase tracking-wide"
+              >
                 Late Entry Reason <span className="text-danger-fg">*</span>
               </label>
               <textarea
+                id="audit-late-reason"
                 rows={2}
                 placeholder="Specify reason for late audit confirmation (required for past dates)..."
                 value={lateReason}
@@ -531,10 +539,14 @@ export function DailyAuditPage() {
           {/* General Audit Notes */}
           {!isConfirmed && (
             <div className="bg-surface border border-border rounded-xl p-4 space-y-2">
-              <label className="block text-xs font-semibold text-foreground-muted uppercase">
+              <label
+                htmlFor="audit-notes"
+                className="block text-xs font-semibold text-foreground-muted uppercase"
+              >
                 Overall Audit Observations / Notes (optional)
               </label>
               <textarea
+                id="audit-notes"
                 rows={2}
                 placeholder="Any discrepancy, damaged bins, or general remarks..."
                 value={generalRemarks}

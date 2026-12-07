@@ -262,7 +262,7 @@ function ReportViewer({
           <p className="report-viewer__group">
             {definition.group_title} · {definition.code}
           </p>
-          <h2 className="page__title">{definition.title}</h2>
+          <h1 className="page__title">{definition.title}</h1>
           {definition.description ? (
             <p className="page__subtitle">{definition.description}</p>
           ) : null}
