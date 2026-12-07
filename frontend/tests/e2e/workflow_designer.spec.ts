@@ -37,7 +37,11 @@ test.describe('Workflow Designer & Admin Configuration UI (real stack)', () => {
       await expect(
         page.getByRole('heading', { level: 1, name: /Workflow Designer: RMS Standard/i }),
       ).toBeVisible();
-      await expect(page.getByText('PUBLISHED', { exact: true }).first()).toBeVisible();
+      // The heading renders before the workflow loads (v1 fallback); the status badge marks the
+      // loaded state, which can take a few seconds on a busy stack.
+      await expect(page.getByText('PUBLISHED', { exact: true }).first()).toBeVisible({
+        timeout: 15_000,
+      });
       await expectNoHorizontalOverflow(page);
 
       // A step card opens the kit Drawer (read-only look; nothing is saved).

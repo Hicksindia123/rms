@@ -123,7 +123,12 @@ test.describe('Full visual tour (DEC-79)', () => {
 
   test.beforeEach(async ({ browserName }, testInfo) => {
     testInfo.annotations.push({ type: 'browser', description: browserName });
-    test.skip(testInfo.project.name !== 'desktop-chrome', 'Sets 360 / 768 / 1280 / 1536 px itself');
+    // The tour sets 360 / 768 / 1280 / 1536 px itself, so the mobile / tablet projects would only
+    // repeat it; the three desktop engines each run it (§9.3 item 4: Chromium, Firefox, WebKit).
+    test.skip(
+      !['desktop-chrome', 'desktop-firefox', 'desktop-webkit'].includes(testInfo.project.name),
+      'Sets 360 / 768 / 1280 / 1536 px itself; runs on the three desktop engines',
+    );
     const reason = await apiAvailable();
     test.skip(reason !== null, reason ?? '');
   });
@@ -160,7 +165,7 @@ test.describe('Full visual tour (DEC-79)', () => {
         const forbidStart = forbidden.length;
         await d.page.setViewportSize(vp);
         await d.page.waitForLoadState('networkidle');
-        const loading = d.page.getByText(/Loading/).filter({ visible: true });
+        const loading = d.page.getByText(/Loading|Preparing/).filter({ visible: true });
         let stuckLoading = false;
         try {
           await expect(loading).toHaveCount(0, { timeout: 20_000 });
