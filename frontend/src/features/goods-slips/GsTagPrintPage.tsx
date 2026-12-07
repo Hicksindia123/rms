@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import QRCode from 'qrcode';
 import { ArrowLeft, Printer } from 'lucide-react';
 
-import { Button, ErrorState, LoadingState, RadioGroup } from '@/components/ui';
+import { PageFrame } from '@/components/erp';
+import { Button, Card, ErrorState, LoadingState, RadioGroup } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 
 import { gsApi, type GsTag } from './api';
@@ -34,7 +35,7 @@ export function GsTagPrintPage({ gsId, onBack }: Props) {
   const [layout, setLayout] = useState<Layout>('a4');
 
   const toolbar = (
-    <div className="no-print mb-4 flex flex-col gap-3">
+    <div className="no-print flex flex-col gap-2">
       <Button
         type="button"
         variant="ghost"
@@ -44,24 +45,24 @@ export function GsTagPrintPage({ gsId, onBack }: Props) {
       >
         Back to goods slip
       </Button>
-      <h1 className="page__title">Print GS tag</h1>
+      <h1 className="m-0 font-display text-h3 font-bold text-ink-950">Print GS tag</h1>
     </div>
   );
 
   if (error) {
     return (
-      <div className="page">
+      <PageFrame>
         {toolbar}
         <ErrorState error={error} onRetry={load} title="Could not load the tag" />
-      </div>
+      </PageFrame>
     );
   }
   if (!tag || !qr) {
     return (
-      <div className="page">
+      <PageFrame>
         {toolbar}
         <LoadingState label="Preparing tag…" />
-      </div>
+      </PageFrame>
     );
   }
 
@@ -70,9 +71,9 @@ export function GsTagPrintPage({ gsId, onBack }: Props) {
     .filter((f) => f.key !== 'gs_no' && f.key !== 'qr_code');
 
   return (
-    <div className="page">
+    <PageFrame className="print:max-w-none print:gap-0">
       {toolbar}
-      <div className="no-print mb-4 flex flex-col gap-3">
+      <Card className="no-print flex flex-col gap-3 p-4">
         <RadioGroup
           id="tag-layout"
           name="tag-layout"
@@ -89,17 +90,18 @@ export function GsTagPrintPage({ gsId, onBack }: Props) {
           type="button"
           variant="primary"
           size="lg"
+          className="self-start"
           onClick={() => {
             window.print();
           }}
+          leftIcon={<Printer size={18} aria-hidden="true" />}
         >
-          <Printer size={18} aria-hidden="true" /> Print {String(tag.labels.length)} label
-          {tag.labels.length === 1 ? '' : 's'}
+          Print {String(tag.labels.length)} label{tag.labels.length === 1 ? '' : 's'}
         </Button>
         <p className="m-0 text-xs text-foreground-muted">
           Template {tag.template_code} v{String(tag.template_version)}
         </p>
-      </div>
+      </Card>
 
       <div className={`tag-sheet tag-sheet--${layout}`} data-testid="tag-sheet">
         {tag.labels.map((l) => (
@@ -125,6 +127,6 @@ export function GsTagPrintPage({ gsId, onBack }: Props) {
           </article>
         ))}
       </div>
-    </div>
+    </PageFrame>
   );
 }

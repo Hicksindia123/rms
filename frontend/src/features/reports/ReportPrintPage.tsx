@@ -41,10 +41,15 @@ export function ReportPrintPage({ code, query, onBack }: Props) {
   if (loading || !data) return <LoadingState label="Preparing the printable report…" />;
 
   return (
-    <div className="report-print-screen">
-      <div className="report-print__toolbar no-print">
-        <Button type="button" variant="secondary" onClick={onBack}>
-          <ArrowLeft size={16} aria-hidden="true" /> Back to report
+    <div className="report-print-screen min-w-0">
+      <div className="report-print__toolbar no-print sticky top-2 z-10 flex-wrap items-center rounded-card border border-border bg-surface/90 p-2 shadow-elev-md backdrop-blur-md">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onBack}
+          leftIcon={<ArrowLeft size={16} aria-hidden="true" />}
+        >
+          Back to report
         </Button>
         <Button
           type="button"
@@ -52,17 +57,26 @@ export function ReportPrintPage({ code, query, onBack }: Props) {
           onClick={() => {
             window.print();
           }}
+          leftIcon={<Printer size={16} aria-hidden="true" />}
         >
-          <Printer size={16} aria-hidden="true" /> Print
+          Print
         </Button>
       </div>
 
-      <article className="report-print" aria-label={`${data.code} ${data.title}`}>
+      {/* .report-print is the horizontal scroller on screen (print.css overflow-x: auto), so it is a
+          focusable named region for keyboard users (axe scrollable-region-focusable). */}
+      <article
+        className="report-print"
+        tabIndex={0}
+        role="region"
+        aria-label={`${data.code} ${data.title}`}
+      >
         <header className="report-print__header">
           <div className="report-print__brand">
             {isUploadedLogo(data.branding.logo_url) ? (
               <img src={data.branding.logo_url} alt="" className="report-print__logo" />
             ) : null}
+            {/* Dynamic: the brand colour is a DB setting (CLAUDE.md e), not a design token. */}
             <span
               className="report-print__app"
               style={
