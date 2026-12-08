@@ -20,6 +20,12 @@ export interface AsyncComboboxProps {
   disabled?: boolean | undefined;
   /** Accessible name of the text input (the `id` sits on the wrapper, so `htmlFor` cannot reach it). */
   ariaLabel?: string | undefined;
+  /**
+   * Label of the current `value` when it is not among the loaded options (an existing record, a
+   * re-mount after a filter change, a result beyond the first page). The raw value (an id) is
+   * never shown.
+   */
+  selectedLabel?: string | undefined;
 }
 
 export const AsyncCombobox: React.FC<AsyncComboboxProps> = ({
@@ -33,9 +39,12 @@ export const AsyncCombobox: React.FC<AsyncComboboxProps> = ({
   helperText,
   disabled = false,
   ariaLabel,
+  selectedLabel,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
+  // The option the user picked: its label stays shown when a new search no longer lists it.
+  const [picked, setPicked] = useState<ComboboxOption | null>(null);
   const [asyncOptions, setAsyncOptions] = useState<ComboboxOption[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -46,8 +55,12 @@ export const AsyncCombobox: React.FC<AsyncComboboxProps> = ({
   }, [staticOptions, query]);
 
   const options = loadOptions ? asyncOptions : filteredStatic;
-  const selectedOption = options.find((o) => o.value === value);
-  const displayValue = isOpen ? query : (selectedOption?.label ?? value ?? '');
+  const selectedOption =
+    options.find((o) => o.value === value) ??
+    (value && picked?.value === value ? picked : undefined);
+  // Never fall back to the raw value: it is an id, meaningless (and alarming) to the user.
+  const selectedText = value ? (selectedOption?.label ?? selectedLabel ?? '') : '';
+  const displayValue = isOpen ? query : selectedText;
 
   // Load options when search term changes
   useEffect(() => {
@@ -88,6 +101,7 @@ export const AsyncCombobox: React.FC<AsyncComboboxProps> = ({
   }, []);
 
   const handleSelect = (option: ComboboxOption) => {
+    setPicked(option);
     onChange?.(option.value);
     setQuery('');
     setIsOpen(false);
@@ -104,7 +118,7 @@ export const AsyncCombobox: React.FC<AsyncComboboxProps> = ({
           disabled={disabled}
           onFocus={() => {
             setIsOpen(true);
-            setQuery(selectedOption?.label ?? '');
+            setQuery(selectedText);
           }}
           onChange={(e) => {
             setQuery(e.target.value);

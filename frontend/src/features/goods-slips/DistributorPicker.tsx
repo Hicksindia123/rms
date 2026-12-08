@@ -132,6 +132,7 @@ export function DistributorPicker({
         id={id}
         name="party"
         value={selection?.kind === 'existing' ? selection.id : ''}
+        selectedLabel={selection?.kind === 'existing' ? selection.name : undefined}
         loadOptions={loadOptions}
         placeholder={ready ? 'Search distributor name or code…' : 'Select state and station first'}
         error={error}

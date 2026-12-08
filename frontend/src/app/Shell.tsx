@@ -1,6 +1,7 @@
 import { createElement, lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
   Layers,
+  Undo2,
   Users,
   Shield,
   FileCode,
@@ -186,6 +187,9 @@ export function Shell() {
       : []),
     ...(signedIn && (can('config', 'view') || isSuperAdmin)
       ? [{ id: 'field-profiles' as const, label: 'Item Field Profiles', icon: Layers }]
+      : []),
+    ...(signedIn && (can('config', 'view') || isSuperAdmin)
+      ? [{ id: 'outcome-heads' as const, label: 'Received-Back Heads', icon: Undo2 }]
       : []),
     ...(signedIn && (can('config', 'view') || isSuperAdmin)
       ? [{ id: 'numbering' as const, label: 'Number Series', icon: Hash }]

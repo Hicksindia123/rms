@@ -403,9 +403,11 @@ export function LineEditor({
         key={`${categoryId}|${subcategoryId}`}
         id={`${idPrefix}-product`}
         name="product"
+        ariaLabel="Product"
         value={productId}
+        selectedLabel={productLabel}
         loadOptions={loadOptions}
-        placeholder={productLabel || 'Search name, code, category or sub-category…'}
+        placeholder="Search name, code, category or sub-category…"
         onChange={(value) => {
           setProductId(value);
           setProductLabel(known.current.get(value)?.name ?? '');

@@ -20,6 +20,7 @@ from app.modules.config.forms.router import router as forms_router
 from app.modules.config.history.router import router as history_router
 from app.modules.config.numbering.router import router as numbering_router
 from app.modules.config.options.router import router as options_router
+from app.modules.config.outcome_heads.router import router as outcome_heads_router
 from app.modules.config.settings.router import router as settings_router
 from app.modules.config.templates.router import router as templates_router
 from app.modules.config.workflow.router import router as workflow_router
@@ -109,6 +110,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(templates_router, prefix=API_PREFIX)
     app.include_router(history_router, prefix=API_PREFIX)
     app.include_router(field_profiles_router, prefix=API_PREFIX)
+    app.include_router(outcome_heads_router, prefix=API_PREFIX)
     app.include_router(goods_slips_router, prefix=API_PREFIX)
     app.include_router(tasks_router, prefix=API_PREFIX)
     app.include_router(unboxing_router, prefix=API_PREFIX)

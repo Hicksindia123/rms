@@ -65,6 +65,11 @@ const PendencyRegisterPage = lazy(() =>
 const FormBuilder = lazy(() =>
   import('@/features/config/forms/FormBuilder').then((m) => ({ default: m.FormBuilder })),
 );
+const OutcomeHeadsPage = lazy(() =>
+  import('@/features/config/outcome-heads/OutcomeHeadsPage').then((m) => ({
+    default: m.OutcomeHeadsPage,
+  })),
+);
 const ItemFieldProfilesPage = lazy(() =>
   import('@/features/config/field-profiles/ItemFieldProfilesPage').then((m) => ({
     default: m.ItemFieldProfilesPage,
@@ -1736,6 +1741,22 @@ export function AppRoutes({
             <EmptyState
               title="Access Restricted"
               hint="You do not have permission to view Item Field Profiles."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'outcome-heads' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('config', 'view') || isSuperAdmin ? (
+            <OutcomeHeadsPage canConfigure={can('config', 'configure') || isSuperAdmin} />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the Received-Back Heads."
             />
           )}
         </RequireAuth>

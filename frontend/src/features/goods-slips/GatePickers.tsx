@@ -150,6 +150,7 @@ export function PartyPicker({
         id={id}
         name="party"
         value={selection?.kind === 'existing' ? selection.id : ''}
+        selectedLabel={selection?.kind === 'existing' ? selection.name : undefined}
         loadOptions={loadOptions}
         placeholder="Search party name or code…"
         error={error}
