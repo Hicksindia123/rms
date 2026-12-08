@@ -38,6 +38,8 @@ interface Split {
   quantity: number;
   condition_field_id: string;
   remarks: string;
+  /** DEC-81: grams, as typed (only for a head that requires a weight). */
+  weight: string;
 }
 
 let splitSeq = 0;
@@ -60,6 +62,14 @@ const defaultCondition = (ln: DepartmentRoutingLineOut) =>
 const headsForLine = (heads: DepartmentOutcomeHead[], ln: DepartmentRoutingLineOut) => {
   const allowed = ln.outcome_head_ids;
   return allowed ? heads.filter((h) => allowed.includes(h.id)) : heads;
+};
+
+/** DEC-81: a positive weight in grams with at most 3 decimals, else null. */
+const parseWeight = (raw: string): number | null => {
+  const t = raw.trim();
+  if (!/^\d+(\.\d{1,3})?$/.test(t)) return null;
+  const n = Number(t);
+  return n > 0 ? n : null;
 };
 
 const inputCls =
@@ -104,6 +114,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
               quantity: ln.qty_pending,
               condition_field_id: defaultCondition(ln),
               remarks: '',
+              weight: '',
             },
           ];
         });
@@ -143,6 +154,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
             quantity: Math.max(ln.qty_pending - used, 0),
             condition_field_id: defaultCondition(ln),
             remarks: '',
+            weight: '',
           },
         ],
       };
@@ -172,6 +184,16 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
     ) {
       out.push(`#${String(ln.line_no)}: choose the condition after work`);
     }
+    if (
+      (splits[ln.id] ?? []).some(
+        (s) =>
+          s.quantity > 0 &&
+          headById.get(s.outcome_head_id)?.requires_weight === true &&
+          parseWeight(s.weight) === null,
+      )
+    ) {
+      out.push(`#${String(ln.line_no)}: enter the weight in grams`);
+    }
     return out;
   });
 
@@ -190,6 +212,9 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
           quantity: s.quantity,
           condition_field_id: needsCondition(ln) ? s.condition_field_id : null,
           remarks: s.remarks.trim() || undefined,
+          weight_grams: headById.get(s.outcome_head_id)?.requires_weight
+            ? parseWeight(s.weight)
+            : undefined,
         })),
     );
 
@@ -403,6 +428,25 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
                             </div>
                           ) : null}
                         </div>
+                        {head?.requires_weight ? (
+                          <div className="sm:max-w-[12rem]">
+                            <label htmlFor={`${base}-weight`} className={labelCls}>
+                              Weight (grams)
+                            </label>
+                            <input
+                              id={`${base}-weight`}
+                              type="text"
+                              inputMode="decimal"
+                              required
+                              placeholder="e.g. 12.5"
+                              value={s.weight}
+                              onChange={(e) => {
+                                updateSplit(ln.id, s.key, { weight: e.target.value });
+                              }}
+                              className={`${inputCls} text-right tabular-nums`}
+                            />
+                          </div>
+                        ) : null}
                         <div className="flex flex-col sm:flex-row gap-2">
                           <label htmlFor={`${base}-remarks`} className="sr-only">
                             Remarks

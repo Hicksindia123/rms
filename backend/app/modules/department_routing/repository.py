@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 _OUTCOME_HEAD_SELECT = """
         select h.id, h.code, h.label, h.is_wastage, h.returns_to_routing, h.sort_order, h.is_active,
-               h.forces_not_allowed,
+               h.forces_not_allowed, h.requires_weight,
                d.code as destination_location_code, l.name as destination_location_name
           from public.department_outcome_heads h
           -- DEC-56 Q8 / Q17: configured destination, default as in the DB receipt guard.
@@ -852,8 +852,9 @@ def get_routing(session: Session, routing_id: UUID) -> dict[str, Any] | None:
           rl.qty_received,
           (rl.qty_sent - rl.qty_received)::int as qty_pending,
           rl.notes,
-          -- DEC-77: received-back heads allowed for the item's category (DB rule, incl. inactive).
-          array(select rms_private.outcome_head_ids_for_category(gi.category_id))
+          -- DEC-77 / DEC-81: received-back heads allowed for the item's category and
+          -- sub-category (DB rule, incl. inactive).
+          array(select rms_private.outcome_head_ids_for_item(gi.category_id, pr.subcategory_id))
             as outcome_head_ids
         from public.department_routing_lines rl
         join public.gs_items gi on gi.id = rl.gs_item_id
@@ -951,10 +952,11 @@ def create_department_receipt(
         """
         insert into public.department_receipt_lines (
           receipt_id, routing_line_id, outcome_head_id, outcome_code, outcome_label,
-          is_wastage, returns_to_routing, quantity, remarks, condition_field_id
+          is_wastage, returns_to_routing, quantity, remarks, condition_field_id, weight_grams
         ) values (
           :receipt_id, :routing_line_id, :outcome_head_id, :outcome_code, :outcome_label,
-          :is_wastage, :returns_to_routing, :quantity, :remarks, :condition_field_id
+          :is_wastage, :returns_to_routing, :quantity, :remarks, :condition_field_id,
+          :weight_grams
         )
         returning id, destination_location_code
         """
@@ -977,6 +979,7 @@ def create_department_receipt(
                     "quantity": line["quantity"],
                     "remarks": line.get("remarks"),
                     "condition_field_id": line.get("condition_field_id"),
+                    "weight_grams": line.get("weight_grams"),
                 },
             )
             .mappings()
@@ -1024,6 +1027,7 @@ def get_receipt(session: Session, receipt_id: UUID) -> dict[str, Any] | None:
           rcl.returns_to_routing,
           rcl.quantity,
           rcl.remarks,
+          rcl.weight_grams,
           rcl.created_at,
           rcl.source_condition_field_id,
           rcl.condition_field_id,

@@ -13,6 +13,8 @@ export interface DepartmentOutcomeHead {
   is_active: boolean;
   /** DEC-78: pieces received with this head are Not Allowed in the analysis (locked). */
   forces_not_allowed?: boolean;
+  /** DEC-81: pieces received with this head are booked with their weight in grams. */
+  requires_weight?: boolean;
   /** DEC-56 Q8 / Q17: where the received pieces go (wastage -> scrap, default -> store). */
   destination_location_code?: string | null;
   destination_location_name?: string | null;
@@ -158,6 +160,8 @@ export interface DepartmentReceiptLineIn {
   /** DEC-56 Q7: required when the routing line came from a condition. */
   condition_field_id?: string | null | undefined;
   remarks?: string | null | undefined;
+  /** DEC-81: weight in grams; required exactly when the outcome head requires a weight. */
+  weight_grams?: number | null | undefined;
 }
 
 export interface CreateDepartmentReceiptIn {
@@ -177,6 +181,8 @@ export interface DepartmentReceiptLineOut {
   returns_to_routing: boolean;
   quantity: number;
   remarks?: string | null;
+  /** DEC-81: weight in grams (decimal string from the API). */
+  weight_grams?: string | number | null;
   created_at: string;
   /** DEC-56: condition before / after work and where the stock went (null before G3). */
   source_condition_field_id?: string | null;

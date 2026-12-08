@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -25,6 +26,8 @@ class DepartmentOutcomeHeadOut(BaseModel):
     is_active: bool
     # DEC-78: pieces received with this head are Not Allowed in the analysis (locked).
     forces_not_allowed: bool = False
+    # DEC-81: pieces received with this head are booked with their weight in grams.
+    requires_weight: bool = False
     # DEC-56 Q8 / Q17: where the received pieces go (configuration; default wastage -> scrap,
     # otherwise back to the Intermediate Store).
     destination_location_code: str | None = None
@@ -188,6 +191,8 @@ class DepartmentReceiptLineIn(BaseModel):
     # DEC-56 Q7: condition after work; required when the routing line came from a condition.
     condition_field_id: UUID | None = None
     remarks: str | None = None
+    # DEC-81: weight in grams; required exactly when the outcome head requires a weight.
+    weight_grams: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=3)
 
 
 class CreateDepartmentReceiptIn(BaseModel):
@@ -209,6 +214,7 @@ class DepartmentReceiptLineOut(BaseModel):
     returns_to_routing: bool
     quantity: int
     remarks: str | None = None
+    weight_grams: Decimal | None = None
     created_at: datetime
     # DEC-56: condition before / after work and where the stock went (NULL before G3).
     source_condition_field_id: UUID | None = None

@@ -244,4 +244,52 @@ describe('G3 / DEC-56: department receiving with the condition after work', () =
     expect((outcomes[0] as HTMLSelectElement).value).toBe('h-bp-ok');
     expect(labels(outcomes[1] as HTMLElement)).toEqual(['Repaired', 'Mercury Extracted']);
   });
+
+  it('DEC-81: a head that requires a weight asks for grams and sends it', async () => {
+    const weighHead = {
+      ...HEADS[0],
+      id: 'h-hg-w',
+      code: 'THP_MERCURY_RECEIVING',
+      label: 'Mercury Receiving',
+      requires_weight: true,
+    };
+    const onSuccess = vi.fn();
+    apiRequestFn.mockImplementation((path) => {
+      if (path.startsWith('/department-routing/outcome-heads')) {
+        return Promise.resolve([weighHead, ...HEADS]);
+      }
+      if (path.endsWith('/receive')) return Promise.resolve({ id: 'rc-2' });
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+    const [line] = ROUTING.lines;
+    if (!line) throw new Error('fixture needs a line');
+    const routing: DepartmentRoutingOut = {
+      ...ROUTING,
+      lines: [{ ...line, outcome_head_ids: ['h-hg-w', 'h-rep'] }],
+    };
+    render(<DepartmentReceiveModal routing={routing} onClose={vi.fn()} onSuccess={onSuccess} />);
+
+    const weight = await screen.findByLabelText('Weight (grams)');
+    const submit = screen.getByRole('button', { name: /Confirm receipt/i });
+    expect(screen.getByText(/#1: enter the weight in grams/)).toBeInTheDocument();
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(weight, { target: { value: '0' } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(weight, { target: { value: '12.5' } });
+    expect(submit).toBeEnabled();
+
+    // Another head takes no weight: the field goes away.
+    fireEvent.change(screen.getByLabelText('Outcome'), { target: { value: 'h-rep' } });
+    expect(screen.queryByLabelText('Weight (grams)')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Outcome'), { target: { value: 'h-hg-w' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirm receipt/i }));
+    await waitFor(() => {
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+    const call = apiRequestFn.mock.calls.find(([p]) => p.endsWith('/receive'));
+    const body = call?.[1]?.body as { lines: { weight_grams?: number | null }[] };
+    expect(body.lines.map((l) => l.weight_grams)).toEqual([12.5]);
+  });
 });

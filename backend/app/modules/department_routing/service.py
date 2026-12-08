@@ -674,6 +674,17 @@ class DepartmentRoutingService:
                     code="OUTCOME_HEAD_NOT_FOR_CATEGORY",
                 )
             self._check_condition_after_work(r_line, line.condition_field_id)
+            # DEC-81: a head that requires a weight (Mercury Receiving) is booked with it, any
+            # other head without (the DB trigger re-checks).
+            if head["requires_weight"] and line.weight_grams is None:
+                raise ValidationFailed(
+                    f"Enter the weight in grams for {head['label']} ({r_line['item_name']})",
+                    code="WEIGHT_REQUIRED",
+                )
+            if not head["requires_weight"] and line.weight_grams is not None:
+                raise ValidationFailed(
+                    f"Outcome {head['label']} takes no weight", code="WEIGHT_NOT_APPLICABLE"
+                )
             # DEC-56 Q8 / Q17: the head's destination must exist before anything is booked
             # (DEC-68: "back to the store" of a store routing is that store's location, which
             # the store master guarantees).
@@ -695,6 +706,7 @@ class DepartmentRoutingService:
                     "quantity": line.quantity,
                     "remarks": line.remarks,
                     "condition_field_id": line.condition_field_id,
+                    "weight_grams": line.weight_grams,
                     "lot_id": self._lot_for_item(session, r_line["gs_item_id"]),
                 }
             )
