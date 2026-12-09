@@ -1,23 +1,23 @@
 import { lazy, Suspense } from 'react';
 
 import { App } from '@/app/App';
+import { publicRegistrationCode } from '@/app/publicRoute';
 
-// DEC-83: a scanned product QR opens `/r/<code>` — the public Product Registration page, with no
-// RMS login and no portal shell (its own lazily loaded chunk). Everything else is the portal.
+// DEC-83: a scanned product QR opens `/r/<code>` — the public Product Registration page, open to
+// anyone: no RMS login, no portal shell, its own lazily loaded chunk. It is decided here, BEFORE
+// the portal (and its sign-in) is mounted. Everything else is the portal.
 const PublicRegistrationPage = lazy(() =>
   import('@/features/product-registration/public/PublicRegistrationPage').then((m) => ({
     default: m.PublicRegistrationPage,
   })),
 );
 
-const PUBLIC_PATH = /^\/r\/([0-9A-Za-z]{10,12})\/?$/;
-
 export function Root() {
-  const token = PUBLIC_PATH.exec(window.location.pathname)?.[1];
+  const token = publicRegistrationCode(window.location);
   if (token) {
     return (
       <Suspense fallback={null}>
-        <PublicRegistrationPage token={token.toUpperCase()} />
+        <PublicRegistrationPage token={token} />
       </Suspense>
     );
   }

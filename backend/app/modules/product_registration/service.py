@@ -21,6 +21,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 
 import structlog
@@ -82,10 +83,19 @@ def parse_code(raw: str) -> tuple[str | None, str | None, str]:
     return None, candidate, cleaned
 
 
+def clean_base_url(raw: str) -> str:
+    """Scheme + host (+ path) only: a '#…' (hash route), '?…' or trailing slash in the configured
+    address would make printed links open the portal (login) instead of the public page."""
+    parts = urlsplit(raw.strip())
+    if not parts.scheme or not parts.netloc:
+        return raw.strip().split("#", 1)[0].split("?", 1)[0].rstrip("/")
+    return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/"), "", ""))
+
+
 def qr_base_url(session: Any, settings: Settings) -> str:
     configured = repo.get_setting(session, "qr_public_base_url")
     base = str(configured).strip() if isinstance(configured, str) else ""
-    return (base or settings.app_public_url).rstrip("/")
+    return clean_base_url(base or settings.app_public_url)
 
 
 def qr_url(base: str, token: str) -> str:

@@ -309,3 +309,17 @@ describe('PublicRegistrationPage', () => {
     expect(await screen.findByTestId('qr-invalid')).toBeTruthy();
   });
 });
+
+describe('publicRegistrationCode', () => {
+  it('opens the public page for /r/<code> and #/r/<code>, the portal otherwise', async () => {
+    const { publicRegistrationCode } = await import('@/app/publicRoute');
+    expect(publicRegistrationCode({ pathname: '/r/abcdefghjkmn', hash: '' })).toBe('ABCDEFGHJKMN');
+    expect(publicRegistrationCode({ pathname: '/r/ABCDEFGHJK/', hash: '' })).toBe('ABCDEFGHJK');
+    expect(publicRegistrationCode({ pathname: '/', hash: '#/r/ABCDEFGHJKMN' })).toBe(
+      'ABCDEFGHJKMN',
+    );
+    expect(publicRegistrationCode({ pathname: '/', hash: '#/qr-codes' })).toBeNull();
+    expect(publicRegistrationCode({ pathname: '/', hash: '' })).toBeNull();
+    expect(publicRegistrationCode({ pathname: '/r/short', hash: '' })).toBeNull();
+  });
+});
