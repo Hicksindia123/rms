@@ -91,7 +91,10 @@ select tables_are('public', array[
   -- DEC-75: pieces a store sends for Management approval
   'gs_management_request_lines',
   -- DEC-77: received-back (outcome) heads limited to categories
-  'department_outcome_head_categories'
+  'department_outcome_head_categories',
+  -- DEC-83: Product Registration
+  'districts','product_pack_sizes','qr_batches','qr_cartons','qr_units','qr_dispatches','qr_dispatch_cartons',
+  'registration_customers','product_registrations','registration_otps','registration_sessions','registration_texts'
 ],'public schema holds foundation, inward and inventory ledger tables');
 
 select has_schema('rms_private');

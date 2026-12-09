@@ -52,6 +52,8 @@ from app.modules.notifications.router import admin_router as notifications_admin
 from app.modules.notifications.router import router as notifications_router
 from app.modules.party_notifications.router import router as party_notifications_router
 from app.modules.pendency.router import router as pendency_router
+from app.modules.product_registration.public_router import router as public_registration_router
+from app.modules.product_registration.router import router as product_registration_router
 from app.modules.reports.router import router as reports_router
 from app.modules.rm_actions.router import router as rm_actions_router
 from app.modules.rm_review.router import router as rm_review_router
@@ -160,6 +162,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ecommerce_returns_router, prefix=API_PREFIX)
     app.include_router(ecommerce_tickets_router, prefix=API_PREFIX)
     app.include_router(ecommerce_settlement_router, prefix=API_PREFIX)  # DEC-76
+    # DEC-83 (2026-12-09): Product Registration (internal + public, no login).
+    app.include_router(product_registration_router, prefix=API_PREFIX)
+    app.include_router(public_registration_router, prefix=API_PREFIX)
 
     if settings.app_env in ("test", "local"):
         from app.modules.test_support.router import router as test_router

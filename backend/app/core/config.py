@@ -76,6 +76,12 @@ class Settings(BaseSettings):
     # Base URL of the web app, used for deep links in emails (e.g. http://localhost:5173).
     app_public_url: str = "http://localhost:5173"
 
+    # --- Product Registration OTP SMS (DEC-83) -------------------------------------------------
+    # "none": no gateway yet → OTP requests answer 503 OTP_SMS_NOT_CONFIGURED.
+    # "log": writes the OTP to the API log instead of sending it (local / test only, refused in
+    # dev / prod). A DLT-registered gateway adapter is added once Hicks picks the gateway.
+    sms_provider: Literal["none", "log"] = "none"
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:
@@ -128,6 +134,8 @@ class Settings(BaseSettings):
     def _check_consistency(self) -> Self:
         if self.page_size_default > self.page_size_max:
             raise ValueError("PAGE_SIZE_DEFAULT must not exceed PAGE_SIZE_MAX")
+        if self.sms_provider == "log" and self.app_env not in LOCAL_ENVS:
+            raise ValueError("SMS_PROVIDER=log is for local / test only (it logs OTPs)")
         if self.app_env == "prod" and "*" in self.cors_origins:
             raise ValueError("CORS_ORIGINS must be an explicit allow-list in prod")
         if self.app_env == "prod":

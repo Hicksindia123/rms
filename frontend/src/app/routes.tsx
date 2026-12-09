@@ -348,6 +348,33 @@ const TicketQueuePage = lazy(() =>
     default: m.TicketQueuePage,
   })),
 );
+// DEC-83: Product Registration (QR codes, carton dispatch, registrations).
+const QrCodesPage = lazy(() =>
+  import('@/features/product-registration/QrCodesPage').then((m) => ({ default: m.QrCodesPage })),
+);
+const QrBatchPage = lazy(() =>
+  import('@/features/product-registration/QrBatchPage').then((m) => ({ default: m.QrBatchPage })),
+);
+const QrDispatchListPage = lazy(() =>
+  import('@/features/product-registration/QrDispatchPage').then((m) => ({
+    default: m.QrDispatchListPage,
+  })),
+);
+const QrDispatchNewPage = lazy(() =>
+  import('@/features/product-registration/QrDispatchPage').then((m) => ({
+    default: m.QrDispatchNewPage,
+  })),
+);
+const QrDispatchDetailPage = lazy(() =>
+  import('@/features/product-registration/QrDispatchPage').then((m) => ({
+    default: m.QrDispatchDetailPage,
+  })),
+);
+const RegistrationsPage = lazy(() =>
+  import('@/features/product-registration/RegistrationsPage').then((m) => ({
+    default: m.RegistrationsPage,
+  })),
+);
 // DEC-76: E-Commerce settlement.
 const PortalCheckPage = lazy(() =>
   import('@/features/ecommerce-returns/PortalCheckPage').then((m) => ({
@@ -1428,6 +1455,103 @@ export function AppRoutes({
             <EmptyState
               title="Access Restricted"
               hint="You do not have permission to view E-Commerce Action Sheets."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'qr-codes' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('qr_codes', 'view') || isSuperAdmin ? (
+            second && !['batches', 'pack-sizes', 'lookup'].includes(second) ? (
+              <QrBatchPage
+                key={second}
+                batchId={second}
+                canCreate={can('qr_codes', 'create') || isSuperAdmin}
+                onBack={() => {
+                  navigate('/qr-codes');
+                }}
+              />
+            ) : (
+              <QrCodesPage
+                view={(second as 'batches' | 'pack-sizes' | 'lookup' | undefined) ?? 'batches'}
+                canCreate={can('qr_codes', 'create') || isSuperAdmin}
+                canConfigure={can('qr_codes', 'configure') || isSuperAdmin}
+                onView={(v) => {
+                  navigate(v === 'batches' ? '/qr-codes' : `/qr-codes/${v}`);
+                }}
+                onOpenBatch={(id: string) => {
+                  navigate(`/qr-codes/${id}`);
+                }}
+              />
+            )
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view QR codes."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'qr-dispatch' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('qr_dispatch', 'view') || isSuperAdmin ? (
+            second === 'new' && (can('qr_dispatch', 'create') || isSuperAdmin) ? (
+              <QrDispatchNewPage
+                onBack={() => {
+                  navigate('/qr-dispatch');
+                }}
+                onCreated={(id: string) => {
+                  navigate(`/qr-dispatch/${id}`);
+                }}
+              />
+            ) : second && second !== 'new' ? (
+              <QrDispatchDetailPage
+                key={second}
+                dispatchId={second}
+                canCreate={can('qr_dispatch', 'create') || isSuperAdmin}
+                onBack={() => {
+                  navigate('/qr-dispatch');
+                }}
+              />
+            ) : (
+              <QrDispatchListPage
+                canCreate={can('qr_dispatch', 'create') || isSuperAdmin}
+                onNew={() => {
+                  navigate('/qr-dispatch/new');
+                }}
+                onOpen={(id: string) => {
+                  navigate(`/qr-dispatch/${id}`);
+                }}
+              />
+            )
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view carton dispatches."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'product-registrations' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('product_registrations', 'view') || isSuperAdmin ? (
+            <RegistrationsPage canExport={can('product_registrations', 'export') || isSuperAdmin} />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view product registrations."
             />
           )}
         </RequireAuth>

@@ -9,8 +9,8 @@ select plan(25);
 -- P3-08: + 1 system option (JV_ONLY in CN_TYPE, §8.6 / BR-34 / DEC-23) that is not a workbook row.
 -- Change plan 2026-11-12 Phase 2: + RETURN_TYPE (2, AMD-01) + 4 GATE_DOCUMENT row types (AMD-04).
 -- Phase 3: + GS_STATUS (12 status labels, AMD-08; + HELD_AT_INTERMEDIATE_STORE, AMD-13).
-select is((select count(*)::int from public.option_items), 139,
-          '139 option items (79 DD rows + 5 WF r6 + JV_ONLY + 2 AMD-01 + 4 AMD-04 + 13 AMD-08/13 + 1 DEC-62 + 2 DEC-64 + 1 DEC-65 + 1 DEC-66 + 1 DEC-67 + 1 DEC-69 + 3 DEC-71 + 16 DEC-73 + 9 DEC-76)');
+select is((select count(*)::int from public.option_items), 142,
+          '142 option items (79 DD rows + 5 WF r6 + JV_ONLY + 2 AMD-01 + 4 AMD-04 + 13 AMD-08/13 + 1 DEC-62 + 2 DEC-64 + 1 DEC-65 + 1 DEC-66 + 1 DEC-67 + 1 DEC-69 + 3 DEC-71 + 16 DEC-73 + 9 DEC-76 + 3 DEC-83)');
 select is((select count(*)::int from public.option_items where source_ref like 'DD r%'), 79,
           '79 option items come from Roles_Steps_Dropdowns');
 select is((select count(distinct source_ref)::int from public.option_items where source_ref like 'DD r%'), 79,
@@ -20,7 +20,7 @@ select set_eq(
   $$select generate_series(2, 80)$$,
   'DD rows r2..r80 are all present');
 select is((select count(*)::int from public.option_items where source_ref = 'WF r6'), 5, '5 RM item actions from WF r6');
-select is((select count(*)::int from public.option_sets), 46, '46 option sets (+ RETURN_TYPE, AMD-01; + GS_STATUS, AMD-08; + GATE_TRANSPORT_DOCUMENT, DEC-62; + 5 ECOM_*, DEC-73; + 3 ECOM_*, DEC-76)');
+select is((select count(*)::int from public.option_sets), 47, '47 option sets (+ RETURN_TYPE, AMD-01; + GS_STATUS, AMD-08; + GATE_TRANSPORT_DOCUMENT, DEC-62; + 5 ECOM_*, DEC-73; + 3 ECOM_*, DEC-76; + QR_DISPATCH_DOC_TYPE, DEC-83)');
 
 select results_eq(
   $$select os.code::text, count(*)::int from public.option_items oi
@@ -37,6 +37,7 @@ select results_eq(
     ('EO_INSPECTION_PROTOCOL',1),('GATE_DOCUMENT',9),('GATE_TRANSPORT_DOCUMENT',1),('GS_CREATION_FORMAT',1),('GS_STATUS',22),('GST_PORTAL_VERIFICATION',2),
     ('PARTS_STORAGE_SEPARATION',2),('PARTY_DOC_VERIFICATION',3),('PARTY_NOTIFICATION_STATUS',1),
     ('POST_SERVICING_CLASSIFICATION',3),('PRISMATIC_CONDITION',3),('PRISMATIC_EXTRACTION_TYPE',2),
+    ('QR_DISPATCH_DOC_TYPE',3),
     ('RATE_VERIFICATION_REF',2),('RECEIVED_DOC_CLASSIFICATION',4),('RECOVERABLE_PART_TYPE',4),
     ('RETURN_CATEGORY',2),('RETURN_TYPE',2),('RM_CN_DECISION',2),('RM_ITEM_ACTION',5),('STORE_ISSUE_TYPE',1),
     ('TRANSFER_ACCEPTANCE',2),('UNBOXING_VIDEO',1)$$,
@@ -101,11 +102,13 @@ select set_eq($$select code from public.roles$$,
         -- DEC-73: E-Commerce Returns
         'ECOM_GATE','TICKET_HANDLER',
         -- DEC-76: E-Commerce settlement
-        'ECOM_ACCOUNTS'],
+        'ECOM_ACCOUNTS',
+        -- DEC-83: Product Registration
+        'PRODUCT_REG_ADMIN'],
   'roles match master plan §3.3');
-select is((select count(*)::int from public.permissions), 177, '20 modules × 7 actions + 5 department_routing (G2 approve = Store issue) + 4 final_actions + 3 ac_entry + 4 intermediate_stores (DEC-61) + 3 transfer_slips (DEC-65, DEC-66 approve = acknowledge) + 3 store_routing (DEC-67; DEC-68 edit = receive) + 2 store_analysis (DEC-69) + 2 management_approval (DEC-70) + 3 ecommerce_returns + 2 ecommerce_tickets (DEC-73) + 2 ecommerce_unboxing + 2 ecommerce_store_receipts + 2 ecommerce_accounts (DEC-76) actions');
+select is((select count(*)::int from public.permissions), 184, '20 modules × 7 actions + 5 department_routing (G2 approve = Store issue) + 4 final_actions + 3 ac_entry + 4 intermediate_stores (DEC-61) + 3 transfer_slips (DEC-65, DEC-66 approve = acknowledge) + 3 store_routing (DEC-67; DEC-68 edit = receive) + 2 store_analysis (DEC-69) + 2 management_approval (DEC-70) + 3 ecommerce_returns + 2 ecommerce_tickets (DEC-73) + 2 ecommerce_unboxing + 2 ecommerce_store_receipts + 2 ecommerce_accounts (DEC-76) + 3 qr_codes + 2 qr_dispatch + 2 product_registrations (DEC-83) actions');
 select is((select count(*)::int from public.role_permissions rp join public.roles r on r.id = rp.role_id
-            where r.code = 'SUPER_ADMIN'), 177, 'SUPER_ADMIN marker role holds every permission');
+            where r.code = 'SUPER_ADMIN'), 184, 'SUPER_ADMIN marker role holds every permission');
 select is((select count(*)::int from public.roles r
             where not exists (select 1 from public.role_permissions rp where rp.role_id = r.id)), 0,
           'every role has a default permission set');
@@ -154,7 +157,7 @@ select results_eq(
   'inventory locations, classes and custodians');
 
 select set_eq($$select code from public.number_series$$,
-  array['GS','TRANSFER','TECH_BATCH','DISMANTLE','STORE_ISSUE','DISPATCH','DEPT_ROUTING','DEPT_RECEIPT','AC_ACTION_SLIP','DISPATCH_SLIP','TRANSFER_SLIP','ECOM_RETURN','ECOM_ACTION_SHEET'], 'number series (+ ECOM_RETURN, DEC-73; + ECOM_ACTION_SHEET, DEC-76)');
+  array['GS','TRANSFER','TECH_BATCH','DISMANTLE','STORE_ISSUE','DISPATCH','DEPT_ROUTING','DEPT_RECEIPT','AC_ACTION_SLIP','DISPATCH_SLIP','TRANSFER_SLIP','ECOM_RETURN','ECOM_ACTION_SHEET','QR_BATCH','QR_CARTON','QR_DISPATCH','PRODUCT_REGISTRATION'], 'number series (+ ECOM_RETURN, DEC-73; + ECOM_ACTION_SHEET, DEC-76; + QR_* / PRODUCT_REGISTRATION, DEC-83)');
 select is((select pattern from public.number_series where code = 'GS'), 'GS/{FY}/{SEQ:5}', 'GS placeholder pattern (DEC-01)');
 
 select results_eq(

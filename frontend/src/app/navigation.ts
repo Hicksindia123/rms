@@ -48,6 +48,9 @@ export type NavTab =
   | 'ecom-unboxing'
   | 'ecom-store-receipts'
   | 'ecom-action-sheets'
+  | 'qr-codes'
+  | 'qr-dispatch'
+  | 'product-registrations'
   | 'transfer-slips'
   | 'department-receiving'
   | 'accounts-entry'
@@ -105,6 +108,9 @@ export const STATIC_TABS: ReadonlySet<string> = new Set([
   'ecom-unboxing',
   'ecom-store-receipts',
   'ecom-action-sheets',
+  'qr-codes',
+  'qr-dispatch',
+  'product-registrations',
   'transfer-slips',
   'department-receiving',
   'accounts-entry',

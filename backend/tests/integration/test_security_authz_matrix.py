@@ -51,6 +51,8 @@ ALL_13_ROLES = [
 P1_ROLES = ["MANAGEMENT", "ISTORE_OP", "ISTORE_DT", "ISTORE_RI"]
 # DEC-73 (2026-11-24): E-Commerce Returns.
 ECOM_ROLES = ["ECOM_GATE", "TICKET_HANDLER", "ECOM_ACCOUNTS"]  # DEC-73, DEC-76
+# DEC-83 (2026-12-09): Product Registration.
+PRODUCT_REG_ROLES = ["PRODUCT_REG_ADMIN"]
 
 
 def _auth(token: str) -> dict[str, str]:
@@ -61,7 +63,7 @@ async def test_all_13_roles_seeded(db_conn: Connection) -> None:
     """The 13 original system roles plus the P1 (DEC-60 / DEC-61) and DEC-73 roles exist."""
     conn = as_admin(db_conn)
     rows = conn.execute(text("select code from public.roles order by code")).scalars().all()
-    expected = set(ALL_13_ROLES + P1_ROLES + ECOM_ROLES)
+    expected = set(ALL_13_ROLES + P1_ROLES + ECOM_ROLES + PRODUCT_REG_ROLES)
     assert set(rows) == expected, f"Mismatch in seeded roles: {rows}"
 
 

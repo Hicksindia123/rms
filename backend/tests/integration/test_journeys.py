@@ -131,6 +131,7 @@ _FLOW_MENUS: dict[str, list[str]] = {
         "REPORTS",
         "AUDIT",
         "ECOM_RETURNS",  # DEC-73
+        "PRODUCT_REGISTRATIONS",  # DEC-83
     ],
     # DEC-73: E-Commerce Returns.
     "ECOM_GATE": ["ECOM_GATE_ENTRY", "ECOM_RETURNS"],

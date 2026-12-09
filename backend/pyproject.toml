@@ -72,6 +72,9 @@ select = [
 # and hold long literal SQL / report lines.
 "scripts/verify_*.py" = ["S101", "E501"]
 "app/core/errors.py" = ["N818"] # exception names are fixed by the P1-03 spec (NotFound, Conflict, ...)
+# DEC-83: WHERE / GROUP BY fragments are fixed allow-listed constants (values are always bound
+# parameters); long lines are literal SQL.
+"app/modules/product_registration/repository.py" = ["S608", "E501"]
 
 [tool.mypy]
 python_version = "3.12"

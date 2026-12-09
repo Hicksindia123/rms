@@ -54,6 +54,10 @@ const BY_ROUTE: Record<string, ModuleKey> = {
   'ecom-unboxing': 'ecommerce',
   'ecom-store-receipts': 'ecommerce',
   'ecom-action-sheets': 'ecommerce',
+  // Product Registration (DEC-83)
+  'qr-codes': 'inventory',
+  'qr-dispatch': 'outward',
+  'product-registrations': 'insight',
   // Inventory & Service
   inventory: 'inventory',
   batteries: 'inventory',

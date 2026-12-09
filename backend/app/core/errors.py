@@ -31,9 +31,10 @@ _GUARD_IN_DB_MESSAGE = re.compile(r"\b(G-(?:0[1-9]|1[0-9]|2[0-2]))\b")  # G-22: 
 # ECOM_*: E-Commerce Return guards (DEC-73, migration 20261124000100), e.g. ECOM_TICKET_PENDING.
 # NON_WORKING_NOT_ALLOWED / DEFAULT_DEPARTMENT_INVALID: DEC-78 (migration 20261204000100).
 # WEIGHT_REQUIRED / WEIGHT_NOT_APPLICABLE: DEC-81 (migration 20261208000100).
+# QR_* / REG_*: Product Registration guards (DEC-83, migration 20261209000100).
 _CODED_DB_MESSAGE = re.compile(
     r"\b(STORE_MAPPING_MISSING|ECOM_[A-Z_]+|NON_WORKING_NOT_ALLOWED|DEFAULT_DEPARTMENT_INVALID"
-    r"|WEIGHT_REQUIRED|WEIGHT_NOT_APPLICABLE):"
+    r"|WEIGHT_REQUIRED|WEIGHT_NOT_APPLICABLE|QR_[A-Z_]+|REG_[A-Z_]+):"
 )
 
 
@@ -120,6 +121,13 @@ class SystemGuardUnmet(SystemGuardViolation):
 class ServiceUnavailable(DomainError):
     status_code = 503
     default_code = "SERVICE_UNAVAILABLE"
+
+
+class TooManyRequests(DomainError):
+    """A business throttle (e.g. OTPs per mobile per hour, DEC-83); 429 like the HTTP limiter."""
+
+    status_code = 429
+    default_code = "RATE_LIMITED"
 
 
 def enforce_guard(condition: bool, guard: str, message: str) -> None:

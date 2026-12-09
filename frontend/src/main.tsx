@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { App } from '@/app/App';
+import { Root } from '@/app/Root';
 // Self-hosted variable fonts (DEC-79: no external font CDN). Body Inter, display Plus Jakarta Sans,
 // mono JetBrains Mono; families are referenced through --font-* in tokens.css.
 import '@fontsource-variable/inter';
@@ -21,6 +21,6 @@ if (!rootElement) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    <Root />
   </StrictMode>,
 );

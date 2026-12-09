@@ -24,6 +24,7 @@ import {
   PackageCheck,
   PackageOpen,
   PlusCircle,
+  QrCode,
   Receipt,
   Send,
   ShieldAlert,
@@ -31,6 +32,7 @@ import {
   Tags,
   Trash2,
   Truck,
+  Users,
   Warehouse,
   Wrench,
   FileCheck2,
@@ -75,6 +77,9 @@ const SCREEN_PATHS: Record<string, string> = {
   'ecom-unboxing': '/ecom-unboxing', // DEC-76
   'ecom-store-receipts': '/ecom-store-receipts', // DEC-76
   'ecom-action-sheets': '/ecom-action-sheets', // DEC-76
+  'qr-codes': '/qr-codes', // DEC-83
+  'qr-dispatch': '/qr-dispatch', // DEC-83
+  'product-registrations': '/product-registrations', // DEC-83
   'transfer-slips': '/transfer-slips',
   'transfer-slip-acks': '/transfer-slips/acknowledge', // DEC-66
   'department-receiving': '/department-receiving',
@@ -172,6 +177,9 @@ const ICONS: Record<string, LucideIcon> = {
   ECOM_UNBOXING: PackageOpen, // DEC-76
   ECOM_STORE_RECEIPTS: PackageCheck, // DEC-76
   ECOM_ACTION_SHEETS: FileSpreadsheet, // DEC-76
+  QR_CODES: QrCode, // DEC-83
+  QR_DISPATCH: Truck, // DEC-83
+  PRODUCT_REGISTRATIONS: Users, // DEC-83
   DEPT_RECEIVING: CheckCircle2,
   FINAL_ACTIONS: Split,
   ACCOUNTS_DOCS: FileSpreadsheet,

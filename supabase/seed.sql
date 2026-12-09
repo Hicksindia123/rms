@@ -54,7 +54,9 @@ insert into public.roles (code, name, description, is_system) values
   ('ECOM_GATE',                  'Gate User (E-Commerce)',     'DEC-73: records E-Commerce Returns at Gate Entry', true),
   -- DEC-76 (2026-11-26): TICKET_HANDLER is shown as "E-Commerce Executive" (code unchanged).
   ('TICKET_HANDLER',             'E-Commerce Executive',       'DEC-73 / DEC-76: platform tickets and follow-ups, portal check (Free Replacement / Refund)', true),
-  ('ECOM_ACCOUNTS',              'Accounts (E-Commerce)',      'DEC-76: issues the credit note of E-Commerce action sheets', true)
+  ('ECOM_ACCOUNTS',              'Accounts (E-Commerce)',      'DEC-76: issues the credit note of E-Commerce action sheets', true),
+  -- DEC-83 (2026-12-09): Product Registration (QR codes, carton dispatch, registrations).
+  ('PRODUCT_REG_ADMIN',          'Product Registration Admin', 'DEC-83: pack sizes, QR batches and labels, carton dispatch, customer registrations and export', true)
 on conflict (code) do nothing;
 
 -- -----------------------------------------------------------------------------
@@ -309,7 +311,15 @@ insert into _seed_role_matrix values
   ('MANAGEMENT',                 'ecommerce_accounts', array['view']),
   ('MANAGEMENT_VIEWER',          'ecommerce_unboxing', array['view']),
   ('MANAGEMENT_VIEWER',          'ecommerce_store_receipts', array['view']),
-  ('MANAGEMENT_VIEWER',          'ecommerce_accounts', array['view']);
+  ('MANAGEMENT_VIEWER',          'ecommerce_accounts', array['view']),
+  -- DEC-83: Product Registration. Management sees registrations (masked mobiles, no export).
+  ('PRODUCT_REG_ADMIN',          'dashboards',      array['view']),
+  ('PRODUCT_REG_ADMIN',          'notifications',   array['view']),
+  ('PRODUCT_REG_ADMIN',          'qr_codes',        array['view','create','configure']),
+  ('PRODUCT_REG_ADMIN',          'qr_dispatch',     array['view','create']),
+  ('PRODUCT_REG_ADMIN',          'product_registrations', array['view','export']),
+  ('MANAGEMENT',                 'product_registrations', array['view']),
+  ('MANAGEMENT_VIEWER',          'product_registrations', array['view']);
 
 -- Fail loudly on a typo in the matrix instead of silently dropping a permission.
 do $$
@@ -463,7 +473,13 @@ select r.id, s.id, m.ord
     ('ECOM_ACCOUNTS',              'ECOM_ACTION_SHEETS', 10),
     ('ECOM_ACCOUNTS',              'ECOM_RETURNS',   100),
     ('MANAGEMENT',                 'ECOM_ACTION_SHEETS', 155),
-    ('MANAGEMENT_VIEWER',          'ECOM_ACTION_SHEETS', 155)
+    ('MANAGEMENT_VIEWER',          'ECOM_ACTION_SHEETS', 155),
+    -- DEC-83: Product Registration.
+    ('PRODUCT_REG_ADMIN',          'QR_CODES',        10),
+    ('PRODUCT_REG_ADMIN',          'QR_DISPATCH',     20),
+    ('PRODUCT_REG_ADMIN',          'PRODUCT_REGISTRATIONS', 30),
+    ('MANAGEMENT',                 'PRODUCT_REGISTRATIONS', 160),
+    ('MANAGEMENT_VIEWER',          'PRODUCT_REGISTRATIONS', 160)
   ) as m(role_code, step_code, ord)
   join public.roles r on r.code = m.role_code
   join public.journey_steps s on s.code = m.step_code
