@@ -5,6 +5,10 @@ it; Hicks picks the gateway. Until then `SMS_PROVIDER=none` makes OTP requests f
 503, and `SMS_PROVIDER=log` (local / test only, enforced in Settings) writes the OTP to the API
 log so the flow can be used end to end on a developer machine. A gateway adapter implements
 `SmsSender` and is selected here.
+
+DEC-84: until DLT is done, the DB setting `registration_otp_test_mode` (on by default) replaces the
+SMS with `ScreenTestSender`: nothing is sent and the service returns the OTP to the page, which
+shows it on screen. Switching the setting off hands OTP delivery back to `SMS_PROVIDER`.
 """
 
 from __future__ import annotations
@@ -37,6 +41,15 @@ class LogSender:
             otp=code,
             ttl_minutes=ttl_minutes,
         )
+
+
+class ScreenTestSender:
+    """DEC-84 test mode: no SMS. The OTP is returned to the page by the service (`test_code`)."""
+
+    channel = "SCREEN_TEST"
+
+    def send_otp(self, mobile: str, code: str, ttl_minutes: int) -> None:
+        log.info("registration_otp_test_mode", mobile_tail=mobile[-4:], ttl_minutes=ttl_minutes)
 
 
 def get_sender(settings: Settings) -> SmsSender:

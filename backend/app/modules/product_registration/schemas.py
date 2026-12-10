@@ -299,6 +299,8 @@ class OtpSendOut(BaseModel):
     otp_id: UUID
     expires_in: int
     resend_in: int
+    # DEC-84: the OTP itself, only while registration_otp_test_mode is on (no SMS sent).
+    test_code: str | None = None
 
 
 class OtpVerifyIn(BaseModel):

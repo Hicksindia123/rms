@@ -28,6 +28,7 @@ const TEXTS_EN: Record<string, string> = {
   'otp.resend': 'Resend OTP',
   'otp.resend_in': 'Resend in {seconds} s',
   'otp.change_mobile': 'Change number',
+  'otp.test_mode': 'Test mode: SMS is not active yet. Your OTP is {code}',
   'verified.as': 'Verified mobile: {mobile}',
   'submit.register': 'Register product',
   'success.title': 'Product registered',
@@ -214,6 +215,25 @@ describe('PublicRegistrationPage', () => {
       code: '123456',
     });
     expect(sessionStorage.getItem('rms-registration-session')).toContain('98*****210');
+  });
+
+  it('OTP test mode (DEC-84): shows the OTP on screen instead of "sent to"', async () => {
+    routes.push({
+      match: /\/otp$/,
+      method: 'POST',
+      reply: () => ({
+        body: { otp_id: 'otp-1', expires_in: 300, resend_in: 30, test_code: '482913' },
+      }),
+    });
+    render(<PublicRegistrationPage token="ABCDEFGHJKMN" />);
+    await fillForm();
+    fireEvent.click(screen.getByRole('button', { name: 'Send OTP' }));
+    expect((await screen.findByTestId('otp-test-mode')).textContent).toBe(
+      'Test mode: SMS is not active yet. Your OTP is 482913',
+    );
+    expect(screen.queryByText(/OTP sent to/)).toBeNull();
+    // The customer still types it in (the code is not filled in for them).
+    expect(screen.getByLabelText<HTMLInputElement>('Enter the 6-digit OTP').value).toBe('');
   });
 
   it('shows a wrong OTP in the page wording', async () => {

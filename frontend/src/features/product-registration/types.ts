@@ -254,6 +254,8 @@ export interface OtpSent {
   otp_id: string;
   expires_in: number;
   resend_in: number;
+  /** DEC-84: the OTP itself while the OTP test mode is on (no SMS sent until DLT). */
+  test_code?: string | null;
 }
 
 export interface OtpVerified {

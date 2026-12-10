@@ -19,6 +19,7 @@ import hmac
 import re
 import secrets
 import uuid
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
@@ -41,7 +42,7 @@ from app.modules.product_registration.schemas import (
     RegisterOut,
 )
 from app.modules.product_registration.service import CARTON_TOKEN, UNIT_TOKEN, mask_mobile
-from app.modules.product_registration.sms import SmsSender
+from app.modules.product_registration.sms import ScreenTestSender, SmsSender
 
 log = structlog.get_logger(__name__)
 
@@ -128,9 +129,15 @@ class PublicRegistrationService:
         raise NotFound("This QR code is not valid", code="QR_CODE_NOT_FOUND")
 
     # --- OTP ---------------------------------------------------------------------------------
-    def send_otp(self, mobile: str, sender: SmsSender, client_ip: str | None) -> OtpSendOut:
+    def send_otp(
+        self, mobile: str, sms_sender: Callable[[], SmsSender], client_ip: str | None
+    ) -> OtpSendOut:
+        """`sms_sender` is resolved only when the DEC-84 test mode is off (it raises 503 while no
+        SMS gateway is configured)."""
         with self._uow.transaction(None) as session:
             repo.lock_mobile(session, mobile)
+            test_mode = repo.get_setting(session, "registration_otp_test_mode") is True
+            sender: SmsSender = ScreenTestSender() if test_mode else sms_sender()
             ttl = _int_setting(session, "registration_otp_ttl_seconds", 300)
             resend = _int_setting(session, "registration_otp_resend_seconds", 30)
             per_hour = _int_setting(session, "registration_otp_max_per_hour", 5)
@@ -165,7 +172,13 @@ class PublicRegistrationService:
             # Sent inside the transaction: if the gateway fails, no OTP row remains.
             sender.send_otp(mobile, code, max(1, ttl // 60))
         log.info("registration_otp_sent", mobile_tail=mobile[-4:], channel=sender.channel)
-        return OtpSendOut(otp_id=otp_id, expires_in=ttl, resend_in=resend)
+        return OtpSendOut(
+            otp_id=otp_id,
+            expires_in=ttl,
+            resend_in=resend,
+            # DEC-84: shown on the page instead of an SMS while the test mode is on.
+            test_code=code if test_mode else None,
+        )
 
     def verify_otp(self, otp_id: uuid.UUID, mobile: str, code: str) -> OtpVerifyOut:
         failure: DomainError | None = None

@@ -58,8 +58,20 @@ class CapturingSender:
         self.sent.append((mobile, code))
 
 
+def _otp_test_mode(db_conn: Connection, on: bool) -> None:
+    """DEC-84 setting (seeded ON until DLT): OFF hands OTP delivery to the SMS sender."""
+    as_admin(db_conn).execute(
+        text(
+            "update public.system_settings set value = to_jsonb(cast(:on as boolean)) "
+            "where key = 'registration_otp_test_mode'"
+        ),
+        {"on": on},
+    )
+
+
 @pytest.fixture
-def sms(monkeypatch: pytest.MonkeyPatch) -> CapturingSender:
+def sms(monkeypatch: pytest.MonkeyPatch, db_conn: Connection) -> CapturingSender:
+    _otp_test_mode(db_conn, False)
     sender = CapturingSender()
     monkeypatch.setattr(public_router, "get_sender", lambda _settings: sender)
     return sender
@@ -585,9 +597,77 @@ async def test_public_registration_flow(
     assert r.status_code == 409
 
 
-async def test_sms_not_configured(client: AsyncClient, no_rate_limit: None) -> None:
+async def test_sms_not_configured(
+    client: AsyncClient, db_conn: Connection, no_rate_limit: None
+) -> None:
+    _otp_test_mode(db_conn, False)
     r = await client.post(f"{PUB}/otp", json={"mobile": "9123456780"})
     assert r.status_code == 503 and r.json()["error"]["code"] == "OTP_SMS_NOT_CONFIGURED"
+
+
+async def test_otp_test_mode_shows_code_without_sms(
+    client: AsyncClient,
+    admin: str,
+    db_conn: Connection,
+    monkeypatch: pytest.MonkeyPatch,
+    no_rate_limit: None,
+) -> None:
+    """DEC-84: with the test mode ON (the seeded default) no SMS sender is used even though none
+    is configured; the OTP comes back in test_code, is stored as SCREEN_TEST and still has to be
+    verified (a wrong code is refused) before a unit can be registered."""
+    as_admin(db_conn).execute(
+        text(
+            "select 1 from public.system_settings where key = 'registration_otp_test_mode' and value = 'true'::jsonb"
+        )
+    ).one()
+
+    def no_sms(_settings: object) -> CapturingSender:
+        raise AssertionError("the SMS sender must not be used in OTP test mode")
+
+    monkeypatch.setattr(public_router, "get_sender", no_sms)
+    product = _product(db_conn)
+    batch = await _batch(client, admin, product["id"], cartons=1, upc=2)
+    token = _unit_tokens(db_conn, batch["id"])[0]
+    mobile = "9" + "".join(secrets.choice(string.digits) for _ in range(9))
+
+    r = await client.post(f"{PUB}/otp", json={"mobile": mobile})
+    assert r.status_code == 200, r.text
+    sent = r.json()
+    assert re.fullmatch(r"\d{6}", sent["test_code"])
+    channel = (
+        as_admin(db_conn)
+        .execute(
+            text("select channel from public.registration_otps where id = :id"),
+            {"id": sent["otp_id"]},
+        )
+        .scalar_one()
+    )
+    assert channel == "SCREEN_TEST"
+
+    wrong = "000000" if sent["test_code"] != "000000" else "111111"
+    r = await client.post(
+        f"{PUB}/otp/verify", json={"otp_id": sent["otp_id"], "mobile": mobile, "code": wrong}
+    )
+    assert r.status_code == 422 and r.json()["error"]["code"] == "OTP_WRONG"
+    r = await client.post(
+        f"{PUB}/otp/verify",
+        json={"otp_id": sent["otp_id"], "mobile": mobile, "code": sent["test_code"]},
+    )
+    assert r.status_code == 200, r.text
+    r = await client.post(
+        f"{PUB}/register",
+        json={
+            "qr_token": token,
+            "session_token": r.json()["session_token"],
+            "full_name": "Test Mode Buyer",
+            "state_code": "TN",
+            "district_id": _district(db_conn, "TN"),
+            "consent": True,
+            "language": "en",
+        },
+    )
+    assert r.status_code == 201, r.text
+    assert (await client.get(f"{PUB}/qr/{token}")).json()["registered"] is True
 
 
 # --- DB guards (no API) ----------------------------------------------------------------------

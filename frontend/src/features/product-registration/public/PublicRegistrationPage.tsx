@@ -98,6 +98,8 @@ export const PublicRegistrationPage: React.FC<{ token: string }> = ({ token }) =
   const [touched, setTouched] = useState(false);
 
   const [otpId, setOtpId] = useState<string | null>(null);
+  // DEC-84: OTP test mode (until DLT) — no SMS; the API returns the code and the page shows it.
+  const [testCode, setTestCode] = useState<string | null>(null);
   const [otp, setOtp] = useState('');
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -246,6 +248,7 @@ export const PublicRegistrationPage: React.FC<{ token: string }> = ({ token }) =
     try {
       const sent = await publicApi.sendOtp(mobile);
       setOtpId(sent.otp_id);
+      setTestCode(sent.test_code ?? null);
       setOtp('');
       setResendAt(Date.now() + sent.resend_in * 1000);
       setNow(Date.now());
@@ -610,7 +613,17 @@ export const PublicRegistrationPage: React.FC<{ token: string }> = ({ token }) =
           </button>
         ) : (
           <div className="space-y-3">
-            <p className="m-0 text-sm">{t('otp.sent_to', { mobile: `+91 ${mobile}` })}</p>
+            {testCode ? (
+              <p
+                role="status"
+                data-testid="otp-test-mode"
+                className="m-0 rounded-xl border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning-fg"
+              >
+                {t('otp.test_mode', { code: testCode })}
+              </p>
+            ) : (
+              <p className="m-0 text-sm">{t('otp.sent_to', { mobile: `+91 ${mobile}` })}</p>
+            )}
             <label htmlFor="reg-otp" className="block text-sm font-medium">
               {t('otp.enter')}
             </label>

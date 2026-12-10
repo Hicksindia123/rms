@@ -85,8 +85,9 @@ def qr(
 def send_otp(
     request: Request, payload: OtpSendIn, service: ServiceDep, settings: SettingsDep
 ) -> OtpSendOut:
-    """Send a 6-digit OTP to the mobile number (resend wait and hourly cap per number)."""
-    return service.send_otp(payload.mobile, get_sender(settings), _ip(request))
+    """Send a 6-digit OTP to the mobile number (resend wait and hourly cap per number).
+    DEC-84 test mode: no SMS; the OTP comes back in `test_code` for the page to show."""
+    return service.send_otp(payload.mobile, lambda: get_sender(settings), _ip(request))
 
 
 @router.post("/otp/verify", response_model=OtpVerifyOut)
