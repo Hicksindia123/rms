@@ -2,14 +2,17 @@
 
 Layout only: the owning service passes plain data (codes, serials, product, URLs); nothing here
 decides business values. Sheets are A4 (user decision pending on sticker sizes; docs/DECISIONS.md):
-  * unit labels   : 5 x 12 per page, 40 x 24 mm, QR left, serial and product right;
+  * unit labels   : 5 x 12 per page, 40 x 24 mm, QR left (22 mm incl. 2-module quiet zone, 1 mm
+                    white margin), serial and product right;
   * carton labels : 2 per page (top / bottom half), large QR, product, serial, unit range, batch.
+Print at 100 % ("Actual size"), never "Fit to page": the module size is set for that.
 """
 
 from __future__ import annotations
 
 import csv
 import io
+import itertools
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -17,13 +20,11 @@ from typing import Any
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
-from reportlab.graphics import renderPDF
 from reportlab.graphics.barcode.qr import QrCodeWidget
-from reportlab.graphics.shapes import Drawing
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
-from reportlab.pdfgen.canvas import Canvas
+from reportlab.pdfgen.canvas import FILL_NON_ZERO, Canvas
 
 PAGE_W, PAGE_H = A4
 
@@ -49,13 +50,49 @@ class CartonLabel:
     carton_count: int
 
 
+# Quiet zone (ISO/IEC 18004: 4 blank modules). 2 modules are painted white inside the drawn
+# square and the label keeps >= 1 mm of white sticker round it (~4 modules in all), so the code
+# scans when the sticker is cut at its edge and stuck on a dark product, while the modules stay
+# as big as possible for 203 dpi label printers (decode-tested 2026-12-10, DEC-84).
+QUIET_MODULES = 2
+# Each run overlaps the row below by this share of a module (no white seams between rows).
+OVERLAP = 0.02
+
+
 def _qr(canvas: Canvas, value: str, x: float, y: float, size: float) -> None:
-    widget = QrCodeWidget(value, barLevel="M", barBorder=0)
-    bx0, by0, bx1, by1 = widget.getBounds()
-    bw, bh = bx1 - bx0, by1 - by0
-    drawing = Drawing(size, size, transform=[size / bw, 0, 0, size / bh, 0, 0])
-    drawing.add(widget)
-    renderPDF.draw(drawing, canvas, x, y)
+    """`size` includes the quiet zone (white background painted, never left to the product).
+
+    The modules are drawn as ONE filled path of horizontal runs, each run overlapping the row
+    below by a hair: separately drawn squares leave white seams between rows on screen renderers
+    and printers, and a phone reads a seam as light modules (QR scan failures).
+    """
+    widget = QrCodeWidget(value, barLevel="M", barBorder=QUIET_MODULES)
+    widget.qr.make()
+    modules = widget.qr.modules
+    count = len(modules)
+    box = size / (count + 2 * QUIET_MODULES)
+    overlap = box * OVERLAP
+    canvas.saveState()
+    canvas.setFillGray(1)
+    canvas.rect(x, y, size, size, stroke=0, fill=1)
+    canvas.setFillGray(0)
+    path = canvas.beginPath()
+    top = y + size - QUIET_MODULES * box
+    for r, row in enumerate(modules):
+        c = 0
+        for dark, run in itertools.groupby(bool(m) for m in row):
+            n = len(list(run))
+            if dark:
+                last_row = r == count - 1
+                path.rect(
+                    x + (QUIET_MODULES + c) * box,
+                    top - (r + 1) * box - (0 if last_row else overlap),
+                    n * box,
+                    box + (0 if last_row else overlap),
+                )
+            c += n
+    canvas.drawPath(path, stroke=0, fill=1, fillMode=FILL_NON_ZERO)  # overlaps stay dark
+    canvas.restoreState()
 
 
 def _fit(text: str, font: str, size: float, width: float) -> str:
@@ -90,7 +127,7 @@ def unit_labels_pdf(labels: Sequence[UnitLabel], title: str) -> bytes:
     lw, lh = 40 * mm, 24 * mm
     mx = (PAGE_W - cols * lw) / 2
     my = (PAGE_H - rows * lh) / 2
-    qr = 19 * mm
+    qr = 22 * mm  # including the quiet zone
     buf = io.BytesIO()
     canvas = Canvas(buf, pagesize=A4, invariant=True)
     canvas.setTitle(title)
@@ -105,9 +142,10 @@ def unit_labels_pdf(labels: Sequence[UnitLabel], title: str) -> bytes:
         canvas.setLineWidth(0.2)
         canvas.setStrokeGray(0.8)
         canvas.rect(x, y, lw, lh)
-        _qr(canvas, label.url, x + 2 * mm, y + (lh - qr) / 2, qr)
-        tx = x + qr + 3.5 * mm
-        tw = lw - qr - 5 * mm
+        _qr(canvas, label.url, x + 1 * mm, y + (lh - qr) / 2, qr)
+        # Text starts after the quiet zone (which is inside the QR square).
+        tx = x + qr + 1 * mm
+        tw = lw - qr - 2 * mm
         canvas.setFillGray(0)
         canvas.setFont("Helvetica", 5.5)
         for n, line in enumerate(_wrap(label.product, "Helvetica", 5.5, tw, 4)):
