@@ -158,6 +158,9 @@ services:
         sync: false              # public anon key (RLS protects data; all business data goes via the API)
     routes:
       # Client-side routing (React Router): every unknown path serves the SPA shell.
+      # It MUST be a REWRITE (Dashboard -> rms-web -> Redirects/Rewrites -> Action "Rewrite"):
+      # a "Redirect" rule answers 301 -> /index.html, losing the address (2026-12-10: QR links
+      # /r/<code> landed on the staff sign-in; QR codes now use /?r=<code>, DEC-84).
       - type: rewrite
         source: /*
         destination: /index.html

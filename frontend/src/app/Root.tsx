@@ -3,7 +3,7 @@ import { lazy, Suspense } from 'react';
 import { App } from '@/app/App';
 import { publicRegistrationCode } from '@/app/publicRoute';
 
-// DEC-83: a scanned product QR opens `/r/<code>` — the public Product Registration page, open to
+// DEC-83/84: a scanned product QR opens `/?r=<code>` (or older `/r/<code>`) — the public Product Registration page, open to
 // anyone: no RMS login, no portal shell, its own lazily loaded chunk. It is decided here, BEFORE
 // the portal (and its sign-in) is mounted. Everything else is the portal.
 const PublicRegistrationPage = lazy(() =>

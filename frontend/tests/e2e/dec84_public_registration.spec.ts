@@ -62,8 +62,9 @@ test.describe('Public product registration from a scanned QR (DEC-83/84)', () =>
     const rows = await codesCsv(batch.id);
     const unitUrl = rows.find((r) => r[0] === 'UNIT')?.at(-1) ?? '';
     const cartonUrl = rows.find((r) => r[0] === 'CARTON')?.at(-1) ?? '';
-    expect(unitUrl).toMatch(/\/r\/[0-9A-Z]{12}$/);
-    expect(cartonUrl).toMatch(/\/r\/[0-9A-Z]{10}$/);
+    expect(unitUrl).toMatch(/\/\?r=[0-9A-Z]{12}$/);
+    expect(cartonUrl).toMatch(/\/\?r=[0-9A-Z]{10}$/);
+    const path = (u: string) => `${new URL(u).pathname}${new URL(u).search}`;
 
     // A buyer's phone: no RMS session at all.
     const ctx = await browser.newContext({ viewport: { width: 360, height: 780 }, hasTouch: true });
@@ -74,11 +75,11 @@ test.describe('Public product registration from a scanned QR (DEC-83/84)', () =>
     });
 
     // Open the printed address exactly as a phone camera would (path taken from the CSV URL).
-    await page.goto(new URL(unitUrl).pathname);
+    await page.goto(path(unitUrl));
     await expect(page.getByText(product.product_name)).toBeVisible();
     await expect(page.locator('#login-email')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(0);
-    expect(page.url()).toContain('/r/');
+    expect(page.url()).toContain('?r=');
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
@@ -109,13 +110,18 @@ test.describe('Public product registration from a scanned QR (DEC-83/84)', () =>
     // The same unit scanned again (new browser, no session): already registered, no form.
     const again = await browser.newContext({ viewport: { width: 360, height: 780 } });
     const p2 = await again.newPage();
-    await p2.goto(new URL(unitUrl).pathname);
+    await p2.goto(path(unitUrl));
     await expect(p2.getByText(product.product_name)).toBeVisible();
     await expect(p2.getByRole('button', { name: 'Send OTP' })).toHaveCount(0);
     await expect(p2.locator('#login-email')).toHaveCount(0);
 
     // Carton QR: public page as well, never the sign-in.
-    await p2.goto(new URL(cartonUrl).pathname);
+    await p2.goto(path(cartonUrl));
+
+    // Labels printed before DEC-84 (`/r/<code>`) still open the form where the host rewrites.
+    await p2.goto(`/r/${new URL(unitUrl).searchParams.get('r') ?? ''}`);
+    await expect(p2.getByText(product.product_name)).toBeVisible();
+    await expect(p2.locator('#login-email')).toHaveCount(0);
     await expect(p2.locator('#login-email')).toHaveCount(0);
     await expect(p2.getByRole('button', { name: 'Send OTP' })).toHaveCount(0);
     await p2.screenshot({ path: 'test-results/dec84-4-carton.png', fullPage: true });

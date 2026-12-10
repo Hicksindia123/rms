@@ -239,7 +239,7 @@ async def test_batch_generation_series_and_labels(
     nums = [int(re.sub(r"\D", "", s)) for s in serials]
     assert nums == list(range(nums[0], nums[0] + 3))  # in series
     assert all(
-        TOKEN10.fullmatch(c["token"]) and c["url"].endswith(f"/r/{c['token']}") for c in cartons
+        TOKEN10.fullmatch(c["token"]) and c["url"].endswith(f"/?r={c['token']}") for c in cartons
     )
     units = (
         as_admin(db_conn)
@@ -304,7 +304,12 @@ async def test_batch_generation_series_and_labels(
 
     # Lookup by link, by code and by serial.
     unit_token = units[5].token
-    for code in (f"https://hicks.example/r/{unit_token}", unit_token, units[5].serial_no.lower()):
+    for code in (
+        f"https://hicks.example/?r={unit_token}",
+        f"https://hicks.example/r/{unit_token}",  # labels printed before DEC-84
+        unit_token,
+        units[5].serial_no.lower(),
+    ):
         r = await client.get(f"{QR}/lookup", params={"code": code}, headers=_auth(admin))
         assert r.status_code == 200, r.text
         assert r.json()["kind"] == "UNIT" and r.json()["serial_no"] == units[5].serial_no

@@ -1,5 +1,6 @@
 """DEC-83: the address printed in every QR code is scheme + host (+ path) only, so a scanned
-code always opens the public registration page (`<base>/r/<code>`), never the portal login."""
+code always opens the public registration page (`<base>/?r=<code>`, DEC-84), never the portal
+login."""
 
 import pytest
 
@@ -19,4 +20,4 @@ from app.modules.product_registration.service import clean_base_url, qr_url
 )
 def test_clean_base_url(raw: str, expected: str) -> None:
     assert clean_base_url(raw) == expected
-    assert qr_url(clean_base_url(raw), "ABCDEFGHJKMN") == f"{expected}/r/ABCDEFGHJKMN"
+    assert qr_url(clean_base_url(raw), "ABCDEFGHJKMN") == f"{expected}/?r=ABCDEFGHJKMN"

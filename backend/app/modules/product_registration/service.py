@@ -64,7 +64,8 @@ log = structlog.get_logger(__name__)
 DOC_TYPE_SET = "QR_DISPATCH_DOC_TYPE"
 UNIT_TOKEN = re.compile(r"^[0-9A-HJKMNP-TV-Z]{12}$")
 CARTON_TOKEN = re.compile(r"^[0-9A-HJKMNP-TV-Z]{10}$")
-_URL_CODE = re.compile(r"/r/([0-9A-Za-z]{10,12})(?:[/?#].*)?$")
+# A scanned link: `<base>/?r=<code>` (printed since DEC-84) or `<base>/r/<code>` (earlier labels).
+_URL_CODE = re.compile(r"(?:/r/|[?&#]r=)([0-9A-Za-z]{10,12})(?:[/?&#].*)?$")
 EXPORT_MAX_ROWS = 200_000
 SUMMARY_GROUPS = ("state", "district", "product", "distributor")
 
@@ -99,7 +100,11 @@ def qr_base_url(session: Any, settings: Settings) -> str:
 
 
 def qr_url(base: str, token: str) -> str:
-    return f"{base}/r/{token}"
+    """DEC-84: the code rides in the query of the site root (`<base>/?r=<code>`). The root is a real
+    file on every static host, so the link opens the public registration page whatever the host's
+    SPA fallback does (Render answered `/r/<code>` with a 301 to /index.html, which dropped the
+    code and showed the staff sign-in). `/r/<code>` links printed earlier still work."""
+    return f"{base}/?r={token}"
 
 
 @dataclass(frozen=True, slots=True)

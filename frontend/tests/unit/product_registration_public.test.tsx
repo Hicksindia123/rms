@@ -331,8 +331,22 @@ describe('PublicRegistrationPage', () => {
 });
 
 describe('publicRegistrationCode', () => {
-  it('opens the public page for /r/<code> and #/r/<code>, the portal otherwise', async () => {
+  it('opens the public page for /?r=<code>, /r/<code> and #/r/<code>, the portal otherwise', async () => {
     const { publicRegistrationCode } = await import('@/app/publicRoute');
+    // DEC-84: printed QR links (site root + query: never touched by the host's SPA redirect).
+    expect(publicRegistrationCode({ pathname: '/', search: '?r=abcdefghjkmn', hash: '' })).toBe(
+      'ABCDEFGHJKMN',
+    );
+    expect(
+      publicRegistrationCode({ pathname: '/index.html', search: '?r=ABCDEFGHJK', hash: '' }),
+    ).toBe('ABCDEFGHJK');
+    expect(publicRegistrationCode({ pathname: '/', search: '?r=short', hash: '' })).toBeNull();
+    expect(
+      publicRegistrationCode({ pathname: '/', search: '?x=ABCDEFGHJKMN', hash: '' }),
+    ).toBeNull();
+    expect(
+      publicRegistrationCode({ pathname: '/qr-codes', search: '?r=ABCDEFGHJKMN', hash: '' }),
+    ).toBeNull();
     expect(publicRegistrationCode({ pathname: '/r/abcdefghjkmn', hash: '' })).toBe('ABCDEFGHJKMN');
     expect(publicRegistrationCode({ pathname: '/r/ABCDEFGHJK/', hash: '' })).toBe('ABCDEFGHJK');
     expect(publicRegistrationCode({ pathname: '/', hash: '#/r/ABCDEFGHJKMN' })).toBe(
