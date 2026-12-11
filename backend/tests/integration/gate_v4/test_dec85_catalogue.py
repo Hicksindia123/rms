@@ -36,6 +36,7 @@ _VERSION_TRIGGERS = "item_field_library_version, item_field_assignments_version"
 DIGITAL = "DMT-102 Digital (with Beeper Alarm)"
 PRISMATIC = "A-01 Akutem Thermometer"
 OVAL = "O-01 Oval Thermometers"
+NON_CONTACT = "NT-Infra Infrared Non-Contact Thermometer"
 
 
 class Cat85:
@@ -70,7 +71,8 @@ def test_catalogue_is_the_csv(db_conn: Connection, cat85: Cat85) -> None:
             where p.is_active group by c.code, s.code""",
     )
     assert {(r["cat"], r["sub"]): r["n"] for r in counts} == {
-        ("THERMOMETER", "DIGITAL_THERMOMETER"): 11,
+        ("THERMOMETER", "DIGITAL_THERMOMETER"): 10,
+        ("THERMOMETER", "NON_CONTACT_THERMOMETER"): 1,
         ("THERMOMETER", "PRISMATIC_THERMOMETER"): 5,
         ("THERMOMETER", "OVAL_THERMOMETER"): 1,
     }
@@ -115,6 +117,8 @@ def test_catalogue_is_the_csv(db_conn: Connection, cat85: Cat85) -> None:
     for h in heads:
         by_sub.setdefault(h["sub"], []).append(h["code"])
     assert by_sub["DIGITAL_THERMOMETER"] == ["THD_REPAIRED", "THD_FINISHED_GOODS", "THD_WASTAGE"]
+    # Non Contact: its own sub-category with the Digital masters of the CSV.
+    assert by_sub["NON_CONTACT_THERMOMETER"] == by_sub["DIGITAL_THERMOMETER"]
     assert by_sub["OVAL_THERMOMETER"] == [
         "THO_RECORD_MERCURY",
         "THO_FINISHED_GOODS",
@@ -138,9 +142,15 @@ def test_catalogue_is_the_csv(db_conn: Connection, cat85: Cat85) -> None:
             ),
             {"p": cat85.products[name]},
         ).scalar_one()
-        for name in (DIGITAL, PRISMATIC, OVAL)
+        for name in (DIGITAL, PRISMATIC, OVAL, NON_CONTACT)
     }
-    assert stores == {DIGITAL: "DT", PRISMATIC: "OP", OVAL: "OP"}
+    # Digital -> DT; Oval, Prismatic, Non-Contact -> OP (user 2026-12-11).
+    assert stores == {DIGITAL: "DT", PRISMATIC: "OP", OVAL: "OP", NON_CONTACT: "OP"}
+    # Any other product falls to the default store RI.
+    default = c.execute(
+        text("select code from public.intermediate_stores where is_default and is_active")
+    ).scalar_one()
+    assert default == "RI"
     proposals = c.execute(
         text(
             "select value from public.system_settings"
@@ -163,6 +173,7 @@ async def test_conditions_follow_the_csv(client: AsyncClient, actors: Actors, ca
         return [b["field_label"] for b in res.json()["allowed_buckets"]]
 
     assert await buckets(DIGITAL) == ["Visually Ok", "Dirty/Scratched", "Damaged"]
+    assert await buckets(NON_CONTACT) == ["Visually Ok", "Dirty/Scratched", "Damaged"]
     assert await buckets(OVAL) == ["Inner Broken", "Body Broken", "Visually Ok", "Wastage"]
 
 
