@@ -1,0 +1,12 @@
+-- DEC-85 (2026-12-10): product catalogue + masters from items_new.csv (Thermometer: Digital 11,
+-- Prismatic 5, Oval 1 = 17 products).
+-- On an existing database (Supabase Cloud) migration 20261210000200 already applies it; the
+-- production full reset (RMS_PROD_FULL_RESET_DEC85.sql, git-ignored) applies it again after the
+-- wipe. After a local `supabase db reset` the repo seed keeps the test catalogue; run this file to
+-- load the business catalogue locally (idempotent; one statement, as `supabase db query` requires):
+--   supabase db query -f supabase/snippets/release_20261210_dec85_catalogue.sql
+-- Check afterwards (17 active products in 3 sub-categories):
+--   select s.name, count(p.id) from public.product_subcategories s
+--     join public.products p on p.subcategory_id = s.id and p.is_active
+--    where s.is_active group by s.name order by s.name;
+select rms_private.apply_product_catalogue_dec85() as applied;

@@ -12,6 +12,7 @@ import { acEntryApi, dispatchSlipsApi } from './api';
 import {
   draftComplete,
   draftIssues,
+  draftTotals,
   gsDraftComplete,
   gsDraftDirty,
   gsDraftIssues,
@@ -24,7 +25,7 @@ import {
   toSaveLines,
   type GsEntryDraft,
 } from './rules';
-import type { AcEntryLine, AcEntryState, AcGsEntry, Drafts, LineDraft } from './types';
+import type { AcEntryLine, AcEntryState, AcGsEntry, AcItemValue, Drafts, LineDraft } from './types';
 
 interface Props {
   gsId: string;
@@ -60,7 +61,7 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
   const apply = useCallback((state: AcEntryState) => {
     setData(state);
     setDrafts(initialDrafts(state.lines));
-    setGsDraft(state.gs_entry ? toGsDraft(state.gs_entry) : null);
+    setGsDraft(state.gs_entry ? toGsDraft(state.gs_entry, state.item_values ?? []) : null);
   }, []);
 
   const load = useCallback(() => {
@@ -84,20 +85,21 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
   }, [gsId, apply, reloadKey]);
 
   const gsEntry = data?.per_gs && data.gs_entry ? data.gs_entry : null;
+  const itemValues = useMemo(() => data?.item_values ?? [], [data]);
   const dirty = useMemo(() => {
     if (!data) return false;
-    if (gsEntry) return gsDraft ? gsDraftDirty(gsEntry, gsDraft) : false;
+    if (gsEntry) return gsDraft ? gsDraftDirty(gsEntry, itemValues, gsDraft) : false;
     return isDirty(data.lines, drafts);
-  }, [data, drafts, gsEntry, gsDraft]);
+  }, [data, drafts, gsEntry, gsDraft, itemValues]);
   const issues = useMemo(() => {
     if (!data) return [];
-    if (gsEntry) return gsDraft ? gsDraftIssues(gsEntry, gsDraft, today) : [];
+    if (gsEntry) return gsDraft ? gsDraftIssues(gsEntry, itemValues, gsDraft, today) : [];
     return data.lines.flatMap((l) =>
       draftIssues(l, drafts[l.id] ?? toDraft(l), today).map(
         (m) => `Line ${String(l.line_no)} ${l.action_label}: ${m}`,
       ),
     );
-  }, [data, drafts, today, gsEntry, gsDraft]);
+  }, [data, drafts, today, gsEntry, gsDraft, itemValues]);
 
   const back = (
     <Button type="button" variant="ghost" onClick={onBack}>
@@ -142,7 +144,10 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
       gsEntry && gsDraft
         ? acEntryApi.saveGsEntry(
             gsId,
-            { ac_action_slip_id: data.ac_action_slip_id, ...toGsEntryBody(gsEntry, gsDraft) },
+            {
+              ac_action_slip_id: data.ac_action_slip_id,
+              ...toGsEntryBody(gsEntry, itemValues, gsDraft),
+            },
             newIdempotencyKey(),
           )
         : acEntryApi.save(
@@ -242,7 +247,7 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
   const editable = data.can_edit;
   const allDraftsComplete =
     gsEntry && gsDraft
-      ? gsDraftComplete(gsEntry, gsDraft)
+      ? gsDraftComplete(gsEntry, itemValues, gsDraft)
       : data.lines.every((l) => draftComplete(l, drafts[l.id] ?? toDraft(l)));
   const dslip = data.dispatch_slip;
   const slipTitle = data.slip_title ?? 'Replacement Slip';
@@ -379,11 +384,28 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
         <>
           <GsEntryCard
             entry={gsEntry}
+            values={itemValues}
             draft={gsDraft}
             editable={editable}
             today={today}
             onChange={(field, value) => {
               setGsDraft((prev) => (prev ? { ...prev, [field]: value } : prev));
+            }}
+            onItemChange={(itemId, field, value) => {
+              setGsDraft((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      items: {
+                        ...prev.items,
+                        [itemId]: {
+                          ...(prev.items[itemId] ?? { amount: '', invoice_date: '' }),
+                          [field]: value,
+                        },
+                      },
+                    }
+                  : prev,
+              );
             }}
           />
           <ReadOnlyLines lines={data.lines} />
@@ -599,20 +621,32 @@ function EntryLineCard({
   );
 }
 
+const rupees = (n: number | null | undefined) =>
+  n === null || n === undefined
+    ? '—'
+    : `₹ ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+type GsTextField = 'challan_no' | 'challan_date' | 'cn_no' | 'cn_date';
+
 function GsEntryCard({
   entry,
+  values,
   draft,
   editable,
   today,
   onChange,
+  onItemChange,
 }: {
   entry: AcGsEntry;
+  values: AcItemValue[];
   draft: GsEntryDraft;
   editable: boolean;
   today: string;
-  onChange: (field: keyof GsEntryDraft, value: string) => void;
+  onChange: (field: GsTextField, value: string) => void;
+  onItemChange: (itemId: string, field: 'amount' | 'invoice_date', value: string) => void;
 }) {
-  const field = (f: keyof GsEntryDraft, label: string, type: 'text' | 'date' | 'decimal') => (
+  const totals = draftTotals(values, draft);
+  const field = (f: GsTextField, label: string, type: 'text' | 'date' | 'decimal') => (
     <div className="flex flex-col gap-1">
       <label htmlFor={`ac-gs-${f}`} className="text-xs font-medium text-ink-600">
         {label}
@@ -632,7 +666,7 @@ function GsEntryCard({
       />
     </div>
   );
-  const complete = gsDraftComplete(entry, draft);
+  const complete = gsDraftComplete(entry, values, draft);
   return (
     <article
       className="mt-4 rounded-xl border border-border bg-surface p-4 shadow-sm"
@@ -644,11 +678,88 @@ function GsEntryCard({
           {complete ? 'Entered' : 'Needs data'}
         </Badge>
       </header>
+      {values.length > 0 ? (
+        <fieldset className="mt-3 min-w-0" data-testid="ac-item-values">
+          <legend className="mb-1 text-sm font-semibold">Item-wise Amount and Invoice Date</legend>
+          <p className="m-0 mb-2 text-xs text-foreground-muted">
+            Amount per piece. The item value is qty × amount; the CN and Challan values are the
+            grand totals, calculated by the system.
+          </p>
+          <ul className="m-0 list-none divide-y divide-border rounded-lg border border-border p-0">
+            {values.map((v) => {
+              const d = draft.items[v.gs_item_id] ?? { amount: '', invoice_date: '' };
+              const t = totals.items[v.gs_item_id];
+              const id = `ac-item-${String(v.line_no)}`;
+              return (
+                <li key={v.gs_item_id} className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-12">
+                  <div className="min-w-0 text-sm sm:col-span-4">
+                    <p className="m-0 break-words font-medium">
+                      <span className="text-foreground-muted">#{v.line_no}</span> {v.product_name}
+                    </p>
+                    <p className="m-0 text-xs text-foreground-muted">
+                      {v.cn_qty > 0 ? `CN ${String(v.cn_qty)} pcs` : ''}
+                      {v.cn_qty > 0 && v.challan_qty > 0 ? ' · ' : ''}
+                      {v.challan_qty > 0 ? `Challan ${String(v.challan_qty)} pcs` : ''}
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-1 sm:col-span-3">
+                    <label htmlFor={`${id}-amount`} className="text-xs font-medium text-ink-600">
+                      Amount (₹ per pc)
+                    </label>
+                    <Input
+                      id={`${id}-amount`}
+                      inputMode="decimal"
+                      className="h-11"
+                      value={d.amount}
+                      disabled={!editable}
+                      onChange={(e) => {
+                        onItemChange(v.gs_item_id, 'amount', e.target.value);
+                      }}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1 sm:col-span-3">
+                    <label htmlFor={`${id}-date`} className="text-xs font-medium text-ink-600">
+                      Invoice Date
+                    </label>
+                    <Input
+                      id={`${id}-date`}
+                      type="date"
+                      max={today}
+                      className="h-11"
+                      value={d.invoice_date}
+                      disabled={!editable}
+                      onChange={(e) => {
+                        onItemChange(v.gs_item_id, 'invoice_date', e.target.value);
+                      }}
+                    />
+                  </div>
+                  <div
+                    className="text-sm sm:col-span-2 sm:text-right"
+                    data-testid={`ac-item-total-${String(v.line_no)}`}
+                  >
+                    {v.cn_qty > 0 ? <p className="m-0">CN {rupees(t?.cn)}</p> : null}
+                    {v.challan_qty > 0 ? <p className="m-0">Challan {rupees(t?.challan)}</p> : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </fieldset>
+      ) : null}
       {entry.requires_challan ? (
-        <fieldset className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <legend className="mb-1 text-sm font-semibold">Challan (goods to ship)</legend>
+        <fieldset className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <legend className="mb-1 text-sm font-semibold">Delivery Challan (goods to ship)</legend>
           {field('challan_no', 'Challan No.', 'text')}
           {field('challan_date', 'Challan Date', 'date')}
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-ink-600">Challan Value (calculated)</span>
+            <p
+              className="m-0 flex h-11 items-center font-mono font-semibold"
+              data-testid="ac-challan-value"
+            >
+              {rupees(totals.challan)}
+            </p>
+          </div>
         </fieldset>
       ) : null}
       {entry.requires_cn ? (
@@ -656,7 +767,15 @@ function GsEntryCard({
           <legend className="mb-1 text-sm font-semibold">Credit Note (Issue CN)</legend>
           {field('cn_no', 'CN No.', 'text')}
           {field('cn_date', 'CN Date', 'date')}
-          {field('cn_value', 'CN Value (₹)', 'decimal')}
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-medium text-ink-600">CN Value (calculated)</span>
+            <p
+              className="m-0 flex h-11 items-center font-mono font-semibold"
+              data-testid="ac-cn-value"
+            >
+              {rupees(totals.cn)}
+            </p>
+          </div>
         </fieldset>
       ) : null}
       {entry.entered_at ? (

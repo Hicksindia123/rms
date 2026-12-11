@@ -772,7 +772,7 @@ def get_gs_entry(session: Session, ac_slip_id: UUID) -> dict[str, Any] | None:
         session,
         """
         select e.id, e.requires_challan, e.requires_cn, e.challan_no, e.challan_date,
-               e.cn_no, e.cn_date, e.cn_value, e.entered_at,
+               e.cn_no, e.cn_date, e.cn_value, e.challan_value, e.entered_at,
                rms_private.ac_gs_entry_complete(e) as is_complete,
                pf.full_name as entered_by_name
           from public.ac_gs_entries e
@@ -791,15 +791,15 @@ def update_gs_entry(
     challan_date: date | None,
     cn_no: str | None,
     cn_date: date | None,
-    cn_value: Decimal | None,
     by: UUID,
 ) -> None:
+    # DEC-85: the CN / Challan values are computed by the DB guard from the item values.
     session.execute(
         text(
             """
             update public.ac_gs_entries
                set challan_no = :challan_no, challan_date = :challan_date,
-                   cn_no = :cn_no, cn_date = :cn_date, cn_value = :cn_value,
+                   cn_no = :cn_no, cn_date = :cn_date,
                    entered_by = :by, entered_at = now()
              where ac_action_slip_id = :slip_id
             """
@@ -810,9 +810,91 @@ def update_gs_entry(
             "challan_date": challan_date,
             "cn_no": cn_no,
             "cn_date": cn_date,
-            "cn_value": cn_value,
             "by": by,
         },
+    )
+
+
+def item_values(session: Session, ac_slip_id: UUID) -> list[dict[str, Any]]:
+    """DEC-85: the items of a Replacement Slip that need a Credit Note or a Challan, with their
+    CN / Challan quantities and the Amount + Invoice Date Accounts entered (null = not yet)."""
+    return _rows(
+        session,
+        """
+        with needed as (
+          select e.gs_item_id, min(e.line_no) as line_no,
+                 coalesce(sum(e.qty) filter (where e.requires_cn), 0)::int as cn_qty,
+                 coalesce(sum(e.qty) filter (where e.requires_challan), 0)::int as challan_qty
+            from public.ac_entry_lines e
+           where e.ac_action_slip_id = :slip_id and (e.requires_cn or e.requires_challan)
+           group by e.gs_item_id
+        )
+        select n.gs_item_id, gi.line_no, n.cn_qty, n.challan_qty,
+               coalesce(gi.product_code_snapshot, p.code) as product_code,
+               coalesce(gi.product_name_snapshot, p.name) as product_name,
+               v.amount, v.invoice_date
+          from needed n
+          join public.gs_items gi on gi.id = n.gs_item_id
+          left join public.products p on p.id = gi.product_id
+          left join public.ac_gs_item_values v
+            on v.ac_action_slip_id = :slip_id and v.gs_item_id = n.gs_item_id
+         order by gi.line_no
+        """,
+        {"slip_id": ac_slip_id},
+    )
+
+
+def upsert_item_value(
+    session: Session,
+    *,
+    gs_id: UUID,
+    ac_slip_id: UUID,
+    gs_item_id: UUID,
+    amount: Decimal,
+    invoice_date: date,
+) -> None:
+    """DEC-85: the DB guard checks the slip, the status, the item and the date (G-22)."""
+    session.execute(
+        text(
+            """
+            insert into public.ac_gs_item_values (gs_id, ac_action_slip_id, gs_item_id, amount,
+                                                  invoice_date)
+            values (:gs_id, :slip_id, :item, :amount, :invoice_date)
+            on conflict (ac_action_slip_id, gs_item_id) do update
+               set amount = excluded.amount, invoice_date = excluded.invoice_date
+             where (ac_gs_item_values.amount, ac_gs_item_values.invoice_date)
+                   is distinct from (excluded.amount, excluded.invoice_date)
+            """
+        ),
+        {
+            "gs_id": gs_id,
+            "slip_id": ac_slip_id,
+            "item": gs_item_id,
+            "amount": amount,
+            "invoice_date": invoice_date,
+        },
+    )
+
+
+def shipping_capacity(session: Session, gs_id: UUID, codes: list[str]) -> list[dict[str, Any]]:
+    """DEC-85: per GS item, the pieces its current decisions ship from the store (codes) and its
+    Intermediate Store location."""
+    return _rows(
+        session,
+        """
+        select gi.id as gs_item_id, gi.line_no,
+               coalesce(gi.product_name_snapshot, p.name) as product_name,
+               s.location_id as store_location_id,
+               coalesce((select sum(ra.qty) from public.rm_item_actions ra
+                          where ra.gs_item_id = gi.id and ra.is_current and ra.round_no = 1
+                            and ra.action_code = any(:codes)), 0)::int as ship_qty
+          from public.gs_items gi
+          left join public.products p on p.id = gi.product_id
+          left join public.intermediate_stores s on s.id = rms_private.gs_item_store(gi.id)
+         where gi.gs_id = :gs_id
+         order by gi.line_no
+        """,
+        {"gs_id": gs_id, "codes": codes},
     )
 
 

@@ -10,6 +10,8 @@ Usage (PowerShell, from the repo root):
     $env:RMS_PURGE_SERVICE_ROLE_KEY = "<service_role key: Dashboard > Project Settings > API>"
     python scripts/purge_prod_gs_files.py            # dry run: lists what would be deleted
     python scripts/purge_prod_gs_files.py --delete   # deletes
+    python scripts/purge_prod_gs_files.py --prefixes gs,ecom --delete
+        # DEC-85 full reset: also the e-commerce return media (ecom/ folder)
 
 The key is read from the environment only; it is never written to disk.
 """
@@ -23,7 +25,7 @@ import urllib.error
 import urllib.request
 
 BUCKETS = ("rms-documents", "rms-videos")
-PREFIX = "gs"
+PREFIX = "gs"  # default; --prefixes gs,ecom for the DEC-85 full reset
 PAGE = 1000
 
 
@@ -75,21 +77,35 @@ def main() -> int:
     if not base or not key:
         print("Set RMS_PURGE_SUPABASE_URL and RMS_PURGE_SERVICE_ROLE_KEY first.", file=sys.stderr)
         return 2
-    delete = "--delete" in sys.argv[1:]
+    args = sys.argv[1:]
+    delete = "--delete" in args
+    prefixes = [PREFIX]
+    if "--prefixes" in args:
+        i = args.index("--prefixes")
+        if i + 1 >= len(args):
+            print("--prefixes needs a value, e.g. gs,ecom", file=sys.stderr)
+            return 2
+        prefixes = [p.strip().strip("/") for p in args[i + 1].split(",") if p.strip().strip("/")]
+        if not prefixes or any(p in {"", "."} or "/" in p for p in prefixes):
+            print("--prefixes takes top-level folder names, e.g. gs,ecom", file=sys.stderr)
+            return 2
 
     total = 0
     for bucket in BUCKETS:
-        files = list_files(base, key, bucket, PREFIX)
-        total += len(files)
-        print(f"{bucket}: {len(files)} file(s) under {PREFIX}/")
-        for path in files:
-            print(f"  {path}")
-        if delete and files:
-            for i in range(0, len(files), PAGE):
-                chunk = files[i : i + PAGE]
-                _request("DELETE", f"{base}/storage/v1/object/{bucket}", key, {"prefixes": chunk})
-            left = list_files(base, key, bucket, PREFIX)
-            print(f"{bucket}: deleted; {len(left)} file(s) left under {PREFIX}/")
+        for prefix in prefixes:
+            files = list_files(base, key, bucket, prefix)
+            total += len(files)
+            print(f"{bucket}: {len(files)} file(s) under {prefix}/")
+            for path in files:
+                print(f"  {path}")
+            if delete and files:
+                for i in range(0, len(files), PAGE):
+                    chunk = files[i : i + PAGE]
+                    _request(
+                        "DELETE", f"{base}/storage/v1/object/{bucket}", key, {"prefixes": chunk}
+                    )
+                left = list_files(base, key, bucket, prefix)
+                print(f"{bucket}: deleted; {len(left)} file(s) left under {prefix}/")
 
     if not delete:
         print(f"\nDry run: {total} file(s) would be deleted. Re-run with --delete to delete them.")

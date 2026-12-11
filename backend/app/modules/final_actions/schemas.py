@@ -289,6 +289,10 @@ class StoreAnalysisItemOut(BaseModel):
     # Q15: the store's options (the product's resolved ACTION profile without Issue CN / Pending).
     options: list[FinalActionOption] = Field(default_factory=list)
     groups: list[StoreAnalysisGroupOut] = Field(default_factory=list)
+    # DEC-85: ready sellable pieces (received back with an issuable head) still at the store, and
+    # the pieces issued to the Main Store with the analysis.
+    issuable_qty: int = 0
+    issued_to_store_qty: int = 0
 
 
 class ManagementApprovalRequestOut(BaseModel):
@@ -345,10 +349,19 @@ class StoreAnalysisLineIn(BaseModel):
     decisions: list[FinalActionInput] = Field(default_factory=list, max_length=10)
 
 
+class IssueToStoreLineIn(BaseModel):
+    """DEC-85: `qty` ready-packed sellable pieces of an item issued to the Main Store."""
+
+    gs_item_id: UUID
+    qty: int = Field(..., ge=1, le=1_000_000)
+
+
 class StoreAnalysisSubmitIn(BaseModel):
     store_id: UUID
     lines: list[StoreAnalysisLineIn] = Field(..., min_length=1, max_length=500)
     remarks: str | None = Field(None, max_length=500)
+    # DEC-85: pieces issued to the Main Store with the submission (same transaction).
+    issue_to_store: list[IssueToStoreLineIn] = Field(default_factory=list, max_length=500)
     # DEC-75: pieces sent for Management approval with the submission (same transaction, after
     # the submission and before the Accounts gate). Empty = nothing goes to Management.
     management_lines: list[ManagementLineIn] = Field(default_factory=list, max_length=500)

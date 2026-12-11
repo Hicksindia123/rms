@@ -90,6 +90,8 @@ select tables_are('public', array[
   'ecommerce_action_sheets','ecommerce_repairs','ecommerce_store_receipts',
   -- DEC-75: pieces a store sends for Management approval
   'gs_management_request_lines',
+  -- DEC-85: Issue To Store lines, Accounts item values
+  'gs_store_issue_lines','ac_gs_item_values',
   -- DEC-77: received-back (outcome) heads limited to categories
   'department_outcome_head_categories',
   -- DEC-83: Product Registration

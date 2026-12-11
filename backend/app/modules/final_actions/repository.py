@@ -612,6 +612,58 @@ def store_analysis_groups(session: Session, gs_id: UUID) -> list[dict[str, Any]]
     )
 
 
+def issue_to_store_by_item(session: Session, gs_id: UUID) -> dict[UUID, dict[str, Any]]:
+    """DEC-85: per GS item, the ready sellable pieces still issuable and the pieces issued."""
+    rows = _rows(
+        session,
+        """
+        select gi.id as gs_item_id,
+               rms_private.gs_item_issuable_qty(gi.id) as issuable_qty,
+               coalesce(i.qty, 0)::int as issued_qty
+          from public.gs_items gi
+          left join public.gs_store_issue_lines i on i.gs_item_id = gi.id
+         where gi.gs_id = :gs_id
+        """,
+        {"gs_id": gs_id},
+    )
+    return {r["gs_item_id"]: r for r in rows}
+
+
+def store_location_id(session: Session, store_id: UUID) -> UUID | None:
+    value = session.execute(
+        text("select location_id from public.intermediate_stores where id = :id"), {"id": store_id}
+    ).scalar()
+    return UUID(str(value)) if value else None
+
+
+def insert_store_issue_line(
+    session: Session,
+    *,
+    gs_id: UUID,
+    gs_item_id: UUID,
+    store_id: UUID,
+    qty: int,
+    stock_movement_id: UUID,
+) -> None:
+    """DEC-85: the DB guard checks the store user, the status, the issuable qty and the movement."""
+    session.execute(
+        text(
+            """
+            insert into public.gs_store_issue_lines (gs_id, gs_item_id, store_id, qty,
+                                                     stock_movement_id)
+            values (:gs_id, :item, :store, :qty, :mv)
+            """
+        ),
+        {
+            "gs_id": gs_id,
+            "item": gs_item_id,
+            "store": store_id,
+            "qty": qty,
+            "mv": stock_movement_id,
+        },
+    )
+
+
 def get_store(session: Session, store_id: UUID) -> dict[str, Any] | None:
     return _row(
         session,

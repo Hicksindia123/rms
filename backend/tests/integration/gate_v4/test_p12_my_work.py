@@ -31,6 +31,7 @@ from tests.integration.gate_v4.test_p11_accounts import (
     _complete,
     _dt_submit,
     _entry,
+    _items,
     _op_submit,
     _save,
 )
@@ -92,8 +93,17 @@ async def test_accounts_and_dispatch_my_work_follow_the_store_flow(
     assert r.gs_id in await _queue(client, accounts, "ACCOUNTS_ENTRY")
     assert await _count(client, accounts, "ACCOUNTS_ENTRY") == acc_before + 1
 
-    slip = (await _entry(client, accounts, r.gs_id)).json()["ac_action_slip_id"]
-    saved = await _save(client, accounts, r.gs_id, slip, challan_no="CH-P12", challan_date=TODAY)
+    state = (await _entry(client, accounts, r.gs_id)).json()
+    slip = state["ac_action_slip_id"]
+    saved = await _save(
+        client,
+        accounts,
+        r.gs_id,
+        slip,
+        challan_no="CH-P12",
+        challan_date=TODAY,
+        items=_items(state),  # DEC-85: item-wise Amount + Invoice Date
+    )
     assert saved.status_code == 200, saved.text
     res = await _complete(client, accounts, r.gs_id, slip)
     assert res.status_code == 200 and res.json()["gs_status"] == "DISPATCH_PENDING"

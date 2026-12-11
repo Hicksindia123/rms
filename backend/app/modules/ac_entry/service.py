@@ -40,6 +40,7 @@ import hashlib
 import uuid
 from collections.abc import Callable
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -65,6 +66,7 @@ from app.modules.ac_entry.schemas import (
     AcEntryState,
     AcGsEntry,
     AcHoldItem,
+    AcItemValue,
     CompleteAcEntryIn,
     DispatchIn,
     DispatchSlipLine,
@@ -261,6 +263,81 @@ def _returned_goods_map(session: Session) -> dict[str, str]:
             details={"key": RETURNED_GOODS_SETTING},
         )
     return value
+
+
+def shipping_action_codes(session: Session) -> list[str]:
+    """DEC-85: action codes whose returned pieces themselves leave the store (destination class
+    DISPATCHED in `dispatch.returned_goods_location_by_action`, e.g. Send Repaired)."""
+    codes: list[str] = []
+    for code, loc_code in sorted(_returned_goods_map(session).items()):
+        loc = ledger_service.get_location_by_code(session, loc_code)
+        if loc and loc["location_class"] == "DISPATCHED":
+            codes.append(code)
+    return codes
+
+
+def lot_for_item(session: Session, gs_item_id: UUID) -> UUID | None:
+    """The stock lot whose pieces the settlement moves for a GS item (DEC-85 Issue To Store
+    moves the same lot)."""
+    return repo.find_lot_for_item(session, gs_item_id)
+
+
+def assert_shipping_capacity(
+    session: Session, gs_id: UUID, gs_item_ids: set[UUID] | None = None
+) -> None:
+    """DEC-85: the pieces an item's current decisions ship from its Intermediate Store (Send
+    Repaired) must still be there - pieces issued to the Main Store or written off left it. The
+    settlement moves them strictly (G-16), so the store / Management hear it now, not Accounts."""
+    codes = shipping_action_codes(session)
+    if not codes:
+        return
+    for r in repo.shipping_capacity(session, gs_id, codes):
+        if gs_item_ids is not None and r["gs_item_id"] not in gs_item_ids:
+            continue
+        if r["ship_qty"] <= 0 or r["store_location_id"] is None:
+            continue
+        lot_id = repo.find_lot_for_item(session, r["gs_item_id"])
+        in_store = (
+            ledger_service.get_balance(session, lot_id, r["store_location_id"]) if lot_id else 0
+        )
+        if r["ship_qty"] > in_store:
+            raise ValidationFailed(
+                f"Item #{r['line_no']} {r['product_name'] or ''}: {r['ship_qty']} pc(s) are to be "
+                f"sent from the Intermediate Store, only {in_store} pc(s) are there (pieces issued "
+                "to the Main Store or written off cannot be sent)",
+                code="NOT_ENOUGH_PIECES_IN_STORE",
+                details={
+                    "line_no": r["line_no"],
+                    "ship_qty": r["ship_qty"],
+                    "in_store_qty": in_store,
+                },
+            )
+
+
+def _grand_total(values: list[AcItemValue], attr: str) -> Decimal | None:
+    """DEC-85: grand total of the item totals; None while an item has no Amount yet."""
+    if not values or any(v.amount is None for v in values):
+        return None
+    total = sum((getattr(v, attr) or Decimal("0") for v in values), Decimal("0"))
+    return total if total > 0 else None
+
+
+def _item_values(rows: list[dict[str, Any]]) -> list[AcItemValue]:
+    out: list[AcItemValue] = []
+    for r in rows:
+        amount = r["amount"]
+        out.append(
+            AcItemValue(
+                **r,
+                cn_total=(amount * r["cn_qty"]).quantize(Decimal("0.01"))
+                if amount is not None and r["cn_qty"]
+                else None,
+                challan_total=(amount * r["challan_qty"]).quantize(Decimal("0.01"))
+                if amount is not None and r["challan_qty"]
+                else None,
+            )
+        )
+    return out
 
 
 def _settle_returned_goods(
@@ -810,11 +887,23 @@ class AcEntryService:
             blockers.append("The Accounts entry of this slip is already complete.")
         elif not stage_ok:
             blockers.append(f"The goods slip is not {_stage_text(round_no, per_gs=per_gs)}.")
+        values = (
+            _item_values(repo.item_values(session, slip["id"]))
+            if entry is not None and slip is not None
+            else []
+        )
         if entry is not None:
+            unvalued = [v for v in values if v.amount is None]
+            if unvalued:
+                blockers.append(
+                    "Amount and Invoice Date are missing for item(s) "
+                    + ", ".join(f"#{v.line_no}" for v in unvalued)
+                    + "."
+                )
             if entry["requires_challan"] and entry["challan_no"] is None:
                 blockers.append("Challan No. and Challan Date are missing.")
             if entry["requires_cn"] and entry["cn_no"] is None:
-                blockers.append("CN No., CN Date and CN Value are missing.")
+                blockers.append("CN No. and CN Date are missing.")
         for ln in needing if entry is None else []:
             if not ln.is_complete:
                 missing = [
@@ -857,6 +946,9 @@ class AcEntryService:
             management_stamp=management_approval.stamp_for_print(session, gs_id)
             if per_gs
             else None,
+            item_values=values,
+            cn_value_total=_grand_total(values, "cn_total"),
+            challan_value_total=_grand_total(values, "challan_total"),
         )
 
     def _lock_current_slip(
@@ -1039,7 +1131,7 @@ class AcEntryService:
                 code="NOT_PER_GS_ENTRY",
             )
         challan = (_clean(payload.challan_no), payload.challan_date)
-        cn = (_clean(payload.cn_no), payload.cn_date, payload.cn_value)
+        cn = (_clean(payload.cn_no), payload.cn_date)
         # DEC-71 / G-22: hidden fields are not sent: a group only where the goods slip needs it.
         if not entry["requires_challan"] and any(v is not None for v in challan):
             raise SystemGuardViolation(
@@ -1058,12 +1150,51 @@ class AcEntryService:
             )
         if any(v is not None for v in cn) and not all(v is not None for v in cn):
             raise ValidationFailed(
-                "CN No., CN Date and CN Value are entered together", code="CN_FIELDS_INCOMPLETE"
+                "CN No. and CN Date are entered together", code="CN_FIELDS_INCOMPLETE"
             )
         today = datetime.now(_tz(session)).date()
         for when, name in ((challan[1], "Challan Date"), (cn[1], "CN Date")):
             if when is not None and when > today:
                 raise ValidationFailed(f"{name} cannot be in the future", code="DATE_IN_FUTURE")
+        # DEC-85: item-wise Amount + Invoice Date first (the DB computes the values from them).
+        needed = {r["gs_item_id"]: r for r in repo.item_values(session, slip["id"])}
+        seen: set[UUID] = set()
+        for item in payload.items:
+            row = needed.get(item.gs_item_id)
+            if row is None:
+                raise ValidationFailed(
+                    "An item value names an item that needs no Credit Note or Challan on this "
+                    "Replacement Slip",
+                    code="ITEM_NOT_ON_SLIP",
+                    details={"gs_item_id": str(item.gs_item_id)},
+                )
+            if item.gs_item_id in seen:
+                raise ValidationFailed(
+                    f"Item #{row['line_no']} is listed more than once", code="DUPLICATE_LINE"
+                )
+            seen.add(item.gs_item_id)
+            if item.invoice_date > today:
+                raise ValidationFailed(
+                    f"Item #{row['line_no']}: the Invoice Date cannot be in the future",
+                    code="DATE_IN_FUTURE",
+                )
+            repo.upsert_item_value(
+                session,
+                gs_id=gs_id,
+                ac_slip_id=slip["id"],
+                gs_item_id=item.gs_item_id,
+                amount=item.amount,
+                invoice_date=item.invoice_date,
+            )
+        valued = seen | {k for k, r in needed.items() if r["amount"] is not None}
+        missing = sorted(r["line_no"] for k, r in needed.items() if k not in valued)
+        if missing and (challan[0] is not None or cn[0] is not None):
+            raise ValidationFailed(
+                "Enter the Amount and Invoice Date of every item before the CN / Challan "
+                "details; missing item(s) " + ", ".join(f"#{n}" for n in missing),
+                code="ITEM_VALUES_MISSING",
+                details={"line_nos": missing},
+            )
         if cn[0] is not None:
             holder = repo.cn_no_taken_elsewhere(session, cn_no=cn[0], gs_id=gs_id)
             if holder:
@@ -1074,7 +1205,7 @@ class AcEntryService:
                 )
         before = (
             (entry["challan_no"], entry["challan_date"]),
-            (entry["cn_no"], entry["cn_date"], entry["cn_value"]),
+            (entry["cn_no"], entry["cn_date"]),
         )
         if (challan, cn) != before:
             repo.update_gs_entry(
@@ -1084,7 +1215,6 @@ class AcEntryService:
                 challan_date=challan[1],
                 cn_no=cn[0],
                 cn_date=cn[1],
-                cn_value=cn[2],
                 by=user.id,
             )
         log.info("ac_gs_entry_saved", gs_id=str(gs_id), slip_id=str(slip["id"]))
@@ -1184,8 +1314,9 @@ class AcEntryService:
             if entry is None or not entry["is_complete"]:
                 raise SystemGuardViolation(
                     "G-22",
-                    "G-22: the goods slip needs its Challan No. / Date (goods to ship) and / or "
-                    "CN No. / Date / Value (Issue CN) before completion (DEC-71)",
+                    "G-22: the goods slip needs the Amount + Invoice Date of every item and its "
+                    "Challan No. / Date (goods to ship) and / or CN No. / Date (Issue CN) before "
+                    "completion (DEC-71, DEC-85)",
                 )
             # The goods slip's one Challan is the challan of every shipping line.
             lines = [
@@ -1321,10 +1452,27 @@ class AcEntryService:
         if entry is not None:
             content["challan_no"] = entry["challan_no"] or ""
             content["challan_date"] = _fmt_date(entry["challan_date"], fmt, tz)
+            if entry.get("challan_value") is not None:
+                content["challan_value"] = str(entry["challan_value"])
             if entry["cn_no"]:
                 content["cn_no"] = entry["cn_no"]
                 content["cn_date"] = _fmt_date(entry["cn_date"], fmt, tz)
                 content["cn_value"] = str(entry["cn_value"])
+            # DEC-85: item-wise Amount + Invoice Date and the computed values.
+            values = _item_values(repo.item_values(session, ac_slip["id"]))
+            content["item_values"] = [
+                {
+                    "line_no": v.line_no,
+                    "product_name": v.product_name or "",
+                    "invoice_date": _fmt_date(v.invoice_date, fmt, tz),
+                    "amount": str(v.amount) if v.amount is not None else "",
+                    "cn_qty": v.cn_qty,
+                    "cn_total": str(v.cn_total) if v.cn_total is not None else "",
+                    "challan_qty": v.challan_qty,
+                    "challan_total": str(v.challan_total) if v.challan_total is not None else "",
+                }
+                for v in values
+            ]
         # DEC-70: the Management e-approval stamp (VALID approval only) is printed and recorded.
         content["management_stamp"] = management_approval.stamp_for_print(session, gs["id"])
         pdf = render_slip_pdf(self._slip_document(session, template, content))
@@ -1389,6 +1537,51 @@ class AcEntryService:
         log.info("dispatch_slip_generated", gs_id=str(gs["id"]), slip_no=slip_no, size=len(pdf))
         return slip_no
 
+    @staticmethod
+    def _item_value_tables(c: dict[str, Any]) -> list[SlipTable]:
+        """DEC-85: item-wise Amount + Invoice Date with the CN / Challan values (qty x amount)."""
+        values = c.get("item_values") or []
+        if not values:
+            return []
+        return [
+            SlipTable(
+                title="Item Values (Accounts)",
+                columns=[
+                    SlipColumn("#", 0.4, "right"),
+                    SlipColumn("Product", 2.2),
+                    SlipColumn("Invoice Date", 1.0),
+                    SlipColumn("Amount", 0.9, "right"),
+                    SlipColumn("CN Qty", 0.6, "right"),
+                    SlipColumn("CN Value", 1.0, "right"),
+                    SlipColumn("Challan Qty", 0.7, "right"),
+                    SlipColumn("Challan Value", 1.0, "right"),
+                ],
+                rows=[
+                    [
+                        str(v["line_no"]),
+                        v["product_name"],
+                        v["invoice_date"],
+                        v["amount"],
+                        str(v["cn_qty"] or ""),
+                        v["cn_total"],
+                        str(v["challan_qty"] or ""),
+                        v["challan_total"],
+                    ]
+                    for v in values
+                ],
+                total_row=[
+                    "",
+                    "Grand Total",
+                    "",
+                    "",
+                    "",
+                    str(c.get("cn_value") or ""),
+                    "",
+                    str(c.get("challan_value") or ""),
+                ],
+            )
+        ]
+
     def _slip_document(
         self, session: Session, template: dict[str, Any], c: dict[str, Any]
     ) -> SlipDocument:
@@ -1428,7 +1621,17 @@ class AcEntryService:
                         SlipField("Generated", c["generated_at"]),
                         # DEC-71: the goods slip's one Challan / Credit Note.
                         *(
-                            [SlipField("Challan", f"{c['challan_no']} dt {c['challan_date']}")]
+                            [
+                                SlipField(
+                                    "Challan",
+                                    f"{c['challan_no']} dt {c['challan_date']}"
+                                    + (
+                                        f" · ₹ {c['challan_value']}"
+                                        if c.get("challan_value")
+                                        else ""
+                                    ),
+                                )
+                            ]
                             if c.get("challan_no")
                             else []
                         ),
@@ -1480,7 +1683,8 @@ class AcEntryService:
                         for ln in c["lines"]
                     ],
                     total_row=["", "", "Total", "", "", str(c["total_qty"]), "", ""],
-                )
+                ),
+                *self._item_value_tables(c),
             ],
             signatures=signatures,
             signatures_title=title("signatures", "Signatures"),

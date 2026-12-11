@@ -111,6 +111,10 @@ export interface StoreAnalysisItem {
   outcomes: AnalysisOutcome[];
   options: AnalysisOption[];
   groups: AnalysisGroup[];
+  /** DEC-85: ready sellable pieces (issuable heads) still at the store. */
+  issuable_qty?: number;
+  /** DEC-85: pieces issued to the Main Store with the analysis. */
+  issued_to_store_qty?: number;
 }
 
 export interface ManagementApprovalRequest {
@@ -167,6 +171,8 @@ export interface StoreAnalysisSubmitIn {
   management_lines?: ManagementLineIn[];
   /** Optional note for Management with those pieces. */
   management_approval_reason?: string | null;
+  /** DEC-85: ready sellable pieces issued to the Main Store with the submission. */
+  issue_to_store?: { gs_item_id: string; qty: number }[];
 }
 
 export interface ManagementLineIn {

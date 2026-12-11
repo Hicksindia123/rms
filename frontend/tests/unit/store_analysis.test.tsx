@@ -225,9 +225,7 @@ describe('Store analysis (DEC-69, DEC-75)', () => {
     fireEvent.change(within(item).getByLabelText('Allowed pieces, Working, item 1'), {
       target: { value: '1' },
     });
-    expect(within(item).getByLabelText('Not Allowed pieces, Working, item 1')).toHaveTextContent(
-      '1',
-    );
+    expect(within(item).getByLabelText('Not Allowed pieces, Working, item 1')).toHaveValue(1);
     expect(review).toBeDisabled(); // the Allowed piece is not split yet
     fireEvent.click(
       within(item).getByRole('button', { name: 'All 1 allowed pcs: Send New Pieces to Party' }),
@@ -275,6 +273,74 @@ describe('Store analysis (DEC-69, DEC-75)', () => {
     expect(screen.queryByRole('button', { name: /Review & submit/ })).not.toBeInTheDocument();
   });
 
+  it('DEC-85: marks ready sellable pieces Issue To Store and shows them in the item summary', async () => {
+    const [mine, other] = GS.items as unknown as [Record<string, unknown>, Record<string, unknown>];
+    const withIssuable = { ...GS, items: [{ ...mine, issuable_qty: 2 }, other] };
+    const done = {
+      ...GS,
+      items: [{ ...mine, issuable_qty: 0, issued_to_store_qty: 2 }, other],
+      stores: [OP, { ...DT, analysis_status: 'SUBMITTED', total_qty: 3 }],
+      submittable_store_ids: [],
+    };
+    serve({ '/store-analysis/gs/gs-1': withIssuable, '/store-analysis/gs/gs-1/submit': done });
+    render(<StoreAnalysisGsPage gsId="gs-1" onBack={vi.fn()} onOpenGs={vi.fn()} />);
+    const item = await screen.findByTestId('analysis-item-1');
+    const issue = within(item).getByLabelText('Issue To Store pieces, item 1');
+    fireEvent.click(
+      within(item).getByRole('button', { name: 'Increase Issue To Store pieces, item 1' }),
+    );
+    fireEvent.click(
+      within(item).getByRole('button', { name: 'Increase Issue To Store pieces, item 1' }),
+    );
+    fireEvent.click(
+      within(item).getByRole('button', { name: 'Increase Issue To Store pieces, item 1' }),
+    );
+    expect(issue).toHaveValue(2); // never more than the ready sellable pieces
+    // All Not Allowed for both conditions.
+    fireEvent.click(within(item).getByRole('button', { name: 'All 2 pcs Not Allowed' }));
+    fireEvent.click(within(item).getByRole('button', { name: 'All 1 pcs Not Allowed' }));
+    const summary = screen.getByTestId('item-summary-1');
+    expect(summary).toHaveTextContent('Issue To Store 2');
+    expect(summary).toHaveTextContent('Not Allowed 3');
+
+    fireEvent.click(screen.getByRole('button', { name: /Review & submit/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByTestId('issue-summary')).toHaveTextContent(
+      '2 pcs go to the Main Store',
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Submit analysis' }));
+    await screen.findByText(/Analysis submitted for/);
+    expect(calls('/store-analysis/gs/gs-1/submit')[0]?.[1]).toMatchObject({
+      body: { issue_to_store: [{ gs_item_id: 'i-1', qty: 2 }] },
+    });
+    // After the submission the recorded qty is shown.
+    expect(screen.getByTestId('analysis-item-1')).toHaveTextContent('issued to store: 2 pcs');
+    expect(screen.getByTestId('item-summary-1')).toHaveTextContent('Issue To Store 2');
+  });
+
+  it('takes the Not Allowed quantity directly; Allowed gets the rest', async () => {
+    serve({ '/store-analysis/gs/gs-1': GS });
+    render(<StoreAnalysisGsPage gsId="gs-1" onBack={vi.fn()} onOpenGs={vi.fn()} />);
+    const item = await screen.findByTestId('analysis-item-1');
+    const notAllowed = within(item).getByLabelText('Not Allowed pieces, Working, item 1');
+    expect(notAllowed).toBeEnabled();
+    fireEvent.change(notAllowed, { target: { value: '1' } });
+    expect(notAllowed).toHaveValue(1);
+    expect(within(item).getByLabelText('Allowed pieces, Working, item 1')).toHaveValue(1);
+    fireEvent.click(
+      within(item).getByRole('button', { name: 'Increase Not Allowed pieces, Working, item 1' }),
+    );
+    expect(notAllowed).toHaveValue(2);
+    expect(within(item).getByLabelText('Allowed pieces, Working, item 1')).toHaveValue(0);
+    // All Not Allowed needs no split: the group is decided.
+    expect(within(item).getAllByText('Decided')).toHaveLength(1);
+    // The Not Allowed button still makes every piece Not Allowed.
+    fireEvent.click(within(item).getByRole('button', { name: 'All 1 pcs Not Allowed' }));
+    expect(within(item).getByLabelText('Not Allowed pieces, Broken, item 1')).toHaveValue(1);
+    expect(within(item).getAllByText('Decided')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: /Review & submit/ })).toBeEnabled();
+  });
+
   it('DEC-78: Non-Working pieces are pre-set Not Allowed, locked and never sent', async () => {
     const [mine, other] = GS.items as unknown as [Record<string, unknown>, Record<string, unknown>];
     const [working, broken] = mine.groups as [Record<string, unknown>, Record<string, unknown>];
@@ -301,11 +367,18 @@ describe('Store analysis (DEC-69, DEC-75)', () => {
     expect(
       within(item).getByRole('button', { name: 'Increase Allowed pieces, Broken, item 1' }),
     ).toBeDisabled();
+    // Working (2 pcs, 1 Non-Working): Not Allowed never below the locked piece.
+    fireEvent.change(within(item).getByLabelText('Not Allowed pieces, Working, item 1'), {
+      target: { value: '-5' },
+    });
+    expect(within(item).getByLabelText('Not Allowed pieces, Working, item 1')).toHaveValue(1);
+    expect(within(item).getByLabelText('Allowed pieces, Working, item 1')).toHaveValue(1);
+    expect(
+      within(item).getByRole('button', { name: 'Decrease Not Allowed pieces, Working, item 1' }),
+    ).toBeDisabled();
     // Working (2 pcs, 1 Non-Working): at most 1 Allowed.
     fireEvent.click(within(item).getByRole('button', { name: 'All 1 pcs Allowed' }));
-    expect(within(item).getByLabelText('Not Allowed pieces, Working, item 1')).toHaveTextContent(
-      '1',
-    );
+    expect(within(item).getByLabelText('Not Allowed pieces, Working, item 1')).toHaveValue(1);
     fireEvent.click(
       within(item).getByRole('button', { name: 'All 1 allowed pcs: Send New Pieces to Party' }),
     );

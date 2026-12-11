@@ -25,6 +25,7 @@ export interface OutcomeHeadAdmin {
   returns_to_routing: boolean;
   forces_not_allowed: boolean;
   requires_weight: boolean;
+  can_issue_to_store: boolean;
   sort_order: number;
   is_active: boolean;
   destination_location_code: string | null;
@@ -51,6 +52,7 @@ export interface HeadFlags {
   returns_to_routing: boolean;
   forces_not_allowed: boolean;
   requires_weight: boolean;
+  can_issue_to_store: boolean;
 }
 
 export interface HeadCreate extends HeadFlags {

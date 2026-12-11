@@ -56,10 +56,29 @@ class AcGsEntry(BaseModel):
     challan_date: date | None
     cn_no: str | None
     cn_date: date | None
+    # DEC-85: computed by the DB from the item values (qty x amount); null until CN No. / Challan
+    # No. are entered.
     cn_value: Decimal | None
+    challan_value: Decimal | None = None
     is_complete: bool
     entered_by_name: str | None
     entered_at: datetime | None
+
+
+class AcItemValue(BaseModel):
+    """DEC-85: one item of the Replacement Slip that needs a Credit Note or a Challan, with the
+    Amount (per piece) + Invoice Date Accounts enters and the item totals (qty x amount)."""
+
+    gs_item_id: UUID
+    line_no: int
+    product_code: str | None = None
+    product_name: str | None = None
+    cn_qty: int
+    challan_qty: int
+    amount: Decimal | None = None
+    invoice_date: date | None = None
+    cn_total: Decimal | None = None
+    challan_total: Decimal | None = None
 
 
 class AcEntryLine(BaseModel):
@@ -129,6 +148,10 @@ class AcEntryState(BaseModel):
     slip_title: str | None = None
     # DEC-70: the Management e-approval stamp printed on the slips (VALID approval only).
     management_stamp: str | None = None
+    # DEC-85: item-wise Amount + Invoice Date and the computed grand totals (all items valued).
+    item_values: list[AcItemValue] = Field(default_factory=list)
+    cn_value_total: Decimal | None = None
+    challan_value_total: Decimal | None = None
 
 
 class AcEntryLineIn(BaseModel):
@@ -147,6 +170,12 @@ class SaveAcEntryIn(BaseModel):
     lines: list[AcEntryLineIn] = Field(min_length=1, max_length=500)
 
 
+class AcItemValueIn(BaseModel):
+    gs_item_id: UUID
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    invoice_date: date
+
+
 class SaveGsEntryIn(BaseModel):
     """DEC-71: the goods slip's Challan (only if goods ship) and Credit Note (only if Issue CN).
     A group the goods slip does not need is not sent (null). Partial saves are allowed."""
@@ -156,7 +185,8 @@ class SaveGsEntryIn(BaseModel):
     challan_date: date | None = None
     cn_no: str | None = Field(default=None, max_length=60)
     cn_date: date | None = None
-    cn_value: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    # DEC-85: item-wise Amount + Invoice Date; the CN / Challan values are computed from them.
+    items: list[AcItemValueIn] = Field(default_factory=list, max_length=500)
 
 
 class ReplacementSlipPrintOut(BaseModel):

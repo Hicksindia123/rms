@@ -174,6 +174,12 @@ select throws_like($$ select pg_temp.status('ANALYSIS_COMPLETED') $$,
   'DEC-71: the Replacement Slip at Accounts must be withdrawn%', 'reopening needs the Replacement Slip withdrawn');
 
 -- 16–22. Complete: frozen, never deleted, Dispatch first (goods ship).
+-- DEC-85: the item-wise Amount + Invoice Date come first (the Challan value is computed from them).
+insert into public.ac_gs_item_values (gs_id, ac_action_slip_id, gs_item_id, amount, invoice_date)
+select distinct e.gs_id, e.ac_action_slip_id, e.gs_item_id, 10, current_date
+  from public.ac_entry_lines e
+  join public.ac_action_slips s on s.id = e.ac_action_slip_id and s.status = 'CURRENT'
+ where e.gs_id = (select gs_id from _gs) and (e.requires_cn or e.requires_challan);
 select lives_ok($$ select pg_temp.entry('challan_no = ''CH-P11'', challan_date = current_date') $$, 'Accounts enters the Challan');
 select lives_ok($$ select pg_temp.complete() $$, 'Accounts completes the Replacement Slip');
 select throws_like($$ select pg_temp.entry('challan_no = ''CH-P11-B'', challan_date = current_date') $$,

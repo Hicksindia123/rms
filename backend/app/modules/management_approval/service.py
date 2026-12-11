@@ -590,6 +590,9 @@ class ManagementApprovalService:
                 ).model_dump(mode="json")
             )
         repo.insert_revision(session, gs_id=gs_id, revision_no=revision_no, changes=history)
+        # DEC-85: pieces Management sends from the store (e.g. Not Allowed reversed to Send
+        # Repaired) must still be there (not issued to the Main Store / written off).
+        ac_entry().assert_shipping_capacity(session, gs_id, {p[0]["gs_item_id"] for p in planned})
         # The DB checks the same now (and again at commit): G-21 per item + condition.
         repo.validate_store_analysis(session, gs_id)
         log.info(

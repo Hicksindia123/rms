@@ -32,7 +32,13 @@ from app.modules.masters.product_import import CODE_PATTERN, code_from_name
 
 log = structlog.get_logger(__name__)
 
-_FLAGS = ("is_wastage", "returns_to_routing", "forces_not_allowed", "requires_weight")
+_FLAGS = (
+    "is_wastage",
+    "returns_to_routing",
+    "forces_not_allowed",
+    "requires_weight",
+    "can_issue_to_store",
+)
 
 
 def _check_flags(flags: dict[str, bool]) -> None:
@@ -40,6 +46,17 @@ def _check_flags(flags: dict[str, bool]) -> None:
         raise ValidationFailed(
             "“Forces Not Allowed” cannot be combined with Wastage or Back to routing: those "
             "pieces are not analysed by the store",
+            code="HEAD_FLAGS_CONFLICT",
+        )
+    # DEC-85 (mirrors the DB CHECK): only pieces that come back to the store unchanged and
+    # analysable can be ready sellable goods.
+    if flags.get("can_issue_to_store") and any(
+        flags[f]
+        for f in ("is_wastage", "returns_to_routing", "forces_not_allowed", "requires_weight")
+    ):
+        raise ValidationFailed(
+            "“Can be issued to store” cannot be combined with Wastage, Back to routing, Forces "
+            "Not Allowed or Requires weight",
             code="HEAD_FLAGS_CONFLICT",
         )
 
@@ -142,6 +159,16 @@ class OutcomeHeadService:
             if "label" in data:
                 data["label"] = " ".join(str(data["label"]).split())
             _check_flags({f: bool(data.get(f, current[f])) for f in _FLAGS})
+            if (
+                data.get("can_issue_to_store")
+                and (current.get("destination_location_code") or "INTERMEDIATE_STORE")
+                != "INTERMEDIATE_STORE"
+            ):
+                raise ValidationFailed(
+                    "Pieces received with this head do not come back to the store; they cannot "
+                    "be issued to store (DEC-85)",
+                    code="HEAD_FLAGS_CONFLICT",
+                )
 
             scope_changed = payload.category_ids is not None or payload.subcategory_ids is not None
             if scope_changed:

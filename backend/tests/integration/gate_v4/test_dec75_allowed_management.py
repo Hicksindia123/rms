@@ -58,6 +58,17 @@ SA = "/api/v1/store-analysis"
 MA = "/api/v1/management-approval"
 
 
+def _two_proposals(conn: Connection) -> None:
+    """The proposals are configuration: pin the DEC-75 list (rolled back) so a proposal outside it
+    (Send Repaired) is refused by the service and the DB."""
+    as_admin(conn).execute(
+        text(
+            'update public.system_settings set value = \'["SEND_NEW", "ISSUE_CN"]\'::jsonb'
+            " where key = 'store_analysis.management_proposals'"
+        )
+    )
+
+
 def _line(item: dict[str, Any], group: int, frm: str, proposed: str, qty: int) -> dict[str, Any]:
     g = item["groups"][group]
     return {
@@ -106,8 +117,10 @@ async def test_store_sees_verdicts_only(
         "allowed": {"label": "Allowed", "actions": ["SEND_NEW", "SEND_REPAIRED"]},
         "not_allowed": {"label": "Not Allowed", "actions": ["NOT_ALLOWED"]},
     }
+    # DEC-85: Send Repaired joined the proposals (Management reverses Not Allowed pieces).
     assert [(p["code"], p["label"]) for p in state["proposals"]] == [
         ("SEND_NEW", "Send New Pieces to Party"),
+        ("SEND_REPAIRED", "Send Repaired Pieces to Party"),
         ("ISSUE_CN", "Issue CN"),
     ]
     dt = _item(state, "DT")
@@ -190,7 +203,9 @@ async def test_pieces_sent_with_submission_decided_by_management(
     rm: str,
     mgmt: str,
     stores: StoreUsers,
+    db_conn: Connection,
 ) -> None:
+    _two_proposals(db_conn)
     r = await _ready(client, storage, actors, masters, routing_products, rm, stores)
     dt = _item((await _state(client, stores.dt, r.gs_id)).json(), "DT")
     # DT: cond 0 = 2 pcs Not Allowed, cond 1 = 1 pc Send New. Sends 2 Not Allowed → Issue CN.
@@ -336,6 +351,7 @@ async def test_db_guards_verdicts_and_request_lines(
     users: UserFactory,
     db_conn: Connection,
 ) -> None:
+    _two_proposals(db_conn)
     r = await _ready(client, storage, actors, masters, routing_products, rm, stores)
     dt = _item((await _state(client, stores.dt, r.gs_id)).json(), "DT")
     item, cond = dt["gs_item_id"], dt["groups"][0]["condition_field_id"]

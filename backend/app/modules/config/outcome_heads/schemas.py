@@ -30,6 +30,8 @@ class OutcomeHeadAdminOut(BaseModel):
     returns_to_routing: bool
     forces_not_allowed: bool
     requires_weight: bool
+    # DEC-85: ready sellable pieces the Intermediate Store may issue to the Main Store.
+    can_issue_to_store: bool = False
     sort_order: int
     is_active: bool
     destination_location_code: str | None
@@ -59,6 +61,7 @@ class HeadFlags(BaseModel):
     returns_to_routing: bool | None = None
     forces_not_allowed: bool | None = None
     requires_weight: bool | None = None
+    can_issue_to_store: bool | None = None
 
 
 class OutcomeHeadCreate(HeadFlags):

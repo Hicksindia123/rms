@@ -43,11 +43,28 @@ export interface AcGsEntry {
   challan_date: string | null;
   cn_no: string | null;
   cn_date: string | null;
-  /** Decimal as a string (Pydantic Decimal). */
+  /** Decimal as a string (Pydantic Decimal). DEC-85: computed by the DB (qty x amount). */
   cn_value: string | null;
+  /** DEC-85: computed Challan value. */
+  challan_value?: string | null;
   is_complete: boolean;
   entered_by_name: string | null;
   entered_at: string | null;
+}
+
+/** DEC-85: an item of the Replacement Slip needing a CN or a Challan, with its value. */
+export interface AcItemValue {
+  gs_item_id: string;
+  line_no: number;
+  product_code?: string | null;
+  product_name?: string | null;
+  cn_qty: number;
+  challan_qty: number;
+  /** Amount per piece (Decimal string). */
+  amount: string | null;
+  invoice_date: string | null;
+  cn_total: string | null;
+  challan_total: string | null;
 }
 
 export interface SaveGsEntryIn {
@@ -56,7 +73,8 @@ export interface SaveGsEntryIn {
   challan_date?: string | null;
   cn_no?: string | null;
   cn_date?: string | null;
-  cn_value?: string | null;
+  /** DEC-85: item-wise Amount + Invoice Date (the values are computed from them). */
+  items?: { gs_item_id: string; amount: string; invoice_date: string }[];
 }
 
 export interface ReplacementSlipPrintOut {
@@ -136,6 +154,10 @@ export interface AcEntryState {
   slip_title?: string | null;
   /** DEC-70: Management e-approval stamp text (valid approval only). */
   management_stamp?: string | null;
+  /** DEC-85: item-wise values and the computed grand totals. */
+  item_values?: AcItemValue[];
+  cn_value_total?: string | null;
+  challan_value_total?: string | null;
 }
 
 export interface AcEntryLineIn {

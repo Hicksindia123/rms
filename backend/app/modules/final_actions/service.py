@@ -56,6 +56,7 @@ from app.modules.final_actions.schemas import (
     FinalActionRevisionLine,
     FinalActionsState,
     FinaliseFinalActionsIn,
+    IssueToStoreLineIn,
     ItemConditionQty,
     ManagementApprovalRequestIn,
     ManagementApprovalRequestOut,
@@ -74,6 +75,7 @@ from app.modules.final_actions.schemas import (
     VerdictsOut,
 )
 from app.modules.goods_slips import service as gs_service
+from app.modules.inventory import ledger_service
 from app.modules.management_approval import service as management_approval
 from app.modules.notifications import service as notifications
 from app.shared.branding import template_logo
@@ -1123,6 +1125,8 @@ STORE_ANALYSIS_LIST_STATUSES = (
     "DISPATCH_PENDING",
 )
 ANALYSIS_STATUS = "STORE_PROCESSING"
+# DEC-85: where ready sellable pieces go when the store issues them (inventory location code).
+MAIN_STORE_LOCATION = "MAIN_STORE"
 ANALYSIS_DONE_STATUS = "ANALYSIS_COMPLETED"
 ANALYSIS_TASK_STEP = "STORE_ANALYSIS"
 READY_FOR_ANALYSIS = "READY_FOR_ANALYSIS"
@@ -1326,6 +1330,7 @@ class StoreAnalysisService:
                 open_lines.setdefault((ln.gs_item_id, ln.condition_field_id), []).append(ln)
         locked = repo.locked_not_allowed(session, gs_id)
         not_allowed_codes = list(verdicts.not_allowed.actions)
+        issue_state = repo.issue_to_store_by_item(session, gs_id)  # DEC-85
         options: dict[UUID, list[FinalActionOption]] = {}
         items: dict[UUID, StoreAnalysisItemOut] = {}
         for g in repo.store_analysis_groups(session, gs_id):
@@ -1347,6 +1352,8 @@ class StoreAnalysisService:
                     is_mine=self._acts_for(session, actor, cache, g["store_id"]),
                     outcomes=outcomes.get(g["gs_item_id"], []),
                     options=options[g["product_id"]],
+                    issuable_qty=issue_state.get(g["gs_item_id"], {}).get("issuable_qty", 0),
+                    issued_to_store_qty=issue_state.get(g["gs_item_id"], {}).get("issued_qty", 0),
                 )
             key = (g["gs_item_id"], g["condition_field_id"])
             group_lines = open_lines.get(key, [])
@@ -1642,6 +1649,12 @@ class StoreAnalysisService:
                 },
             )
             t["qty"] += qty
+        # DEC-85: ready sellable pieces go to the Main Store (stock moves now, same transaction);
+        # whatever the decisions send from the store (Send Repaired) must still be there.
+        issued = self._issue_to_store(session, actor, gs, store, groups, payload.issue_to_store)
+        ac_entry_service.assert_shipping_capacity(
+            session, gs_id, {g["gs_item_id"] for g in groups.values()}
+        )
         repo.insert_store_analysis(
             session,
             gs_id=gs_id,
@@ -1717,9 +1730,91 @@ class StoreAnalysisService:
             store=store["code"],
             revision_no=revision_no,
             qty=sum(int(t["qty"]) for t in totals.values()),
+            issued_to_store=issued,
             gs_completed=completed,
         )
         return self._gs(session, actor, gs_id)
+
+    @staticmethod
+    def _issue_to_store(
+        session: Session,
+        actor: CurrentUser,
+        gs: dict[str, Any],
+        store: dict[str, Any],
+        groups: dict[tuple[UUID, UUID | None], dict[str, Any]],
+        lines: list[IssueToStoreLineIn],
+    ) -> int:
+        """DEC-85: move the marked ready-packed sellable pieces of the store's items from the
+        Intermediate Store to the Main Store (rms_move_stock, rule f) and record them. The DB
+        guard re-checks the store user, the status, the issuable qty and the movement."""
+        if not lines:
+            return 0
+        items = {g["gs_item_id"]: g for g in groups.values()}
+        state = repo.issue_to_store_by_item(session, gs["id"])
+        store_loc = repo.store_location_id(session, store["id"])
+        main = ledger_service.get_location_by_code(session, MAIN_STORE_LOCATION)
+        if store_loc is None or main is None:
+            log.error(
+                "issue_to_store_location_missing",
+                store=store["code"],
+                main_store=main is not None,
+            )
+            raise Conflict(
+                f"Stock location of {store['name']} or {MAIN_STORE_LOCATION} is not configured",
+                code="LOCATION_NOT_FOUND",
+            )
+        seen: set[UUID] = set()
+        total = 0
+        for ln in lines:
+            grp = items.get(ln.gs_item_id)
+            if grp is None:
+                raise ValidationFailed(
+                    f"Issue To Store names an item that is not part of the goods of "
+                    f"{store['name']} on {gs['gs_no']}",
+                    code="ITEM_NOT_IN_STORE",
+                    details={"gs_item_id": str(ln.gs_item_id)},
+                )
+            where = f"Item #{grp['line_no']} {grp['product_name']}"
+            if ln.gs_item_id in seen:
+                raise ValidationFailed(f"{where} is listed more than once", code="DUPLICATE_LINE")
+            seen.add(ln.gs_item_id)
+            free = int(state.get(ln.gs_item_id, {}).get("issuable_qty", 0))
+            if ln.qty > free:
+                raise ValidationFailed(
+                    f"{where}: {ln.qty} pc(s) cannot be issued to the store; only {free} pc(s) "
+                    "came back from the departments as ready sellable goods",
+                    code="ISSUE_TO_STORE_TOO_MANY",
+                    details={"line_no": grp["line_no"], "qty": ln.qty, "issuable_qty": free},
+                )
+            lot_id = ac_entry_service.lot_for_item(session, ln.gs_item_id)
+            if lot_id is None:
+                raise ValidationFailed(
+                    f"{where}: no stock lot found for the item", code="LOT_NOT_FOUND"
+                )
+            movement_id = ledger_service.move_stock(
+                session,
+                lot_id=lot_id,
+                from_location_id=store_loc,
+                to_location_id=main["id"],
+                qty=ln.qty,
+                movement_type="ISSUE",
+                reference_type="GS_STORE_ISSUE",
+                reference_id=gs["id"],
+                idempotency_key=f"gs-store-issue:{gs['id']}:{ln.gs_item_id}",
+                actor_id=actor.id,
+                reason=f"Issue To Store from {store['name']} ({gs['gs_no']})",
+            )
+            repo.insert_store_issue_line(
+                session,
+                gs_id=gs["id"],
+                gs_item_id=ln.gs_item_id,
+                store_id=store["id"],
+                qty=ln.qty,
+                stock_movement_id=movement_id,
+            )
+            total += ln.qty
+        log.info("issued_to_store", gs_id=str(gs["id"]), store=store["code"], qty=total)
+        return total
 
     def _send_lines(
         self,

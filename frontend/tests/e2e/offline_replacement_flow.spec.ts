@@ -456,12 +456,22 @@ async function accountsCompletes(
   });
   const stamp = String(Date.now());
   const today = new Date().toISOString().slice(0, 10);
+  // DEC-85: item-wise Amount + Invoice Date first; the CN / Challan values are calculated.
+  const amounts = page.getByLabel('Amount (₹ per pc)');
+  const dates = page.getByLabel('Invoice Date');
+  const items = await amounts.count();
+  expect(items).toBeGreaterThan(0);
+  for (let i = 0; i < items; i += 1) {
+    await amounts.nth(i).fill('125.50');
+    await dates.nth(i).fill(today);
+  }
+  await expect(page.getByTestId('ac-challan-value')).toContainText('₹');
   await page.getByLabel('Challan No.').fill(`CH-${String(vp.width)}-${stamp}`);
   await page.getByLabel('Challan Date').fill(today);
   if (withCn) {
     await page.getByLabel('CN No.').fill(`CN-${String(vp.width)}-${stamp}`);
     await page.getByLabel('CN Date').fill(today);
-    await page.getByLabel(/CN Value/).fill('1250.50');
+    await expect(page.getByTestId('ac-cn-value')).toContainText('₹');
   } else {
     await expect(page.getByLabel('CN No.')).toHaveCount(0); // no Issue CN on this goods slip
   }

@@ -3,9 +3,12 @@
  *
  * 1. Per item + current condition the user first splits the pieces into the two verdicts
  *    (Allowed / Not Allowed; labels and the actions under each come from the setting
- *    store_analysis.verdicts).
+ *    store_analysis.verdicts). Either quantity can be entered; the other verdict takes the rest.
  * 2. Allowed pieces are split between the Allowed actions (Send New Pieces to Party / Send Repaired
  *    Pieces to Party). Not Allowed needs no more input.
+ * 2b. DEC-85: ready-packed sellable pieces received back from the departments (issuable heads)
+ *    can be marked Issue To Store; they move to the Main Store with the submission. The item
+ *    summary shows per item the Issue To Store qty and the Action qty.
  * 3. Optionally, pieces go to Management with a proposal (Send New Pieces / Issue CN) — with the
  *    submission or later, until Accounts completes the goods slip. Nothing selected = nothing goes
  *    to Management and the goods slip goes on to Accounts once every store has submitted.
@@ -104,6 +107,40 @@ const SentLines: React.FC<{ lines: ManagementRequestLine[] }> = ({ lines }) =>
     </div>
   );
 
+/** DEC-85: per item, the Issue To Store qty and the Action qty (one row per item, wraps on
+ * phones; no table, so no horizontal scroll at 360 px). */
+const ItemSummaryList: React.FC<{
+  rows: { it: StoreAnalysisItem; issue: number; actions: { label: string; qty: number }[] }[];
+}> = ({ rows }) =>
+  rows.length === 0 ? null : (
+    <ul
+      className="m-0 list-none divide-y divide-border rounded-card border border-border p-0"
+      data-testid="item-summary"
+    >
+      {rows.map(({ it, issue, actions }) => (
+        <li
+          key={it.gs_item_id}
+          className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-3 py-2 text-sm"
+          data-testid={`item-summary-${String(it.line_no)}`}
+        >
+          <span className="min-w-0 break-words">
+            <span className="text-foreground-muted">#{it.line_no}</span> {it.product_name}
+          </span>
+          <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+            <span>
+              Issue To Store <strong className="font-mono">{issue}</strong>
+            </span>
+            {actions.map((a) => (
+              <span key={a.label}>
+                {a.label} <strong className="font-mono">{a.qty}</strong>
+              </span>
+            ))}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+
 export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs }) => {
   const [data, setData] = useState<StoreAnalysisGs | null>(null);
   const [loading, setLoading] = useState(true);
@@ -116,6 +153,8 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
   const [split, setSplit] = useState<Record<string, number>>({});
   // Pieces sent to Management with the submission.
   const [picks, setPicks] = useState<Picks>({});
+  // DEC-85: Issue To Store pieces per GS item (draft).
+  const [issueQty, setIssueQty] = useState<Record<string, number>>({});
   const [confirming, setConfirming] = useState(false);
   const [remarks, setRemarks] = useState('');
   const [note, setNote] = useState('');
@@ -292,6 +331,30 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
     .filter((t) => !t.allowed)
     .reduce((s, t) => s + t.qty, 0);
 
+  // DEC-85: per item, the Issue To Store qty and the Action qty (draft for the items being
+  // analysed, recorded decisions for the others).
+  const itemSummary = visible.map((it) => {
+    const draft = editable(it);
+    const acts = new Map<string, { label: string; qty: number }>();
+    for (const g of it.groups) {
+      const ds = draft
+        ? (decidedOf(it, g) ?? []).map((d) => ({ code: d.code, label: d.label, qty: d.qty }))
+        : g.decisions.map((d) => ({ code: d.action_code, label: d.label, qty: d.qty }));
+      for (const d of ds) {
+        if (d.qty <= 0) continue;
+        const t = acts.get(d.code) ?? { label: d.label, qty: 0 };
+        t.qty += d.qty;
+        acts.set(d.code, t);
+      }
+    }
+    return {
+      it,
+      issue: draft ? (issueQty[it.gs_item_id] ?? 0) : (it.issued_to_store_qty ?? 0),
+      actions: [...acts.values()],
+    };
+  });
+  const issueTotal = editItems.reduce((s, it) => s + (issueQty[it.gs_item_id] ?? 0), 0);
+
   const setVerdict = (it: StoreAnalysisItem, g: AnalysisGroup, allowed: number) => {
     const gk = groupKey(it, g);
     setAllowedQty((prev) => ({ ...prev, [gk]: allowed }));
@@ -323,6 +386,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
     setAllowedQty({});
     setSplit({});
     setPicks({});
+    setIssueQty({});
     setRemarks('');
     setNote('');
   };
@@ -335,6 +399,9 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
       decisions: (decidedOf(it, g) ?? []).map((d) => ({ action_code: d.code, qty: d.qty })),
     }));
     const mlines = picksToLines(submitRows, picks);
+    const issueLines = editItems
+      .map((it) => ({ gs_item_id: it.gs_item_id, qty: issueQty[it.gs_item_id] ?? 0 }))
+      .filter((l) => l.qty > 0);
     setBusy(true);
     setSubmitError(null);
     storeAnalysisApi
@@ -346,6 +413,7 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
           remarks: remarks.trim() || null,
           management_lines: mlines,
           management_approval_reason: mlines.length > 0 && note.trim() ? note.trim() : null,
+          issue_to_store: issueLines,
         },
         submitKey.current,
       )
@@ -621,6 +689,18 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
         </label>
       ) : null}
 
+      {itemSummary.some((r) => r.issue > 0 || r.actions.length > 0) ? (
+        <section
+          aria-label="Item summary"
+          className="rounded-card border border-border bg-surface p-4 shadow-xs"
+        >
+          <h2 className="m-0 mb-2 text-sm font-semibold text-ink-900">
+            Item summary: Issue To Store and actions
+          </h2>
+          <ItemSummaryList rows={itemSummary} />
+        </section>
+      ) : null}
+
       {visible.length === 0 ? (
         <EmptyState title="No items to show" />
       ) : (
@@ -656,12 +736,39 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                             .map((o) => `${o.outcome_label} ${String(o.qty)}`)
                             .join(', ')}`
                         : ''}
+                      {(it.issued_to_store_qty ?? 0) > 0
+                        ? ` · issued to store: ${String(it.issued_to_store_qty)} pcs`
+                        : ''}
                     </div>
                   </div>
                   {it.store_name ? (
                     <Badge variant={it.is_mine ? 'info' : 'neutral'}>{it.store_name}</Badge>
                   ) : null}
                 </div>
+
+                {canEdit && (it.issuable_qty ?? 0) > 0 ? (
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-info-soft/40 px-4 py-3"
+                    data-testid={`issue-to-store-${String(it.line_no)}`}
+                  >
+                    <div className="min-w-0 text-sm">
+                      <p className="m-0 font-medium text-ink-900">Issue To Store</p>
+                      <p className="m-0 text-xs text-foreground-muted">
+                        {it.issuable_qty} pcs came back as ready sellable goods. Pieces marked here
+                        move to the Main Store with your submission.
+                      </p>
+                    </div>
+                    <QtyStepper
+                      value={issueQty[it.gs_item_id] ?? 0}
+                      max={it.issuable_qty ?? 0}
+                      min={0}
+                      label={`Issue To Store pieces, item ${String(it.line_no)}`}
+                      onChange={(v) => {
+                        setIssueQty((prev) => ({ ...prev, [it.gs_item_id]: v }));
+                      }}
+                    />
+                  </div>
+                ) : null}
 
                 <div className="divide-y divide-border">
                   {it.groups.map((g) => {
@@ -774,12 +881,19 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                                   </span>
                                   {notAllowedLabel}
                                 </button>
-                                <span
-                                  className="grid h-11 min-w-[3.5rem] place-items-center rounded-card bg-surface px-3 font-mono text-base font-semibold tabular-nums text-ink-900 ring-1 ring-border"
-                                  aria-label={`${notAllowedLabel} pieces, ${g.condition_label ?? 'all pieces'}, item ${String(it.line_no)}`}
-                                >
-                                  {n ?? 0}
-                                </span>
+                                {/* The Not Allowed qty is entered directly too; Allowed takes the
+                                    rest. DEC-78: never below the locked Non-Working pieces. */}
+                                <QtyStepper
+                                  tone="danger"
+                                  value={n ?? 0}
+                                  max={g.qty}
+                                  min={locked}
+                                  disabled={nOpts.length === 0}
+                                  label={`${notAllowedLabel} pieces, ${g.condition_label ?? 'all pieces'}, item ${String(it.line_no)}`}
+                                  onChange={(v) => {
+                                    setVerdict(it, g, aOpts.length === 0 ? 0 : g.qty - v);
+                                  }}
+                                />
                               </div>
                             </div>
 
@@ -928,6 +1042,16 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
               </li>
             ))}
           </ul>
+
+          <ItemSummaryList rows={itemSummary.filter((r) => editable(r.it))} />
+          {issueTotal > 0 ? (
+            <p
+              className="m-0 rounded-card bg-info-soft p-3 text-xs text-ink-700"
+              data-testid="issue-summary"
+            >
+              {issueTotal} pcs go to the Main Store (Issue To Store) with this submission.
+            </p>
+          ) : null}
 
           <section aria-label="Send pieces to Management" className="space-y-2">
             <div>

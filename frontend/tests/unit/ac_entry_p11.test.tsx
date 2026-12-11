@@ -5,6 +5,7 @@ import { acEntryApi } from '@/features/ac-entry/api';
 import { AccountsEntryPage } from '@/features/ac-entry/AccountsEntryPage';
 import { AccountsEntryQueuePage } from '@/features/ac-entry/AccountsEntryQueuePage';
 import {
+  draftTotals,
   gsDraftComplete,
   gsDraftDirty,
   gsDraftIssues,
@@ -12,7 +13,7 @@ import {
   toGsDraft,
   toGsEntryBody,
 } from '@/features/ac-entry/rules';
-import type { AcEntryState, AcGsEntry } from '@/features/ac-entry/types';
+import type { AcEntryState, AcGsEntry, AcItemValue } from '@/features/ac-entry/types';
 
 /** Phase P11 (DEC-71): one Challan / Credit Note per goods slip on the Intermediate Store flow. */
 
@@ -89,31 +90,91 @@ const state = (over: Partial<AcEntryState> = {}): AcEntryState => ({
   ...over,
 });
 
-describe('P11 per-GS entry rules (DEC-71)', () => {
-  it('sends only the groups the goods slip needs', () => {
+const ITEM: AcItemValue = {
+  gs_item_id: 'item-1',
+  line_no: 1,
+  product_code: 'ITM-00001',
+  product_name: 'DMT-102 Digital (with Beeper Alarm)',
+  cn_qty: 2,
+  challan_qty: 3,
+  amount: null,
+  invoice_date: null,
+  cn_total: null,
+  challan_total: null,
+};
+
+describe('P11 per-GS entry rules (DEC-71, DEC-85 item values)', () => {
+  it('sends only the groups the goods slip needs, with the valued items', () => {
     const e = entry();
-    const d = { ...toGsDraft(e), challan_no: ' CH-1 ', challan_date: TODAY, cn_no: 'X' };
-    expect(gsDraftDirty(e, d)).toBe(true);
-    expect(toGsEntryBody(e, d)).toEqual({ challan_no: 'CH-1', challan_date: TODAY });
+    const d = { ...toGsDraft(e, [ITEM]), challan_no: ' CH-1 ', challan_date: TODAY, cn_no: 'X' };
+    expect(gsDraftDirty(e, [ITEM], d)).toBe(true);
+    expect(toGsEntryBody(e, [ITEM], d)).toEqual({
+      challan_no: 'CH-1',
+      challan_date: TODAY,
+      items: [],
+    });
+    const valued = { ...d, items: { 'item-1': { amount: '12.50', invoice_date: TODAY } } };
     const cn = entry({ requires_challan: false, requires_cn: true });
-    expect(toGsEntryBody(cn, { ...d, cn_no: 'CN-1', cn_date: TODAY, cn_value: '10' })).toEqual({
+    expect(toGsEntryBody(cn, [ITEM], { ...valued, cn_no: 'CN-1', cn_date: TODAY })).toEqual({
       cn_no: 'CN-1',
       cn_date: TODAY,
-      cn_value: '10',
+      items: [{ gs_item_id: 'item-1', amount: '12.50', invoice_date: TODAY }],
     });
   });
 
-  it('flags partial groups, amounts and future dates; completes with every needed group', () => {
+  it('flags partial groups, amounts, missing item values and future dates', () => {
     const both = entry({ requires_cn: true });
-    const d = { challan_no: 'CH', challan_date: '', cn_no: 'CN', cn_date: TODAY, cn_value: '0' };
-    const issues = gsDraftIssues(both, d, TODAY);
+    const d = {
+      challan_no: 'CH',
+      challan_date: '',
+      cn_no: 'CN',
+      cn_date: TODAY,
+      items: { 'item-1': { amount: '0', invoice_date: TODAY } },
+    };
+    const issues = gsDraftIssues(both, [ITEM], d, TODAY);
     expect(issues).toContain('Challan No. and Challan Date are entered together.');
-    expect(issues).toContain('CN Value must be a positive amount.');
+    expect(issues).toContain('Item #1: Amount must be a positive amount with at most 2 decimals.');
+    expect(issues).toContain(
+      'Enter the Amount and Invoice Date of every item before the CN / Challan details.',
+    );
+    const ok = {
+      ...d,
+      challan_date: TODAY,
+      items: { 'item-1': { amount: '5', invoice_date: TODAY } },
+    };
+    expect(gsDraftIssues(both, [ITEM], ok, TODAY)).toEqual([]);
+    expect(gsDraftIssues(both, [ITEM], { ...ok, challan_date: '2999-01-01' }, TODAY)).toContain(
+      'Challan Date cannot be in the future.',
+    );
+    expect(gsDraftComplete(both, [ITEM], ok)).toBe(true);
+    expect(gsDraftComplete(both, [ITEM], { ...ok, items: {} })).toBe(false);
+    expect(gsDraftComplete(both, [ITEM], { ...ok, cn_no: '' })).toBe(false);
+  });
+
+  it('calculates item values and grand totals as qty x amount', () => {
+    const two: AcItemValue = {
+      ...ITEM,
+      gs_item_id: 'item-2',
+      line_no: 2,
+      cn_qty: 1,
+      challan_qty: 0,
+    };
+    const d = {
+      ...toGsDraft(entry(), [ITEM, two]),
+      items: {
+        'item-1': { amount: '10.10', invoice_date: TODAY },
+        'item-2': { amount: '99.99', invoice_date: TODAY },
+      },
+    };
+    const t = draftTotals([ITEM, two], d);
+    expect(t.items['item-1']).toEqual({ cn: 20.2, challan: 30.3 });
+    expect(t.items['item-2']).toEqual({ cn: 99.99, challan: null });
+    expect(t.cn).toBeCloseTo(120.19, 2);
+    expect(t.challan).toBeCloseTo(30.3, 2);
+    // A missing amount: no grand total.
     expect(
-      gsDraftIssues(both, { ...d, challan_date: '2999-01-01', cn_value: '5' }, TODAY),
-    ).toContain('Challan Date cannot be in the future.');
-    expect(gsDraftComplete(both, { ...d, challan_date: TODAY, cn_value: '5' })).toBe(true);
-    expect(gsDraftComplete(both, { ...d, challan_date: TODAY, cn_no: '' })).toBe(false);
+      draftTotals([ITEM, two], { ...d, items: { 'item-1': d.items['item-1'] } }).cn,
+    ).toBeNull();
   });
 });
 
@@ -147,9 +208,50 @@ describe('P11 Accounts entry page (per goods slip)', () => {
     });
     const [gsId, body] = save.mock.calls[0] ?? [];
     expect(gsId).toBe('gs-1');
-    expect(body).toEqual({ ac_action_slip_id: 'slip-1', challan_no: 'CH-9', challan_date: TODAY });
+    expect(body).toEqual({
+      ac_action_slip_id: 'slip-1',
+      challan_no: 'CH-9',
+      challan_date: TODAY,
+      items: [],
+    });
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Complete/ })).toBeEnabled();
+  });
+
+  it('DEC-85: takes item-wise Amount + Invoice Date and shows the calculated values', async () => {
+    const both = state({
+      gs_entry: entry({ requires_cn: true }),
+      item_values: [ITEM],
+    });
+    vi.spyOn(acEntryApi, 'get').mockResolvedValue(both);
+    const save = vi.spyOn(acEntryApi, 'saveGsEntry').mockResolvedValue(both);
+    render(<AccountsEntryPage gsId="gs-1" onBack={vi.fn()} onOpenGs={vi.fn()} />);
+
+    await screen.findByTestId('ac-item-values');
+    expect(screen.queryByLabelText(/CN Value/)).not.toBeInTheDocument(); // never typed
+    expect(screen.getByTestId('ac-cn-value')).toHaveTextContent('—');
+    fireEvent.change(screen.getByLabelText('Amount (₹ per pc)'), { target: { value: '12.5' } });
+    fireEvent.change(screen.getByLabelText('Invoice Date'), { target: { value: TODAY } });
+    expect(screen.getByTestId('ac-item-total-1')).toHaveTextContent('CN ₹ 25.00');
+    expect(screen.getByTestId('ac-item-total-1')).toHaveTextContent('Challan ₹ 37.50');
+    expect(screen.getByTestId('ac-cn-value')).toHaveTextContent('₹ 25.00');
+    expect(screen.getByTestId('ac-challan-value')).toHaveTextContent('₹ 37.50');
+    fireEvent.change(screen.getByLabelText('CN No.'), { target: { value: 'CN-7' } });
+    fireEvent.change(screen.getByLabelText('CN Date'), { target: { value: TODAY } });
+    fireEvent.change(screen.getByLabelText('Challan No.'), { target: { value: 'CH-7' } });
+    fireEvent.change(screen.getByLabelText('Challan Date'), { target: { value: TODAY } });
+    fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() => {
+      expect(save).toHaveBeenCalled();
+    });
+    expect(save.mock.calls[0]?.[1]).toEqual({
+      ac_action_slip_id: 'slip-1',
+      challan_no: 'CH-7',
+      challan_date: TODAY,
+      cn_no: 'CN-7',
+      cn_date: TODAY,
+      items: [{ gs_item_id: 'item-1', amount: '12.5', invoice_date: TODAY }],
+    });
   });
 
   it('explains a goods slip that has no Replacement Slip at Accounts', async () => {

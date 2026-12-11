@@ -51,13 +51,20 @@ const FLAG_TEXT: Record<keyof HeadFlags, { label: string; hint: string }> = {
     label: 'Requires weight',
     hint: 'The receiver enters the weight in grams (e.g. mercury).',
   },
+  can_issue_to_store: {
+    label: 'Can be issued to store',
+    hint: 'Ready-packed sellable pieces: the store may issue them to the Main Store at its analysis.',
+  },
 };
 const FLAG_KEYS = Object.keys(FLAG_TEXT) as (keyof HeadFlags)[];
 
 const flagConflict = (f: HeadFlags) =>
   f.forces_not_allowed && (f.is_wastage || f.returns_to_routing)
     ? '“Forces Not Allowed” cannot be combined with Wastage or Back to routing.'
-    : null;
+    : f.can_issue_to_store &&
+        (f.is_wastage || f.returns_to_routing || f.forces_not_allowed || f.requires_weight)
+      ? '“Can be issued to store” cannot be combined with Wastage, Back to routing, Forces Not Allowed or Requires weight.'
+      : null;
 
 function scopeText(h: OutcomeHeadAdmin): string {
   const parts = [
@@ -323,6 +330,7 @@ function HeadFormModal({
     returns_to_routing: head?.returns_to_routing ?? false,
     forces_not_allowed: head?.forces_not_allowed ?? false,
     requires_weight: head?.requires_weight ?? false,
+    can_issue_to_store: head?.can_issue_to_store ?? false,
   });
   const [cats, setCats] = useState<ReadonlySet<string>>(
     new Set(head?.categories.map((c) => c.id) ?? []),

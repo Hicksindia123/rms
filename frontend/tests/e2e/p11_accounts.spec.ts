@@ -145,6 +145,14 @@ test.describe('P11 Accounts per goods slip', () => {
       const print = a.page.getByRole('button', { name: /Print Replacement Slip/ });
       await expect(print).toBeVisible();
       expect((await print.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      // DEC-85: item-wise Amount + Invoice Date first (Challan value calculated).
+      const amounts = a.page.getByLabel('Amount (₹ per pc)');
+      const dates = a.page.getByLabel('Invoice Date');
+      for (let i = 0; i < (await amounts.count()); i += 1) {
+        await amounts.nth(i).fill('99.99');
+        await dates.nth(i).fill(new Date().toISOString().slice(0, 10));
+      }
+      await expect(a.page.getByTestId('ac-challan-value')).toContainText('₹');
       await a.page.getByLabel('Challan No.').fill(`CH-${String(vp.width)}-${String(Date.now())}`);
       await a.page.getByLabel('Challan Date').fill(new Date().toISOString().slice(0, 10));
       const save = a.page.getByRole('button', { name: /^Save/ });

@@ -109,6 +109,14 @@ async def _complete(client: AsyncClient, token: str, gs_id: str, slip_id: str) -
     )
 
 
+def _items(state: dict[str, Any], amount: str = "10.00") -> list[dict[str, Any]]:
+    """DEC-85: Amount + Invoice Date for every item of the Replacement Slip."""
+    return [
+        {"gs_item_id": v["gs_item_id"], "amount": amount, "invoice_date": TODAY}
+        for v in state["item_values"]
+    ]
+
+
 def _queue_ids(rows: list[dict[str, Any]]) -> set[str]:
     return {q["gs_id"] for q in rows}
 
@@ -193,7 +201,9 @@ async def test_challan_only_goods_slip_to_dispatch(
         return res.status_code, res.json()["error"]["code"]
 
     # Hidden fields are not taken (no Issue CN on this GS); groups together; no future dates.
-    assert await refused(cn_no="CN-1", cn_date=TODAY, cn_value="10") == (409, "G-22")
+    assert await refused(cn_no="CN-1", cn_date=TODAY) == (409, "G-22")
+    # DEC-85: the item values come first.
+    assert await refused(challan_no="CH-1", challan_date=TODAY) == (422, "ITEM_VALUES_MISSING")
     assert await refused(challan_no="CH-1") == (422, "CHALLAN_FIELDS_INCOMPLETE")
     future = (date.today() + timedelta(days=2)).isoformat()
     assert await refused(challan_no="CH-1", challan_date=future) == (422, "DATE_IN_FUTURE")
@@ -210,16 +220,20 @@ async def test_challan_only_goods_slip_to_dispatch(
     assert early.status_code == 409 and early.json()["error"]["code"] == "G-22"
 
     idem = key()
+    items = _items(state, "12.50")
     ok = await _save(
-        client, accounts, r.gs_id, slip, idem, challan_no=" CH-77 ", challan_date=TODAY
+        client, accounts, r.gs_id, slip, idem, challan_no=" CH-77 ", challan_date=TODAY, items=items
     )
     assert ok.status_code == 200, ok.text
     replay = await _save(
-        client, accounts, r.gs_id, slip, idem, challan_no=" CH-77 ", challan_date=TODAY
+        client, accounts, r.gs_id, slip, idem, challan_no=" CH-77 ", challan_date=TODAY, items=items
     )
     assert replay.headers.get("Idempotency-Replayed") == "true"
     saved = ok.json()
     assert saved["gs_entry"]["challan_no"] == "CH-77" and saved["can_complete"] is True
+    # DEC-85: Challan value = qty x amount (2 Send New + 1 Send Repaired at 12.50), by the DB.
+    assert saved["gs_entry"]["challan_value"] == "37.50"
+    assert saved["challan_value_total"] == "37.50" and saved["cn_value_total"] is None
 
     stock_before = _stock_by_location(db_conn, r.gs_id)
     assert stock_before == {"ISTORE_DT": 3, "ISTORE_OP": 1}
@@ -302,12 +316,22 @@ async def test_cn_only_and_both(
     slip = state["ac_action_slip_id"]
     ch = await _save(client, accounts, one.gs_id, slip, challan_no="CH-1", challan_date=TODAY)
     assert ch.status_code == 409 and ch.json()["error"]["code"] == "G-22"
-    bad = await _save(client, accounts, one.gs_id, slip, cn_no="CN-9", cn_date=TODAY, cn_value="0")
+    bad = await _save(
+        client, accounts, one.gs_id, slip, cn_no="CN-9", cn_date=TODAY, items=_items(state, "0")
+    )
     assert bad.status_code == 422
     ok = await _save(
-        client, accounts, one.gs_id, slip, cn_no="cn-p11-1", cn_date=TODAY, cn_value="1250.50"
+        client,
+        accounts,
+        one.gs_id,
+        slip,
+        cn_no="cn-p11-1",
+        cn_date=TODAY,
+        items=_items(state, "416.84"),
     )
     assert ok.status_code == 200, ok.text
+    # DEC-85: CN value computed by the DB = 3 pcs x 416.84.
+    assert ok.json()["gs_entry"]["cn_value"] == "1250.52"
     done = await _complete(client, accounts, one.gs_id, slip)
     assert done.status_code == 200, done.text
     body = done.json()
@@ -336,10 +360,18 @@ async def test_cn_only_and_both(
         challan_date=TODAY,
         cn_no=" CN-P11-1 ",
         cn_date=TODAY,
-        cn_value="10",
+        items=_items(state, "49.50"),
     )
     assert dup.status_code == 409 and dup.json()["error"]["code"] == "VOUCHER_NUMBER_TAKEN"
-    half = await _save(client, accounts, two.gs_id, slip, challan_no="CH-2", challan_date=TODAY)
+    half = await _save(
+        client,
+        accounts,
+        two.gs_id,
+        slip,
+        challan_no="CH-2",
+        challan_date=TODAY,
+        items=_items(state, "49.50"),
+    )
     assert half.status_code == 200 and half.json()["can_complete"] is False
     full = await _save(
         client,
@@ -350,7 +382,7 @@ async def test_cn_only_and_both(
         challan_date=TODAY,
         cn_no="CN-P11-2",
         cn_date=TODAY,
-        cn_value="99",
+        items=_items(state, "49.50"),
     )
     assert full.status_code == 200 and full.json()["can_complete"] is True
     res = await _complete(client, accounts, two.gs_id, slip)
