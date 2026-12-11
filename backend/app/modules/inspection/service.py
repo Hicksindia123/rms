@@ -43,6 +43,7 @@ from app.modules.inspection.schemas import (
 )
 from app.modules.inventory import ledger_service
 from app.modules.notifications import service as notifications_service
+from app.shared.alert_roles import with_former_rm_alert_roles
 
 log = structlog.get_logger("rms.inspection")
 
@@ -705,7 +706,7 @@ def finalise_line_inspection(
             notifications_service.publish(
                 session,
                 "HAZARD_DETECTED",
-                role_codes=["REPLACEMENT_MANAGER", "SPARE_PARTS_MANAGER", "SUPER_ADMIN"],
+                role_codes=with_former_rm_alert_roles("SPARE_PARTS_MANAGER"),
                 notification_type="MERCURY_HAZARD_ALERT",
                 title="MERCURY HAZARD ALERT",
                 body=(

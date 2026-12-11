@@ -104,7 +104,10 @@ export function PermissionMatrixView() {
             <Select
               aria-label="Role"
               value={selected?.id ?? ''}
-              options={roles.data.map((r) => ({ value: r.id, label: r.name }))}
+              options={roles.data.map((r) => ({
+                value: r.id,
+                label: r.is_active ? r.name : `${r.name} (retired)`,
+              }))}
               onChange={(e) => {
                 void choose(e.target.value);
               }}
@@ -121,7 +124,12 @@ export function PermissionMatrixView() {
                     void choose(r.id);
                   }}
                 >
-                  <span>{r.name}</span>
+                  <span>
+                    {r.name}
+                    {!r.is_active && (
+                      <span className="ml-1 text-xs text-foreground-muted">(retired)</span>
+                    )}
+                  </span>
                   <span className="min-w-6 rounded-full bg-raised px-1.5 text-center text-xs text-foreground-muted">
                     {r.user_count}
                   </span>
@@ -336,6 +344,7 @@ function RoleMatrix({
         <div className="min-w-0">
           <h2 className="m-0 flex flex-wrap items-center gap-2 font-display text-lg font-semibold text-ink-950">
             {role.name} {role.is_system && <Badge variant="neutral">System</Badge>}
+            {!role.is_active && <Badge variant="warning">Retired</Badge>}
           </h2>
           <p className="m-0 mt-0.5 break-words text-[0.8125rem] text-foreground-muted">
             {role.code} · {role.user_count} {role.user_count === 1 ? 'user' : 'users'}

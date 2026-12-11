@@ -64,7 +64,10 @@ def actors(users: UserFactory, make_token: JwtFactory) -> dict[str, Any]:
     acc_id = users.create(roles=["ACCOUNTS"], full_name="Deepak")
     disp_id = users.create(roles=["DISPATCH"], full_name="Vikas")
     tech_id = users.create(roles=["TECHNICIAN"], full_name="Ramesh")
+    # DEC-86: the former RM alerts go to the Replacement Executive (+ Admin).
+    exec_id = users.create(roles=["INWARD_VERIFIER"], full_name="Aman")
     return {
+        "executive_id": str(exec_id),
         "rm": make_token(rm_id),
         "rm_id": str(rm_id),
         "accounts": make_token(acc_id),
@@ -361,10 +364,10 @@ async def test_complete_generates_dispatch_slip_then_dispatch_moves_stock_and_cl
     assert len(storage.uploads) == uploads_before + 1
 
     c = as_admin(db_conn)
-    # DISPATCH notified by the seeded rule; the RM told that Accounts completed.
+    # DISPATCH notified by the seeded rule; the Executive (DEC-86) told that Accounts completed.
     for user_id, ntype in (
         (actors["dispatch_id"], "DISPATCH_SLIP_READY"),
-        (actors["rm_id"], "AC_ENTRY_COMPLETED"),
+        (actors["executive_id"], "AC_ENTRY_COMPLETED"),
     ):
         n = c.execute(
             text(

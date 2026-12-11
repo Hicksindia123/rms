@@ -1,7 +1,8 @@
 """Transfer slips (Phase P5, DEC-65; Q10 user, Q20 PROVISIONAL, Q26 user).
 
-The Replacement Manager selects 1..N goods slips whose categorisation is locked (status
-PENDING_TRANSFER_SLIP, DEC-64) and generates, in ONE transaction with an Idempotency-Key (G-16),
+The Replacement Executive (DEC-86; was the RM) selects 1..N goods slips whose categorisation is
+locked (status PENDING_TRANSFER_SLIP, DEC-64) and generates, in ONE transaction with an
+Idempotency-Key (G-16),
 **one slip per Intermediate Store** that has lines on them: lines are grouped by the store of their
 product (DEC-61, `store_for_product`), so a GS spanning 3 stores is on 3 slips, and each slip covers
 every selected GS that has lines for its store. Each slip is backed by one custody transfer
@@ -18,7 +19,8 @@ Phase P6 (DEC-66; Q12 user, Q13 PROVISIONAL): a user of the Intermediate Store t
 addressed to (or Super Admin) acknowledges it **in full** (optional remark), in one transaction
 with an Idempotency-Key: slip ACKNOWLEDGED, its custody transfer accepted (TRANSIT -> the store's
 location), a routing task per GS for the store (P7), and a GS whose slips are all acknowledged moves
-to STORE_ACKNOWLEDGED. "Report discrepancy" records a remark and alerts the RM + Management; the
+to STORE_ACKNOWLEDGED. "Report discrepancy" records a remark and alerts the Executive, Admin +
+Management; the
 slip stays GENERATED. Store users see only their own store's slips. A post-lock edit (Q10) now also
 voids an ACKNOWLEDGED slip: its goods go back from the store to Inward Staging first.
 
@@ -209,7 +211,8 @@ def void_live_slips_for_gs(
                 role_id=store["role_id"],
                 needed=repo.has_acknowledged_slip(session, other_gs, slip["store_id"]),
             )
-        # Recipients: the notification rule (RM). The store users already got the custody
+        # Recipients: the notification rule (Executive + Admin, DEC-86). The store users already
+        # got the custody
         # TRANSFER_CANCELLED alert from the void above.
         notifications.publish(
             session,
@@ -237,7 +240,8 @@ class _Line:
 def _store_scope(
     session: Session, user: CurrentUser, perms: EffectivePermissions
 ) -> list[UUID] | None:
-    """DEC-66: the stores whose slips the user sees. None = every store (Super Admin, the RM who
+    """DEC-66: the stores whose slips the user sees. None = every store (Super Admin, the
+    Executive who
     generates slips, Management and other viewers without a store role); a store user sees only
     the slips of the store(s) whose role they hold."""
     if user.is_super_admin or perms.allows("transfer_slips", "create"):
@@ -634,7 +638,9 @@ class TransferSlipService:
         payload: GenerateIn,
     ) -> dict[str, Any]:
         if not perms.allows("transfer_slips", "create"):
-            raise PermissionDenied("Only the Replacement Manager generates transfer slips (DEC-65)")
+            raise PermissionDenied(
+                "Only the Replacement Executive generates transfer slips (DEC-86)"
+            )
         tz = _tz(session)
         gs_ids = sorted(payload.gs_ids, key=str)  # fixed lock order (no deadlocks)
         for gs_id in gs_ids:
@@ -1031,7 +1037,7 @@ class TransferSlipService:
         payload: EditRequestIn,
     ) -> dict[str, Any]:
         if not perms.allows("transfer_slips", "create"):
-            raise PermissionDenied("Only the Replacement Manager sends edit requests (DEC-65)")
+            raise PermissionDenied("Only the Replacement Executive sends edit requests (DEC-86)")
         gs = gs_service.lock_goods_slip(session, gs_id)
         gs_service.get_visible_goods_slip(session, user, perms, gs_id)
         if gs["status"] != PENDING:

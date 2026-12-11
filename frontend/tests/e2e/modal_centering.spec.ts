@@ -136,7 +136,7 @@ test.describe('Prompts are centred in the viewport at 100 % zoom (desktop + phon
       const b = await lockedGs(`${tag}B`, [[dmt, 3]]);
       const c = await lockedGs(`${tag}C`, [[eo, 1]]);
 
-      const rm = await asUser(browser, USERS.rm, '/transfer-slips');
+      const rm = await asUser(browser, USERS.aman, '/transfer-slips');
       const page = rm.page;
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await expect(page.getByText(a.gs_no)).toBeVisible();

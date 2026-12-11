@@ -60,7 +60,7 @@ test.describe('DEC-78 Oximeter triage', () => {
         [{ ...oxi, bucket: 'OXI_BROKEN_BODY' }, 2],
       ]);
       const gen = await api<{ slips: Slip[] }>(
-        USERS.rm,
+        USERS.aman,
         'POST',
         '/transfer-slips',
         { gs_ids: [gs.id] },

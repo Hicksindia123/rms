@@ -119,7 +119,7 @@ test.describe('DEC-77 BP Monitors', () => {
       const bp = await productOf('BP_MONITORS');
       const gs = await lockedGs(`BPR${String(vp.width)}`, [[bp, 2]]);
       const gen = await api<{ slips: Slip[] }>(
-        USERS.rm,
+        USERS.aman,
         'POST',
         '/transfer-slips',
         { gs_ids: [gs.id] },

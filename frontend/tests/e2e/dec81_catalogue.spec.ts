@@ -54,7 +54,7 @@ test.describe('DEC-81 catalogue: Mercury Receiving with weight', () => {
         [{ id: product ?? '', bucket: 'THP_BROKEN_WITH_MERCURY' }, 2],
       ]);
       const gen = await api<{ slips: Slip[] }>(
-        USERS.rm,
+        USERS.aman,
         'POST',
         '/transfer-slips',
         { gs_ids: [gs.id] },

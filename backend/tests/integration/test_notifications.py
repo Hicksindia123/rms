@@ -445,10 +445,11 @@ async def test_step_assignee_rule_reaches_the_next_steps_assignees(
 async def test_seeded_rules_reproduce_pre_p4_03_missing_document_alert(
     client: AsyncClient, db_conn: Connection, users: UserFactory, make_token: JwtFactory
 ) -> None:
-    """DEC-05 behaviour unchanged: NO_DOCUMENT → HIGH GS_MISSING_DOCUMENTATION to Accounts + RM."""
+    """DEC-05 behaviour unchanged: NO_DOCUMENT → HIGH GS_MISSING_DOCUMENTATION to Accounts + the
+    Replacement Executive (DEC-86; was the RM)."""
     masters = Masters(db_conn)
     accounts = users.create(roles=["ACCOUNTS"])
-    rm = users.create(roles=["REPLACEMENT_MANAGER"])
+    executive = users.create(roles=["INWARD_VERIFIER"])
     gate = make_token(users.create(roles=["GATE_INWARD"]))
     res = await client.post(
         f"{API}/gs",
@@ -456,7 +457,7 @@ async def test_seeded_rules_reproduce_pre_p4_03_missing_document_alert(
         headers={**_h(gate), "Idempotency-Key": f"test-{uuid.uuid4()}"},
     )
     assert res.status_code == 201, res.text
-    for u in (accounts, rm):
+    for u in (accounts, executive):
         [n] = [x for x in notifications_of(db_conn, u) if x["type"] == "GS_MISSING_DOCUMENTATION"]
         assert n["priority"] == "HIGH" and n["event_type"] == "MISSING_DOCUMENTS"
 

@@ -182,7 +182,7 @@ export function ItemizationPage({ gsId, onBack, onOpenSlip }: Props) {
               Categorisation locked; the goods are on transfer slips, in transit to the Intermediate
               Stores.
               {p.can_edit_locked
-                ? ' Changing a line voids its transfer slips; the Replacement Manager regenerates them.'
+                ? ' Changing a line voids its transfer slips; the Replacement Executive regenerates them.'
                 : ''}
             </Callout>
           ) : null}

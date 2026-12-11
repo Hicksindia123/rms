@@ -45,7 +45,7 @@ async function readyForAnalysis(tag: string): Promise<{ id: string; gs_no: strin
   const dmt = await productOf('DMT');
   const gs = await lockedGs(tag, [[dmt, 3]]);
   const gen = await api<{ slips: Slip[] }>(
-    USERS.rm,
+    USERS.aman,
     'POST',
     '/transfer-slips',
     { gs_ids: [gs.id] },

@@ -99,6 +99,8 @@ export interface Role {
   name: string;
   description: string | null;
   is_system: boolean;
+  /** DEC-86: false = retired role (cannot be assigned). */
+  is_active: boolean;
   user_count: number;
   permission_count: number;
 }

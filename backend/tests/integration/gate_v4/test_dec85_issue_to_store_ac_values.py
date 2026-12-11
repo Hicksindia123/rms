@@ -303,7 +303,7 @@ async def test_accounts_item_values_and_computed_values(
     # DB guards (G-22): the value is computed, never typed; item values need a Challan / CN
     # line, no future date, never deleted; a changed amount recomputes the stored value.
     c = as_admin(db_conn)
-    users.set_actor(actors.rm_id)
+    users.set_actor(actors.executive_id)
     c.execute(
         text("update public.ac_gs_entries set challan_value = 1 where ac_action_slip_id = :s"),
         {"s": slip},
@@ -371,7 +371,7 @@ async def test_db_refuses_documents_before_item_values(
     await _dt_submit(client, stores, r, a={"SEND_NEW": 2}, b={"NOT_ALLOWED": 1})
     await _op_submit(client, stores, r, SEND_REPAIRED=1)
     c = as_admin(db_conn)
-    users.set_actor(actors.rm_id)
+    users.set_actor(actors.executive_id)
     slip = c.execute(
         text(
             "select s.id from public.ac_action_slips s where s.gs_id = :g and s.status = 'CURRENT'"
@@ -393,5 +393,5 @@ async def test_db_refuses_documents_before_item_values(
                 "insert into public.ac_entry_completions (gs_id, ac_action_slip_id, completed_by)"
                 " values (:g, :s, :u)"
             ),
-            {"g": r.gs_id, "s": slip, "u": actors.rm_id},
+            {"g": r.gs_id, "s": slip, "u": actors.executive_id},
         )

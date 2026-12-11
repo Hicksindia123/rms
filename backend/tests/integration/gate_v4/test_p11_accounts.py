@@ -496,7 +496,7 @@ async def test_db_refuses_accounts_bypass(
                 "insert into public.ac_entry_completions (gs_id, ac_action_slip_id, completed_by)"
                 " values (:g, :s, :u)"
             ),
-            {"g": r.gs_id, "s": entry[1], "u": actors.rm_id},
+            {"g": r.gs_id, "s": entry[1], "u": actors.executive_id},
         )
     with pytest.raises(DBAPIError, match="must complete the Replacement Slip"), c.begin_nested():
         status("IN_PROCESS")
@@ -510,7 +510,7 @@ async def test_db_refuses_accounts_bypass(
                 "update public.ac_action_slips set status = 'SUPERSEDED', superseded_at = now(),"
                 " superseded_by = :u, supersede_reason = 'bypass' where id = :s"
             ),
-            {"s": entry[1], "u": actors.rm_id},
+            {"s": entry[1], "u": actors.executive_id},
         )
         c.execute(text("set constraints all immediate"))
     assert _status(db_conn, r.gs_id) == "ACCOUNTS_PENDING"

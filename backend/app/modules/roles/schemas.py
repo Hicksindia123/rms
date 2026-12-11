@@ -19,6 +19,7 @@ class RoleOut(BaseModel):
     name: str
     description: str | None
     is_system: bool
+    is_active: bool  # DEC-86: false = retired role (not assignable)
     user_count: int
     permission_count: int
 

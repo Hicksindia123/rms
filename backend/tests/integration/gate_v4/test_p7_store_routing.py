@@ -293,7 +293,7 @@ async def test_store_routing_guards(
         res = await _route(client, token, gs_id, store, lines)
         return res.status_code, res.json()["error"]["code"]
 
-    # Who: the RM and Management see the progress but do not route (DEC-67).
+    # Who: the Executive (DEC-86; was the RM) and Management see the progress but do not route.
     assert (await _view(client, rm, gs_id)).status_code == 200
     assert (await _view(client, mgmt, gs_id)).status_code == 200
     assert (await refused(rm, dt_store, [ok_line]))[0] == 403
@@ -341,6 +341,7 @@ async def test_ri_store_user_does_not_see_other_stores_goods_slips(
     masters: Masters,
     routing_products: dict[str, str],
     rm: str,
+    mgmt: str,
     stores: StoreUsers,
     users: UserFactory,
     make_token: JwtFactory,
@@ -351,15 +352,16 @@ async def test_ri_store_user_does_not_see_other_stores_goods_slips(
     assert res.status_code == 404 and res.json()["error"]["code"] == "GS_NOT_AT_STORE"
     queue = (await client.get("/api/v1/department-routing/store/queue", headers=_auth(ri))).json()
     assert gs_id not in {r["gs_id"] for r in queue}
-    # The RM (a viewer without a store role) sees every store's progress.
-    rm_queue = (
+    # A viewer without a store role (Management; was the RM before DEC-86) sees every store's
+    # progress.
+    viewer_queue = (
         await client.get(
             "/api/v1/department-routing/store/queue",
             params={"pending_only": "false"},
-            headers=_auth(rm),
+            headers=_auth(mgmt),
         )
     ).json()
-    row = next(r for r in rm_queue if r["gs_id"] == gs_id)
+    row = next(r for r in viewer_queue if r["gs_id"] == gs_id)
     assert {s["store_code"] for s in row["stores"]} == {"OP", "DT"}
 
 
@@ -461,7 +463,7 @@ async def test_db_refuses_store_routing_bypass(
     users.set_actor(stores.op_id)
     with pytest.raises(DBAPIError, match="DEC-67: only a user"), c.begin_nested():
         plan(dt_item, dt_store, 1)
-    users.set_actor(actors.rm_id)
+    users.set_actor(actors.executive_id)
     with pytest.raises(DBAPIError, match="DEC-67: only a user"), c.begin_nested():
         plan(dt_item, dt_store, 1)
     users.set_actor(stores.dt_id)

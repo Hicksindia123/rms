@@ -129,7 +129,11 @@ function ProfileTab({
   const [error, setError] = useState<ApiError | null>(null);
   const [dialog, setDialog] = useState<'deactivate' | 'reactivate' | 'reset' | null>(null);
 
-  const assignable = roles.filter((r) => r.code !== 'SUPER_ADMIN');
+  // DEC-86: a retired role (is_active false) is not offered, unless this user still holds it.
+  const heldCodes = new Set((user?.roles ?? []).map((r) => r.code));
+  const assignable = roles.filter(
+    (r) => r.code !== 'SUPER_ADMIN' && (r.is_active || heldCodes.has(r.code)),
+  );
   const toggleRole = (code: string, on: boolean) => {
     setRoleCodes((prev) => (on ? [...prev, code] : prev.filter((c) => c !== code)));
   };

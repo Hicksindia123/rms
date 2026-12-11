@@ -1,7 +1,8 @@
 """Transfer slips HTTP API (Phase P5, DEC-65). HTTP, auth, permissions and Pydantic I/O only.
 
 Permissions: transfer_slips.view (lists, detail, PDF), transfer_slips.create (generate, send an
-edit request: Replacement Manager), itemization.configure (resolve an edit request: Super Admin /
+edit request: Replacement Executive, DEC-86), itemization.configure (resolve an edit request:
+Super Admin /
 Management), transfer_slips.approve (P6, DEC-66: acknowledge / report a discrepancy: the users of
 the slip's Intermediate Store; the service and the DB check the store). Store users see only their
 own store's slips (service). The GS view needs goods_slips.view + the GS visibility check.
@@ -147,7 +148,7 @@ def report_discrepancy(
     idem: IdempotencyKeyDep,
     service: ServiceDep,
 ) -> JSONResponse:
-    """DEC-66 (Q13): remark only; alerts the RM + Management; the slip stays open."""
+    """DEC-66 (Q13): remark only; alerts the Executive, Admin + Management; the slip stays open."""
     return service.report_discrepancy(user, perms, slip_id, payload, idem).to_response()
 
 
@@ -181,5 +182,5 @@ def request_edit(
     idem: IdempotencyKeyDep,
     service: ServiceDep,
 ) -> JSONResponse:
-    """Replacement Manager: "Send Edit Request" (reason) to Management + Super Admin."""
+    """Replacement Executive (DEC-86): "Send Edit Request" (reason) to Management + Super Admin."""
     return service.request_edit(user, perms, gs_id, payload, idem).to_response()

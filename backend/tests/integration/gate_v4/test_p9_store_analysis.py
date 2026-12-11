@@ -451,7 +451,7 @@ async def test_db_refuses_store_analysis_bypass(
         )
 
     # Another store's user, the RM and no actor cannot decide DT's goods.
-    for actor in (stores.op_id, actors.rm_id, None):
+    for actor in (stores.op_id, actors.executive_id, None):
         users.set_actor(actor)
         with pytest.raises(DBAPIError, match="DEC-69"), c.begin_nested():
             action(dt, 0, "SEND_NEW", 2)
@@ -504,7 +504,7 @@ async def test_db_refuses_store_analysis_bypass(
         with pytest.raises(DBAPIError, match="submitted its analysis"), c.begin_nested():
             action(dt, 1, "SEND_NEW", 1)
         # Approval request: a store user of the GS only; one OPEN per GS; history only.
-        users.set_actor(actors.rm_id)
+        users.set_actor(actors.executive_id)
         with pytest.raises(DBAPIError, match="DEC-69"), c.begin_nested():
             c.execute(
                 text(

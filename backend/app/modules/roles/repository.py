@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 _ROLE_SELECT = """
-select r.id, r.code, r.name, r.description, r.is_system,
+select r.id, r.code, r.name, r.description, r.is_system, r.is_active,
        (select count(*) from public.user_roles ur where ur.role_id = r.id) as user_count,
        (select count(*) from public.role_permissions rp where rp.role_id = r.id) as permission_count
   from public.roles r

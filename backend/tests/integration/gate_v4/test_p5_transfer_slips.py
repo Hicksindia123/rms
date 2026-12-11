@@ -47,7 +47,8 @@ def mgmt(users: UserFactory, make_token: JwtFactory) -> str:
 
 @pytest.fixture
 def rm(users: UserFactory, make_token: JwtFactory) -> str:
-    return make_token(users.create(roles=["REPLACEMENT_MANAGER"], full_name="Pratham RM"))
+    """The transfer-slip generator: the Replacement Executive (DEC-86; was the RM, DEC-65)."""
+    return make_token(users.create(roles=["INWARD_VERIFIER"], full_name="Slip Executive"))
 
 
 @pytest.fixture
@@ -168,8 +169,8 @@ async def test_one_gs_one_store_gives_one_slip(
     assert row["physical_qty"] == 5 and row["open_edit_request"] is None
     assert all(ln["buckets"] for ln in row["lines"])
 
-    # The Replacement Executive has no part in it (DEC-65).
-    assert (await _generate(client, actors.aman, [gs_id])).status_code == 403
+    # DEC-86: the Replacement Executive generates the slips; other roles (e.g. Gate) cannot.
+    assert (await _generate(client, actors.gate, [gs_id])).status_code == 403
 
     idem = key()
     first = await _generate(client, rm, [gs_id], idem)
@@ -223,7 +224,7 @@ async def test_one_gs_one_store_gives_one_slip(
         "Grand total",
         "Handed over by",
         "Received by",
-        "Pratham RM",
+        "Slip Executive",
     ):
         assert expected in words, expected
     again_pdf = await client.get(f"/api/v1/transfer-slips/{slip['id']}/pdf", headers=_auth(rm))
@@ -320,7 +321,7 @@ async def test_edit_request_keeps_the_gs_off_the_slips(
     gs_id, items = await _locked(client, storage, actors, masters, [(products["DT"], 3)])
     url = f"/api/v1/gs/{gs_id}/edit-requests"
     assert (
-        await client.post(url, json={"reason": "qty"}, headers=_auth(actors.aman, key()))
+        await client.post(url, json={"reason": "qty"}, headers=_auth(actors.gate, key()))
     ).status_code == 403
     assert (
         await client.post(url, json={"reason": " "}, headers=_auth(rm, key()))
@@ -330,7 +331,7 @@ async def test_edit_request_keeps_the_gs_off_the_slips(
     )
     assert res.status_code == 201, res.text
     req = res.json()
-    assert req["status"] == "OPEN" and req["requested_by_name"] == "Pratham RM"
+    assert req["status"] == "OPEN" and req["requested_by_name"] == "Slip Executive"
     dup = await client.post(url, json={"reason": "again"}, headers=_auth(rm, key()))
     assert dup.status_code == 409 and dup.json()["error"]["code"] == "EDIT_REQUEST_OPEN"
     notes = fetch_all(

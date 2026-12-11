@@ -154,7 +154,7 @@ async function gsByNo(gsNo: string): Promise<Gs> {
 
 async function liveSlips(gs: Gs): Promise<SlipSummary[]> {
   const res = await api<{ items: SlipSummary[] }>(
-    USERS.rm,
+    USERS.aman,
     'GET',
     `/transfer-slips?q=${encodeURIComponent(gs.gs_no)}&page_size=100`,
   );
@@ -278,7 +278,7 @@ async function itemsInBrowser(
 
 // --- Step 2d – 8 in the browser ------------------------------------------------------------------
 async function generateSlips(browser: Browser, vp: (typeof WIDTHS)[number], gss: Gs[]) {
-  const d = await open(browser, USERS.rm, '/transfer-slips', vp.width, vp.height);
+  const d = await open(browser, USERS.aman, '/transfer-slips', vp.width, vp.height);
   const page = d.page;
   await expect(page.getByRole('heading', { name: 'Transfer Slips' })).toBeVisible();
   for (const gs of gss) {
@@ -620,7 +620,7 @@ test.describe('P12 offline return → replacement, full flow', () => {
       await done(re, `${vp.name}-sr-hold`);
       // Not offered to the RM for a transfer slip.
       const pending = await api<Array<{ gs_id?: string; id?: string }>>(
-        USERS.rm,
+        USERS.aman,
         'GET',
         '/transfer-slips/pending',
       );
@@ -635,7 +635,7 @@ test.describe('P12 offline return → replacement, full flow', () => {
       const gs = await lockedGs(`P12ER${String(vp.width)}`, [[dmt, 3]]);
 
       // The RM sends an Edit Request instead of generating.
-      const rm = await open(browser, USERS.rm, '/transfer-slips', vp.width, vp.height);
+      const rm = await open(browser, USERS.aman, '/transfer-slips', vp.width, vp.height);
       const cardEl = rm.page.getByTestId('pending-gs').filter({ hasText: gs.gs_no });
       await cardEl.getByRole('button', { name: /Send Edit Request/ }).click();
       await rm.page.getByLabel('What should be corrected?').fill('Physical count is 2, not 3');
@@ -660,7 +660,7 @@ test.describe('P12 offline return → replacement, full flow', () => {
       await done(mg, `${vp.name}-er-edited`);
 
       // The RM generates; then a further Management change voids the slip (Q10) ...
-      await api(USERS.rm, 'POST', '/transfer-slips', { gs_ids: [gs.id] }, true);
+      await api(USERS.aman, 'POST', '/transfer-slips', { gs_ids: [gs.id] }, true);
       const [first] = await liveSlips(gs);
       if (!first) throw new Error('expected a live slip');
       const items = await api<{ items: Array<{ id: string }> }>(
@@ -681,11 +681,11 @@ test.describe('P12 offline return → replacement, full flow', () => {
         true,
       );
       await expect.poll(() => gsStatus(gs.id)).toBe('PENDING_TRANSFER_SLIP');
-      const voided = await api<{ status: string }>(USERS.rm, 'GET', `/transfer-slips/${first.id}`);
+      const voided = await api<{ status: string }>(USERS.aman, 'GET', `/transfer-slips/${first.id}`);
       expect(voided.status).toBe('VOIDED');
 
       // ... and the RM regenerates it in the browser.
-      const again = await open(browser, USERS.rm, '/transfer-slips', vp.width, vp.height);
+      const again = await open(browser, USERS.aman, '/transfer-slips', vp.width, vp.height);
       await again.page.getByLabel(`Select ${gs.gs_no}`).check();
       await again.page.getByRole('button', { name: /Generate Transfer Slip/ }).click();
       await again.page

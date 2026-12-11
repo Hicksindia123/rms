@@ -41,6 +41,7 @@ from app.modules.credit_notes.schemas import (
 )
 from app.modules.goods_slips import service as gs_service
 from app.modules.notifications import service as notif_service
+from app.shared.alert_roles import with_former_rm_alert_roles
 
 log = structlog.get_logger(__name__)
 
@@ -853,7 +854,7 @@ class CreditNotesService:
             notif_service.publish(
                 session,
                 "CN_ISSUED",
-                role_codes=["REPLACEMENT_MANAGER"],
+                role_codes=with_former_rm_alert_roles(),
                 notification_type="CN_ISSUED",
                 title=f"Credit Note Issued: {voucher_display}",
                 body=(

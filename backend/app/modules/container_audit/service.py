@@ -22,6 +22,7 @@ from app.modules.container_audit.schemas import (
     TodayAuditOut,
 )
 from app.modules.notifications import service as notifications_service
+from app.shared.alert_roles import with_former_rm_alert_roles
 
 log = structlog.get_logger("rms.container_audit")
 TZ_KOLKATA = ZoneInfo("Asia/Kolkata")
@@ -269,7 +270,7 @@ def run_evening_alert(session: Session) -> int:
         return notifications_service.publish(
             session,
             "CONTAINER_AUDIT_REMINDER",
-            role_codes=["INWARD_VERIFIER", "REPLACEMENT_MANAGER"],
+            role_codes=with_former_rm_alert_roles(),
             notification_type="CONTAINER_AUDIT_REMINDER",
             title="Daily DMT Container Audit Pending",
             body=f"Today's ({today}) DMT container audit is pending confirmation.",
@@ -298,7 +299,7 @@ def run_morning_missed_transition(session: Session) -> int:
     return notifications_service.publish(
         session,
         "DAILY_AUDIT_MISSED",
-        role_codes=["INWARD_VERIFIER", "REPLACEMENT_MANAGER"],
+        role_codes=with_former_rm_alert_roles(),
         notification_type="CONTAINER_AUDIT_MISSED",
         title="DMT Container Audit MISSED",
         body=(

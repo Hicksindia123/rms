@@ -52,7 +52,7 @@ test.describe('P8 store receiving', () => {
       const dmt = await productOf('DMT');
       const gs = await lockedGs(`P8${String(vp.width)}`, [[dmt, 3]]);
       const gen = await api<{ slips: Slip[] }>(
-        USERS.rm,
+        USERS.aman,
         'POST',
         '/transfer-slips',
         { gs_ids: [gs.id] },

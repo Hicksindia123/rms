@@ -6,7 +6,7 @@ import { lockedGs, productOf } from './support/transfer_slips';
 /**
  * Phase P5 (docs/RMS_PHASE_PROMPTS_20-11-2026.md; DEC-65) against the REAL local stack, at 360 px
  * and 1280 px. Setup through the API: two locked Replacement GSs, one with a DT (DMT) line and an
- * OP (Enclosed Oval) line, one with a DT line only, plus a third GS. The Replacement Manager selects
+ * OP (Enclosed Oval) line, one with a DT line only, plus a third GS. The Replacement Executive selects
  * the first two (multi-select) and generates → one slip per store (DT covers both GSs), opens a
  * slip (relevant + greyed items, totals), downloads the PDF, and sends an Edit Request for the
  * third GS, which Management then sees on the item screen. No console errors, no horizontal scroll.
@@ -26,7 +26,7 @@ test.describe('P5 transfer slips (RM)', () => {
   });
 
   for (const vp of WIDTHS) {
-    test(`RM multi-selects, generates per store, views the slip, requests an edit at ${vp.name}`, async ({
+    test(`Executive (DEC-86) multi-selects, generates per store, views the slip, requests an edit at ${vp.name}`, async ({
       browser,
     }) => {
       test.setTimeout(240_000);
@@ -40,7 +40,7 @@ test.describe('P5 transfer slips (RM)', () => {
       const b = await lockedGs(`P5B${w}`, [[dmt, 4]]);
       const c = await lockedGs(`P5C${w}`, [[eo, 1]]);
 
-      const rm = await asUser(browser, USERS.rm, '/transfer-slips');
+      const rm = await asUser(browser, USERS.aman, '/transfer-slips');
       await rm.page.setViewportSize({ width: vp.width, height: vp.height });
       await expect(rm.page.getByRole('heading', { name: 'Transfer Slips' })).toBeVisible();
       await expect(rm.page.getByText(a.gs_no)).toBeVisible();

@@ -90,6 +90,7 @@ from app.modules.goods_slips.schemas import (
     TimelineEntry,
 )
 from app.modules.notifications import service as notifications
+from app.shared.alert_roles import with_former_rm_alert_roles
 from app.shared.guards import g03_violation
 from app.shared.pagination import Page, PageParams
 from app.shared.rules_engine import evaluate_rule
@@ -360,7 +361,7 @@ _DOC_REQUIRED_FIELD_COLUMNS = {
 }
 _DOC_COLUMN_LABELS = {"doc_no": "Document No.", "doc_date": "Document Date", "remarks": "Remarks"}
 # DEC-05: who receives the high-priority missing-documentation alert.
-NO_DOC_ALERT_ROLES = ["ACCOUNTS", "REPLACEMENT_MANAGER"]
+NO_DOC_ALERT_ROLES = with_former_rm_alert_roles("ACCOUNTS")  # DEC-86: was ACCOUNTS + RM
 # §6.5: CANCELLED is allowed only before Step-2 (unboxing) completes.
 CANCELLABLE_STATUSES = frozenset({"GATE_CREATED", "UNBOXING"})
 # Form fields filled from masters (DEC-02), never trusted from the client.

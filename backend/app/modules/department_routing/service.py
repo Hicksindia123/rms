@@ -71,6 +71,7 @@ from app.modules.department_routing.schemas import (
 from app.modules.goods_slips import service as gs_service
 from app.modules.inventory import ledger_service
 from app.modules.notifications import service as notifications
+from app.shared.alert_roles import with_former_rm_alert_roles
 
 log = structlog.get_logger("rms.dept_routing")
 
@@ -601,7 +602,7 @@ class DepartmentRoutingService:
                 session,
                 "DEPT_ROUTING_COMPLETED",
                 user_ids=[routing["dispatched_by"]],
-                role_codes=["REPLACEMENT_MANAGER"],
+                role_codes=with_former_rm_alert_roles(),
                 title=f"Department Routing Note {routing['routing_no']} completed",
                 body=(
                     f"All items for routing {routing['routing_no']} "

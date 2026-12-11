@@ -443,7 +443,7 @@ async def test_db_refuses_management_bypass(
         )
 
     # After the analysis a store user (or the RM) can neither retire nor set Issue CN.
-    for actor in (stores.dt_id, actors.rm_id):
+    for actor in (stores.dt_id, actors.executive_id):
         users.set_actor(actor)
         with (
             pytest.raises(DBAPIError, match="DEC-70: after the analysis only Management"),

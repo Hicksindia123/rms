@@ -10,6 +10,7 @@ select is((select count(*)::int from public.dashboard_widgets), 20, '20 widgets 
 select is(
   (select count(*)::int from public.roles r
     where not exists (select 1 from public.role_dashboard_layouts l where l.role_id = r.id)
+      and r.is_active  -- DEC-86: a retired role (REPLACEMENT_MANAGER) has no dashboard
       and r.code in ('SUPER_ADMIN','GATE_INWARD','INWARD_VERIFIER','REPLACEMENT_MANAGER',
                      'INTERMEDIATE_STORE_MANAGER','TECHNICIAN_COORDINATOR','TECHNICIAN',
                      'SPARE_PARTS_TECHNICIAN','SPARE_PARTS_MANAGER','ACCOUNTS','DISPATCH',

@@ -122,7 +122,9 @@ class UserAdminService:
             self._require_super_admin(actor, f"{what} a Super Admin")
 
     @staticmethod
-    def _resolve_roles(session: Session, codes: Sequence[str]) -> list[dict[str, Any]]:
+    def _resolve_roles(
+        session: Session, codes: Sequence[str], held: Sequence[str] = ()
+    ) -> list[dict[str, Any]]:
         wanted = sorted({c.strip().upper() for c in codes if c.strip()})
         if SUPER_ADMIN_ROLE in wanted:
             raise ValidationFailed(
@@ -135,6 +137,15 @@ class UserAdminService:
         if missing:
             raise ValidationFailed(
                 "Unknown role code(s)", code="UNKNOWN_ROLE", details={"role_codes": missing}
+            )
+        # DEC-86: a retired role (roles.is_active = false, e.g. REPLACEMENT_MANAGER) is never given
+        # to a user. A user who already holds it may keep it while other fields are edited.
+        retired = sorted(r["code"] for r in found if not r["is_active"] and r["code"] not in held)
+        if retired:
+            raise ValidationFailed(
+                "This role is retired and cannot be assigned",
+                code="ROLE_RETIRED",
+                details={"field": "role_codes", "role_codes": retired},
             )
         return found
 
@@ -325,7 +336,9 @@ class UserAdminService:
                     if payload.role_codes is not None
                     else [r["code"] for r in target["roles"] if r["code"] != SUPER_ADMIN_ROLE]
                 )
-                roles = self._resolve_roles(session, codes)
+                roles = self._resolve_roles(
+                    session, codes, held=[r["code"] for r in target["roles"]]
+                )
                 repo.replace_user_roles(
                     session, user_id, self._role_ids_with_flag(session, roles, new_flag)
                 )

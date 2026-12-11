@@ -14,7 +14,7 @@ insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
 insert into public.user_roles (user_id, role_id)
 select 'aaaaaaaa-0000-4000-8000-0000000005e1'::uuid, id from public.roles where code = 'INWARD_VERIFIER'
 union all
-select 'aaaaaaaa-0000-4000-8000-0000000005e2'::uuid, id from public.roles where code = 'REPLACEMENT_MANAGER'
+select 'aaaaaaaa-0000-4000-8000-0000000005e2'::uuid, id from public.roles where code = 'INWARD_VERIFIER'  -- DEC-86
 union all
 select 'aaaaaaaa-0000-4000-8000-0000000005e3'::uuid, id from public.roles where code = 'MANAGEMENT';
 
@@ -64,14 +64,14 @@ select 'PGTAP-P5-CT-DT', staging, dt_loc, 'INITIATED' from _p5
 union all select 'PGTAP-P5-CT-OP', staging, op_loc, 'INITIATED' from _p5
 union all select 'PGTAP-P5-CT-DT2', staging, dt_loc, 'INITIATED' from _p5;
 
--- 1. Only the RM (transfer_slips.create) generates.
-select set_config('app.user_id', 'aaaaaaaa-0000-4000-8000-0000000005e1', true);
+-- 1. Only transfer_slips.create (the Replacement Executive since DEC-86) generates; Management cannot.
+select set_config('app.user_id', 'aaaaaaaa-0000-4000-8000-0000000005e3', true);
 select throws_like(
   $$insert into public.transfer_slips (slip_no, store_id, store_code_snapshot, store_name_snapshot,
        custody_transfer_id, relevant_qty, grand_total_qty, template_version_no)
     select 'PGTAP-TRF-X', dt, '', '', (select id from public.custody_transfers where transfer_no = 'PGTAP-P5-CT-DT'),
            4, 4, 1 from _p5$$,
-  'DEC-65:%Replacement Manager%', 'DEC-65: the Replacement Executive cannot generate a slip');
+  'DEC-65:%', 'DEC-86: Management (no transfer_slips.create) cannot generate a slip');
 
 -- 2. G-09: the custody transfer must go from Inward Staging to the slip's store.
 select set_config('app.user_id', 'aaaaaaaa-0000-4000-8000-0000000005e2', true);

@@ -109,7 +109,7 @@ def employee_code_taken(db: Session, code: str, *, exclude_id: UUID | None = Non
 def roles_by_codes(db: Session, codes: Sequence[str]) -> list[dict[str, Any]]:
     rows = (
         db.execute(
-            text("select id, code, name from public.roles where code = any(:codes)"),
+            text("select id, code, name, is_active from public.roles where code = any(:codes)"),
             {"codes": list(codes)},
         )
         .mappings()

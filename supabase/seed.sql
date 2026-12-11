@@ -4070,6 +4070,11 @@ begin
 end
 $$;
 
+-- DEC-86 (2026-12-11): the Replacement Executive generates the transfer slips; the Replacement
+-- Manager role is retired. The rows above still name the role (grants, menu, alert rules, Transfer
+-- Slip template); the migration's function moves them, exactly as on an existing database.
+select rms_private.retire_replacement_manager_dec86();
+
 -- DEMO:BEGIN — local development demo data. NOT for remote/production.
 -- docs/SETUP.md (Option B) strips this block (from this line to the DEMO END line).
 -- Demo users are created by the P1-05 script, not here.

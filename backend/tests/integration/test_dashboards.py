@@ -29,7 +29,7 @@ ALL_ROLES = [
     "SUPER_ADMIN",
     "GATE_INWARD",
     "INWARD_VERIFIER",
-    "REPLACEMENT_MANAGER",
+    # DEC-86: REPLACEMENT_MANAGER is retired (no layout, cannot be assigned).
     "INTERMEDIATE_STORE_MANAGER",
     "TECHNICIAN_COORDINATOR",
     "TECHNICIAN",
@@ -146,14 +146,14 @@ async def test_deny_override_removes_widgets_from_layout_and_data(
     client: AsyncClient, users: UserFactory, make_token: JwtFactory
 ) -> None:
     uid = users.create(
-        roles=["REPLACEMENT_MANAGER"], overrides=[Override("goods_slips", "view", "deny")]
+        roles=["INWARD_VERIFIER"], overrides=[Override("goods_slips", "view", "deny")]
     )
     token = make_token(uid)
     body = await _get(client, token, "/dashboard")
     codes = {w["code"] for w in body["widgets"]}
     gs_widgets = {w.code for w in WIDGETS if ("goods_slips", "view") in w.requires}
     assert not codes & gs_widgets
-    # pendencies, pipeline, trend (DEC-72: INSPECTIONS_PENDING left the RM layout)
+    # DEC-86: the Executive layout (the RM role is retired).
     assert body["hidden_widget_count"] >= 3
     res = await client.get(f"{API}/dashboard/widgets/GS_PIPELINE", headers=_h(token))
     assert res.status_code == 403

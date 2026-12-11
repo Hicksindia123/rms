@@ -36,7 +36,7 @@ RMS defines 17 roles (the 12-step offline flow added `MANAGEMENT` and one role p
 | `SUPER_ADMIN` | Global System Administrator | IT Admin | Full administrative access, user creation, config publishing. |
 | `GATE_INWARD` | Gate User (Offline) | Anuj | Step 1: gate entry, cartons, documents, GS tag. |
 | `INWARD_VERIFIER` | Replacement Executive | Aman | Steps 2a–2c: carton videos, items, Replacement / Sales Return, categorisation + lock; daily container audit. |
-| `REPLACEMENT_MANAGER` | Replacement Manager | Pratham Pratap Singh | Step 2d: transfer slips per Intermediate Store (multi-GS) or an Edit Request to Management. Earlier-flow GSs: RM review, final actions. |
+| `REPLACEMENT_MANAGER` | Replacement Manager | (retired) | **Retired by DEC-86 (2026-12-11)**: cannot be assigned; its users were deactivated. The Replacement Executive (`INWARD_VERIFIER`) generates the transfer slips; the former RM alerts go to the Executive and the Admin. |
 | `INTERMEDIATE_STORE_MANAGER` | Intermediate Store Manager (earlier flow) | Sahil | Custody of the old `INTERMEDIATE_STORE` location and DEPT_* locations, Main Store issues. Not used by the 12-step flow. |
 | `ISTORE_OP` / `ISTORE_DT` / `ISTORE_RI` | Intermediate Store OP / DT / RI | Store users | Steps 3–8 for their own store only: acknowledge transfer slips, department routing, receiving back, analysis, send for Management approval. |
 | `TECHNICIAN_COORDINATOR` | Servicing Batch Coordinator | Aman, Sahil | Allots batches to technician, logs servicing results, tracks CR2032 battery stock. |
@@ -101,7 +101,7 @@ its own stock location (class FUNCTIONAL). Seeded: OP, DT, RI (`ISTORE_OP` / `IS
   overrides its category's; anything unmapped goes to the default store. Moving a mapped category to
   another store needs "reassign". Default (Q4): OP = ENCLOSED_OVAL + PRISMATIC, DT = DMT,
   RI = GENERAL + unmapped.
-- Transfer slips are split by this mapping when the RM generates them; a slip already generated keeps
+- Transfer slips are split by this mapping when the Replacement Executive generates them; a slip already generated keeps
   its store.
 - ⚠️ A product can only pass the categorisation lock when its category (or sub-category / product)
   has **condition fields** in Item Field Profiles (§10a, guard G-19). With the current masters GENERAL

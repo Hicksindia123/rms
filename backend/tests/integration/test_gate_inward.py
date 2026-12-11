@@ -315,7 +315,6 @@ async def test_no_document_flags_and_notifies_accounts_and_rm(
     gate_token: Callable[[], tuple[uuid.UUID, str]],
 ) -> None:
     accounts = users.create(roles=["ACCOUNTS"])
-    rm = users.create(roles=["REPLACEMENT_MANAGER"])
     verifier = users.create(roles=["INWARD_VERIFIER"])
     gate_uid, token = gate_token()
     res = await _create(client, token, masters, _values(doc="NO_DOCUMENT"))
@@ -331,8 +330,9 @@ async def test_no_document_flags_and_notifies_accounts_and_rm(
         id=body["goods_slip"]["id"],
     )
     recipients = {r["user_id"] for r in rows}
-    assert {accounts, rm} <= recipients
-    assert gate_uid not in recipients and verifier not in recipients
+    # DEC-86: Accounts + the Replacement Executive (the former RM alert recipients).
+    assert {accounts, verifier} <= recipients
+    assert gate_uid not in recipients
     assert {r["priority"] for r in rows} == {"HIGH"}
 
 

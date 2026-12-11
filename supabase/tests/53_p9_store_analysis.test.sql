@@ -17,7 +17,7 @@ insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
 insert into public.user_roles (user_id, role_id)
 select v.u::uuid, r.id
   from (values ('aaaaaaaa-0000-4000-8000-0000000009e1', 'INWARD_VERIFIER'),
-               ('aaaaaaaa-0000-4000-8000-0000000009e2', 'REPLACEMENT_MANAGER'),
+               ('aaaaaaaa-0000-4000-8000-0000000009e2', 'INWARD_VERIFIER'),  -- DEC-86: the slip generator
                ('aaaaaaaa-0000-4000-8000-0000000009e3', 'MANAGEMENT'),
                ('aaaaaaaa-0000-4000-8000-0000000009e4', 'ISTORE_DT'),
                ('aaaaaaaa-0000-4000-8000-0000000009e5', 'ISTORE_OP')) as v(u, role)

@@ -52,7 +52,7 @@ test.describe('P6 store acknowledgement', () => {
         [eo, 1],
       ]);
       const gen = await api<{ slips: Slip[] }>(
-        USERS.rm,
+        USERS.aman,
         'POST',
         '/transfer-slips',
         { gs_ids: [gs.id] },

@@ -73,6 +73,7 @@ async def test_inward_verifier_journey_order_steps_then_tools(
     assert _codes(body) == [
         "CARTON_OPENING",
         "COUNTING",  # DEC-53: Counting & Categorisation, one entry
+        "TRANSFER_SLIPS",  # DEC-86: the Executive generates the transfer slips
         # DEC-72 (P12): INSPECTION hidden (unreachable since the categorisation lock, DEC-64).
         # DEC-68 (P8): DEPT_RECEIVING hidden; the Intermediate Stores receive their goods back.
         "ECOM_UNBOXING",  # DEC-76
@@ -105,14 +106,20 @@ async def test_menu_follows_db_config_not_code(
 # (RM_REVIEW, STORE_ACCEPT, DEPT_ROUTING, DEPT_ISSUE, DEPT_RECEIVING, FINAL_ACTIONS, APPROVALS,
 # INSPECTION) are hidden, not deleted.
 _FLOW_MENUS: dict[str, list[str]] = {
-    "REPLACEMENT_MANAGER": [
+    # DEC-86: the Replacement Executive generates the transfer slips; the Replacement Manager role
+    # is retired (no menu).
+    "INWARD_VERIFIER": [
+        "CARTON_OPENING",
+        "COUNTING",
         "TRANSFER_SLIPS",
+        "ECOM_UNBOXING",
+        "ECOM_ACTION_SHEETS",
+        "CONTAINER_AUDIT",
         "GS_LIST",
-        "PENDENCIES",
-        "DASHBOARD",
         "REPORTS",
-        "AUDIT",
+        "ECOM_RETURNS",
     ],
+    "REPLACEMENT_MANAGER": [],
     "ISTORE_OP": [
         "ACK_TRANSFER_SLIPS",
         "STORE_DEPT_ROUTING",

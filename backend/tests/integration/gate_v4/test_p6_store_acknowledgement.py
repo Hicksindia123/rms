@@ -242,9 +242,9 @@ async def test_super_admin_may_acknowledge_but_not_the_slip_generator(
     super_admin_token: str,
     db_conn: Connection,
 ) -> None:
-    """Segregation of duties (custody §9.3, DEC-66): the RM who generated a slip never
+    """Segregation of duties (custody §9.3, DEC-66): the Executive who generated a slip never
     acknowledges it, even when that user also holds the store role."""
-    both = make_token(users.create(roles=["REPLACEMENT_MANAGER", "ISTORE_DT"], full_name="Both"))
+    both = make_token(users.create(roles=["INWARD_VERIFIER", "ISTORE_DT"], full_name="Both"))
     gs_id, _ = await _locked(client, storage, actors, masters, [(products["DT"], 1)])
     slip = (await _generate(client, both, [gs_id])).json()["slips"][0]
     res = await _ack(client, both, slip["id"])
@@ -281,7 +281,7 @@ async def test_report_discrepancy_keeps_the_slip_open(
     body = res.json()
     assert body["status"] == "GENERATED" and body["discrepancy_count"] == 1
     assert body["discrepancies"][0]["remark"] == "Carton 2 had one piece less"
-    # No quantity change: everything is still in transit; RM + Management are alerted.
+    # No quantity change: everything is still in transit; Executive, Admin + Management alerted.
     assert _stock_by_location(db_conn, gs_id) == {"TRANSIT": 2}
     alerts = fetch_all(
         db_conn,
@@ -291,7 +291,7 @@ async def test_report_discrepancy_keeps_the_slip_open(
             where n.type = 'TRANSFER_SLIP_DISCREPANCY' and n.entity_id = :s""",
         s=slip["id"],
     )
-    assert {"REPLACEMENT_MANAGER"} <= {a["code"] for a in alerts}
+    assert {"INWARD_VERIFIER", "MANAGEMENT"} <= {a["code"] for a in alerts}  # DEC-86
 
     # Still acknowledgeable after the report; no report on an acknowledged slip.
     assert (await _ack(client, dt_user, slip["id"])).status_code == 200

@@ -1,5 +1,5 @@
 /**
- * Phase P5 (DEC-65): the Replacement Manager's "Pending Transfer Slip" screen. Goods slips whose
+ * Phase P5 (DEC-65; DEC-86 Replacement Executive): the "Pending Transfer Slip" screen. Goods slips whose
  * categorisation is locked are listed with their items (read-only). The RM selects one or more
  * (or all) and generates the transfer slips: ONE slip per Intermediate Store, covering every
  * selected GS that has lines for that store. Or the RM sends an Edit Request (reason) to

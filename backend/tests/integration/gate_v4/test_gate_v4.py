@@ -42,7 +42,8 @@ class Actors:
     def __init__(self, users: UserFactory, make_token: JwtFactory) -> None:
         self.gate = make_token(users.create(roles=["GATE_INWARD"], full_name="Anuj"))
         self.accounts_id = users.create(roles=["ACCOUNTS"], full_name="Deepak")
-        self.rm_id = users.create(roles=["REPLACEMENT_MANAGER"], full_name="Pratham")
+        # DEC-86: the former RM alerts (e.g. missing documentation) go to the Executive + Admin.
+        self.executive_id = users.create(roles=["INWARD_VERIFIER"], full_name="Pratham")
         self.aman = make_token(users.create(roles=["INWARD_VERIFIER"], full_name="Aman"))
         self.admin = make_token(users.create(super_admin=True, full_name="Admin"))
 
@@ -328,7 +329,7 @@ async def test_documents_are_optional_and_flag_missing_documentation(
     assert "No Documents From Party" in body["warnings"][0]["message"]  # configured label
     # DEC-05: high-priority alert to Accounts and the Replacement Manager.
     assert "GS_MISSING_DOCUMENTATION" in _notifications(db_conn, actors.accounts_id, gs["id"])
-    assert "GS_MISSING_DOCUMENTATION" in _notifications(db_conn, actors.rm_id, gs["id"])
+    assert "GS_MISSING_DOCUMENTATION" in _notifications(db_conn, actors.executive_id, gs["id"])
 
 
 async def test_no_documents_from_party_choice_with_a_courier_slip(

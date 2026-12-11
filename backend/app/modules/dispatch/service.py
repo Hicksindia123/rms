@@ -27,6 +27,7 @@ from app.modules.dispatch.schemas import (
 )
 from app.modules.inventory import ledger_service
 from app.modules.notifications import service as notif_service
+from app.shared.alert_roles import with_former_rm_alert_roles
 
 VALID_DISPATCH_TYPES = {"SEND_NEW", "SEND_REPAIRED"}
 
@@ -250,7 +251,7 @@ class ReplacementDispatchService:
             notif_service.publish(
                 session,
                 "DISPATCHED",
-                role_codes=["REPLACEMENT_MANAGER"],
+                role_codes=with_former_rm_alert_roles(),
                 notification_type="DISPATCH_RECORDED",
                 title=f"Replacement Dispatched: {dispatch_no}",
                 body=(

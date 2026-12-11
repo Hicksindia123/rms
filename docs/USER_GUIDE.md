@@ -51,7 +51,7 @@ administrator can rename steps or change the order (Administration → Role Jour
 |---|---|---|---|
 | 1 | **Gate User** (Anuj) | **Gate Entry**: party, cartons, how the goods came, optional documents → summary → Submit → print the GS tag | Goods Slips |
 | 2a–2c | **Replacement Executive** (Aman) | **Carton Opening** (one video per carton, optional carton document) → **Counting & Categorisation** (items and quantities → Replacement / Complete Sales Return → split each item by condition → **Lock**) | Container Register, Goods Slips, Reports |
-| 2d | **Replacement Manager** (Pratham) | **Transfer Slips**: one slip per Intermediate Store for one or many goods slips, or an **Edit Request** to Management | Goods Slips, Pendency Register, Dashboard, Reports, Audit Explorer |
+| 2d | **Replacement Executive** (DEC-86; the Replacement Manager role is retired) | **Transfer Slips**: one slip per Intermediate Store for one or many goods slips, or an **Edit Request** to Management | Goods Slips, Reports |
 | 3–8 | **Intermediate Store OP / DT / RI** | **Acknowledge Transfer Slips** → **Department Routing** → **Receive from Departments** → **Analysis** (Dispatch New / Dispatch Repaired / Not Allowed; optionally send for Management approval) | Goods Slips |
 | 9–10 | **Management** | **Management Approval** (change any decision, incl. Issue CN; approve = e-approval stamp) · **Edit Requests** (correct a locked goods slip) | Dashboard, Goods Slips, Pendency Register, Reports, Audit Explorer |
 | 11–12 | **Accounts** (Deepak Ji) | **Gate Documents Check** · **Accounts Entry** (one Challan and, if needed, one Credit Note per goods slip → Dispatch Slip) · **Party Email** | Goods Slips, Credit Notes, Reports |
@@ -112,7 +112,7 @@ journey is built later) and **On Hold – Not Allowed** (every piece Not Allowed
 1. For each line tap **Edit line** and split the physical quantity across the conditions offered for
    that product's category (e.g. 3 OK + 1 Broken). The line shows "Split 4 / Physical 4" when it adds up.
 2. **Lock** is enabled only when every line adds up. Tap **Lock** and confirm. The goods are booked into
-   Inward Staging and the GS waits for the Replacement Manager's transfer slip.
+   Inward Staging and the GS waits for the Replacement Executive's transfer slip (DEC-86).
 3. After the lock only Management (or the Super Admin) can change the GS, and only until department
    routing has started.
 

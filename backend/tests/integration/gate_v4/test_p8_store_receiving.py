@@ -343,7 +343,7 @@ async def test_db_refuses_store_receipt_bypass(
             {"n": no, "r": din["id"], "u": str(stores.dt_id)},
         )
 
-    for actor in (stores.op_id, actors.rm_id, None):
+    for actor in (stores.op_id, actors.executive_id, None):
         users.set_actor(actor)
         with pytest.raises(DBAPIError, match="DEC-68: only a user"), c.begin_nested():
             receipt("P8-RCPT-X")
