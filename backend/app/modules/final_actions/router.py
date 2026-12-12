@@ -15,6 +15,7 @@ from app.core.permissions import EffectivePermissionsDep, require
 from app.core.security import CurrentUser
 from app.modules.final_actions.schemas import (
     AcSlipPrintOut,
+    CsrIssueToStoreIn,
     FinalActionsState,
     FinaliseFinalActionsIn,
     ManagementApprovalRequestIn,
@@ -121,6 +122,22 @@ def submit_store_analysis(
     ANALYSIS_COMPLETED and, when the Management gate passes, on to Accounts (DEC-71).
     `Idempotency-Key` required (G-16)."""
     return StoreAnalysisService(uow).submit(user, gs_id, payload, idem, storage).to_response()
+
+
+@store_analysis_router.post("/gs/{gs_id}/csr-issue-to-store", response_model=StoreAnalysisGsOut)
+def csr_issue_to_store(
+    gs_id: UUID,
+    payload: CsrIssueToStoreIn,
+    user: AnalysisUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+    storage: StorageDep,
+) -> JSONResponse:
+    """DEC-88: the store reviewed its pieces of a Complete Sales Return and issues every one of
+    them to the store (stock Intermediate Store -> Main Store, Issue CN for the full qty, BR-09).
+    The last store moves the GS to ANALYSIS_COMPLETED and on to Accounts (DEC-71).
+    `Idempotency-Key` required (G-16)."""
+    return StoreAnalysisService(uow).issue_csr(user, gs_id, payload, idem, storage).to_response()
 
 
 @store_analysis_router.post("/gs/{gs_id}/management-approval", response_model=StoreAnalysisGsOut)

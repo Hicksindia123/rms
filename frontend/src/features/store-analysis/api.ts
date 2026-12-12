@@ -27,6 +27,20 @@ export const storeAnalysisApi = {
       idempotencyKey,
     }),
 
+  /** DEC-88: the store reviewed its pieces of a Complete Sales Return and issues every one of
+   * them to the store (Issue CN for the full qty). Idempotency-Key (G-16). */
+  issueCompleteSalesReturn: (
+    gsId: string,
+    storeId: string,
+    remarks: string | null,
+    idempotencyKey: string,
+  ) =>
+    apiRequest<StoreAnalysisGs>(`${gsPath(gsId)}/csr-issue-to-store`, {
+      method: 'POST',
+      body: { store_id: storeId, remarks },
+      idempotencyKey,
+    }),
+
   /** DEC-75: send selected pieces (item + qty + proposal) for Management approval. */
   sendToManagement: (
     gsId: string,

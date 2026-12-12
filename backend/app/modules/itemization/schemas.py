@@ -368,6 +368,8 @@ class ItemizationPermissions(BaseModel):
     can_lock: bool = False
     can_edit_locked: bool = False
     edit_window_closed: bool = False  # routing has started (DEC-64 d)
+    # DEC-88: a Complete Sales Return parked in SALES_RETURN_HOLD continues to its transfer slips.
+    can_resume_csr: bool = False
 
 
 class ItemizationStateOut(BaseModel):

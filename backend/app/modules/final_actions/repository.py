@@ -36,6 +36,7 @@ def get_gs_header(session: Session, gs_id: UUID, *, lock: bool = False) -> dict[
                gs.return_type_code, rt.label as return_type_label,
                gs.gate_entry_no, gs.gate_entry_date, gs.missing_documentation,
                gs.item_field_profile_version_id, gs.transfer_slip_id,
+               rms_private.gs_is_csr_store_flow(gs.id) as is_csr,
                p.name as party_name, p.code as party_code,
                st.name as station_name, s.name as state_name
           from public.goods_slips gs
@@ -750,6 +751,10 @@ def store_analysis_queue(session: Session, statuses: tuple[str, ...]) -> list[di
           left join public.parties pa on pa.id = g.party_id
           left join public.stations st on st.id = g.station_id
          where g.status = any(:statuses)
+           -- DEC-88: before the analysis statuses only a Complete Sales Return is listed (its
+           -- stores issue it to the store after their acknowledgement).
+           and (g.status not in ('TRANSFER_SLIP_GENERATED', 'STORE_ACKNOWLEDGED')
+                or rms_private.gs_is_csr_store_flow(g.id))
          order by since, g.gs_no
         """,
         {"statuses": list(statuses)},

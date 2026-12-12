@@ -648,24 +648,9 @@ class ItemizationService:
             },
         )
         if option["code"] == CSR:
-            gs_service.change_status_within_step(
-                session,
-                gs_id=gs_id,
-                from_status=gs["status"],
-                to_status=HOLD_STATUS,
-                step_code=ITEMIZE_STEP,
-                reason=f"{option['label']}: on hold until that journey exists (DEC-64, Q11)",
-                by=user.id,
-            )
-            repo.complete_open_tasks(session, gs_id)
-            notifications.publish(
-                session,
-                "SALES_RETURN_HOLD",
-                title=f"{gs['gs_no']}: {option['label']} on hold",
-                body="Recorded by the Replacement Executive; no further steps for now (Q11).",
-                entity_type=ENTITY_TYPE,
-                entity_id=gs_id,
-                gs_id=gs_id,
+            # DEC-88: no categorisation; the pieces go to the transfer slips as they are.
+            self._release_csr_to_slips(
+                session, user, gs, items, from_status=gs["status"], label=option["label"]
             )
         elif gs["status"] == "ITEMIZATION":
             gs_service.change_status_within_step(
@@ -678,6 +663,105 @@ class ItemizationService:
                 by=user.id,
             )
         log.info("gs_return_chosen", gs_id=str(gs_id), category=option["code"])
+        view = gs_service.get_visible_goods_slip(session, user, perms, gs_id)
+        return ItemizationCommandOut(state=self._state(session, user, perms, view)).model_dump(
+            mode="json"
+        )
+
+    def _release_csr_to_slips(
+        self,
+        session: Session,
+        user: CurrentUser,
+        gs: dict[str, Any],
+        items: list[dict[str, Any]],
+        *,
+        from_status: str,
+        label: str,
+    ) -> None:
+        """DEC-88: a Complete Sales Return is not categorised. Its counted pieces are booked into
+        Inward Staging (one lot per line, deterministic keys, G-16), the lock stamp is set and the
+        goods slip waits for its transfer slips (PENDING_TRANSFER_SLIP). The DB G-03 guard
+        requires the stamp and the CSR category."""
+        gs_id = gs["id"]
+        if not any(int(i["received_qty"]) > 0 for i in items):
+            raise ValidationFailed(
+                "Nothing was physically received; a Complete Sales Return needs counted pieces",
+                code="NOTHING_RECEIVED",
+            )
+        inward = self._location(session, INWARD_LOCATION)
+        for item in items:
+            if int(item["received_qty"]) > 0:
+                self._inward_line(session, gs_id, item, inward["id"], user.id)
+        repo.set_categorisation_lock(session, gs_id, by=user.id)
+        gs_service.change_status_within_step(
+            session,
+            gs_id=gs_id,
+            from_status=from_status,
+            to_status=LOCKED_STATUS,
+            step_code=ITEMIZE_STEP,
+            reason=f"{label}: pieces booked into Inward Staging for the transfer slips (DEC-88)",
+            by=user.id,
+        )
+        repo.insert_revision(
+            session,
+            gs_id=gs_id,
+            action="CATEGORISATION_LOCKED",
+            items_snapshot=self._items_snapshot(session, gs_id),
+            remarks=f"{label} (DEC-88)",
+            by=user.id,
+        )
+        repo.complete_open_tasks(session, gs_id)
+        notifications.publish(
+            session,
+            "CATEGORISATION_LOCKED",
+            title=f"{gs['gs_no']}: {label} ready for its transfer slip",
+            body=(
+                "The pieces are booked into Inward Staging; generate the transfer slip to hand "
+                "them over to the Intermediate Stores (DEC-88)."
+            ),
+            entity_type=ENTITY_TYPE,
+            entity_id=gs_id,
+            gs_id=gs_id,
+        )
+        log.info("csr_released_to_transfer_slips", gs_id=str(gs_id), lines=len(items))
+
+    def resume_csr(
+        self,
+        user: CurrentUser,
+        perms: EffectivePermissions,
+        gs_id: UUID,
+        idem: IdempotencyKey,
+    ) -> IdempotentResult:
+        """DEC-88: a Complete Sales Return parked by DEC-64 (SALES_RETURN_HOLD) continues to its
+        transfer slips. One transaction; a duplicate Idempotency-Key returns the first result."""
+        with self._uow.transaction(user.id) as session:
+            return run_idempotent(
+                session,
+                idem,
+                user.id,
+                lambda: (200, self._resume_csr(session, user, perms, gs_id)),
+            )
+
+    def _resume_csr(
+        self,
+        session: Session,
+        user: CurrentUser,
+        perms: EffectivePermissions,
+        gs_id: UUID,
+    ) -> dict[str, Any]:
+        gs = gs_service.lock_goods_slip(session, gs_id)
+        gs_service.get_visible_goods_slip(session, user, perms, gs_id)
+        assert_step_actor(session, user, ITEMIZE_STEP, "PERFORM")
+        if gs["status"] != HOLD_STATUS or gs.get("category_code") != CSR:
+            raise Conflict(
+                "Only a Complete Sales Return on hold continues to its transfer slips",
+                code="GS_NOT_ON_SALES_RETURN_HOLD",
+                details={"status": gs["status"], "category_code": gs.get("category_code")},
+            )
+        items = repo.list_items(session, gs_id)
+        option = next((o for o in repo.return_choices(session) if o["code"] == CSR), None)
+        label = option["label"] if option else "Complete Sales Return"
+        self._release_csr_to_slips(session, user, gs, items, from_status=HOLD_STATUS, label=label)
         view = gs_service.get_visible_goods_slip(session, user, perms, gs_id)
         return ItemizationCommandOut(state=self._state(session, user, perms, view)).model_dump(
             mode="json"
@@ -1292,6 +1376,12 @@ class ItemizationService:
         if repo.routing_started(session, gs_id):
             raise Conflict(
                 "Department routing has started; the goods slip can no longer be edited (DEC-64)",
+                code="EDIT_WINDOW_CLOSED",
+            )
+        if gs.get("category_code") == CSR and repo.csr_issue_started(session, gs_id):
+            raise Conflict(
+                "An Intermediate Store has issued pieces of this Complete Sales Return to the "
+                "store; the goods slip can no longer be edited (DEC-88)",
                 code="EDIT_WINDOW_CLOSED",
             )
         # DEC-65 / Q10: the live transfer slips of the GS are voided first (stock back to Inward
@@ -2108,6 +2198,9 @@ class ItemizationService:
                 and all(i.is_balanced for i in items),
                 can_edit_locked=locked_editor and not window_closed,
                 edit_window_closed=window_closed,
+                can_resume_csr=status == HOLD_STATUS
+                and may_perform
+                and gs.get("category_code") == CSR,
                 can_decide=status == "CSR_APPROVAL_PENDING"
                 and current is None
                 and approve

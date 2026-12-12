@@ -48,6 +48,7 @@ from app.modules.final_actions.schemas import (
     AcSlipActionTotal,
     AcSlipPrintOut,
     AcSlipVersion,
+    CsrIssueToStoreIn,
     FinalActionAllocation,
     FinalActionGroup,
     FinalActionLine,
@@ -1118,7 +1119,11 @@ class FinalActionsService:
 STORE_ANALYSIS_STATUSES = ("STORE_PROCESSING", "ANALYSIS_COMPLETED")
 # DEC-71 (P11): a store still sees its analysed goods slips (read-only) at Accounts, on hold and
 # pending dispatch ("All" list); requests stay limited to the two statuses above (DB guard too).
+# DEC-88: a Complete Sales Return is issued to the store right after the acknowledgement.
+CSR_ISSUE_STATUSES = ("TRANSFER_SLIP_GENERATED", "STORE_ACKNOWLEDGED")
+CSR_ACTION = "ISSUE_CN"  # BR-09: a Complete Sales Return credits every commercial quantity
 STORE_ANALYSIS_LIST_STATUSES = (
+    *CSR_ISSUE_STATUSES,  # Complete Sales Returns only (repository filter)
     *STORE_ANALYSIS_STATUSES,
     "ACCOUNTS_PENDING",
     "NOT_ALLOWED_HOLD",
@@ -1379,10 +1384,12 @@ class StoreAnalysisService:
         ]
         open_request = next((r for r in requests if r.status == "OPEN"), None)
         # Q36 / DEC-75: a store sends pieces once it submitted its own analysis.
+        is_csr = bool(gs["is_csr"])
         mine = [s.store_id for s in stores if s.is_mine and s.analysis_status == "SUBMITTED"]
-        can_analyse = gs["status"] == ANALYSIS_STATUS
+        can_analyse = gs["status"] == ANALYSIS_STATUS and not is_csr
         can_send = (
-            bool(mine)
+            not is_csr  # DEC-88: nothing of a Complete Sales Return goes to Management
+            and bool(mine)
             and gs["status"] in SEND_STATUSES
             and not (
                 gs["status"] == "ACCOUNTS_PENDING"
@@ -1410,6 +1417,15 @@ class StoreAnalysisService:
             proposals=self._proposals(session),
             request_lines=lines,
             can_send_to_management=can_send,
+            is_complete_sales_return=is_csr,
+            csr_issuable_store_ids=[
+                s.store_id
+                for s in stores
+                if is_csr
+                and s.is_mine
+                and s.analysis_status == "PENDING"
+                and gs["status"] in CSR_ISSUE_STATUSES
+            ],
         )
 
     # --- submit ------------------------------------------------------------------------------
@@ -1735,6 +1751,185 @@ class StoreAnalysisService:
         )
         return self._gs(session, actor, gs_id)
 
+    # --- DEC-88: Complete Sales Return -> Issue To Store --------------------------------------
+
+    def issue_csr(
+        self,
+        actor: CurrentUser,
+        gs_id: UUID,
+        payload: CsrIssueToStoreIn,
+        idem: IdempotencyKey,
+        storage: StorageService,
+    ) -> IdempotentResult:
+        """DEC-88: one transaction; a duplicate Idempotency-Key returns the first result (G-16).
+        The last store's issue routes the goods slip to Accounts, which stores the Replacement
+        Slip PDF (removed again if the transaction rolls back)."""
+        uploaded: list[str] = []
+        try:
+            with self._uow.transaction(actor.id) as session:
+                return run_idempotent(
+                    session,
+                    idem,
+                    actor.id,
+                    lambda: (
+                        200,
+                        self._issue_csr(
+                            session, actor, gs_id, payload, storage, uploaded.append
+                        ).model_dump(mode="json"),
+                    ),
+                )
+        except Exception:
+            for path in uploaded:
+                try:
+                    storage.delete(Bucket.DOCUMENTS, path)
+                except ServiceUnavailable:
+                    log.error(
+                        "replacement_slip_orphan_pdf_not_removed", gs_id=str(gs_id), path=path
+                    )
+            raise
+
+    def _issue_csr(
+        self,
+        session: Session,
+        actor: CurrentUser,
+        gs_id: UUID,
+        payload: CsrIssueToStoreIn,
+        storage: StorageService,
+        on_uploaded: Callable[[str], None],
+    ) -> StoreAnalysisGsOut:
+        """The store reviewed its pieces of the Complete Sales Return: every piece of its items
+        moves Intermediate Store -> Main Store (rms_move_stock, rule f), Issue CN is recorded for
+        the full qty (BR-09) and the store's part is submitted. The last store moves the goods
+        slip to ANALYSIS_COMPLETED and on to Accounts (DEC-71). The DB checks the same rules."""
+        gs = repo.get_gs_header(session, gs_id, lock=True)
+        if not gs:
+            raise NotFound(f"Goods slip {gs_id} not found", code="GS_NOT_FOUND")
+        store = self._store_for(session, actor, payload.store_id, "issues its goods to the store")
+        if not gs["is_csr"]:
+            raise Conflict(
+                f"Goods slip {gs['gs_no']} is not a Complete Sales Return; its store analysis "
+                "decides the pieces",
+                code="NOT_COMPLETE_SALES_RETURN",
+            )
+        if gs["status"] not in CSR_ISSUE_STATUSES:
+            raise Conflict(
+                f"Goods slip {gs['gs_no']} is {gs['status']}; its pieces can no longer be issued "
+                "to the store",
+                code="INVALID_GS_STATUS",
+                details={"status": gs["status"]},
+            )
+        part = next(
+            (
+                s
+                for s in repo.store_analysis_progress(session, gs_id)
+                if s["store_id"] == store["id"]
+            ),
+            None,
+        )
+        if part is None:
+            raise Conflict(f"{store['name']} has no goods on {gs['gs_no']}", code="STORE_NOT_ON_GS")
+        if part["analysis_status"] == "SUBMITTED":
+            raise Conflict(
+                f"{store['name']} already issued its pieces of {gs['gs_no']} to the store",
+                code="ANALYSIS_ALREADY_SUBMITTED",
+            )
+        if part["routing_status"] != READY_FOR_ANALYSIS:
+            raise Conflict(
+                f"{store['name']} must acknowledge its transfer slip of {gs['gs_no']} first",
+                code="NOT_ACKNOWLEDGED",
+                details={"routing_status": part["routing_status"]},
+            )
+        groups = {
+            (g["gs_item_id"], g["condition_field_id"]): g
+            for g in repo.store_analysis_groups(session, gs_id)
+            if g["store_id"] == store["id"] and int(g["available_qty"]) > 0
+        }
+        if not groups:
+            raise Conflict(
+                f"{store['name']} has nothing to issue on {gs['gs_no']}", code="NOTHING_TO_ISSUE"
+            )
+        remarks = (payload.remarks or "").strip() or None
+        revision_no = repo.max_revision(session, gs_id) + 1
+        label = repo.action_labels(session, [CSR_ACTION]).get(CSR_ACTION, CSR_ACTION)
+        # 1. Stock: every piece to the Main Store (DEC-85 Issue To Store mechanics).
+        issued = self._issue_to_store(
+            session,
+            actor,
+            gs,
+            store,
+            groups,
+            [
+                IssueToStoreLineIn(gs_item_id=g["gs_item_id"], qty=int(g["available_qty"]))
+                for g in sorted(groups.values(), key=lambda g: g["line_no"])
+            ],
+            csr=True,
+        )
+        # 2. The decision: Issue CN for every piece (BR-09).
+        for g in groups.values():
+            repo.insert_action(
+                session,
+                gs_item_id=g["gs_item_id"],
+                revision_no=revision_no,
+                round_no=1,
+                condition_field_id=None,
+                action_code=CSR_ACTION,
+                qty=int(g["available_qty"]),
+                reason=remarks or "Complete Sales Return issued to the store (DEC-88)",
+                decided_by=actor.id,
+            )
+        # 3. The store's part is submitted.
+        repo.insert_store_analysis(
+            session,
+            gs_id=gs_id,
+            store_id=store["id"],
+            totals=[{"action_code": CSR_ACTION, "label": label, "qty": issued}],
+            remarks=remarks,
+        )
+        repo.validate_store_analysis(session, gs_id)
+        gs_service.sync_step_task(
+            session,
+            gs_id=gs_id,
+            step_code=ANALYSIS_TASK_STEP,
+            role_id=store["role_id"],
+            needed=False,
+        )
+        notifications.publish(
+            session,
+            "STORE_ANALYSIS_SUBMITTED",
+            title=f"{gs['gs_no']}: {store['name']} issued {issued} pc to the store",
+            body=f"{actor.full_name}: Complete Sales Return received into stock."
+            + (f" Remarks: {remarks}" if remarks else ""),
+            entity_type="goods_slips",
+            entity_id=gs_id,
+            gs_id=gs_id,
+            data={"gs_no": gs["gs_no"], "store_code": store["code"]},
+            dedupe_key=f"store-analysis:{gs_id}:{store['id']}",
+        )
+        completed = repo.gs_store_analysis_complete(session, gs_id)
+        if completed:
+            gs_service.change_status_within_step(
+                session,
+                gs_id=gs_id,
+                from_status=str(gs["status"]),
+                to_status=ANALYSIS_DONE_STATUS,
+                step_code=ANALYSIS_TASK_STEP,
+                reason=(
+                    "Complete Sales Return issued to the store by every Intermediate Store "
+                    f"(last: {store['name']}, DEC-88)"
+                ),
+                by=actor.id,
+            )
+            # DEC-71: straight on to Accounts (the CSR needs no Management approval, DEC-88).
+            ac_entry_service.route_to_accounts(session, gs_id, actor, storage, on_uploaded)
+        log.info(
+            "csr_issued_to_store",
+            gs_id=str(gs_id),
+            store=store["code"],
+            qty=issued,
+            gs_completed=completed,
+        )
+        return self._gs(session, actor, gs_id)
+
     @staticmethod
     def _issue_to_store(
         session: Session,
@@ -1743,6 +1938,8 @@ class StoreAnalysisService:
         store: dict[str, Any],
         groups: dict[tuple[UUID, UUID | None], dict[str, Any]],
         lines: list[IssueToStoreLineIn],
+        *,
+        csr: bool = False,
     ) -> int:
         """DEC-85: move the marked ready-packed sellable pieces of the store's items from the
         Intermediate Store to the Main Store (rms_move_stock, rule f) and record them. The DB
@@ -1778,7 +1975,12 @@ class StoreAnalysisService:
             if ln.gs_item_id in seen:
                 raise ValidationFailed(f"{where} is listed more than once", code="DUPLICATE_LINE")
             seen.add(ln.gs_item_id)
-            free = int(state.get(ln.gs_item_id, {}).get("issuable_qty", 0))
+            # DEC-88: a Complete Sales Return issues every piece of the item in the store.
+            free = (
+                int(grp["available_qty"])
+                if csr
+                else int(state.get(ln.gs_item_id, {}).get("issuable_qty", 0))
+            )
             if ln.qty > free:
                 raise ValidationFailed(
                     f"{where}: {ln.qty} pc(s) cannot be issued to the store; only {free} pc(s) "

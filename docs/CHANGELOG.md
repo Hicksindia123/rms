@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased] - 2026-12-12 · DEC-88 Complete Sales Return journey
+
+### Changed
+- **Complete Sales Return** no longer parks the goods slip on hold: the pieces are booked into Inward
+  Staging and go on the Intermediate Store transfer slips without categorisation. Each store
+  acknowledges, reviews its pieces and marks them **Issue To Store** (stock to the Main Store, Issue CN
+  for every piece); the last store sends the goods slip to Accounts for the credit note (no Management
+  approval). A goods slip already on hold continues with *Continue to transfer slips*.
+
 ## [1.1.0] - 2026-11-23 (not deployed)
 
 The 12-step **Offline Return → Replacement** flow (`docs/RMS_PHASE_PROMPTS_20-11-2026.md`, phases

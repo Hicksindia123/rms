@@ -91,9 +91,11 @@ PURPOSE = "TRANSFER_SLIP"  # custody_transfers.purpose_code
 GS_ENTITY = "goods_slips"
 SLIP_ENTITY = "transfer_slips"
 RO = "RO"
+CSR = "CSR"  # DEC-88: a Complete Sales Return goes on transfer slips without a condition split
 ACKNOWLEDGED_GS = "STORE_ACKNOWLEDGED"  # DEC-66: every live slip of the GS acknowledged
 VOID_PURPOSE = "TRANSFER_SLIP_VOID"  # DEC-66: return of a voided, acknowledged slip (Q10)
 ROUTING_STEP = "STORE_ROUTING"  # DEC-66 -> P7: the store routes its goods of the GS
+CSR_STORE_STEP = "STORE_ANALYSIS"  # DEC-88: the store reviews a CSR and issues it to the store
 
 
 def _tz(session: Session) -> ZoneInfo:
@@ -330,6 +332,8 @@ class TransferSlipService:
                     PendingGsOut(
                         gs_id=h["gs_id"],
                         gs_no=h["gs_no"],
+                        category_code=h["category_code"],
+                        category_label=h["category_label"],
                         party_id=h["party_id"],
                         party_name=h["party_name"],
                         station_name=h["station_name"],
@@ -654,10 +658,10 @@ class TransferSlipService:
                 code="GS_NOT_PENDING_TRANSFER_SLIP",
                 details={"gs_nos": sorted(not_pending)},
             )
-        not_ro = [h["gs_no"] for h in headers.values() if h["category_code"] != RO]
-        if not_ro:  # pragma: no cover - the lock requires Replacement (DB guard too)
+        not_ro = [h["gs_no"] for h in headers.values() if h["category_code"] not in (RO, CSR)]
+        if not_ro:  # pragma: no cover - the lock requires Replacement / CSR (DB guard too)
             raise Conflict(
-                "Only Replacement goods slips go on transfer slips",
+                "Only Replacement / Complete Sales Return goods slips go on transfer slips",
                 code="NOT_REPLACEMENT",
                 details={"gs_nos": sorted(not_ro)},
             )
@@ -702,6 +706,8 @@ class TransferSlipService:
         for b in repo.buckets_for_items(session, [i["id"] for i in items]):
             buckets[b["gs_item_id"]].append(b)
         for it in todo:  # G-19 (the DB checks every slip line against the split as well)
+            if headers[it["gs_id"]]["category_code"] == CSR:
+                continue  # DEC-88: a Complete Sales Return has no condition split
             split = sum(int(b["qty"]) for b in buckets[it["id"]])
             if split != int(it["received_qty"]):
                 raise SystemGuardViolation(
@@ -941,11 +947,16 @@ class TransferSlipService:
             session, user=user, transfer_id=slip["custody_transfer_id"]
         )
         for gs_id in gs_ids:
-            # P7: the store routes its goods of this GS (one open task per GS and store).
-            gs_service.sync_step_task(
-                session, gs_id=gs_id, step_code=ROUTING_STEP, role_id=store["role_id"], needed=True
-            )
             gs = gs_service.lock_goods_slip(session, gs_id)
+            # P7: the store routes its goods of this GS (one open task per GS and store); a
+            # Complete Sales Return is reviewed and issued to the store instead (DEC-88).
+            gs_service.sync_step_task(
+                session,
+                gs_id=gs_id,
+                step_code=CSR_STORE_STEP if gs.get("category_code") == CSR else ROUTING_STEP,
+                role_id=store["role_id"],
+                needed=True,
+            )
             if gs["status"] == GENERATED and repo.slips_acknowledged(session, gs_id):
                 gs_service.change_status_within_step(
                     session,

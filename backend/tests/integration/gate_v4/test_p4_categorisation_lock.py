@@ -188,7 +188,7 @@ async def test_popup_replacement_goes_to_categorisation(
     assert res.status_code == 409 and res.json()["error"]["code"] == "RETURN_ALREADY_CHOSEN"
 
 
-async def test_popup_complete_sales_return_parks_the_gs(
+async def test_popup_complete_sales_return_goes_to_transfer_slips(
     client: AsyncClient,
     storage: FakeStorage,
     actors: Actors,
@@ -196,16 +196,18 @@ async def test_popup_complete_sales_return_parks_the_gs(
     product_ids: list[str],
     db_conn: Connection,
 ) -> None:
+    """DEC-88 (replaces the DEC-64 / Q11 hold): no categorisation; the pieces are booked into
+    Inward Staging and the GS waits for its transfer slips."""
     gs_id = await _items_gs(client, storage, actors, masters)
     await _line(client, actors.aman, gs_id, product_ids[0], 3, 3)
     res = await _choose(client, actors.aman, gs_id, "CSR")
     assert res.status_code == 200, res.text
     state = res.json()["state"]
-    assert state["goods_slip"]["status"] == "SALES_RETURN_HOLD"
+    assert state["goods_slip"]["status"] == "PENDING_TRANSFER_SLIP"
     assert state["goods_slip"]["category_code"] == "CSR"
     assert state["permissions"]["can_edit_lines"] is False
     assert state["permissions"]["can_lock"] is False
-    assert state["lots"] == []  # nothing is booked (Q11)
+    assert list(_inward_stock(db_conn, gs_id).values()) == [3]
     open_tasks = fetch_all(
         db_conn,
         "select 1 from public.workflow_tasks where gs_id = :g and status = 'OPEN'",
@@ -214,10 +216,11 @@ async def test_popup_complete_sales_return_parks_the_gs(
     assert open_tasks == []
     notes = fetch_all(
         db_conn,
-        "select 1 from public.notifications where entity_id = :g and type = 'SALES_RETURN_HOLD'",
+        "select 1 from public.notifications"
+        " where entity_id = :g and type = 'CATEGORISATION_LOCKED'",
         g=gs_id,
     )
-    assert notes, "RM / Management are told about the parked GS"
+    assert notes, "the Executive is told the CSR is ready for its transfer slip"
     res = await _line_add_refused(client, actors.aman, gs_id, product_ids[0])
     assert res.status_code == 409
 

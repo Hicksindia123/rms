@@ -862,6 +862,19 @@ def routing_started(session: Session, gs_id: UUID) -> bool:
     )
 
 
+def csr_issue_started(session: Session, gs_id: UUID) -> bool:
+    """DEC-88: a store issued pieces of the Complete Sales Return (Issue CN recorded)."""
+    return bool(
+        session.execute(
+            text(
+                "select exists (select 1 from public.rm_item_actions a "
+                "join public.gs_items gi on gi.id = a.gs_item_id where gi.gs_id = :g)"
+            ),
+            {"g": gs_id},
+        ).scalar_one()
+    )
+
+
 def mark_item_removed(session: Session, item_id: UUID, *, by: UUID, reason: str) -> None:
     """DEC-64 d: a stocked line removed after the lock stays as history with qty 0 / 0."""
     session.execute(

@@ -327,6 +327,10 @@ class StoreAnalysisGsOut(BaseModel):
     request_lines: list[ManagementRequestLineOut] = Field(default_factory=list)
     # The user's submitted stores may send pieces now (until Accounts completes the GS).
     can_send_to_management: bool = False
+    # DEC-88: a Complete Sales Return: no analysis; the user's stores (acknowledged, not issued
+    # yet) review the pieces and issue every one of them to the store.
+    is_complete_sales_return: bool = False
+    csr_issuable_store_ids: list[UUID] = Field(default_factory=list)
 
 
 class StoreAnalysisQueueRowOut(BaseModel):
@@ -354,6 +358,14 @@ class IssueToStoreLineIn(BaseModel):
 
     gs_item_id: UUID
     qty: int = Field(..., ge=1, le=1_000_000)
+
+
+class CsrIssueToStoreIn(BaseModel):
+    """DEC-88: the store reviewed its pieces of a Complete Sales Return and issues every one of
+    them to the store (Issue CN for the full qty, BR-09)."""
+
+    store_id: UUID
+    remarks: str | None = Field(None, max_length=500)
 
 
 class StoreAnalysisSubmitIn(BaseModel):

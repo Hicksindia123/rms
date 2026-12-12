@@ -450,6 +450,11 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
                           >
                             {gs.gs_no}
                           </button>
+                          {gs.category_code === 'CSR' ? (
+                            <Badge variant="info" data-testid="pending-gs-csr">
+                              {gs.category_label ?? gs.category_code}
+                            </Badge>
+                          ) : null}
                           {blocked ? <Badge variant="warning">Edit requested</Badge> : null}
                           {gs.partially_on_slips ? (
                             <Badge variant="neutral">Partly on slips</Badge>

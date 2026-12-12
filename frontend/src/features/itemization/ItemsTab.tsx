@@ -27,7 +27,7 @@ export function ItemsTab({
       </p>
       <ul className="item-lines">
         {state.items.map((i) => (
-          <ItemLineCard key={i.id} item={i} />
+          <ItemLineCard key={i.id} item={i} noSplit={state.goods_slip.category_code === 'CSR'} />
         ))}
       </ul>
     </div>

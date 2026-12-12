@@ -45,6 +45,9 @@ export interface EditRequest {
 export interface PendingGs {
   gs_id: string;
   gs_no: string;
+  /** DEC-88: RO (Replacement) / CSR (Complete Sales Return: lines without a condition split). */
+  category_code?: string | null;
+  category_label?: string | null;
   party_id: string | null;
   party_name: string | null;
   station_name: string | null;

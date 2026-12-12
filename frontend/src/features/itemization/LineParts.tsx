@@ -103,8 +103,17 @@ export function QtyBadges({ documented, received }: { documented: number; receiv
   );
 }
 
-/** One counted line (read-only). */
-export function ItemLineCard({ item, actions }: { item: ItemLine; actions?: React.ReactNode }) {
+/** One counted line (read-only). `noSplit`: a Complete Sales Return has no condition split
+ * (DEC-88), so a missing split is not flagged. */
+export function ItemLineCard({
+  item,
+  actions,
+  noSplit = false,
+}: {
+  item: ItemLine;
+  actions?: React.ReactNode;
+  noSplit?: boolean;
+}) {
   return (
     <li className="item-line" data-testid="item-line">
       <div className="item-line__head">
@@ -149,18 +158,18 @@ export function ItemLineCard({ item, actions }: { item: ItemLine; actions?: Reac
           ) : null}
         </div>
       </div>
-      <LineSplit item={item} />
+      <LineSplit item={item} noSplit={noSplit} />
       {item.remarks ? <p className="item-line__remarks">{item.remarks}</p> : null}
     </li>
   );
 }
 
 /** DEC-53: the condition split (and item counts) recorded with a line, as compact chips. */
-export function LineSplit({ item }: { item: ItemLine }) {
+export function LineSplit({ item, noSplit = false }: { item: ItemLine; noSplit?: boolean }) {
   const buckets = (item.buckets ?? []).filter((b) => b.qty > 0);
   const counts = item.counts ?? [];
   if (buckets.length === 0 && counts.length === 0) {
-    return item.received_qty > 0 ? (
+    return item.received_qty > 0 && !noSplit ? (
       <div className="item-line__split">
         <Badge variant="warning">Condition split not entered</Badge>
       </div>

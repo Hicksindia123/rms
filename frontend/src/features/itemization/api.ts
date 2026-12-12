@@ -237,6 +237,8 @@ export interface ItemizationState {
     /** DEC-64 d: Super Admin / Management may edit after the lock (until the first routing). */
     can_edit_locked?: boolean;
     edit_window_closed?: boolean;
+    /** DEC-88: a Complete Sales Return on hold (DEC-64) continues to its transfer slips. */
+    can_resume_csr?: boolean;
     can_decide: boolean;
     can_reopen: boolean;
     can_request_correction: boolean;
@@ -301,6 +303,12 @@ export const itemizationApi = {
     apiRequest<ItemizationCommandResult>(`${gs(gsId)}/itemization/return-choice`, {
       method: 'POST',
       body: { category_code: categoryCode },
+      idempotencyKey,
+    }),
+  /** DEC-88: a Complete Sales Return on hold continues to its transfer slips. */
+  resumeCompleteSalesReturn: (gsId: string, idempotencyKey: string) =>
+    apiRequest<ItemizationCommandResult>(`${gs(gsId)}/complete-sales-return/resume`, {
+      method: 'POST',
       idempotencyKey,
     }),
   /** DEC-64: lock the categorisation (inward stock booked once, Q12). */

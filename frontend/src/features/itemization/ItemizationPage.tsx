@@ -102,6 +102,7 @@ export function ItemizationPage({ gsId, onBack, onOpenSlip }: Props) {
   }
 
   const gs = state.goods_slip;
+  const isCsr = gs.category_code === 'CSR'; // DEC-88: stable code, never the label
   const documents = state.evidence.filter((a) => a.kind === 'DOC_PHOTO');
   const p = state.permissions;
 
@@ -149,11 +150,29 @@ export function ItemizationPage({ gsId, onBack, onOpenSlip }: Props) {
               role="status"
               data-testid="sales-return-hold"
             >
-              {state.category_label ?? statusLabel(HOLD)} recorded: {statusLabel(HOLD)}. There are
-              no further steps for now.
+              {state.category_label ?? statusLabel(HOLD)} recorded: {statusLabel(HOLD)}.
+              {p.can_resume_csr
+                ? ' Continue to book the pieces into Inward Staging and hand them over to the Intermediate Stores on a transfer slip.'
+                : ' The Replacement Executive continues it to the transfer slips.'}
+              {p.can_resume_csr ? <ResumeCsrButton gsId={gs.id} onDone={query.reload} /> : null}
             </Callout>
           ) : null}
-          {gs.status === LOCKED ? (
+          {isCsr && (gs.status === LOCKED || gs.status === ON_SLIPS) ? (
+            <Callout
+              tone="success"
+              className="mt-3"
+              icon={<Lock size={16} aria-hidden="true" />}
+              role="status"
+              data-testid="csr-to-stores"
+            >
+              {state.category_label ?? gs.category_code}: no categorisation; every piece is handed
+              over to its Intermediate Store as working and sellable.{' '}
+              {gs.status === LOCKED
+                ? 'The pieces are booked into Inward Staging. Waiting for the transfer slip.'
+                : 'The goods are on transfer slips. Each store acknowledges, reviews its pieces and issues them to the store; then Accounts issues the credit note.'}
+            </Callout>
+          ) : null}
+          {!isCsr && gs.status === LOCKED ? (
             <Callout
               tone="success"
               className="mt-3"
@@ -171,7 +190,7 @@ export function ItemizationPage({ gsId, onBack, onOpenSlip }: Props) {
                 : ''}
             </Callout>
           ) : null}
-          {gs.status === ON_SLIPS ? (
+          {!isCsr && gs.status === ON_SLIPS ? (
             <Callout
               tone="success"
               className="mt-3"
@@ -344,6 +363,7 @@ function LinesSection({ state, onChanged }: { state: ItemizationState; onChanged
               <ItemLineCard
                 key={item.id}
                 item={item}
+                noSplit={state.goods_slip.category_code === 'CSR'}
                 actions={
                   lockedEdit && item.removed_at ? null : lockedEdit ? (
                     <span className="item-line__actions">
@@ -479,9 +499,48 @@ function LinesSection({ state, onChanged }: { state: ItemizationState; onChanged
   );
 }
 
+/** DEC-88: a Complete Sales Return parked on hold (DEC-64) continues to its transfer slips. */
+function ResumeCsrButton({ gsId, onDone }: { gsId: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const key = useRef<string | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    key.current ??= newIdempotencyKey();
+    try {
+      await itemizationApi.resumeCompleteSalesReturn(gsId, key.current);
+      onDone();
+    } catch (err) {
+      const apiError = toApiError(err);
+      if (apiError.status >= 400 && apiError.status < 500) key.current = null;
+      setError(apiError);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-3 space-y-2 font-normal">
+      <Button
+        type="button"
+        variant="primary"
+        isLoading={busy}
+        data-testid="csr-resume"
+        rightIcon={<ArrowRight size={16} aria-hidden="true" />}
+        onClick={() => {
+          void run();
+        }}
+      >
+        Continue to transfer slips
+      </Button>
+      {error ? <ErrorState error={error} onRetry={() => void run()} /> : null}
+    </div>
+  );
+}
+
 /** DEC-64 (a, b): "Next" → popup Replacement / Complete Sales Return (choices and labels from
  * RETURN_CATEGORY). The choice is final: Replacement → categorisation; Complete Sales Return →
- * on hold (Q11). */
+ * booked into Inward Staging, straight to the transfer slips (DEC-88). */
 function ReturnChoiceSection({
   state,
   onDone,

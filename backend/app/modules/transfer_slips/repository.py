@@ -64,7 +64,10 @@ _GS_HEADER = """
            pa.name as party_name, st.name as station_name, sn.name as state_name,
            coalesce(g.carton_count, g.box_count) as cartons,
            coalesce(g.gate_entry_date, (g.created_at at time zone :tz)::date) as received_date,
-           g.categorisation_locked_at as locked_at
+           g.categorisation_locked_at as locked_at,
+           (select oi.label from public.option_items oi
+              join public.option_sets os on os.id = oi.option_set_id
+             where os.code = 'RETURN_CATEGORY' and oi.code = g.category_code) as category_label
       from public.goods_slips g
       left join public.parties pa on pa.id = g.party_id
       left join public.stations st on st.id = g.station_id

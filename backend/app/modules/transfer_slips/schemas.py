@@ -55,6 +55,8 @@ class EditRequestOut(_Out):
 class PendingGsOut(_Out):
     gs_id: UUID
     gs_no: str
+    category_code: str | None = None  # DEC-88: RO / CSR (CSR lines carry no condition split)
+    category_label: str | None = None  # RETURN_CATEGORY label (configuration)
     party_id: UUID | None
     party_name: str | None
     station_name: str | None

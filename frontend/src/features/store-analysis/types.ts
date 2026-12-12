@@ -144,6 +144,9 @@ export interface StoreAnalysisGs {
   proposals?: ProposalOption[];
   request_lines?: ManagementRequestLine[];
   can_send_to_management?: boolean;
+  /** DEC-88: a Complete Sales Return: the stores issue every piece to the store (no analysis). */
+  is_complete_sales_return?: boolean;
+  csr_issuable_store_ids?: string[];
 }
 
 export interface StoreAnalysisQueueRow {

@@ -107,8 +107,26 @@ def choose_return(
     service: ServiceDep,
 ) -> JSONResponse:
     """DEC-64 (a, b): the popup after the item lines. RO (Replacement) → categorisation; CSR
-    (Complete Sales Return) → SALES_RETURN_HOLD (Q11). Final; Idempotency-Key (G-16)."""
+    (Complete Sales Return) → booked into Inward Staging, waiting for its transfer slips (DEC-88).
+    Final; Idempotency-Key (G-16)."""
     return service.choose_return(user, perms, gs_id, payload, idem).to_response()
+
+
+@router.post(
+    "/gs/{gs_id}/complete-sales-return/resume",
+    response_model=ItemizationCommandOut,
+    responses={409: {"description": "Not a Complete Sales Return on hold / idempotency"}},
+)
+def resume_complete_sales_return(
+    gs_id: UUID,
+    user: CreateUser,
+    perms: EffectivePermissionsDep,
+    idem: IdempotencyKeyDep,
+    service: ServiceDep,
+) -> JSONResponse:
+    """DEC-88: a Complete Sales Return parked in SALES_RETURN_HOLD (DEC-64) continues to its
+    transfer slips (pieces booked into Inward Staging). Idempotency-Key (G-16)."""
+    return service.resume_csr(user, perms, gs_id, idem).to_response()
 
 
 @router.post(

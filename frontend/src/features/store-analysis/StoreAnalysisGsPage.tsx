@@ -52,6 +52,7 @@ import { formatDateTime } from '@/features/goods-slips/format';
 import { StatusChip } from '@/features/goods-slips/display';
 
 import { storeAnalysisApi } from './api';
+import { CsrIssuePage } from './CsrIssuePage';
 import { StoreAnalysisChip } from './display';
 import { ManagementPicker } from './ManagementPicker';
 import { pickSummary, picksToLines, type PickRow, type Picks } from './picks';
@@ -476,6 +477,10 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
     );
   }
   if (!data) return null;
+  // DEC-88: a Complete Sales Return is issued to the store, not analysed.
+  if (data.is_complete_sales_return) {
+    return <CsrIssuePage data={data} onBack={onBack} onOpenGs={onOpenGs} onChanged={setData} />;
+  }
 
   const allowedLabel = verdicts?.allowed.label ?? 'Allowed';
   const notAllowedLabel = verdicts?.not_allowed.label ?? 'Not Allowed';
