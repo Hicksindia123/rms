@@ -614,13 +614,16 @@ def resolve_profile_for_product(
     rows = session.execute(
         text(
             """
-            select profile_version_id, profile_version_no, field_group, field_id,
-                   code, label, sort_order, source_scope_type, source_scope_id,
-                   is_wastage, returns_to_routing, requires_cn, requires_challan,
-                   system_behavior
+            select r.profile_version_id, r.profile_version_no, r.field_group, r.field_id,
+                   r.code, r.label, r.sort_order, r.source_scope_type, r.source_scope_id,
+                   r.is_wastage, r.returns_to_routing, r.requires_cn, r.requires_challan,
+                   r.system_behavior,
+                   -- DEC-87: read from the library (the DB guard on gs_item_buckets does the same)
+                   coalesce(l.requires_expiry_months, false) as requires_expiry_months
               from rms_private.resolve_item_field_profile(
                      cast(:pid as uuid), cast(:vid as uuid)
-                   )
+                   ) r
+              left join public.item_field_library l on l.id = r.field_id
             """
         ),
         {"pid": product_id, "vid": version_id},
@@ -642,7 +645,7 @@ def get_item_buckets(session: Session, item_id: UUID) -> list[dict[str, Any]]:
         text(
             """
             select b.id, b.gs_item_id, b.field_id, b.field_code, b.label_snapshot,
-                   b.qty, b.created_at, b.updated_at
+                   b.qty, b.expiry_months, b.created_at, b.updated_at
               from public.gs_item_buckets b
              where b.gs_item_id = :item_id
              order by b.created_at
@@ -660,7 +663,7 @@ def get_buckets_for_items(session: Session, item_ids: list[UUID]) -> list[dict[s
         text(
             """
             select b.id, b.gs_item_id, b.field_id, b.field_code, b.label_snapshot,
-                   b.qty, b.created_at, b.updated_at
+                   b.qty, b.expiry_months, b.created_at, b.updated_at
               from public.gs_item_buckets b
              where b.gs_item_id = any(:ids)
              order by b.gs_item_id, b.created_at
@@ -671,18 +674,32 @@ def get_buckets_for_items(session: Session, item_ids: list[UUID]) -> list[dict[s
     return [dict(r) for r in rows]
 
 
-def upsert_item_bucket(session: Session, item_id: UUID, field_id: UUID, qty: int, by: UUID) -> UUID:
+def upsert_item_bucket(
+    session: Session,
+    item_id: UUID,
+    field_id: UUID,
+    qty: int,
+    by: UUID,
+    expiry_months: int | None = None,
+) -> UUID:
     res = session.execute(
         text(
             """
-            insert into public.gs_item_buckets (gs_item_id, field_id, qty, created_by)
-            values (:item_id, :field_id, :qty, :by)
+            insert into public.gs_item_buckets
+              (gs_item_id, field_id, qty, expiry_months, created_by)
+            values (:item_id, :field_id, :qty, :expiry_months, :by)
             on conflict (gs_item_id, field_id) do update
-               set qty = excluded.qty, updated_at = now()
+               set qty = excluded.qty, expiry_months = excluded.expiry_months, updated_at = now()
             returning id
             """
         ),
-        {"item_id": item_id, "field_id": field_id, "qty": qty, "by": by},
+        {
+            "item_id": item_id,
+            "field_id": field_id,
+            "qty": qty,
+            "expiry_months": expiry_months,
+            "by": by,
+        },
     ).scalar_one()
     return UUID(str(res))
 

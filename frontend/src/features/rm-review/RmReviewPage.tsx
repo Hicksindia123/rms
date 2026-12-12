@@ -354,6 +354,11 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
                   >
                     <span className="text-foreground-muted">{b.field_label || b.field_code}:</span>
                     <strong className="text-ink-900">{b.qty}</strong>
+                    {b.expiry_months ? (
+                      <span className="text-foreground-muted">
+                        (expires in {b.expiry_months} mo)
+                      </span>
+                    ) : null}
                   </div>
                 ))}
               </div>

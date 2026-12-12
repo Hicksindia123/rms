@@ -10,6 +10,8 @@ const updateItemFn = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const chooseReturnFn = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const lockFn = vi.fn<(...args: unknown[]) => Promise<unknown>>();
 const lockedUpdateFn = vi.fn<(...args: unknown[]) => Promise<unknown>>();
+// DEC-87: extra buckets a test adds to the product's resolved profile (e.g. Short Expiry).
+let extraBuckets: Array<Record<string, unknown>> = [];
 vi.mock('@/features/itemization/api', () => ({
   itemizationApi: {
     state: () => stateFn(),
@@ -37,6 +39,7 @@ vi.mock('@/features/itemization/api', () => ({
             field_label: 'Broken Body',
             sort_order: 20,
           },
+          ...extraBuckets,
         ],
         allowed_counts: [
           { field_id: 'f-3', field_code: 'PACKAGING', field_label: 'Packaging', sort_order: 10 },
@@ -178,6 +181,7 @@ function firstLine(over: Partial<ItemLine> = {}): ItemLine {
 }
 
 afterEach(() => {
+  extraBuckets = [];
   stateFn.mockReset();
   decideFn.mockReset();
   updateItemFn.mockReset();
@@ -337,6 +341,46 @@ describe('Itemisation (P2-04)', () => {
           { field_code: 'DMT_BROKEN_BODY', qty: 2 },
         ],
         counts: [{ count_type: 'PACKAGING', count_value: 0 }],
+      }),
+    );
+  });
+
+  it('DEC-87: Short Expiry pieces need the months until expiry before the line saves', async () => {
+    extraBuckets = [
+      {
+        field_id: 'f-9',
+        field_code: 'COND_SHORT_EXPIRY',
+        field_label: 'Short Expiry',
+        sort_order: 70,
+        requires_expiry_months: true,
+      },
+    ];
+    updateItemFn.mockResolvedValue({});
+    const onSaved = vi.fn();
+    render(<LineEditor gsId="gs-1" initial={firstLine()} onSaved={onSaved} />);
+    fireEvent.change(await screen.findByLabelText('OK Packed'), { target: { value: '5' } });
+    // No months field until Short Expiry has pieces.
+    expect(screen.queryByLabelText('Expires in (months)')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Short Expiry'), { target: { value: '3' } });
+    const save = screen.getByRole('button', { name: 'Save line' });
+    expect(screen.getByTestId('split-total')).toHaveTextContent('Split 8 / Physical 8');
+    expect(save).toBeDisabled();
+    expect(screen.getByText('Enter 1 to 120 months')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Expires in (months)'), { target: { value: '6' } });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalled();
+    });
+    expect(updateItemFn).toHaveBeenCalledWith(
+      'gs-1',
+      'it-1',
+      expect.objectContaining({
+        buckets: [
+          { field_code: 'DMT_OK_PACKED', qty: 5 },
+          { field_code: 'DMT_BROKEN_BODY', qty: 0 },
+          { field_code: 'COND_SHORT_EXPIRY', qty: 3, expiry_months: 6 },
+        ],
       }),
     );
   });

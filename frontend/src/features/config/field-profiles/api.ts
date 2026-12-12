@@ -19,6 +19,8 @@ export interface ItemField {
   returns_to_routing: boolean;
   requires_cn: boolean;
   requires_challan: boolean;
+  /** DEC-87: CATEGORISATION only — pieces are booked with their months until expiry. */
+  requires_expiry_months?: boolean;
   system_behavior: string | null;
   source_ref: string | null;
   /** DEC-78: CATEGORISATION only — department suggested at store routing (overridable). */
@@ -93,6 +95,7 @@ export interface FieldCreateInput {
   returns_to_routing?: boolean;
   requires_cn?: boolean;
   requires_challan?: boolean;
+  requires_expiry_months?: boolean;
 }
 
 export interface SystemGuard {

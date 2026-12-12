@@ -61,6 +61,8 @@ export interface LineBucket {
   field_code: string;
   field_label?: string | null;
   qty: number;
+  /** DEC-87: months until the pieces expire (Short Expiry). */
+  expiry_months?: number | null;
 }
 
 export interface LineCount {
@@ -77,6 +79,8 @@ export interface ProductField {
   field_code: string;
   field_label: string;
   sort_order: number;
+  /** DEC-87: pieces of this condition are booked with their months until expiry. */
+  requires_expiry_months?: boolean;
 }
 
 /** DEC-53: GET /itemization/lookups/products/{id}/fields. */
@@ -270,7 +274,7 @@ export interface LineInput {
   received_qty: number;
   remarks?: string | null;
   /** DEC-53: condition split of the physical qty (total must equal received_qty, G-19). */
-  buckets?: Array<{ field_code: string; qty: number }>;
+  buckets?: Array<{ field_code: string; qty: number; expiry_months?: number | null }>;
   counts?: Array<{ count_type: string; count_value: number }>;
 }
 
@@ -403,7 +407,7 @@ export const itemizationApi = {
     gsId: string,
     itemId: string,
     body: {
-      buckets: Array<{ field_code: string; qty: number }>;
+      buckets: Array<{ field_code: string; qty: number; expiry_months?: number | null }>;
       counts: Array<{ count_type: string; count_value: number }>;
     },
     idempotencyKey: string,
@@ -425,6 +429,7 @@ const resolvedFieldSchema = z.object({
   field_code: z.string().min(1),
   field_label: z.string(),
   sort_order: z.number(),
+  requires_expiry_months: z.boolean().optional(),
 });
 
 const itemBucketSchema = z.object({
@@ -433,6 +438,7 @@ const itemBucketSchema = z.object({
   field_code: z.string(),
   field_label: z.string().nullish(),
   qty: z.number().int(),
+  expiry_months: z.number().int().nullish(),
 });
 
 const itemCountSchema = z.object({

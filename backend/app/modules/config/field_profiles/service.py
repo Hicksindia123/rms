@@ -43,12 +43,18 @@ log = structlog.get_logger(__name__)
 
 # Which flags a group may carry (mirrors the CHECK constraints of item_field_library).
 _ALLOWED_FLAGS: dict[str, set[str]] = {
-    "CATEGORISATION": {"is_wastage", "returns_to_routing"},
+    "CATEGORISATION": {"is_wastage", "returns_to_routing", "requires_expiry_months"},
     "DEPARTMENT": {"is_wastage", "returns_to_routing"},
     "ACTION": {"requires_cn", "requires_challan"},
     "ITEM_COUNT": set(),
 }
-_FLAG_NAMES = ("is_wastage", "returns_to_routing", "requires_cn", "requires_challan")
+_FLAG_NAMES = (
+    "is_wastage",
+    "returns_to_routing",
+    "requires_cn",
+    "requires_challan",
+    "requires_expiry_months",  # DEC-87
+)
 
 
 def _check_default_department(session: Any, field_group: str, department_id: UUID | None) -> None:
@@ -201,6 +207,7 @@ class FieldProfileService:
                         "requires_cn": bool(payload.requires_cn),
                         "requires_challan": bool(payload.requires_challan),
                         "default_department_id": payload.default_department_id,
+                        "requires_expiry_months": bool(payload.requires_expiry_months),
                     },
                 )
                 row = repo.get_field(session, new_id)

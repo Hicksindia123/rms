@@ -102,6 +102,7 @@ class RmReviewService:
                         field_code=b["field_code"],
                         field_label=b.get("label_snapshot") or b["field_code"],
                         qty=b["qty"],
+                        expiry_months=b.get("expiry_months"),
                     )
                 )
 

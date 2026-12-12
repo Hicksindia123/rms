@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileText, Minus, Plus, X } from 'lucide-react';
 
-import { AsyncCombobox, Badge, Button, Select, Textarea } from '@/components/ui';
+import { AsyncCombobox, Badge, Button, Input, Select, Textarea } from '@/components/ui';
 import type { ComboboxOption } from '@/components/ui';
 import type { Attachment } from '@/features/unboxing/api';
 import { DocumentImage } from '@/features/unboxing/SignedMedia';
@@ -171,6 +171,7 @@ export function LineSplit({ item }: { item: ItemLine }) {
       {buckets.map((b) => (
         <Badge key={b.id} variant="neutral">
           {b.field_label ?? b.field_code}: {b.qty}
+          {b.expiry_months ? ` (expires in ${String(b.expiry_months)} mo)` : ''}
         </Badge>
       ))}
       {counts.map((c) => (
@@ -231,6 +232,8 @@ export function LineEditor({
   } | null>(null);
   const [fieldsReload, setFieldsReload] = useState(0);
   const [split, setSplit] = useState<QtyMap>({});
+  // DEC-87: months until expiry per condition that asks for it (0 = not entered yet).
+  const [months, setMonths] = useState<QtyMap>({});
   const [counts, setCounts] = useState<QtyMap>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -270,10 +273,11 @@ export function LineEditor({
         if (!live) return;
         const same = seed?.product_id === productId;
         const nextSplit: QtyMap = {};
+        const nextMonths: QtyMap = {};
         for (const b of res.allowed_buckets) {
-          nextSplit[b.field_code] = same
-            ? (seed.buckets?.find((x) => x.field_code === b.field_code)?.qty ?? 0)
-            : 0;
+          const saved = same ? seed.buckets?.find((x) => x.field_code === b.field_code) : undefined;
+          nextSplit[b.field_code] = saved?.qty ?? 0;
+          if (b.requires_expiry_months) nextMonths[b.field_code] = saved?.expiry_months ?? 0;
         }
         const nextCounts: QtyMap = {};
         for (const c of res.allowed_counts) {
@@ -282,6 +286,7 @@ export function LineEditor({
             : 0;
         }
         setSplit(nextSplit);
+        setMonths(nextMonths);
         setCounts(nextCounts);
         setFieldsState({ productId, reload: fieldsReload, data: res, error: null });
       })
@@ -306,8 +311,17 @@ export function LineEditor({
   const splitTotal = sumOf(split);
   const needsSplit = received > 0;
   const noBuckets = fields !== null && fields.allowed_buckets.length === 0;
+  // DEC-87: a condition that asks for it needs its months until expiry (1-120) once it has pieces.
+  const asksMonths = (code: string) =>
+    fields?.allowed_buckets.some((b) => b.field_code === code && b.requires_expiry_months) ?? false;
+  const monthsMissing = Object.entries(split).some(
+    ([code, qty]) =>
+      qty > 0 && asksMonths(code) && !((months[code] ?? 0) >= 1 && (months[code] ?? 0) <= 120),
+  );
   const splitOk =
-    !withSplit || !needsSplit || (fields !== null && !noBuckets && splitTotal === received);
+    !withSplit ||
+    !needsSplit ||
+    (fields !== null && !noBuckets && splitTotal === received && !monthsMissing);
   const reasonOk = !locked || reason.trim().length >= 3;
 
   const loadOptions = useCallback(
@@ -333,7 +347,13 @@ export function LineEditor({
       remarks: remarks.trim() || null,
       ...(withSplit
         ? {
-            buckets: Object.entries(split).map(([field_code, qty]) => ({ field_code, qty })),
+            buckets: Object.entries(split).map(([field_code, qty]) => ({
+              field_code,
+              qty,
+              ...(qty > 0 && asksMonths(field_code)
+                ? { expiry_months: months[field_code] ?? 0 }
+                : {}),
+            })),
             counts: Object.entries(counts).map(([count_type, count_value]) => ({
               count_type,
               count_value,
@@ -461,15 +481,47 @@ export function LineEditor({
               </p>
               <div className="line-split__grid">
                 {fields.allowed_buckets.map((b) => (
-                  <QtyStepper
-                    key={b.field_code}
-                    id={`${idPrefix}-bucket-${b.field_code}`}
-                    label={b.field_label}
-                    value={split[b.field_code] ?? 0}
-                    onChange={(v) => {
-                      setSplit((m) => ({ ...m, [b.field_code]: v }));
-                    }}
-                  />
+                  <div key={b.field_code} className="min-w-0">
+                    <QtyStepper
+                      id={`${idPrefix}-bucket-${b.field_code}`}
+                      label={b.field_label}
+                      value={split[b.field_code] ?? 0}
+                      onChange={(v) => {
+                        setSplit((m) => ({ ...m, [b.field_code]: v }));
+                      }}
+                    />
+                    {b.requires_expiry_months && (split[b.field_code] ?? 0) > 0 ? (
+                      <div className="mt-2">
+                        <label
+                          className="form-label"
+                          htmlFor={`${idPrefix}-months-${b.field_code}`}
+                        >
+                          Expires in (months)
+                        </label>
+                        <Input
+                          id={`${idPrefix}-months-${b.field_code}`}
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={120}
+                          className="min-h-11"
+                          value={months[b.field_code] ? String(months[b.field_code]) : ''}
+                          error={
+                            (months[b.field_code] ?? 0) >= 1 && (months[b.field_code] ?? 0) <= 120
+                              ? undefined
+                              : 'Enter 1 to 120 months'
+                          }
+                          onChange={(e) => {
+                            const n = Number.parseInt(e.target.value, 10);
+                            setMonths((m) => ({
+                              ...m,
+                              [b.field_code]: Number.isFinite(n) && n > 0 ? n : 0,
+                            }));
+                          }}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
                 ))}
               </div>
               <div aria-live="polite" className="my-2">

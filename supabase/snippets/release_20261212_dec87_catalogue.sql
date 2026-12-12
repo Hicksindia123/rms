@@ -1,0 +1,13 @@
+-- DEC-87 (2026-12-12): product catalogue + masters from items.xlsx (314 products, 17 categories,
+-- 54 sub-categories), Old Model on every item, Expired / Short Expiry (months) on expiry items,
+-- departments Grading / Technician / Waste Management / Send To Vendor / Mercury Extraction and
+-- the five received-back heads.
+-- On an existing database (Supabase Cloud) migration 20261212000100 already applies it. After a
+-- local `supabase db reset` the repo seed keeps the test catalogue; run this file to load the
+-- business catalogue locally (idempotent; one statement, as `supabase db query` requires):
+--   supabase db query -f supabase/snippets/release_20261212_dec87_catalogue.sql
+-- Check afterwards (17 categories, 314 active products):
+--   select c.name, count(p.id) from public.product_categories c
+--     join public.products p on p.category_id = c.id and p.is_active
+--    where c.is_active group by c.name order by c.name;
+select rms_private.apply_product_catalogue_dec87() as applied;

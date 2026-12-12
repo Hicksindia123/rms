@@ -41,6 +41,8 @@ class CategoryLookup(BaseModel):
 class ItemBucketIn(BaseModel):
     field_code: str
     qty: int = Field(default=0, ge=0)
+    # DEC-87: months until the pieces expire, for a condition that asks for it (Short Expiry).
+    expiry_months: int | None = Field(default=None, ge=1, le=120)
 
 
 class ItemBucketOut(BaseModel):
@@ -49,6 +51,7 @@ class ItemBucketOut(BaseModel):
     field_code: str
     field_label: str | None = None
     qty: int
+    expiry_months: int | None = None  # DEC-87
 
 
 class ItemCountIn(BaseModel):
@@ -72,6 +75,8 @@ class ResolvedBucketField(BaseModel):
     field_code: str
     field_label: str
     sort_order: int
+    # DEC-87: the pieces of this condition are booked with their months until expiry.
+    requires_expiry_months: bool = False
 
 
 class ItemFieldsOut(BaseModel):

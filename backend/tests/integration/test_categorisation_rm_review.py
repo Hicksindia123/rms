@@ -319,7 +319,14 @@ async def test_legacy_rm_review_send_back_and_approval_flow(
 # must always return them as lists with the documented field names, and the save endpoint must
 # accept exactly the codes the GET offers (AMD-09 / AMD-11 / Phase 4 profile resolution).
 
-RESOLVED_FIELD_KEYS = {"field_id", "field_code", "field_label", "sort_order"}
+# DEC-87: + requires_expiry_months (Short Expiry asks the months until expiry).
+RESOLVED_FIELD_KEYS = {
+    "field_id",
+    "field_code",
+    "field_label",
+    "sort_order",
+    "requires_expiry_months",
+}
 
 
 @pytest.fixture

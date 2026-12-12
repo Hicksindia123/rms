@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 _FIELD_COLUMNS = """
     l.id, l.field_group, l.code, l.label, l.description, l.sort_order, l.is_active, l.is_system,
     l.is_wastage, l.returns_to_routing, l.requires_cn, l.requires_challan, l.system_behavior,
-    l.source_ref, l.updated_at, l.default_department_id,
+    l.source_ref, l.updated_at, l.default_department_id, l.requires_expiry_months,
     (select count(*) from public.item_field_assignments a where a.field_id = l.id)::int
       as assignment_count
 """
@@ -100,10 +100,11 @@ def insert_field(session: Session, data: dict[str, Any]) -> UUID:
                     """
                     insert into public.item_field_library
                       (field_group, code, label, description, sort_order, is_wastage,
-                       returns_to_routing, requires_cn, requires_challan, default_department_id)
+                       returns_to_routing, requires_cn, requires_challan, default_department_id,
+                       requires_expiry_months)
                     values (:field_group, :code, :label, :description, :sort_order, :is_wastage,
                             :returns_to_routing, :requires_cn, :requires_challan,
-                            :default_department_id)
+                            :default_department_id, :requires_expiry_months)
                     returning id
                     """
                 ),
@@ -123,6 +124,7 @@ _UPDATABLE = (
     "requires_cn",
     "requires_challan",
     "default_department_id",  # DEC-78
+    "requires_expiry_months",  # DEC-87
 )
 
 
