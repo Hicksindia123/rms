@@ -5,6 +5,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased] - 2026-12-14 · DEC-89 Oval / Prismatic thermometer masters
+
+### Changed
+- **Oval Thermometers** and **Prismatic Thermometers** are their own sub-categories (split from Mercury /
+  Glass Thermometers, product codes kept) with new lists: Oval - Inner Broken, Body Broken, Visually Ok,
+  Wastage; Prismatic - Visually Ok, Body Broken with Mercury, Wastage; both - departments Grading, Mercury
+  Extraction, Production, Waste Management; received back Packaged Goods / Receive Mercury (in gms);
+  actions Send New, Issue CN (Management), Not Allowed.
+- Non-Contact and Room thermometers now go to Intermediate Store **RI** (were OP).
+
+### Added
+- Department **Production** (location `DEPT_PRODUCTION`), condition **Body Broken with Mercury**, heads
+  **Packaged Goods** and **Receive Mercury (in gms)**.
+
+---
+
 ## [Unreleased] - 2026-12-12 · DEC-88 Complete Sales Return journey
 
 ### Changed

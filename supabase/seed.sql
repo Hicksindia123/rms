@@ -839,6 +839,9 @@ from (values
   ('DEPT_GRADING',            'Department: Grading',             'TECHNICIAN', 'INTERMEDIATE_STORE_MANAGER', null),
   ('DEPT_REPACKAGING',        'Department: Repackaging',         'TECHNICIAN', 'INTERMEDIATE_STORE_MANAGER', null),
   ('DEPT_WASTE_MANAGEMENT',   'Department: Waste Management',    'TECHNICIAN', 'INTERMEDIATE_STORE_MANAGER', null),
+  -- DEC-87 / DEC-89: created by their migrations before the roles exist on a fresh reset.
+  ('DEPT_SEND_TO_VENDOR',     'Department: Send To Vendor',      'TECHNICIAN', 'INTERMEDIATE_STORE_MANAGER', null),
+  ('DEPT_PRODUCTION',         'Department: Production',          'TECHNICIAN', 'INTERMEDIATE_STORE_MANAGER', null),
   ('NON_FUNCTIONAL_STORE', 'Non-Functional Store', 'NON_FUNCTIONAL',    'SPARE_PARTS_MANAGER',        'REPLACEMENT_DEPT'),
   ('BATTERY_STORE',        'Battery Store',        'SPARE_PARTS',       'SPARE_PARTS_MANAGER',        'REPLACEMENT_DEPT'),
   ('SPARE_PARTS_STORE',    'Spare Parts Store',    'SPARE_PARTS',       'SPARE_PARTS_MANAGER',        'REPLACEMENT_DEPT'),
