@@ -247,11 +247,18 @@ async def test_images_combined_limit_is_50_mb(client: AsyncClient, actors: Actor
     assert res.status_code == 201, res.text
 
 
-async def test_video_is_mandatory(client: AsyncClient, actors: Actors) -> None:
+async def test_no_video_needed_at_gate_entry(client: AsyncClient, actors: Actors) -> None:
+    """DEC-90: the gate records an E-Commerce Return without any package-opening video."""
     payload = _payload()
     del payload["video"]
     res = await _create(client, actors.gate, payload)
-    assert res.status_code == 422
+    assert res.status_code == 201, res.text
+    created = res.json()
+    assert created["uploads"] == []
+    rid = created["ecommerce_return"]["id"]
+    res = await client.post(f"{BASE}/{rid}/submit", headers=_h(actors.gate, _key()))
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "PENDING_TICKET"
 
 
 # --- ticket path ------------------------------------------------------------------------------
@@ -275,9 +282,9 @@ async def test_ticket_path_end_to_end(
     assert len(created["uploads"]) == 3
     assert {u["media"]["kind"] for u in created["uploads"]} == {"PACKAGE_VIDEO", "IMAGE"}
 
-    # Submit is refused until the video is uploaded and confirmed.
+    # Submit is refused while a declared file is still uploading.
     res = await client.post(f"{BASE}/{rid}/submit", headers=_h(actors.gate, _key()))
-    assert res.status_code == 409 and res.json()["error"]["code"] == "ECOM_VIDEO_REQUIRED"
+    assert res.status_code == 409 and res.json()["error"]["code"] == "ECOM_MEDIA_PENDING"
 
     _upload_all(storage, created)
     await _confirm_all(client, actors.gate, created)
@@ -546,7 +553,11 @@ def _db_return(conn: Connection, users: UserFactory, actor: uuid.UUID, routing: 
 
 
 def _confirmed_video(conn: Connection, rid: uuid.UUID) -> None:
-    mid = conn.execute(
+    _confirm_media(conn, _pending_video(conn, rid))
+
+
+def _pending_video(conn: Connection, rid: uuid.UUID) -> Any:
+    return conn.execute(
         text(
             """
             insert into public.ecommerce_return_media (return_id, kind, bucket, object_path,
@@ -556,6 +567,9 @@ def _confirmed_video(conn: Connection, rid: uuid.UUID) -> None:
         ),
         {"rid": rid, "path": f"ecom/{rid}/package_video/{uuid.uuid4()}.mp4"},
     ).scalar_one()
+
+
+def _confirm_media(conn: Connection, mid: Any) -> None:
     conn.execute(
         text(
             "update public.ecommerce_return_media set status='CONFIRMED', confirmed_at=now() "
@@ -571,8 +585,9 @@ def test_db_guards_refuse_forbidden_changes(
     conn = as_admin(db_conn)
     rid = _db_return(conn, users, actors.gate_id, "TICKET_RAISE")
 
-    # Leaving DRAFT without the confirmed video.
-    with pytest.raises(DBAPIError, match="ECOM_VIDEO_REQUIRED"), conn.begin_nested():
+    # Leaving DRAFT while a file is still uploading (DEC-90: a video itself is not required).
+    mid = _pending_video(conn, rid)
+    with pytest.raises(DBAPIError, match="ECOM_MEDIA_PENDING"), conn.begin_nested():
         conn.execute(
             text(
                 "update public.ecommerce_returns set status='PENDING_TICKET', submitted_at=now() "
@@ -586,7 +601,7 @@ def test_db_guards_refuse_forbidden_changes(
             text("update public.ecommerce_returns set order_id='OTHER' where id=:id"), {"id": rid}
         )
 
-    _confirmed_video(conn, rid)
+    _confirm_media(conn, mid)
     conn.execute(
         text(
             "update public.ecommerce_returns set status='PENDING_TICKET', submitted_at=now() "

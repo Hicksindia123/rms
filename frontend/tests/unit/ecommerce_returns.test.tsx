@@ -1,6 +1,6 @@
 /**
  * DEC-73: E-Commerce Return gate entry (config-driven options, conditional product fields,
- * mandatory gallery-only video, 50 MB image total) and the Ticket Handler queue (SLA flag,
+ * no package-opening video (DEC-90), 50 MB image total) and the Ticket Handler queue (SLA flag,
  * actions). Rendered from backend-shaped payloads; only the HTTP layer is mocked.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -102,22 +102,20 @@ describe('E-Commerce gate entry (DEC-73)', () => {
     expect(screen.getByLabelText('Product')).toBeTruthy();
   });
 
-  it('video input is gallery / file only (no camera capture)', async () => {
+  it('has no package-opening video field (DEC-90)', async () => {
     await renderForm();
-    const input = document.getElementById('ecom-video') as HTMLInputElement;
-    expect(input.type).toBe('file');
-    expect(input.hasAttribute('capture')).toBe(false);
-    expect(input.accept).toContain('video/mp4');
+    expect(document.getElementById('ecom-video')).toBeNull();
+    expect(screen.queryByText(/Package Opening Video/)).toBeNull();
   });
 
-  it('blocks submit until the required fields and the video are valid', async () => {
+  it('blocks submit until the required fields are valid', async () => {
     await renderForm();
     fireEvent.click(screen.getByTestId('ecom-record'));
     expect(await screen.findByText('Choose the platform')).toBeTruthy();
     expect(screen.getByText('The Order ID is required')).toBeTruthy();
     expect(screen.getByText('Choose the product type')).toBeTruthy();
     expect(screen.getByText('Choose the QC status')).toBeTruthy();
-    expect(screen.getByText('The package opening video is required')).toBeTruthy();
+    expect(screen.queryByText('The package opening video is required')).toBeNull();
     expect(apiRequest).not.toHaveBeenCalledWith('/ecommerce-returns', expect.anything());
   });
 
@@ -146,9 +144,6 @@ describe('E-Commerce gate entry (DEC-73)', () => {
       target: { value: 'Toy car' },
     });
     fireEvent.click(screen.getByLabelText('Issue to Checking Department'));
-    fireEvent.change(document.getElementById('ecom-video') as HTMLInputElement, {
-      target: { files: [file('open.mp4', 'video/mp4', 5 * MB)] },
-    });
     // The create call fails (network) so the test stops before real uploads.
     apiRequest.mockImplementation((path) =>
       path === '/ecommerce-returns' ? Promise.reject(new Error('offline')) : Promise.resolve([]),
@@ -167,9 +162,9 @@ describe('E-Commerce gate entry (DEC-73)', () => {
       different_product_desc: 'Toy car',
       qty: 1,
       qc_routing_code: 'ISSUE_TO_CHECKING',
-      video: { mime_type: 'video/mp4', size_bytes: 5 * MB, file_name: 'open.mp4' },
       images: [],
     });
+    expect(body).not.toHaveProperty('video');
     expect(call?.[1]?.idempotencyKey).toBe('web-test-key');
     expect(await screen.findByText('offline')).toBeTruthy();
   });

@@ -3,6 +3,7 @@
  * limits and file limits come from GET /ecommerce-returns/form-config; the server re-checks
  * everything. Flow: record (DRAFT, number) → upload each file to its signed URL and confirm →
  * submit (QC status decides: ticket queued with its SLA, or In Checking).
+ * DEC-90: no package-opening video is taken here; only optional images.
  */
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, RefreshCw, Trash2 } from 'lucide-react';
@@ -37,7 +38,7 @@ import {
   type ProductTypeCode,
   type QcRoutingCode,
 } from './types';
-import { checkImages, checkVideo, formatBytes, mimeOf, uploadAndConfirm } from './uploads';
+import { checkImages, formatBytes, mimeOf, uploadAndConfirm } from './uploads';
 
 interface Props {
   /** Switch to the offline gate form; omitted when the user cannot record offline returns. */
@@ -134,7 +135,6 @@ function EcomForm({
   const [differentDesc, setDifferentDesc] = useState('');
   const [qty, setQty] = useState('1');
   const [routing, setRouting] = useState<QcRoutingCode | ''>('');
-  const [video, setVideo] = useState<File[]>([]);
   const [images, setImages] = useState<File[]>([]);
   const [errors, setErrors] = useState<Errors>({});
   const [matches, setMatches] = useState<OrderMatch[]>([]);
@@ -148,9 +148,6 @@ function EcomForm({
   const orderPattern = useMemo(() => new RegExp(cfg.order_id_pattern), [cfg.order_id_pattern]);
   const labelOf = (list: { code: string; label: string }[], code: string, fallback: string) =>
     list.find((o) => o.code === code)?.label ?? fallback;
-  const videoAccept = [...cfg.video.mime_types, ...cfg.video.extensions.map((e) => `.${e}`)].join(
-    ',',
-  );
   const imageAccept = [...cfg.images.mime_types, ...cfg.images.extensions.map((e) => `.${e}`)].join(
     ',',
   );
@@ -192,8 +189,6 @@ function EcomForm({
     const n = Number(qty);
     if (!Number.isInteger(n) || n < 1) e.qty = 'Enter a whole number, at least 1';
     if (!routing) e.qc_routing_code = 'Choose the QC status';
-    const v = checkVideo(video[0] ?? null, cfg);
-    if (v) e.video = v;
     const i = checkImages(images, cfg);
     if (i) e.images = i;
     return e;
@@ -247,8 +242,6 @@ function EcomForm({
     setErrors(e);
     setFailure(null);
     if (Object.keys(e).length > 0) return;
-    const videoFile = video[0];
-    if (!videoFile) return;
     const payload: CreatePayload = {
       entry_date: entryDate,
       platform_code: platform,
@@ -259,11 +252,6 @@ function EcomForm({
       different_product_desc: productType === 'DIFFERENT_PRODUCT' ? differentDesc.trim() : null,
       qty: Number(qty),
       qc_routing_code: routing as QcRoutingCode,
-      video: {
-        mime_type: mimeOf(videoFile, cfg.video),
-        size_bytes: videoFile.size,
-        file_name: videoFile.name,
-      },
       images: images.map((f) => ({
         mime_type: mimeOf(f, cfg.images),
         size_bytes: f.size,
@@ -273,14 +261,11 @@ function EcomForm({
     setBusy(true);
     try {
       const created = await ecomApi.create(payload, createKey.current);
-      const files = [videoFile, ...images];
-      const items: UploadItem[] = created.uploads.map((ticket, i) => ({
-        ticket,
-        file: files[i] ?? videoFile,
-        state: 'waiting',
-        percent: 0,
-        error: null,
-      }));
+      // DEC-90: no package-opening video at the gate; the uploads are the images, in order.
+      const items: UploadItem[] = created.uploads.flatMap((ticket, i) => {
+        const file = images[i];
+        return file ? [{ ticket, file, state: 'waiting' as const, percent: 0, error: null }] : [];
+      });
       const first: Draft = { ret: created.ecommerce_return, items };
       setDraft(first);
       const after = await runUploads(first);
@@ -608,18 +593,6 @@ function EcomForm({
         />
       </div>
 
-      <MediaPicker
-        id="ecom-video"
-        label="Package Opening Video"
-        required
-        kind="video"
-        accept={videoAccept}
-        files={video}
-        onChange={setVideo}
-        error={errors.video}
-        helper={`One video from the gallery or files (${cfg.video.extensions.map((e) => `.${e}`).join(', ')}), up to ${formatBytes(cfg.video.max_bytes)}.`}
-        disabled={busy}
-      />
       <MediaPicker
         id="ecom-images"
         label="Images (optional)"

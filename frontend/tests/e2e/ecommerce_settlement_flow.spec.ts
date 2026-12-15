@@ -32,12 +32,6 @@ const WIDTHS = [
   { name: 'desktop-1280', width: 1280, height: 900 },
 ];
 
-const fakeFile = (name: string, mimeType: string, kb: number) => ({
-  name,
-  mimeType,
-  buffer: Buffer.alloc(kb * 1024, 7),
-});
-
 async function recordReturn(
   page: Page,
   opts: { orderId: string; ours: boolean; qty: number; ticket: boolean },
@@ -54,7 +48,6 @@ async function recordReturn(
   }
   await page.getByLabel(/^Qty/).fill(String(opts.qty));
   await page.getByLabel(opts.ticket ? 'Ticket Raise' : 'Issue to Checking Department').check();
-  await page.locator('#ecom-video').setInputFiles(fakeFile('open.mp4', 'video/mp4', 200));
   await page.getByTestId('ecom-record').click();
   const success = page.getByTestId('ecom-success');
   await expect(success).toBeVisible({ timeout: 60_000 });

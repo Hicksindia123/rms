@@ -73,7 +73,8 @@ export interface CreatePayload {
   different_product_desc: string | null;
   qty: number;
   qc_routing_code: QcRoutingCode;
-  video: MediaIn;
+  /** DEC-90: the gate entry no longer sends a package-opening video. */
+  video?: MediaIn | null;
   images: MediaIn[];
 }
 

@@ -4,8 +4,8 @@ import { apiAvailable, asUser, expectNoHorizontalOverflow } from './support/stac
 
 /**
  * DEC-73 against the REAL local stack (API + Supabase Storage), at 360 px (phone) and 1280 px
- * (desktop). The E-Commerce gate user records a return (Ticket Raise) with a package-opening video
- * (real signed upload + confirm) and an image; the Ticket Handler raises the ticket, records a
+ * (desktop). The E-Commerce gate user records a return (Ticket Raise) with an image (real signed
+ * upload + confirm; DEC-90: no package-opening video); the Ticket Handler raises the ticket, records a
  * Claim Received response and closes it with the portal resolution (DEC-76: the return then waits
  * for unboxing). A second return (no ticket) waits for the executive's portal check. No console
  * errors, no horizontal scroll. The settlement after unboxing: ecommerce_settlement_flow.spec.ts.
@@ -41,7 +41,7 @@ test.describe('E-Commerce Return gate entry → platform ticket', () => {
       await gate.page.setViewportSize({ width: vp.width, height: vp.height });
       await expect(gate.page.getByTestId('ecom-gate-entry')).toBeVisible();
       await expect(gate.page.getByTestId('return-type-OFFLINE_RETURN')).toHaveCount(0);
-      await expect(gate.page.locator('#ecom-video')).not.toHaveAttribute('capture', /.*/);
+      await expect(gate.page.locator('#ecom-video')).toHaveCount(0);
       await expectNoHorizontalOverflow(gate.page);
 
       await gate.page.getByLabel(/Platform/).selectOption({ label: 'Amazon' });
@@ -51,7 +51,6 @@ test.describe('E-Commerce Return gate entry → platform ticket', () => {
       await gate.page.getByRole('listbox').getByRole('option').first().click();
       await gate.page.getByLabel(/^Qty/).fill('2');
       await gate.page.getByLabel('Ticket Raise').check();
-      await gate.page.locator('#ecom-video').setInputFiles(fakeFile('open.mp4', 'video/mp4', 300));
       await gate.page.locator('#ecom-images').setInputFiles(fakeFile('box.jpg', 'image/jpeg', 50));
       await expectNoHorizontalOverflow(gate.page);
       await gate.page.getByTestId('ecom-record').click();
@@ -70,9 +69,6 @@ test.describe('E-Commerce Return gate entry → platform ticket', () => {
       await gate.page.getByLabel('Different Product').check();
       await gate.page.getByLabel(/Different Product Name/).fill('Empty box with a brick');
       await gate.page.getByLabel('Issue to Checking Department').check();
-      await gate.page
-        .locator('#ecom-video')
-        .setInputFiles(fakeFile('open2.mov', 'video/quicktime', 200));
       await gate.page.getByTestId('ecom-record').click();
       await expect(gate.page.getByTestId('ecom-success')).toContainText('Portal Check Pending', {
         timeout: 60_000,
@@ -101,7 +97,7 @@ test.describe('E-Commerce Return gate entry → platform ticket', () => {
       await handler.page.getByTestId('resolution-save').click();
       await expect(card).toHaveCount(0);
 
-      // 4. Detail page: closed, history, video viewable.
+      // 4. Detail page: closed, history.
       await handler.page.goto(`/#/ecom-returns`);
       await handler.page.getByRole('button', { name: new RegExp(returnNo) }).click();
       const detail = handler.page.getByTestId('ecom-return-detail');

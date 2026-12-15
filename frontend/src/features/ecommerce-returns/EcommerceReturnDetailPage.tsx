@@ -377,8 +377,8 @@ function VoidModal({
   );
 }
 
-/** Finish a DRAFT: upload the files that are still waiting (pick them again), or add a new video,
- * then submit. */
+/** Finish a DRAFT: upload the files that are still waiting (pick them again) or remove them,
+ * then submit. DEC-90: no package-opening video is needed. */
 function FinishDraft({ ret, onChanged }: { ret: EcomReturn; onChanged: (r: EcomReturn) => void }) {
   const cfgFetcher = useCallback(() => ecomApi.formConfig(), []);
   const cfg = useApiQuery<FormConfig>(cfgFetcher);
@@ -439,8 +439,6 @@ function FinishDraft({ ret, onChanged }: { ret: EcomReturn; onChanged: (r: EcomR
   };
 
   const pending = ret.media.filter((m) => m.status === 'PENDING_UPLOAD');
-  const hasVideo = ret.media.some((m) => m.kind === 'PACKAGE_VIDEO' && m.status === 'CONFIRMED');
-  const videoRow = ret.media.find((m) => m.kind === 'PACKAGE_VIDEO' && m.status !== 'REJECTED');
 
   return (
     <section
@@ -449,8 +447,8 @@ function FinishDraft({ ret, onChanged }: { ret: EcomReturn; onChanged: (r: EcomR
     >
       <h2 className="m-0 text-base font-semibold">Finish this return</h2>
       <p className="m-0 text-sm">
-        The return was recorded but not submitted. Upload the package opening video (and any waiting
-        image), then submit.
+        The return was recorded but not submitted. Upload or remove any waiting file, then
+        submit.
       </p>
       {cfg.error ? <ErrorState error={cfg.error} onRetry={cfg.reload} /> : null}
       <ul className="m-0 list-none space-y-2 p-0">
@@ -471,43 +469,28 @@ function FinishDraft({ ret, onChanged }: { ret: EcomReturn; onChanged: (r: EcomR
             >
               <Upload className="h-4 w-4" aria-hidden="true" /> Choose file
             </Button>
-            {m.kind === 'IMAGE' ? (
-              <Button
-                type="button"
-                variant="ghost"
-                className="min-h-[44px]"
-                disabled={busy}
-                onClick={() => {
-                  void run(async () => {
-                    await ecomApi.discard(ret.id, m.id);
-                  });
-                }}
-              >
-                <Trash2 className="h-4 w-4" aria-hidden="true" /> Remove
-              </Button>
-            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              className="min-h-[44px]"
+              disabled={busy}
+              onClick={() => {
+                void run(async () => {
+                  await ecomApi.discard(ret.id, m.id);
+                });
+              }}
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" /> Remove
+            </Button>
           </li>
         ))}
       </ul>
-      {!videoRow ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-[44px]"
-          disabled={busy || !cfg.data}
-          onClick={() => {
-            pickAndUpload('PACKAGE_VIDEO', null);
-          }}
-        >
-          <Upload className="h-4 w-4" aria-hidden="true" /> Choose video from gallery / files
-        </Button>
-      ) : null}
       {progress !== null ? <p className="m-0 text-sm">Uploading… {progress}%</p> : null}
       {error ? <ErrorState error={error} title="Could not finish" /> : null}
       <Button
         type="button"
         className="min-h-[44px] w-full"
-        disabled={busy || !hasVideo || pending.length > 0}
+        disabled={busy || pending.length > 0}
         onClick={() => {
           void run(async () => {
             await ecomApi.submit(ret.id, submitKey.current);

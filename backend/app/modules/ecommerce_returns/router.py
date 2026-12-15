@@ -143,8 +143,8 @@ def discard_media(
 
 @router.post("/{return_id}/submit", response_model=ReturnOut)
 def submit(return_id: UUID, user: CreateUser, uow: UowDep, idem: IdempotencyKeyDep) -> JSONResponse:
-    """Needs the uploaded video. TICKET_RAISE → ticket queued (2 h SLA); ISSUE_TO_CHECKING → In
-    Checking (open). `Idempotency-Key` required."""
+    """No file may still be uploading (DEC-90: no video needed). TICKET_RAISE → ticket queued
+    (2 h SLA); ISSUE_TO_CHECKING → In Checking (open). `Idempotency-Key` required."""
     return EcommerceReturnService(uow).submit(user, return_id, idem).to_response()
 
 

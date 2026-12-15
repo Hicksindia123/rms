@@ -99,7 +99,8 @@ class ReturnCreateIn(BaseModel):
     different_product_desc: str | None = Field(default=None, max_length=500)
     qty: int = Field(ge=1, le=100000)
     qc_routing_code: QcRoutingCode
-    video: MediaIn
+    # DEC-90: no video at gate entry; still accepted (optional) from an older client.
+    video: MediaIn | None = None
     images: list[MediaIn] = Field(default_factory=list, max_length=30)
 
 

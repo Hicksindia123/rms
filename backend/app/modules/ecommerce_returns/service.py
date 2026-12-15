@@ -4,11 +4,11 @@ Gate Entry with Return Type = E-Commerce records an E-Commerce Return (own table
 ECOM_RETURN; the offline goods slips are untouched). The lifecycle is enforced here AND by the DB
 triggers of migration 20261124000100 (`rms_private.ecommerce_*_guard`):
 
-* create  → DRAFT with the declared media (package-opening video mandatory, gallery/file only;
+* create  → DRAFT with the declared media (DEC-90: no package-opening video at gate entry;
             optional images, combined size ≤ `ecommerce_images_max_total_bytes`). Files are uploaded
             to signed URLs (same buckets / storage service as the offline attachments) and confirmed
             one by one against storage.
-* submit  → needs the CONFIRMED video and no file still uploading; routes on QC status:
+* submit  → needs no file still uploading (DEC-90: no video required); routes on QC status:
             ISSUE_TO_CHECKING → IN_CHECKING (open; `_issue_to_checking` is the extension point)
             TICKET_RAISE      → PENDING_TICKET + ticket queued for the Ticket Handlers, SLA due =
                                 queued + `ecommerce_ticket_sla_hours` (2 h, computed by the DB).
@@ -449,11 +449,14 @@ class EcommerceReturnService:
             session, "ecommerce_images_max_total_bytes", DEFAULT_IMAGES_TOTAL
         )
         checked: list[tuple[str, MediaIn, str, str]] = []
-        try:
-            mime, ext = _check_media(VIDEO, payload.video, video_max, "video")
-            checked.append((VIDEO, payload.video, mime, ext))
-        except FileRejectedError as exc:
-            fail(exc.field, exc.message)
+        # DEC-90: the package-opening video is no longer taken at gate entry; an older client may
+        # still declare one, which is checked and stored as before.
+        if payload.video is not None:
+            try:
+                mime, ext = _check_media(VIDEO, payload.video, video_max, "video")
+                checked.append((VIDEO, payload.video, mime, ext))
+            except FileRejectedError as exc:
+                fail(exc.field, exc.message)
         for i, img in enumerate(payload.images):
             try:
                 mime, ext = _check_media(IMAGE, img, image_max, f"images.{i}")
@@ -720,11 +723,7 @@ class EcommerceReturnService:
     def _submit(self, session: Session, actor: CurrentUser, return_id: UUID) -> ReturnOut:
         ret = self._draft(session, return_id)
         media = repo.media_for_return(session, return_id)
-        if not any(m["kind"] == VIDEO and m["status"] == "CONFIRMED" for m in media):
-            raise Conflict(
-                "Upload the package opening video before submitting",
-                code="ECOM_VIDEO_REQUIRED",
-            )
+        # DEC-90: no package-opening video is required any more; only files still uploading block.
         pending = [str(m["id"]) for m in media if m["status"] == "PENDING_UPLOAD"]
         if pending:
             raise Conflict(
