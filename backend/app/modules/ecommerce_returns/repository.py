@@ -84,12 +84,10 @@ def get_active_product(session: Session, product_id: UUID) -> dict[str, Any] | N
 # --- returns -----------------------------------------------------------------------------------
 _RETURN_COLUMNS = """
     r.id, r.return_no, r.entry_date, r.platform_code, r.platform_label, r.order_id,
-    r.product_type_code, r.product_type_label, r.product_id,
-    r.product_code_snapshot as product_code, r.product_name_snapshot as product_name,
-    r.different_product_desc, r.qty, r.qc_routing_code, r.qc_routing_label, r.status,
+    r.qty, r.qc_routing_code, r.qc_routing_label, r.status,
     r.created_at, r.submitted_at, r.void_reason, r.voided_at, r.closed_at,
     cp.full_name as created_by_name,
-    r.resolution_code, r.resolution_label, r.resolution_qty, r.resolution_note, r.resolved_at,
+    r.resolution_note, r.resolved_at,
     (select rp.full_name from public.profiles rp where rp.id = r.resolved_by) as resolved_by_name
 """
 
@@ -101,20 +99,66 @@ def insert_return(session: Session, fields: dict[str, Any]) -> UUID:
             text(
                 """
                 insert into public.ecommerce_returns
-                  (return_no, entry_date, platform_code, platform_label, order_id,
-                   product_type_code, product_type_label, product_id, product_code_snapshot,
-                   product_name_snapshot, different_product_desc, qty, qc_routing_code,
-                   qc_routing_label)
+                  (return_no, entry_date, platform_code, platform_label, order_id, qty,
+                   qc_routing_code, qc_routing_label)
                 values
-                  (:return_no, :entry_date, :platform_code, :platform_label, :order_id,
-                   :product_type_code, :product_type_label, :product_id, :product_code_snapshot,
-                   :product_name_snapshot, :different_product_desc, :qty, :qc_routing_code,
-                   :qc_routing_label)
+                  (:return_no, :entry_date, :platform_code, :platform_label, :order_id, :qty,
+                   :qc_routing_code, :qc_routing_label)
                 returning id
                 """
             ),
             fields,
         ).scalar_one(),
+    )
+
+
+# --- products of the order (DEC-91) --------------------------------------------------------------
+def insert_item(session: Session, return_id: UUID, line_no: int, fields: dict[str, Any]) -> None:
+    session.execute(
+        text(
+            """
+            insert into public.ecommerce_return_items
+              (return_id, line_no, product_type_code, product_type_label, product_id,
+               product_code_snapshot, product_name_snapshot, different_product_desc, qty)
+            values
+              (:return_id, :line_no, :product_type_code, :product_type_label, :product_id,
+               :product_code_snapshot, :product_name_snapshot, :different_product_desc, :qty)
+            """
+        ),
+        {"return_id": return_id, "line_no": line_no, **fields},
+    )
+
+
+def items_for_returns(session: Session, return_ids: list[UUID]) -> list[dict[str, Any]]:
+    if not return_ids:
+        return []
+    return _all(
+        session,
+        """
+        select i.id, i.return_id, i.line_no, i.product_type_code, i.product_type_label,
+               i.product_id, i.product_code_snapshot as product_code,
+               i.product_name_snapshot as product_name, i.different_product_desc, i.qty,
+               i.resolution_code, i.resolution_label, i.resolution_qty
+          from public.ecommerce_return_items i
+         where i.return_id = any(:ids)
+         order by i.return_id, i.line_no
+        """,
+        {"ids": return_ids},
+    )
+
+
+def set_item_resolution(
+    session: Session, item_id: UUID, *, code: str, label: str, qty: int
+) -> None:
+    session.execute(
+        text(
+            """
+            update public.ecommerce_return_items
+               set resolution_code = :code, resolution_label = :label, resolution_qty = :qty
+             where id = :id
+            """
+        ),
+        {"id": item_id, "code": code, "label": label, "qty": qty},
     )
 
 
@@ -148,8 +192,12 @@ def list_returns(
                 or r.return_no ilike '%' || cast(:q as text) || '%'
                 or r.order_id ilike '%' || cast(:q as text) || '%'
                 or r.platform_label ilike '%' || cast(:q as text) || '%'
-                or coalesce(r.product_name_snapshot, r.different_product_desc)
-                   ilike '%' || cast(:q as text) || '%')
+                or exists (select 1 from public.ecommerce_return_items i
+                            where i.return_id = r.id
+                              and (coalesce(i.product_name_snapshot, i.different_product_desc)
+                                     ilike '%' || cast(:q as text) || '%'
+                                   or i.product_code_snapshot
+                                     ilike '%' || cast(:q as text) || '%')))
          order by r.created_at desc
          limit :limit
         """,  # noqa: S608 - constant fragments only
@@ -187,28 +235,18 @@ def set_return_submitted(session: Session, return_id: UUID, *, status: str, by: 
     )
 
 
-def set_return_resolved(
-    session: Session,
-    return_id: UUID,
-    *,
-    code: str,
-    label: str,
-    qty: int,
-    note: str | None,
-    by: UUID,
-) -> None:
-    """DEC-76: the executive's portal resolution; the return moves to PENDING_UNBOXING."""
+def set_return_resolved(session: Session, return_id: UUID, *, note: str | None, by: UUID) -> None:
+    """DEC-76: every product has its portal resolution; the return moves to PENDING_UNBOXING."""
     session.execute(
         text(
             """
             update public.ecommerce_returns
-               set status = 'PENDING_UNBOXING', resolution_code = :code, resolution_label = :label,
-                   resolution_qty = :qty, resolution_note = :note, resolved_at = now(),
+               set status = 'PENDING_UNBOXING', resolution_note = :note, resolved_at = now(),
                    resolved_by = :by
              where id = :id
             """
         ),
-        {"id": return_id, "code": code, "label": label, "qty": qty, "note": note, "by": by},
+        {"id": return_id, "note": note, "by": by},
     )
 
 
@@ -218,8 +256,7 @@ def portal_check_queue(session: Session, *, limit: int) -> list[dict[str, Any]]:
         session,
         """
         select r.id as return_id, r.return_no, r.entry_date, r.platform_label, r.order_id, r.qty,
-               r.submitted_at,
-               coalesce(r.product_name_snapshot, r.different_product_desc) as product_text
+               r.submitted_at
           from public.ecommerce_returns r
          where r.status = 'IN_CHECKING'
          order by r.submitted_at, r.created_at
@@ -398,8 +435,7 @@ def ticket_queue(session: Session, *, state: str, limit: int) -> list[dict[str, 
         session,
         f"""
         select {_TICKET_COLUMNS},
-               r.return_no, r.entry_date, r.platform_label, r.order_id, r.qty, r.status,
-               coalesce(r.product_name_snapshot, r.different_product_desc) as product_text
+               r.return_no, r.entry_date, r.platform_label, r.order_id, r.qty, r.status
           from public.ecommerce_tickets t
           join public.ecommerce_returns r on r.id = t.return_id
           {_TICKET_JOINS}

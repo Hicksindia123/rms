@@ -4,9 +4,11 @@
  * everything. Flow: record (DRAFT, number) → upload each file to its signed URL and confirm →
  * submit (QC status decides: ticket queued with its SLA, or In Checking).
  * DEC-90: no package-opening video is taken here; only optional images.
+ * DEC-91: one order id can hold several products ("Add another product"); all of them are recorded
+ * in this one return, for every platform.
  */
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Plus, RefreshCw, Trash2 } from 'lucide-react';
 
 import { PageHeader } from '@/components/erp';
 import {
@@ -26,6 +28,7 @@ import { CHOICE_OPTION, CHOICE_STRIP } from './choiceStrip';
 
 import { ecomApi } from './api';
 import { MediaPicker } from './MediaPicker';
+import { OrderItems } from './OrderItems';
 import { EcomStatusChip } from './SlaChip';
 import {
   ECOMMERCE_RETURN,
@@ -47,6 +50,23 @@ interface Props {
 }
 
 type Errors = Record<string, string>;
+
+/** DEC-91: one product of the order while it is being entered. */
+interface ItemDraft {
+  key: number;
+  type: ProductTypeCode | '';
+  productId: string;
+  differentDesc: string;
+  qty: string;
+}
+
+const newItem = (key: number): ItemDraft => ({
+  key,
+  type: '',
+  productId: '',
+  differentDesc: '',
+  qty: '1',
+});
 
 interface UploadItem {
   ticket: MediaUpload;
@@ -130,10 +150,8 @@ function EcomForm({
   const [entryDate, setEntryDate] = useState(cfg.business_today);
   const [platform, setPlatform] = useState('');
   const [orderId, setOrderId] = useState('');
-  const [productType, setProductType] = useState<ProductTypeCode | ''>('');
-  const [productId, setProductId] = useState('');
-  const [differentDesc, setDifferentDesc] = useState('');
-  const [qty, setQty] = useState('1');
+  const [items, setItems] = useState<ItemDraft[]>(() => [newItem(0)]);
+  const nextItemKey = useRef(1);
   const [routing, setRouting] = useState<QcRoutingCode | ''>('');
   const [images, setImages] = useState<File[]>([]);
   const [errors, setErrors] = useState<Errors>({});
@@ -146,8 +164,17 @@ function EcomForm({
   const submitKey = useRef(newIdempotencyKey());
 
   const orderPattern = useMemo(() => new RegExp(cfg.order_id_pattern), [cfg.order_id_pattern]);
-  const labelOf = (list: { code: string; label: string }[], code: string, fallback: string) =>
-    list.find((o) => o.code === code)?.label ?? fallback;
+  const setItem = (key: number, patch: Partial<ItemDraft>) => {
+    setItems((prev) => prev.map((it) => (it.key === key ? { ...it, ...patch } : it)));
+  };
+  const removeItem = (key: number) => {
+    setItems((prev) => prev.filter((it) => it.key !== key));
+    // The messages are tied to line positions, which just moved.
+    setErrors((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith('items.'))),
+    );
+  };
+  const pieces = items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
   const imageAccept = [...cfg.images.mime_types, ...cfg.images.extensions.map((e) => `.${e}`)].join(
     ',',
   );
@@ -182,12 +209,23 @@ function EcomForm({
     if (!orderId.trim()) e.order_id = 'The Order ID is required';
     else if (!orderPattern.test(orderId.trim()))
       e.order_id = 'Letters and digits only (a hyphen is allowed), 3 to 40 characters';
-    if (!productType) e.product_type_code = 'Choose the product type';
-    if (productType === 'COMPANY_PRODUCT' && !productId) e.product_id = 'Choose the product';
-    if (productType === 'DIFFERENT_PRODUCT' && differentDesc.trim().length < 3)
-      e.different_product_desc = 'Enter the name of the item found in the packet';
-    const n = Number(qty);
-    if (!Number.isInteger(n) || n < 1) e.qty = 'Enter a whole number, at least 1';
+    items.forEach((it, i) => {
+      const at = `items.${String(i)}`;
+      if (!it.type) e[`${at}.product_type_code`] = 'Choose the product type';
+      if (it.type === 'COMPANY_PRODUCT') {
+        if (!it.productId) e[`${at}.product_id`] = 'Choose the product';
+        else if (
+          items.some(
+            (o, j) => j < i && o.type === 'COMPANY_PRODUCT' && o.productId === it.productId,
+          )
+        )
+          e[`${at}.product_id`] = 'This product is already in the list; change its qty instead';
+      }
+      if (it.type === 'DIFFERENT_PRODUCT' && it.differentDesc.trim().length < 3)
+        e[`${at}.different_product_desc`] = 'Enter the name of the item found in the packet';
+      const n = Number(it.qty);
+      if (!Number.isInteger(n) || n < 1) e[`${at}.qty`] = 'Enter a whole number, at least 1';
+    });
     if (!routing) e.qc_routing_code = 'Choose the QC status';
     const i = checkImages(images, cfg);
     if (i) e.images = i;
@@ -246,11 +284,13 @@ function EcomForm({
       entry_date: entryDate,
       platform_code: platform,
       order_id: orderId.trim(),
-      product_type_code: productType as ProductTypeCode,
-      // Only the field of the chosen product type is sent.
-      product_id: productType === 'COMPANY_PRODUCT' ? productId : null,
-      different_product_desc: productType === 'DIFFERENT_PRODUCT' ? differentDesc.trim() : null,
-      qty: Number(qty),
+      items: items.map((it) => ({
+        product_type_code: it.type as ProductTypeCode,
+        // Only the field of the chosen product type is sent.
+        product_id: it.type === 'COMPANY_PRODUCT' ? it.productId : null,
+        different_product_desc: it.type === 'DIFFERENT_PRODUCT' ? it.differentDesc.trim() : null,
+        qty: Number(it.qty),
+      })),
       qc_routing_code: routing as QcRoutingCode,
       images: images.map((f) => ({
         mime_type: mimeOf(f, cfg.images),
@@ -262,11 +302,11 @@ function EcomForm({
     try {
       const created = await ecomApi.create(payload, createKey.current);
       // DEC-90: no package-opening video at the gate; the uploads are the images, in order.
-      const items: UploadItem[] = created.uploads.flatMap((ticket, i) => {
+      const uploads: UploadItem[] = created.uploads.flatMap((ticket, i) => {
         const file = images[i];
         return file ? [{ ticket, file, state: 'waiting' as const, percent: 0, error: null }] : [];
       });
-      const first: Draft = { ret: created.ecommerce_return, items };
+      const first: Draft = { ret: created.ecommerce_return, items: uploads };
       setDraft(first);
       const after = await runUploads(first);
       await submitDraft(after);
@@ -496,80 +536,58 @@ function EcomForm({
         ) : null}
       </div>
 
-      <div>
-        <span className="form-control__label">
-          Product Type <span className="text-danger-fg">*</span>
-        </span>
-        <RadioGroup
-          id="ecom-product-type"
-          name="product_type_code"
-          value={productType}
-          options={cfg.product_types.map((o) => ({ value: o.code, label: o.label }))}
-          error={errors.product_type_code}
-          disabled={busy}
-          onChange={(v) => {
-            setProductType(v as ProductTypeCode);
-          }}
-        />
-      </div>
-
-      {productType === 'COMPANY_PRODUCT' ? (
-        <div>
-          <span className="form-control__label">
-            {labelOf(cfg.product_types, 'COMPANY_PRODUCT', 'Product')}{' '}
-            <span className="text-danger-fg">*</span>
+      <section className="space-y-3" aria-label="Products in this order" data-testid="ecom-items">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="m-0 text-base font-semibold">Products in this order</h2>
+          <span
+            className="text-sm tabular-nums text-foreground-muted"
+            data-testid="ecom-items-total"
+          >
+            {items.length} product(s) · {pieces} pc(s)
           </span>
-          <AsyncCombobox
-            id="ecom-product"
-            name="product_id"
-            ariaLabel="Product"
-            placeholder="Type product name or code"
-            value={productId}
-            loadOptions={loadProducts}
-            error={errors.product_id}
-            disabled={busy}
-            onChange={setProductId}
-          />
         </div>
-      ) : null}
-      {productType === 'DIFFERENT_PRODUCT' ? (
-        <div>
-          <label htmlFor="ecom-different-desc" className="form-control__label">
-            Different Product Name <span className="text-danger-fg">*</span>
-          </label>
-          <Input
-            id="ecom-different-desc"
-            maxLength={500}
-            autoComplete="off"
-            value={differentDesc}
-            placeholder="Name of the item found in the packet"
-            error={errors.different_product_desc}
+        {items.map((it, i) => (
+          <ItemFields
+            key={it.key}
+            index={i}
+            item={it}
+            cfg={cfg}
+            errors={errors}
             disabled={busy}
-            onChange={(e) => {
-              setDifferentDesc(e.target.value);
+            loadProducts={loadProducts}
+            onChange={(patch) => {
+              setItem(it.key, patch);
             }}
+            onRemove={
+              items.length > 1
+                ? () => {
+                    removeItem(it.key);
+                  }
+                : undefined
+            }
           />
-        </div>
-      ) : null}
-
-      <div>
-        <label htmlFor="ecom-qty" className="form-control__label">
-          Qty <span className="text-danger-fg">*</span>
-        </label>
-        <Input
-          id="ecom-qty"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          step={1}
-          value={qty}
-          error={errors.qty}
-          disabled={busy}
-          onChange={(e) => {
-            setQty(e.target.value);
-          }}
-        />
-      </div>
+        ))}
+        {items.length < cfg.max_items ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-[44px] w-full"
+            disabled={busy}
+            data-testid="ecom-add-item"
+            leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+            onClick={() => {
+              const key = nextItemKey.current;
+              nextItemKey.current += 1;
+              setItems((prev) => [...prev, newItem(key)]);
+            }}
+          >
+            Add another product
+          </Button>
+        ) : null}
+        <p className="m-0 text-xs text-foreground-muted">
+          If the customer returned different products of the same Order ID, add each one here.
+        </p>
+      </section>
 
       <div>
         <span className="form-control__label">
@@ -622,6 +640,136 @@ function EcomForm({
   );
 }
 
+/** DEC-91: the fields of one product: type, product (or the name of the different item), qty. */
+function ItemFields({
+  index,
+  item,
+  cfg,
+  errors,
+  disabled,
+  loadProducts,
+  onChange,
+  onRemove,
+}: {
+  index: number;
+  item: ItemDraft;
+  cfg: FormConfig;
+  errors: Errors;
+  disabled: boolean;
+  loadProducts: (q: string) => Promise<ComboboxOption[]>;
+  onChange: (patch: Partial<ItemDraft>) => void;
+  onRemove?: (() => void) | undefined;
+}) {
+  const id = (name: string) => `ecom-${name}-${String(index + 1)}`;
+  const error = (field: string) => errors[`items.${String(index)}.${field}`];
+  const title = `Product ${String(index + 1)}`;
+  const companyLabel =
+    cfg.product_types.find((o) => o.code === 'COMPANY_PRODUCT')?.label ?? 'Product';
+  return (
+    <div
+      role="group"
+      aria-labelledby={id('item-title')}
+      className="space-y-4 rounded-xl border border-border bg-surface p-4"
+      data-testid={`ecom-item-${String(index + 1)}`}
+    >
+      <div className="flex min-h-[44px] items-center justify-between gap-2">
+        <h3 id={id('item-title')} className="m-0 text-sm font-semibold">
+          {title}
+        </h3>
+        {onRemove ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className="min-h-[44px]"
+            disabled={disabled}
+            aria-label={`Remove ${title}`}
+            leftIcon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+            onClick={onRemove}
+          >
+            Remove
+          </Button>
+        ) : null}
+      </div>
+
+      <div>
+        <span className="form-control__label">
+          Product Type <span className="text-danger-fg">*</span>
+        </span>
+        <RadioGroup
+          id={id('product-type')}
+          name={`product_type_code_${String(item.key)}`}
+          value={item.type}
+          options={cfg.product_types.map((o) => ({ value: o.code, label: o.label }))}
+          error={error('product_type_code')}
+          disabled={disabled}
+          onChange={(v) => {
+            onChange({ type: v as ProductTypeCode });
+          }}
+        />
+      </div>
+
+      {item.type === 'COMPANY_PRODUCT' ? (
+        <div>
+          <span className="form-control__label">
+            {companyLabel} <span className="text-danger-fg">*</span>
+          </span>
+          <AsyncCombobox
+            id={id('product')}
+            name="product_id"
+            ariaLabel="Product"
+            placeholder="Type product name or code"
+            value={item.productId}
+            loadOptions={loadProducts}
+            error={error('product_id')}
+            disabled={disabled}
+            onChange={(v) => {
+              onChange({ productId: v });
+            }}
+          />
+        </div>
+      ) : null}
+      {item.type === 'DIFFERENT_PRODUCT' ? (
+        <div>
+          <label htmlFor={id('different-desc')} className="form-control__label">
+            Different Product Name <span className="text-danger-fg">*</span>
+          </label>
+          <Input
+            id={id('different-desc')}
+            maxLength={500}
+            autoComplete="off"
+            value={item.differentDesc}
+            placeholder="Name of the item found in the packet"
+            error={error('different_product_desc')}
+            disabled={disabled}
+            onChange={(e) => {
+              onChange({ differentDesc: e.target.value });
+            }}
+          />
+        </div>
+      ) : null}
+
+      <div>
+        <label htmlFor={id('qty')} className="form-control__label">
+          Qty <span className="text-danger-fg">*</span>
+        </label>
+        <Input
+          id={id('qty')}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          step={1}
+          value={item.qty}
+          error={error('qty')}
+          disabled={disabled}
+          onChange={(e) => {
+            onChange({ qty: e.target.value });
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function Success({
   ret,
   onOpen,
@@ -642,6 +790,14 @@ function Success({
         <p className="m-0 text-sm">
           {ret.platform_label} · Order {ret.order_id} · Qty {ret.qty}
         </p>
+        <OrderItems
+          items={ret.items.map((i) => ({
+            item_id: i.id,
+            line_no: i.line_no,
+            product_text: i.product_text,
+            qty: i.qty,
+          }))}
+        />
         <p className="m-0">
           <EcomStatusChip status={ret.status} label={ret.status_label} />
         </p>

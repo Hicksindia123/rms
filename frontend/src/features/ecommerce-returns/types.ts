@@ -41,6 +41,8 @@ export interface FormConfig {
     max_total_bytes: number;
   };
   ticket_sla_hours: number;
+  /** DEC-91: most products one return request may hold. */
+  max_items: number;
 }
 
 export interface ProductLookup {
@@ -64,14 +66,20 @@ export interface MediaIn {
   file_name: string;
 }
 
-export interface CreatePayload {
-  entry_date: string;
-  platform_code: string;
-  order_id: string;
+/** DEC-91: one product of the order. */
+export interface ItemIn {
   product_type_code: ProductTypeCode;
   product_id: string | null;
   different_product_desc: string | null;
   qty: number;
+}
+
+export interface CreatePayload {
+  entry_date: string;
+  platform_code: string;
+  order_id: string;
+  /** DEC-91: every product of the order id, in one return. */
+  items: ItemIn[];
   qc_routing_code: QcRoutingCode;
   /** DEC-90: the gate entry no longer sends a package-opening video. */
   video?: MediaIn | null;
@@ -123,6 +131,31 @@ export interface ReturnEvent {
   created_at: string;
 }
 
+/** DEC-91: one product of a recorded order with its own portal resolution. */
+export interface ReturnItem {
+  id: string;
+  line_no: number;
+  product_type_code: ProductTypeCode;
+  product_type_label: string;
+  product_id: string | null;
+  product_code: string | null;
+  product_name: string | null;
+  different_product_desc: string | null;
+  product_text: string;
+  qty: number;
+  resolution_code: string | null;
+  resolution_label: string | null;
+  resolution_qty: number | null;
+}
+
+/** DEC-91: a product of the order in a list or queue row. */
+export interface ItemBrief {
+  item_id: string;
+  line_no: number;
+  product_text: string;
+  qty: number;
+}
+
 export interface EcomReturn {
   id: string;
   return_no: string;
@@ -130,12 +163,8 @@ export interface EcomReturn {
   platform_code: string;
   platform_label: string;
   order_id: string;
-  product_type_code: ProductTypeCode;
-  product_type_label: string;
-  product_id: string | null;
-  product_code: string | null;
-  product_name: string | null;
-  different_product_desc: string | null;
+  items: ReturnItem[];
+  /** Total pieces of the order. */
   qty: number;
   qc_routing_code: QcRoutingCode;
   qc_routing_label: string;
@@ -147,9 +176,6 @@ export interface EcomReturn {
   void_reason: string | null;
   voided_at: string | null;
   closed_at: string | null;
-  resolution_code: string | null;
-  resolution_label: string | null;
-  resolution_qty: number | null;
   resolution_note: string | null;
   resolved_at: string | null;
   resolved_by_name: string | null;
@@ -170,7 +196,7 @@ export interface ReturnRow {
   entry_date: string;
   platform_label: string;
   order_id: string;
-  product_text: string;
+  items: ItemBrief[];
   qty: number;
   qc_routing_code: QcRoutingCode;
   qc_routing_label: string;
@@ -191,7 +217,7 @@ export interface TicketRow {
   entry_date: string;
   platform_label: string;
   order_id: string;
-  product_text: string;
+  items: ItemBrief[];
   qty: number;
   status: ReturnStatus;
   status_label: string;
@@ -215,9 +241,9 @@ export interface TicketResponseIn {
 /** The only portal resolution that needs a credit note (stable code, rule e). */
 export const REFUND = 'REFUND';
 
+/** DEC-91: every product of the order gets its own resolution, all in one step. */
 export interface ResolutionIn {
-  resolution_code: string;
-  resolution_qty: number;
+  lines: Array<{ item_id: string; resolution_code: string; resolution_qty: number }>;
   resolution_note: string | null;
 }
 
@@ -232,7 +258,7 @@ export interface PortalCheckRow {
   entry_date: string;
   platform_label: string;
   order_id: string;
-  product_text: string;
+  items: ItemBrief[];
   qty: number;
   submitted_at: string | null;
 }
@@ -248,7 +274,10 @@ export interface Location {
   name: string;
 }
 
+/** DEC-91: one product line; the lines of one order share `return_id`. */
 export interface UnboxingRow {
+  item_id: string;
+  line_no: number;
   return_id: string;
   return_no: string;
   entry_date: string;
@@ -289,7 +318,7 @@ export interface UnboxingQueue {
 }
 
 export interface UnboxLineIn {
-  return_id: string;
+  item_id: string;
   good_qty: number;
   repair_qty: number;
   wastage_qty: number;
@@ -331,6 +360,7 @@ export interface StoreReceipts {
 }
 
 export interface ActionSheetLine {
+  item_id: string;
   return_id: string;
   return_no: string;
   entry_date: string;
@@ -367,6 +397,8 @@ export interface ActionSheet {
   completed_by_name: string | null;
   company_name: string | null;
   business_today: string;
+  /** Order ids on the sheet (DEC-91: an order can have several lines). */
+  orders: number;
   lines: ActionSheetLine[];
 }
 
@@ -403,9 +435,21 @@ export interface ReturnSettlement {
   repair_qty: number;
   wastage_qty: number;
   cn_qty: number;
-  unbox_note: string | null;
   unboxed_at: string;
   unboxed_by_name: string | null;
+  items: ItemSettlement[];
+}
+
+/** DEC-91: the unboxing result of one product and what happened to its pieces. */
+export interface ItemSettlement {
+  item_id: string;
+  line_no: number;
+  product_text: string;
+  good_qty: number;
+  repair_qty: number;
+  wastage_qty: number;
+  cn_qty: number;
+  unbox_note: string | null;
   repair_location_name: string | null;
   repair: {
     id: string;

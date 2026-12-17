@@ -3,7 +3,7 @@
  * no package-opening video (DEC-90), 50 MB image total) and the Ticket Handler queue (SLA flag,
  * actions). Rendered from backend-shaped payloads; only the HTTP layer is mocked.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const apiRequest = vi.fn<(path: string, options?: Record<string, unknown>) => Promise<unknown>>();
@@ -56,6 +56,7 @@ const CONFIG = {
     max_total_bytes: 50 * MB,
   },
   ticket_sla_hours: 2,
+  max_items: 50,
 };
 
 function file(name: string, type: string, size: number): File {
@@ -157,16 +158,76 @@ describe('E-Commerce gate entry (DEC-73)', () => {
     expect(body).toMatchObject({
       platform_code: 'AMAZON',
       order_id: '408-1234567',
-      product_type_code: 'DIFFERENT_PRODUCT',
-      product_id: null,
-      different_product_desc: 'Toy car',
-      qty: 1,
+      items: [
+        {
+          product_type_code: 'DIFFERENT_PRODUCT',
+          product_id: null,
+          different_product_desc: 'Toy car',
+          qty: 1,
+        },
+      ],
       qc_routing_code: 'ISSUE_TO_CHECKING',
       images: [],
     });
     expect(body).not.toHaveProperty('video');
     expect(call?.[1]?.idempotencyKey).toBe('web-test-key');
     expect(await screen.findByText('offline')).toBeTruthy();
+  });
+
+  it('records several products of one order id in one return (DEC-91)', async () => {
+    await renderForm();
+    apiRequest.mockImplementation((path) => {
+      if (path === '/ecommerce-returns/lookups/products')
+        return Promise.resolve([
+          { id: 'p-1', code: 'T1', name: 'Thermometer' },
+          { id: 'p-2', code: 'B1', name: 'BP Monitor' },
+        ]);
+      if (path === '/ecommerce-returns') return Promise.reject(new Error('offline'));
+      return Promise.resolve([]);
+    });
+    const line = (n: number) => within(screen.getByTestId(`ecom-item-${String(n)}`));
+    const pick = async (n: number, name: RegExp) => {
+      fireEvent.click(line(n).getByLabelText('Company Product'));
+      fireEvent.focus(line(n).getByLabelText('Product'));
+      fireEvent.click(await line(n).findByRole('option', { name }));
+    };
+    fireEvent.change(screen.getByLabelText(/Platform/), { target: { value: 'FLIPKART' } });
+    fireEvent.change(screen.getByLabelText(/Order ID/), { target: { value: 'OD123' } });
+    fireEvent.click(screen.getByLabelText('Ticket Raise'));
+    // One product: nothing to remove.
+    expect(screen.queryByRole('button', { name: 'Remove Product 1' })).toBeNull();
+    await pick(1, /Thermometer/);
+    fireEvent.click(screen.getByTestId('ecom-add-item'));
+    await pick(2, /Thermometer/);
+    fireEvent.click(screen.getByTestId('ecom-add-item'));
+    fireEvent.click(line(3).getByLabelText('Different Product'));
+
+    fireEvent.click(screen.getByTestId('ecom-record'));
+    expect(await line(2).findByText(/already in the list/)).toBeTruthy();
+    expect(line(3).getByText('Enter the name of the item found in the packet')).toBeTruthy();
+    expect(apiRequest).not.toHaveBeenCalledWith('/ecommerce-returns', expect.anything());
+
+    // Product 1 is removed: the second line becomes the first one and keeps its values.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Product 1' }));
+    await pick(1, /BP Monitor/);
+    fireEvent.change(line(1).getByLabelText(/^Qty/), { target: { value: '3' } });
+    fireEvent.change(line(2).getByLabelText(/Different Product Name/), {
+      target: { value: 'Toy car' },
+    });
+    expect(screen.getByTestId('ecom-items-total').textContent).toBe('2 product(s) · 4 pc(s)');
+    fireEvent.click(screen.getByTestId('ecom-record'));
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith('/ecommerce-returns', expect.anything());
+    });
+    const call = apiRequest.mock.calls.find((c) => c[0] === '/ecommerce-returns');
+    expect(call?.[1]?.body).toMatchObject({
+      platform_code: 'FLIPKART',
+      order_id: 'OD123',
+      items: [
+        { product_type_code: 'COMPANY_PRODUCT', product_id: 'p-2', qty: 3 },
+        { product_type_code: 'DIFFERENT_PRODUCT', different_product_desc: 'Toy car', qty: 1 },
+      ],
+    });
   });
 });
 
@@ -198,7 +259,7 @@ describe('Ticket Handler queue (DEC-73)', () => {
     entry_date: '2026-11-24',
     platform_label: 'Amazon',
     order_id: '408-1',
-    product_text: 'Thermometer (T1)',
+    items: [{ item_id: 'i-1', line_no: 1, product_text: 'Thermometer (T1)', qty: 1 }],
     qty: 1,
     status: 'PENDING_TICKET',
     status_label: 'Ticket Pending',

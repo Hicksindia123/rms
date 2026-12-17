@@ -5,6 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased] - 2026-12-17 · DEC-91 Several products in one E-Commerce Return
+
+### Added
+- E-Commerce Gate Entry: **Add another product** records several products of one Order ID in one return (every platform). Portal resolution, unboxing, repair, store receipt and Qty Issue CN are kept per product.
+- **Copy Order ID** button on Portal Check and Platform Tickets, and on the return detail.
+
+### Changed
+- Migration `20261217000100` moves the product data of `ecommerce_returns` to `ecommerce_return_items`; the API of create / portal check / ticket close / unboxing takes one line per product. Deploy the API and the web app together, right after the migration.
+
 ## [Unreleased] - 2026-12-14 · DEC-89 Oval / Prismatic thermometer masters
 
 ### Changed

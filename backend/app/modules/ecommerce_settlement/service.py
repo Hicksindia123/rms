@@ -19,6 +19,10 @@ Enforced here AND by the DB (migration 20261126000100, `rms_private.ecommerce_*_
 * close     A return is CLOSED as soon as it is settled (sheet completed, every good / repaired
             piece acknowledged, repair back).
 
+DEC-91: an order can hold several products. Each product line is split, stocked, repaired and
+received on its own; all products of an order are unboxed together (one batch, one action sheet),
+and the order is CLOSED when every product is settled.
+
 DEC-51: no ownership lock between steps. Commands are idempotent on `Idempotency-Key` (G-16).
 """
 
@@ -50,6 +54,7 @@ from app.modules.ecommerce_settlement.schemas import (
     ActionSheetOut,
     ActionSheetRowOut,
     CompleteSheetIn,
+    ItemSettlementOut,
     LocationOut,
     RepairReturnIn,
     RepairRowOut,
@@ -226,11 +231,22 @@ class EcommerceSettlementService:
         row = repo.return_settlement(session, return_id)
         if row is None:
             return None
-        repair = repo.repair_for_return(session, return_id)
+        repairs = {p.pop("item_id"): p for p in repo.repairs_for_return(session, return_id)}
+        receipts: dict[UUID, list[ReturnReceiptOut]] = {}
+        for x in repo.receipts_for_return(session, return_id):
+            receipts.setdefault(x.pop("item_id"), []).append(ReturnReceiptOut(**x))
         return ReturnSettlementOut(
             **row,
-            repair=ReturnRepairOut(**repair) if repair else None,
-            receipts=[ReturnReceiptOut(**x) for x in repo.receipts_for_return(session, return_id)],
+            items=[
+                ItemSettlementOut(
+                    **i,
+                    repair=ReturnRepairOut(**repairs[i["item_id"]])
+                    if i["item_id"] in repairs
+                    else None,
+                    receipts=receipts.get(i["item_id"], []),
+                )
+                for i in repo.item_settlements(session, return_id)
+            ],
         )
 
     # ================================================================ unboxing ===============
@@ -250,39 +266,40 @@ class EcommerceSettlementService:
             raise ValidationFailed(
                 "Choose a platform", details={"platform_code": ["Not an ECOM_PLATFORM option"]}
             )
-        ids = [line.return_id for line in payload.lines]
+        ids = [line.item_id for line in payload.lines]
         if len(set(ids)) != len(ids):
             raise ValidationFailed(
-                "A return is listed twice", details={"lines": ["Each return once per batch"]}
+                "A product is listed twice", details={"lines": ["Each product once per batch"]}
             )
-        locked = {r["id"]: r for r in repo.lock_returns(session, ids)}
+        locked = {r["item_id"]: r for r in repo.lock_orders_of_items(session, ids)}
         repair_locs = {r["id"]: r for r in self._repair_locations(session)}
         stores: dict[UUID, dict[str, Any]] = {}
 
         for i, line in enumerate(payload.lines):
-            ret = locked.get(line.return_id)
+            ret = locked.get(line.item_id)
             if ret is None:
-                fail(f"lines.{i}.return_id", "E-Commerce Return not found")
+                fail(f"lines.{i}.item_id", "E-Commerce Return product not found")
                 continue
             if ret["status"] != "PENDING_UNBOXING":
-                fail(f"lines.{i}.return_id", f"{ret['return_no']} is not waiting for unboxing")
+                fail(f"lines.{i}.item_id", f"{ret['return_no']} is not waiting for unboxing")
                 continue
             if ret["platform_code"] != payload.platform_code:
                 fail(
-                    f"lines.{i}.return_id",
+                    f"lines.{i}.item_id",
                     f"{ret['return_no']} is from another platform; one action sheet per platform",
                 )
             total = line.good_qty + line.repair_qty + line.wastage_qty
             if total != ret["qty"]:
                 fail(
                     f"lines.{i}.qty",
-                    f"{ret['return_no']}: store + repair + wastage = {total}, "
-                    f"received {ret['qty']}",
+                    f"{ret['return_no']} {ret['product_text']}: "
+                    f"store + repair + wastage = {total}, received {ret['qty']}",
                 )
             if ret["product_id"] is None and (line.good_qty or line.repair_qty):
                 fail(
                     f"lines.{i}.good_qty",
-                    f"{ret['return_no']} is not our product: all pieces are wastage",
+                    f"{ret['return_no']} {ret['product_text']} is not our product: "
+                    "all pieces are wastage",
                 )
             if line.repair_qty > 0:
                 if line.repair_location_id is None:
@@ -301,7 +318,7 @@ class EcommerceSettlementService:
                         "STORE_MAPPING_MISSING: the product has no Intermediate Store",
                     )
                 else:
-                    stores[ret["id"]] = store
+                    stores[ret["item_id"]] = store
             if line.repair_qty > 0 and ret["product_id"] is not None:
                 store = repo.store_for_product(session, ret["product_id"])
                 if store is None:
@@ -309,6 +326,14 @@ class EcommerceSettlementService:
                         f"lines.{i}.repair_qty",
                         "STORE_MAPPING_MISSING: the product has no Intermediate Store",
                     )
+        # DEC-91: an order is unboxed as a whole; no product of it may be left out.
+        for item_id, row in locked.items():
+            if item_id not in ids:
+                fail(
+                    "lines",
+                    f"{row['return_no']}: {row['product_text']} is missing; unbox every product "
+                    "of the order together",
+                )
         if errors:
             raise ValidationFailed("Some lines need attention", details=errors)
 
@@ -330,42 +355,48 @@ class EcommerceSettlementService:
             platform_label=platforms[payload.platform_code],
         )
         total_cn = 0
+        orders: dict[UUID, list[UnboxLineIn]] = {}
         for line in payload.lines:
-            ret = locked[line.return_id]
-            rid: UUID = ret["id"]
-            cn_qty = cn_qty_for(ret["resolution_code"], ret["resolution_qty"])
-            total_cn += cn_qty
-            repo.set_return_unboxed(
-                session,
-                rid,
-                {
-                    "sheet_id": sheet_id,
-                    "good_qty": line.good_qty,
-                    "repair_qty": line.repair_qty,
-                    "wastage_qty": line.wastage_qty,
-                    "cn_qty": cn_qty,
-                    "repair_location_id": line.repair_location_id if line.repair_qty else None,
-                    "note": (line.note or "").strip() or None,
-                    "by": actor.id,
-                },
-            )
-            if ret["product_id"] is not None:
-                self._stock_in(
-                    session, actor, ret, line, sheet_no, receipt_loc, wastage_loc, stores
+            orders.setdefault(locked[line.item_id]["return_id"], []).append(line)
+        for rid, order_lines in orders.items():
+            cn_total = 0
+            for line in order_lines:
+                item = locked[line.item_id]
+                cn_qty = cn_qty_for(item["resolution_code"], item["resolution_qty"])
+                cn_total += cn_qty
+                repo.set_item_unboxed(
+                    session,
+                    line.item_id,
+                    {
+                        "good_qty": line.good_qty,
+                        "repair_qty": line.repair_qty,
+                        "wastage_qty": line.wastage_qty,
+                        "cn_qty": cn_qty,
+                        "repair_location_id": line.repair_location_id if line.repair_qty else None,
+                        "note": (line.note or "").strip() or None,
+                    },
                 )
+            totals = {
+                "good_qty": sum(ln.good_qty for ln in order_lines),
+                "repair_qty": sum(ln.repair_qty for ln in order_lines),
+                "wastage_qty": sum(ln.wastage_qty for ln in order_lines),
+                "cn_qty": cn_total,
+            }
+            total_cn += cn_total
+            repo.set_return_unboxed(session, rid, {"sheet_id": sheet_id, "by": actor.id, **totals})
+            for line in order_lines:
+                item = locked[line.item_id]
+                if item["product_id"] is not None:
+                    self._stock_in(
+                        session, actor, item, line, sheet_no, receipt_loc, wastage_loc, stores
+                    )
             repo.insert_event(
                 session,
                 rid,
                 "UNBOXED",
                 from_status="PENDING_UNBOXING",
                 to_status="UNBOXED",
-                details={
-                    "sheet_no": sheet_no,
-                    "good_qty": line.good_qty,
-                    "repair_qty": line.repair_qty,
-                    "wastage_qty": line.wastage_qty,
-                    "cn_qty": cn_qty,
-                },
+                details={"sheet_no": sheet_no, "products": len(order_lines), **totals},
             )
         if total_cn == 0:
             # Nothing for Accounts (free replacements only): the sheet completes at once.
@@ -383,7 +414,8 @@ class EcommerceSettlementService:
         log.info(
             "ecommerce_unboxed",
             sheet_no=sheet_no,
-            returns=len(payload.lines),
+            returns=len(orders),
+            products=len(payload.lines),
             cn_qty=total_cn,
         )
         return self._sheet_out(session, sheet_id)
@@ -399,8 +431,9 @@ class EcommerceSettlementService:
         wastage_loc: dict[str, Any],
         stores: dict[UUID, dict[str, Any]],
     ) -> None:
-        """Receive the pieces of one return into stock, one lot per destination (rule f)."""
-        rid: UUID = ret["id"]
+        """Receive the pieces of one product into stock, one lot per destination (rule f)."""
+        rid: UUID = ret["return_id"]
+        line_id: UUID = ret["item_id"]
         item_id = ledger_service.create_stock_item(
             session, item_kind="FINISHED_GOOD", product_id=ret["product_id"], created_by=actor.id
         )
@@ -424,7 +457,7 @@ class EcommerceSettlementService:
                 movement_type="RECEIPT",
                 reference_type=REF_TYPE,
                 reference_id=rid,
-                idempotency_key=f"ecom-unbox:{rid}:{bucket}",
+                idempotency_key=f"ecom-unbox:{line_id}:{bucket}",
                 actor_id=actor.id,
                 reason=reason,
             )
@@ -432,10 +465,11 @@ class EcommerceSettlementService:
 
         if line.good_qty > 0:
             lot = receive(line.good_qty, "FUNCTIONAL_GOOD", "TO_STORE", receipt_loc["id"])
-            store = stores[rid]
+            store = stores[line_id]
             repo.insert_receipt(
                 session,
                 return_id=rid,
+                item_id=line_id,
                 source="UNBOXING",
                 store_id=store["id"],
                 lot_id=lot,
@@ -447,6 +481,7 @@ class EcommerceSettlementService:
             repo.insert_repair(
                 session,
                 return_id=rid,
+                item_id=line_id,
                 location_id=line.repair_location_id,
                 lot_id=lot,
                 qty=line.repair_qty,
@@ -471,7 +506,9 @@ class EcommerceSettlementService:
                 )
             ret = repo.get_return_brief(session, repair["return_id"], for_update=True)
             assert ret is not None  # noqa: S101 - FK
-            store = repo.store_for_product(session, ret["product_id"]) if payload.qty_ok else None
+            store = (
+                repo.store_for_product(session, repair["product_id"]) if payload.qty_ok else None
+            )
             if payload.qty_ok and store is None:
                 raise Conflict(
                     "The product has no Intermediate Store", code="STORE_MAPPING_MISSING"
@@ -509,6 +546,7 @@ class EcommerceSettlementService:
                 repo.insert_receipt(
                     session,
                     return_id=ret["id"],
+                    item_id=repair["item_id"],
                     source="REPAIR",
                     store_id=store["id"],
                     lot_id=repair["lot_id"],
@@ -685,6 +723,7 @@ class EcommerceSettlementService:
             completed_by_name=sheet["completed_by_name"],
             company_name=company if isinstance(company, str) and company.strip() else None,
             business_today=repo.business_today(session),
+            orders=int(sheet["orders"]),
             lines=[
                 ActionSheetLineOut(**ln, status_label=status_labels.get(ln["status"], ln["status"]))
                 for ln in repo.sheet_lines(session, sheet_id)

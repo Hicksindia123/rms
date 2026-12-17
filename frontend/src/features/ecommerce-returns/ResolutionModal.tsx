@@ -3,20 +3,27 @@
  * Free Replacement / Refund, from the ECOM_PORTAL_RESOLUTION option set) with its qty and a short
  * note. Used when closing a platform ticket and in the Portal Check queue. A refund becomes "Qty
  * Issue CN" on the action sheet; a free replacement never gets a credit note.
+ * DEC-91: an order can hold several products; each one gets its own resolution and qty, and all of
+ * them are saved together.
  */
 import React, { useRef, useState } from 'react';
 
 import { Button, ErrorState, Input, Modal, RadioGroup, Textarea } from '@/components/ui';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 
-import type { Option, ResolutionIn } from './types';
+import type { ItemBrief, Option, ResolutionIn } from './types';
 import { REFUND } from './types';
+
+interface Line {
+  code: string;
+  qty: string;
+}
 
 interface Props {
   title: string;
   intro?: React.ReactNode;
   options: Option[];
-  maxQty: number;
+  items: ItemBrief[];
   submitLabel: string;
   onSubmit: (body: ResolutionIn, idempotencyKey: string) => Promise<unknown>;
   onClose: () => void;
@@ -27,36 +34,60 @@ export const ResolutionModal: React.FC<Props> = ({
   title,
   intro,
   options,
-  maxQty,
+  items,
   submitLabel,
   onSubmit,
   onClose,
   onDone,
 }) => {
-  const [code, setCode] = useState('');
-  const [qty, setQty] = useState(String(maxQty));
+  const [lines, setLines] = useState<Record<string, Line>>(() =>
+    Object.fromEntries(items.map((i) => [i.item_id, { code: '', qty: String(i.qty) }])),
+  );
   const [note, setNote] = useState('');
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const key = useRef(newIdempotencyKey());
 
-  const n = Number(qty);
+  const several = items.length > 1;
+  const lineOf = (i: ItemBrief): Line => lines[i.item_id] ?? { code: '', qty: String(i.qty) };
+  const setLine = (i: ItemBrief, patch: Partial<Line>) => {
+    setLines((prev) => ({
+      ...prev,
+      [i.item_id]: { ...(prev[i.item_id] ?? { code: '', qty: String(i.qty) }), ...patch },
+    }));
+  };
   const save = async () => {
     setFieldError(null);
-    if (!code) {
-      setFieldError('Choose what the portal shows for this order');
-      return;
-    }
-    if (!Number.isInteger(n) || n < 1 || n > maxQty) {
-      setFieldError(`Qty must be 1 to ${String(maxQty)}`);
-      return;
+    for (const i of items) {
+      const l = lineOf(i);
+      const n = Number(l.qty);
+      const which = several ? `Product ${String(i.line_no)}: ` : '';
+      if (!l.code) {
+        setFieldError(
+          several
+            ? `${which}choose what the portal shows`
+            : 'Choose what the portal shows for this order',
+        );
+        return;
+      }
+      if (!Number.isInteger(n) || n < 1 || n > i.qty) {
+        setFieldError(`${which}Qty must be 1 to ${String(i.qty)}`);
+        return;
+      }
     }
     setBusy(true);
     setError(null);
     try {
       await onSubmit(
-        { resolution_code: code, resolution_qty: n, resolution_note: note.trim() || null },
+        {
+          lines: items.map((i) => ({
+            item_id: i.item_id,
+            resolution_code: lineOf(i).code,
+            resolution_qty: Number(lineOf(i).qty),
+          })),
+          resolution_note: note.trim() || null,
+        },
         key.current,
       );
       onDone();
@@ -95,42 +126,18 @@ export const ResolutionModal: React.FC<Props> = ({
     >
       <div className="space-y-4">
         {intro}
-        <p className="form-control__label m-0">
-          Portal shows <span className="text-danger-fg">*</span>
-        </p>
-        <RadioGroup
-          id="portal-resolution"
-          name="resolution_code"
-          value={code}
-          options={options.map((o) => ({ value: o.code, label: o.label }))}
-          onChange={(v) => {
-            setCode(v);
-          }}
-        />
-        <div>
-          <label htmlFor="resolution-qty" className="form-control__label">
-            Qty <span className="text-danger-fg">*</span>
-          </label>
-          <Input
-            id="resolution-qty"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={maxQty}
-            step={1}
-            value={qty}
-            onChange={(e) => {
-              setQty(e.target.value);
+        {items.map((i) => (
+          <ResolutionLine
+            key={i.item_id}
+            item={i}
+            line={lineOf(i)}
+            several={several}
+            options={options}
+            onChange={(patch) => {
+              setLine(i, patch);
             }}
           />
-          <p className="m-0 mt-1 text-xs text-foreground-muted">
-            {code === REFUND
-              ? `Accounts issues a credit note for ${String(Number.isInteger(n) ? n : 0)} pc(s).`
-              : code
-                ? 'No credit note for this order.'
-                : `Up to the ${String(maxQty)} received.`}
-          </p>
-        </div>
+        ))}
         <div>
           <label htmlFor="resolution-note" className="form-control__label">
             Short note
@@ -155,6 +162,73 @@ export const ResolutionModal: React.FC<Props> = ({
     </Modal>
   );
 };
+
+/** What the portal shows for one product of the order, and for how many pieces. */
+function ResolutionLine({
+  item,
+  line,
+  several,
+  options,
+  onChange,
+}: {
+  item: ItemBrief;
+  line: Line;
+  several: boolean;
+  options: Option[];
+  onChange: (patch: Partial<Line>) => void;
+}) {
+  const n = Number(line.qty);
+  const qtyId = `resolution-qty-${String(item.line_no)}`;
+  return (
+    <div
+      role="group"
+      aria-label={item.product_text}
+      data-testid={`resolution-line-${String(item.line_no)}`}
+      className={several ? 'space-y-3 rounded-xl border border-border p-3' : 'space-y-4'}
+    >
+      <p className="m-0 break-words text-sm font-semibold">
+        {several ? `${String(item.line_no)}. ` : ''}
+        {item.product_text} · Received {item.qty}
+      </p>
+      <p className="form-control__label m-0">
+        Portal shows <span className="text-danger-fg">*</span>
+      </p>
+      <RadioGroup
+        id={`portal-resolution-${String(item.line_no)}`}
+        name={`resolution_code_${String(item.line_no)}`}
+        value={line.code}
+        options={options.map((o) => ({ value: o.code, label: o.label }))}
+        onChange={(v) => {
+          onChange({ code: v });
+        }}
+      />
+      <div>
+        <label htmlFor={qtyId} className="form-control__label">
+          Qty <span className="text-danger-fg">*</span>
+        </label>
+        <Input
+          id={qtyId}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={item.qty}
+          step={1}
+          value={line.qty}
+          onChange={(e) => {
+            onChange({ qty: e.target.value });
+          }}
+        />
+        <p className="m-0 mt-1 text-xs text-foreground-muted">
+          {line.code === REFUND
+            ? `Accounts issues a credit note for ${String(Number.isInteger(n) ? n : 0)} pc(s).`
+            : line.code
+              ? 'No credit note for this product.'
+              : `Up to the ${String(item.qty)} received.`}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 /** DEC-76: a follow-up with the platform on a raised ticket. */
 export const FollowUpModal: React.FC<{

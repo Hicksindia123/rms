@@ -2,17 +2,19 @@
  * DEC-76: Portal Check queue of the E-Commerce Executive. Returns recorded without a ticket wait
  * here (oldest first); the executive searches the order id on the platform portal and records
  * whether it shows a Free Replacement or a Refund, with the qty and a short note. The return then
- * waits for the unboxing user. DEC-51: any executive may work any return.
+ * waits for the unboxing user. DEC-91: an order can hold several products, each recorded on its own;
+ * "Copy Order ID" copies the order id for the portal search. DEC-51: any executive may work any return.
  */
 import React, { useCallback, useState } from 'react';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 
 import { PageHeader } from '@/components/erp';
-import { Button, EmptyState, ErrorState, LoadingState } from '@/components/ui';
+import { Button, CopyButton, EmptyState, ErrorState, LoadingState } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { formatDate, formatDateTime } from '@/features/goods-slips/format';
 
 import { ecomApi } from './api';
+import { OrderItems } from './OrderItems';
 import { ResolutionModal } from './ResolutionModal';
 import type { PortalCheckQueue, PortalCheckRow } from './types';
 
@@ -66,9 +68,7 @@ export const PortalCheckPage: React.FC<Props> = ({ canEdit, onOpen }) => {
                   <div className="break-words text-sm text-ink-600">
                     {r.platform_label} · Order {r.order_id} · {formatDate(r.entry_date)}
                   </div>
-                  <div className="break-words text-sm text-ink-600">
-                    {r.product_text} · Qty {r.qty}
-                  </div>
+                  <OrderItems items={r.items} />
                   {r.submitted_at ? (
                     <div className="text-xs text-foreground-muted">
                       Waiting since {formatDateTime(r.submitted_at)}
@@ -80,18 +80,26 @@ export const PortalCheckPage: React.FC<Props> = ({ canEdit, onOpen }) => {
                   aria-hidden="true"
                 />
               </button>
-              {canEdit ? (
-                <Button
-                  type="button"
-                  className="min-h-[44px] w-full sm:w-auto"
-                  data-testid="portal-check-record"
-                  onClick={() => {
-                    setChecking(r);
-                  }}
-                >
-                  Record portal check
-                </Button>
-              ) : null}
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <CopyButton
+                  showLabel
+                  value={r.order_id}
+                  label="Copy Order ID"
+                  className="w-full sm:w-auto"
+                />
+                {canEdit ? (
+                  <Button
+                    type="button"
+                    className="min-h-[44px] w-full sm:w-auto"
+                    data-testid="portal-check-record"
+                    onClick={() => {
+                      setChecking(r);
+                    }}
+                  >
+                    Record portal check
+                  </Button>
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>
@@ -102,12 +110,11 @@ export const PortalCheckPage: React.FC<Props> = ({ canEdit, onOpen }) => {
           title={`Portal check · ${checking.return_no}`}
           intro={
             <p className="m-0 text-sm text-ink-600">
-              {checking.platform_label} · Order {checking.order_id} · {checking.product_text} · Qty{' '}
-              {checking.qty}
+              {checking.platform_label} · Order {checking.order_id}
             </p>
           }
           options={query.data.resolution_options}
-          maxQty={checking.qty}
+          items={checking.items}
           submitLabel="Save"
           onSubmit={(body, key) => ecomApi.portalCheck(checking.return_id, body, key)}
           onClose={() => {

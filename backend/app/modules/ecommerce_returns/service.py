@@ -22,6 +22,10 @@ triggers of migration 20261124000100 (`rms_private.ecommerce_*_guard`):
 * void    → Super Admin / Management (ecommerce_returns.delete), reason, any time before it is
             unboxed (DEC-76) or CLOSED.
 
+DEC-91: one return (= one order id) holds one or more products (`ecommerce_return_items`). The gate
+records them together; the portal resolution is given per product, all in one step; one ticket and
+one status per order.
+
 DEC-51: no ownership lock; any Ticket Handler may work any ticket (the raiser is recorded).
 Commands run in one transaction and are idempotent on `Idempotency-Key` (G-16 pattern).
 """
@@ -58,6 +62,7 @@ from app.modules.attachments.service import (
 )
 from app.modules.ecommerce_returns import repository as repo
 from app.modules.ecommerce_returns.schemas import (
+    MAX_ITEMS,
     ConfirmMediaIn,
     CreateOut,
     DownloadOut,
@@ -65,6 +70,7 @@ from app.modules.ecommerce_returns.schemas import (
     FollowUpIn,
     FormConfigOut,
     ImageRuleOut,
+    ItemBriefOut,
     MediaIn,
     MediaOut,
     MediaUploadOut,
@@ -75,6 +81,7 @@ from app.modules.ecommerce_returns.schemas import (
     ProductLookupOut,
     ResolutionIn,
     ReturnCreateIn,
+    ReturnItemOut,
     ReturnListOut,
     ReturnOut,
     ReturnRowOut,
@@ -100,7 +107,6 @@ SET_STATUS = "ECOM_RETURN_STATUS"
 SET_RESOLUTION = "ECOM_PORTAL_RESOLUTION"  # DEC-76
 
 COMPANY_PRODUCT = "COMPANY_PRODUCT"
-DIFFERENT_PRODUCT = "DIFFERENT_PRODUCT"
 TICKET_RAISE = "TICKET_RAISE"
 ISSUE_TO_CHECKING = "ISSUE_TO_CHECKING"
 REJECTED = "REJECTED"
@@ -129,6 +135,9 @@ DEFAULT_SLA_HOURS = 2
 DEFAULT_ORDER_PATTERN = r"^[A-Za-z0-9-]{3,40}$"
 DEFAULT_PENDING_RETENTION_HOURS = 24
 LIST_LIMIT = 300
+
+# `list` inside EcommerceReturnService is its own method, so annotations there use this alias.
+Rows = list[dict[str, Any]]
 
 _PATH = re.compile(r"^ecom/[0-9a-f-]{36}/(package_video|image)/[0-9a-f-]{36}\.[a-z0-9]{1,8}$")
 
@@ -251,6 +260,21 @@ def _product_text(row: dict[str, Any]) -> str:
     return str(row["different_product_desc"])
 
 
+def _item_briefs(session: Session, return_ids: list[UUID]) -> dict[UUID, list[ItemBriefOut]]:
+    """DEC-91: the products of each listed order, in their entry order."""
+    out: dict[UUID, list[ItemBriefOut]] = {rid: [] for rid in return_ids}
+    for row in repo.items_for_returns(session, return_ids):
+        out[row["return_id"]].append(
+            ItemBriefOut(
+                item_id=row["id"],
+                line_no=row["line_no"],
+                product_text=_product_text(row),
+                qty=row["qty"],
+            )
+        )
+    return out
+
+
 class EcommerceReturnService:
     def __init__(self, uow: UnitOfWork, storage: StorageService | None = None) -> None:
         self._uow = uow
@@ -292,6 +316,7 @@ class EcommerceReturnService:
                 ticket_sla_hours=_int_setting(
                     session, "ecommerce_ticket_sla_hours", DEFAULT_SLA_HOURS
                 ),
+                max_items=MAX_ITEMS,
             )
 
     def products(self, actor: CurrentUser, q: str | None) -> list[ProductLookupOut]:
@@ -324,6 +349,7 @@ class EcommerceReturnService:
                 t["return_id"]: t
                 for t in repo.tickets_for_returns(session, [r["id"] for r in rows])
             }
+            products = _item_briefs(session, [r["id"] for r in rows])
         items = [
             ReturnRowOut(
                 id=r["id"],
@@ -331,7 +357,7 @@ class EcommerceReturnService:
                 entry_date=r["entry_date"],
                 platform_label=r["platform_label"],
                 order_id=r["order_id"],
-                product_text=_product_text(r),
+                items=products[r["id"]],
                 qty=r["qty"],
                 qc_routing_code=r["qc_routing_code"],
                 qc_routing_label=r["qc_routing_label"],
@@ -351,6 +377,7 @@ class EcommerceReturnService:
             responses = [OptionOut(**o) for o in repo.options(session, SET_RESPONSE)]
             resolutions = [OptionOut(**o) for o in repo.options(session, SET_RESOLUTION)]
             rows = repo.ticket_queue(session, state=state, limit=LIST_LIMIT)
+            products = _item_briefs(session, [r["return_id"] for r in rows])
         return TicketQueueOut(
             response_options=responses,
             resolution_options=resolutions,
@@ -361,7 +388,7 @@ class EcommerceReturnService:
                     entry_date=r["entry_date"],
                     platform_label=r["platform_label"],
                     order_id=r["order_id"],
-                    product_text=r["product_text"],
+                    items=products[r["return_id"]],
                     qty=r["qty"],
                     status=r["status"],
                     status_label=labels.get(r["status"], r["status"]),
@@ -418,26 +445,50 @@ class EcommerceReturnService:
                 "Order ID must be letters and digits (a hyphen is allowed), 3 to 40 characters",
             )
 
+        # DEC-91: every product of the order is checked; errors name their line (items.<n>.<field>).
         product_types = _labels(session, SET_PRODUCT_TYPE)
-        product: dict[str, Any] | None = None
-        desc: str | None = None
-        if payload.product_type_code not in product_types:
-            fail("product_type_code", "This product type is not available")
-        # Only the field of the chosen product type counts; the other is ignored.
-        if payload.product_type_code == COMPANY_PRODUCT:
-            if payload.product_id is None:
-                fail("product_id", "Choose the product")
+        lines: list[dict[str, Any]] = []
+        seen: set[UUID] = set()
+        for n, item in enumerate(payload.items):
+            product: dict[str, Any] | None = None
+            desc: str | None = None
+            if item.product_type_code not in product_types:
+                fail(f"items.{n}.product_type_code", "This product type is not available")
+            # Only the field of the chosen product type counts; the other is ignored.
+            if item.product_type_code == COMPANY_PRODUCT:
+                if item.product_id is None:
+                    fail(f"items.{n}.product_id", "Choose the product")
+                elif item.product_id in seen:
+                    fail(
+                        f"items.{n}.product_id",
+                        "This product is already in the list; change its qty instead",
+                    )
+                else:
+                    seen.add(item.product_id)
+                    product = repo.get_active_product(session, item.product_id)
+                    if product is None:
+                        fail(
+                            f"items.{n}.product_id",
+                            "The product is not active in the product master",
+                        )
             else:
-                product = repo.get_active_product(session, payload.product_id)
-                if product is None:
-                    fail("product_id", "The product is not active in the product master")
-        else:
-            desc = (payload.different_product_desc or "").strip()
-            if len(desc) < 3:
-                fail(
-                    "different_product_desc",
-                    "Describe the item found in the packet (3+ characters)",
-                )
+                desc = (item.different_product_desc or "").strip()
+                if len(desc) < 3:
+                    fail(
+                        f"items.{n}.different_product_desc",
+                        "Describe the item found in the packet (3+ characters)",
+                    )
+            lines.append(
+                {
+                    "product_type_code": item.product_type_code,
+                    "product_type_label": product_types.get(item.product_type_code),
+                    "product_id": product["id"] if product else None,
+                    "product_code_snapshot": product["code"] if product else None,
+                    "product_name_snapshot": product["name"] if product else None,
+                    "different_product_desc": desc,
+                    "qty": item.qty,
+                }
+            )
 
         routings = _labels(session, SET_QC_ROUTING)
         if payload.qc_routing_code not in routings:
@@ -484,26 +535,24 @@ class EcommerceReturnService:
                 "platform_code": payload.platform_code,
                 "platform_label": platforms[payload.platform_code],
                 "order_id": order_id,
-                "product_type_code": payload.product_type_code,
-                "product_type_label": product_types[payload.product_type_code],
-                "product_id": product["id"] if product else None,
-                "product_code_snapshot": product["code"] if product else None,
-                "product_name_snapshot": product["name"] if product else None,
-                "different_product_desc": desc
-                if payload.product_type_code == DIFFERENT_PRODUCT
-                else None,
-                "qty": payload.qty,
+                "qty": sum(line["qty"] for line in lines),
                 "qc_routing_code": payload.qc_routing_code,
                 "qc_routing_label": routings[payload.qc_routing_code],
             },
         )
+        for line_no, line in enumerate(lines, start=1):
+            repo.insert_item(session, return_id, line_no, line)
         repo.insert_event(
             session,
             return_id,
             "CREATED",
             from_status=None,
             to_status="DRAFT",
-            details={"return_no": return_no, "qc_routing": payload.qc_routing_code},
+            details={
+                "return_no": return_no,
+                "qc_routing": payload.qc_routing_code,
+                "products": len(lines),
+            },
         )
         uploads = [
             self._new_media(session, return_id, kind, media, mime, ext)
@@ -513,6 +562,7 @@ class EcommerceReturnService:
             "ecommerce_return_created",
             return_id=str(return_id),
             return_no=return_no,
+            products=len(lines),
             images=len(payload.images),
         )
         return CreateOut(ecommerce_return=self._return_out(session, return_id), uploads=uploads)
@@ -922,7 +972,7 @@ class EcommerceReturnService:
                 to_status=ret["status"],
                 details={"response_code": code},
             )
-            self._record_resolution(session, actor, ret, resolution)
+            self._record_resolution(session, actor, ret, resolution, payload.resolution_note)
             log.info("ecommerce_ticket_closed", ticket_id=str(ticket_id), response=code)
             return self._return_out(session, ret["id"])
 
@@ -968,8 +1018,10 @@ class EcommerceReturnService:
         with self._uow.transaction(actor.id) as session:
             resolutions = [OptionOut(**o) for o in repo.options(session, SET_RESOLUTION)]
             rows = repo.portal_check_queue(session, limit=LIST_LIMIT)
+            products = _item_briefs(session, [r["return_id"] for r in rows])
         return PortalCheckQueueOut(
-            resolution_options=resolutions, rows=[PortalCheckRowOut(**r) for r in rows]
+            resolution_options=resolutions,
+            rows=[PortalCheckRowOut(**r, items=products[r["return_id"]]) for r in rows],
         )
 
     def portal_check(
@@ -986,50 +1038,77 @@ class EcommerceReturnService:
                     details={"status": ret["status"]},
                 )
             resolution = self._resolution(session, ret, payload)
-            self._record_resolution(session, actor, ret, resolution)
+            self._record_resolution(session, actor, ret, resolution, payload.resolution_note)
             return self._return_out(session, return_id)
 
         return self._command(actor, idem, 200, run)
 
-    def _resolution(
-        self, session: Session, ret: dict[str, Any], payload: ResolutionIn
-    ) -> tuple[str, str, int, str | None]:
+    def _resolution(self, session: Session, ret: dict[str, Any], payload: ResolutionIn) -> Rows:
+        """DEC-91: one resolution for every product of the order (no product left out)."""
         labels = _labels(session, SET_RESOLUTION)
+        items = {i["id"]: i for i in repo.items_for_returns(session, [ret["id"]])}
         errors: dict[str, list[str]] = {}
-        if payload.resolution_code not in labels:
-            errors["resolution_code"] = ["Choose Free Replacement or Refund"]
-        if payload.resolution_qty > ret["qty"]:
-            errors["resolution_qty"] = [f"At most the {ret['qty']} received"]
+        resolved: Rows = []
+        for n, line in enumerate(payload.lines):
+            item = items.pop(line.item_id, None)
+            if item is None:
+                errors[f"lines.{n}.item_id"] = ["Not a product of this order, or listed twice"]
+                continue
+            if line.resolution_code not in labels:
+                errors[f"lines.{n}.resolution_code"] = ["Choose Free Replacement or Refund"]
+            if line.resolution_qty > item["qty"]:
+                errors[f"lines.{n}.resolution_qty"] = [f"At most the {item['qty']} received"]
+            resolved.append(
+                {
+                    "item_id": item["id"],
+                    "line_no": item["line_no"],
+                    "code": line.resolution_code,
+                    "label": labels.get(line.resolution_code, ""),
+                    "qty": line.resolution_qty,
+                }
+            )
+        if items:
+            errors["lines"] = [
+                "Record every product of the order; missing: "
+                + ", ".join(_product_text(i) for i in items.values())
+            ]
         if errors:
             raise ValidationFailed(
                 "Record what the portal shows for this order",
                 code="ECOM_RESOLUTION_REQUIRED",
                 details=errors,
             )
-        note = (payload.resolution_note or "").strip() or None
-        code = payload.resolution_code
-        return code, labels[code], payload.resolution_qty, note
+        return resolved
 
     def _record_resolution(
         self,
         session: Session,
         actor: CurrentUser,
         ret: dict[str, Any],
-        resolution: tuple[str, str, int, str | None],
+        resolved: Rows,
+        note: str | None,
     ) -> None:
-        code, label, qty, note = resolution
-        repo.set_return_resolved(
-            session, ret["id"], code=code, label=label, qty=qty, note=note, by=actor.id
-        )
+        note = (note or "").strip() or None
+        for line in resolved:
+            repo.set_item_resolution(
+                session, line["item_id"], code=line["code"], label=line["label"], qty=line["qty"]
+            )
+        repo.set_return_resolved(session, ret["id"], note=note, by=actor.id)
         repo.insert_event(
             session,
             ret["id"],
             "RESOLUTION_RECORDED",
             from_status=ret["status"],
             to_status="PENDING_UNBOXING",
-            details={"resolution_code": code, "qty": qty, "note": note},
+            details={
+                "products": [
+                    {"line_no": x["line_no"], "resolution_code": x["code"], "qty": x["qty"]}
+                    for x in resolved
+                ],
+                "note": note,
+            },
         )
-        log.info("ecommerce_resolution_recorded", return_id=str(ret["id"]), resolution=code)
+        log.info("ecommerce_resolution_recorded", return_id=str(ret["id"]), products=len(resolved))
 
     # ================================================================ worker =================
     def cleanup_stale_pending(self, *, batch: int = 200) -> int:
@@ -1087,12 +1166,6 @@ class EcommerceReturnService:
                     "platform_code",
                     "platform_label",
                     "order_id",
-                    "product_type_code",
-                    "product_type_label",
-                    "product_id",
-                    "product_code",
-                    "product_name",
-                    "different_product_desc",
                     "qty",
                     "qc_routing_code",
                     "qc_routing_label",
@@ -1103,14 +1176,18 @@ class EcommerceReturnService:
                     "void_reason",
                     "voided_at",
                     "closed_at",
-                    "resolution_code",
-                    "resolution_label",
-                    "resolution_qty",
                     "resolution_note",
                     "resolved_at",
                     "resolved_by_name",
                 )
             },
+            items=[
+                ReturnItemOut(
+                    **{k: v for k, v in i.items() if k != "return_id"},
+                    product_text=_product_text(i),
+                )
+                for i in repo.items_for_returns(session, [return_id])
+            ],
             status_label=labels.get(ret["status"], ret["status"]),
             settlement=EcommerceSettlementService.settlement_for_return(session, return_id),
             media=[_media_out(m) for m in repo.media_for_return(session, return_id)],

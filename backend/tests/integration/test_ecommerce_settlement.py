@@ -23,9 +23,13 @@ from tests.integration.conftest import UserFactory, as_admin, fetch_all
 from tests.integration.test_ecommerce_returns import (
     BASE,
     TICKETS,
+    _db_item,
+    _db_return,
     _h,
+    _item,
     _key,
     _payload,
+    _res,
     _submitted,
     client,  # noqa: F401 - fixture
     product,  # noqa: F401 - fixture
@@ -111,7 +115,7 @@ async def _ticket_return(
     storage: FakeStorage,  # noqa: F811
     team: Team,
     product: dict[str, Any] | None,  # noqa: F811
-    resolution: dict[str, Any],
+    resolution: tuple[str, int],
     **over: Any,
 ) -> dict[str, Any]:
     """Gate entry (ticket route) → raised → claim received → closed with the resolution."""
@@ -126,7 +130,7 @@ async def _ticket_return(
     )
     assert res.status_code == 200, res.text
     res = await client.post(
-        f"{TICKETS}/{tid}/close", json=resolution, headers=_h(team.exec, _key())
+        f"{TICKETS}/{tid}/close", json=_res(body, *resolution), headers=_h(team.exec, _key())
     )
     assert res.status_code == 200, res.text
     assert res.json()["status"] == "PENDING_UNBOXING"
@@ -138,7 +142,7 @@ async def _portal_return(
     storage: FakeStorage,  # noqa: F811
     team: Team,
     product: dict[str, Any] | None,  # noqa: F811
-    resolution: dict[str, Any],
+    resolution: tuple[str, int],
     **over: Any,
 ) -> dict[str, Any]:
     """Gate entry without a ticket → the executive's portal check."""
@@ -147,7 +151,9 @@ async def _portal_return(
     )
     assert body["status"] == "IN_CHECKING"
     res = await client.post(
-        f"{TICKETS}/portal-checks/{body['id']}", json=resolution, headers=_h(team.exec, _key())
+        f"{TICKETS}/portal-checks/{body['id']}",
+        json=_res(body, *resolution),
+        headers=_h(team.exec, _key()),
     )
     assert res.status_code == 200, res.text
     assert res.json()["status"] == "PENDING_UNBOXING"
@@ -199,27 +205,27 @@ async def test_portal_check_and_follow_ups(
     # Only the executive records it; the qty is at most the received qty.
     res = await client.post(
         f"{TICKETS}/portal-checks/{body['id']}",
-        json={"resolution_code": "REFUND", "resolution_qty": 1},
+        json=_res(body, "REFUND", 1),
         headers=_h(team.gate, _key()),
     )
     assert res.status_code == 403
     res = await client.post(
         f"{TICKETS}/portal-checks/{body['id']}",
-        json={"resolution_code": "REFUND", "resolution_qty": 5},
+        json=_res(body, "REFUND", 5),
         headers=_h(team.exec, _key()),
     )
-    assert res.status_code == 422 and "resolution_qty" in res.json()["error"]["details"]
+    assert res.status_code == 422 and "lines.0.resolution_qty" in res.json()["error"]["details"]
     res = await client.post(
         f"{TICKETS}/portal-checks/{body['id']}",
-        json={"resolution_code": "FREE_REPLACEMENT", "resolution_qty": 2, "resolution_note": "FR"},
+        json=_res(body, "FREE_REPLACEMENT", 2, "FR"),
         headers=_h(team.exec, _key()),
     )
     assert res.status_code == 200, res.text
-    assert res.json()["resolution_label"] == "Free Replacement"
+    assert res.json()["items"][0]["resolution_label"] == "Free Replacement"
     # Done once.
     res = await client.post(
         f"{TICKETS}/portal-checks/{body['id']}",
-        json={"resolution_code": "REFUND", "resolution_qty": 1},
+        json=_res(body, "REFUND", 1),
         headers=_h(team.exec, _key()),
     )
     assert res.status_code == 409
@@ -263,7 +269,7 @@ async def test_unboxing_sheet_store_repair_accounts_close(
         storage,
         team,
         product,
-        {"resolution_code": "REFUND", "resolution_qty": 2},
+        ("REFUND", 2),
         order_id="408-1111111-1111111",
         qty=3,
     )
@@ -272,7 +278,7 @@ async def test_unboxing_sheet_store_repair_accounts_close(
         storage,
         team,
         product,
-        {"resolution_code": "FREE_REPLACEMENT", "resolution_qty": 1},
+        ("FREE_REPLACEMENT", 1),
         order_id="408-2222222-2222222",
         qty=1,
     )
@@ -281,7 +287,7 @@ async def test_unboxing_sheet_store_repair_accounts_close(
         storage,
         team,
         None,  # a different product: nothing is stocked
-        {"resolution_code": "REFUND", "resolution_qty": 1},
+        ("REFUND", 1),
         order_id="408-3333333-3333333",
         qty=1,
     )
@@ -290,7 +296,7 @@ async def test_unboxing_sheet_store_repair_accounts_close(
         storage,
         team,
         product,
-        {"resolution_code": "REFUND", "resolution_qty": 1},
+        ("REFUND", 1),
         platform_code="FLIPKART",
         order_id="OD1234567890",
         qty=1,
@@ -299,7 +305,7 @@ async def test_unboxing_sheet_store_repair_accounts_close(
     queue = await client.get(f"{SETTLE}/unboxing", headers=_h(team.unboxer))
     assert queue.status_code == 200, queue.text
     q = queue.json()
-    rows = {r["return_id"]: r for r in q["rows"]}
+    rows = {r["return_id"]: r for r in q["rows"]}  # one product per order here
     assert {refund["id"], replace["id"], other["id"], flip["id"]} <= set(rows)
     assert rows[refund["id"]]["cn_qty"] == 2 and rows[replace["id"]]["cn_qty"] == 0
     assert rows[refund["id"]]["store_name"] == team.store_row["name"]
@@ -309,15 +315,15 @@ async def test_unboxing_sheet_store_repair_accounts_close(
 
     good_lines = [
         {
-            "return_id": refund["id"],
+            "item_id": refund["items"][0]["id"],
             "good_qty": 1,
             "repair_qty": 1,
             "wastage_qty": 1,
             "repair_location_id": repair_loc["id"],
             "note": "one dirty, one broken",
         },
-        {"return_id": replace["id"], "good_qty": 1, "repair_qty": 0, "wastage_qty": 0},
-        {"return_id": other["id"], "good_qty": 0, "repair_qty": 0, "wastage_qty": 1},
+        {"item_id": replace["items"][0]["id"], "good_qty": 1, "repair_qty": 0, "wastage_qty": 0},
+        {"item_id": other["items"][0]["id"], "good_qty": 0, "repair_qty": 0, "wastage_qty": 1},
     ]
 
     # Permission, platform, totals, product and department rules.
@@ -329,14 +335,14 @@ async def test_unboxing_sheet_store_repair_accounts_close(
     assert res.status_code == 403
     bad = [
         *good_lines,
-        {"return_id": flip["id"], "good_qty": 1, "repair_qty": 0, "wastage_qty": 0},
+        {"item_id": flip["items"][0]["id"], "good_qty": 1, "repair_qty": 0, "wastage_qty": 0},
     ]
     res = await client.post(
         f"{SETTLE}/unboxing",
         json={"platform_code": "AMAZON", "lines": bad},
         headers=_h(team.unboxer, _key()),
     )
-    assert res.status_code == 422 and "lines.3.return_id" in res.json()["error"]["details"]
+    assert res.status_code == 422 and "lines.3.item_id" in res.json()["error"]["details"]
     res = await client.post(
         f"{SETTLE}/unboxing",
         json={
@@ -429,7 +435,7 @@ async def test_unboxing_sheet_store_repair_accounts_close(
         headers=_h(team.unboxer, _key()),
     )
     assert res.status_code == 200, res.text
-    assert res.json()["repair"]["status"] == "RETURNED"
+    assert res.json()["items"][0]["repair"]["status"] == "RETURNED"
 
     # Accounts: CN required for Qty Issue CN > 0; only E-Commerce Accounts.
     sid = sheet["id"]
@@ -486,7 +492,7 @@ async def test_unboxing_sheet_store_repair_accounts_close(
     d = detail.json()
     assert d["status"] == "CLOSED" and d["closed_at"]
     assert d["settlement"]["sheet_no"] == sheet["sheet_no"]
-    assert d["settlement"]["cn_qty"] == 2 and d["settlement"]["repair"]["qty_ok"] == 1
+    assert d["settlement"]["cn_qty"] == 2 and d["settlement"]["items"][0]["repair"]["qty_ok"] == 1
     codes = [e["event_code"] for e in d["events"]]
     assert codes[-6:] == [
         "UNBOXED",
@@ -542,14 +548,16 @@ async def test_free_replacement_sheet_completes_without_accounts(
         storage,
         team,
         product,
-        {"resolution_code": "FREE_REPLACEMENT", "resolution_qty": 2},
+        ("FREE_REPLACEMENT", 2),
         qty=2,
     )
     res = await client.post(
         f"{SETTLE}/unboxing",
         json={
             "platform_code": "AMAZON",
-            "lines": [{"return_id": ret["id"], "good_qty": 0, "repair_qty": 0, "wastage_qty": 2}],
+            "lines": [
+                {"item_id": ret["items"][0]["id"], "good_qty": 0, "repair_qty": 0, "wastage_qty": 2}
+            ],
         },
         headers=_h(team.unboxer, _key()),
     )
@@ -571,42 +579,7 @@ async def test_free_replacement_sheet_completes_without_accounts(
 # --- DB guards (non-bypassable, rule c) ---------------------------------------------------------
 def _pending_unboxing(conn: Connection, users: UserFactory, team: Team) -> uuid.UUID:
     """A PENDING_UNBOXING return (different product, qty 2, REFUND 2) built in SQL as each role."""
-    users.set_actor(team.gate_id)
-    rid = uuid.UUID(
-        str(
-            conn.execute(
-                text(
-                    """
-                    insert into public.ecommerce_returns
-                      (return_no, entry_date, platform_code, platform_label, order_id,
-                       product_type_code, product_type_label, different_product_desc, qty,
-                       qc_routing_code, qc_routing_label)
-                    values (:no, current_date, 'AMAZON', 'Amazon', 'ORDER9', 'DIFFERENT_PRODUCT',
-                            'Different Product', 'Other thing', 2, 'ISSUE_TO_CHECKING', 'x')
-                    returning id
-                    """
-                ),
-                {"no": f"T-{uuid.uuid4().hex[:8]}"},
-            ).scalar_one()
-        )
-    )
-    mid = conn.execute(
-        text(
-            """
-            insert into public.ecommerce_return_media (return_id, kind, bucket, object_path,
-              mime_type, size_bytes)
-            values (:rid, 'PACKAGE_VIDEO', 'rms-videos', :path, 'video/mp4', 10) returning id
-            """
-        ),
-        {"rid": rid, "path": f"ecom/{rid}/package_video/{uuid.uuid4()}.mp4"},
-    ).scalar_one()
-    conn.execute(
-        text(
-            "update public.ecommerce_return_media set status='CONFIRMED', confirmed_at=now() "
-            "where id=:id"
-        ),
-        {"id": mid},
-    )
+    rid = _db_return(conn, users, team.gate_id, "ISSUE_TO_CHECKING", qty=2)
     conn.execute(
         text(
             "update public.ecommerce_returns set status='IN_CHECKING', submitted_at=now(), "
@@ -614,21 +587,30 @@ def _pending_unboxing(conn: Connection, users: UserFactory, team: Team) -> uuid.
         ),
         {"id": rid, "u": team.gate_id},
     )
+    resolve_item = text(
+        """
+        update public.ecommerce_return_items
+           set resolution_code=:code, resolution_label='x', resolution_qty=2
+         where return_id=:id
+        """
+    )
     resolve = text(
-        """
-        update public.ecommerce_returns
-           set status='PENDING_UNBOXING', resolution_code=:code, resolution_label='x',
-               resolution_qty=2, resolved_at=now(), resolved_by=:u
-         where id=:id
-        """
+        "update public.ecommerce_returns set status='PENDING_UNBOXING', resolved_at=now(), "
+        "resolved_by=:u where id=:id"
     )
     # Only the executive; only an active resolution option.
     with pytest.raises(DBAPIError, match="ECOM_FORBIDDEN"), conn.begin_nested():
-        conn.execute(resolve, {"id": rid, "u": team.gate_id, "code": "REFUND"})
+        conn.execute(resolve_item, {"id": rid, "code": "REFUND"})
+    with pytest.raises(DBAPIError, match="ECOM_FORBIDDEN"), conn.begin_nested():
+        conn.execute(resolve, {"id": rid, "u": team.gate_id})
     users.set_actor(team.exec_id)
     with pytest.raises(DBAPIError, match="ECOM_RESOLUTION_REQUIRED"), conn.begin_nested():
-        conn.execute(resolve, {"id": rid, "u": team.exec_id, "code": "MAYBE"})
-    conn.execute(resolve, {"id": rid, "u": team.exec_id, "code": "REFUND"})
+        conn.execute(resolve_item, {"id": rid, "code": "MAYBE"})
+    # The order does not move on before its product has a resolution (DEC-91).
+    with pytest.raises(DBAPIError, match="ECOM_RESOLUTION_REQUIRED"), conn.begin_nested():
+        conn.execute(resolve, {"id": rid, "u": team.exec_id})
+    conn.execute(resolve_item, {"id": rid, "code": "REFUND"})
+    conn.execute(resolve, {"id": rid, "u": team.exec_id})
     return rid
 
 
@@ -639,7 +621,8 @@ def test_db_guards_settlement(db_conn: Connection, users: UserFactory, team: Tea
     # The resolution is written once.
     with pytest.raises(DBAPIError, match="ECOM_RETURN_IMMUTABLE"), conn.begin_nested():
         conn.execute(
-            text("update public.ecommerce_returns set resolution_qty=1 where id=:id"), {"id": rid}
+            text("update public.ecommerce_return_items set resolution_qty=1 where return_id=:id"),
+            {"id": rid},
         )
 
     unbox = text(
@@ -658,27 +641,32 @@ def test_db_guards_settlement(db_conn: Connection, users: UserFactory, team: Tea
         ),
         {"no": f"S-{uuid.uuid4().hex[:8]}"},
     ).scalar_one()
-    # CN rule: a REFUND of 2 must carry Qty Issue CN 2 (CHECK ecommerce_returns_cn_qty_rule).
-    with pytest.raises(DBAPIError, match="ecommerce_returns_cn_qty_rule"), conn.begin_nested():
-        conn.execute(unbox, {"id": rid, "sheet": sheet, "cn": 0, "u": team.unboxer_id})
+    unbox_item = text(
+        """
+        update public.ecommerce_return_items
+           set good_qty=:good, repair_qty=0, wastage_qty=:wastage, cn_qty=:cn where return_id=:id
+        """
+    )
+    # The order is not unboxed before its products are (DEC-91).
+    with pytest.raises(DBAPIError, match="ECOM_ITEMS_MISMATCH"), conn.begin_nested():
+        conn.execute(unbox, {"id": rid, "sheet": sheet, "cn": 2, "u": team.unboxer_id})
+    # CN rule: a REFUND of 2 must carry Qty Issue CN 2 (CHECK on the product line).
+    with pytest.raises(DBAPIError, match="return_items_cn_qty_rule"), conn.begin_nested():
+        conn.execute(unbox_item, {"id": rid, "good": 0, "wastage": 2, "cn": 0})
     # A different product cannot send pieces to the store (CHECK on the unboxing shape).
-    with pytest.raises(DBAPIError, match="ecommerce_returns_unboxing_shape"), conn.begin_nested():
-        conn.execute(
-            text(
-                """
-                update public.ecommerce_returns
-                   set status='UNBOXED', action_sheet_id=:sheet, good_qty=2, repair_qty=0,
-                       wastage_qty=0, cn_qty=2, unboxed_at=now(), unboxed_by=:u
-                 where id=:id
-                """
-            ),
-            {"id": rid, "sheet": sheet, "u": team.unboxer_id},
-        )
+    with pytest.raises(DBAPIError, match="return_items_unboxing_shape"), conn.begin_nested():
+        conn.execute(unbox_item, {"id": rid, "good": 2, "wastage": 0, "cn": 2})
     # Only the unboxing user unboxes.
     users.set_actor(team.exec_id)
     with pytest.raises(DBAPIError, match="ECOM_FORBIDDEN"), conn.begin_nested():
+        conn.execute(unbox_item, {"id": rid, "good": 0, "wastage": 2, "cn": 2})
+    with pytest.raises(DBAPIError, match="ECOM_FORBIDDEN"), conn.begin_nested():
         conn.execute(unbox, {"id": rid, "sheet": sheet, "cn": 2, "u": team.exec_id})
     users.set_actor(team.unboxer_id)
+    conn.execute(unbox_item, {"id": rid, "good": 0, "wastage": 2, "cn": 2})
+    # The order carries exactly the totals of its products (Qty Issue CN included).
+    with pytest.raises(DBAPIError, match="ECOM_ITEMS_MISMATCH"), conn.begin_nested():
+        conn.execute(unbox, {"id": rid, "sheet": sheet, "cn": 1, "u": team.unboxer_id})
     conn.execute(unbox, {"id": rid, "sheet": sheet, "cn": 2, "u": team.unboxer_id})
 
     # The unboxing result is final; an unboxed return is not voided.
@@ -775,35 +763,7 @@ def test_db_guard_ticket_close_needs_resolution(
 ) -> None:
     """Closing the ticket alone leaves the return TICKET_RAISED: refused at commit."""
     conn = as_admin(db_conn)
-    users.set_actor(team.gate_id)
-    rid = conn.execute(
-        text(
-            """
-            insert into public.ecommerce_returns
-              (return_no, entry_date, platform_code, platform_label, order_id, product_type_code,
-               product_type_label, different_product_desc, qty, qc_routing_code, qc_routing_label)
-            values (:no, current_date, 'AMAZON', 'Amazon', 'ORDER7', 'DIFFERENT_PRODUCT',
-                    'Different Product', 'Other', 1, 'TICKET_RAISE', 'x')
-            returning id
-            """
-        ),
-        {"no": f"T-{uuid.uuid4().hex[:8]}"},
-    ).scalar_one()
-    mid = conn.execute(
-        text(
-            "insert into public.ecommerce_return_media (return_id, kind, bucket, object_path, "
-            "mime_type, size_bytes) values (:rid, 'PACKAGE_VIDEO', 'rms-videos', :p, "
-            "'video/mp4', 10) returning id"
-        ),
-        {"rid": rid, "p": f"ecom/{rid}/package_video/{uuid.uuid4()}.mp4"},
-    ).scalar_one()
-    conn.execute(
-        text(
-            "update public.ecommerce_return_media set status='CONFIRMED', confirmed_at=now() "
-            "where id=:id"
-        ),
-        {"id": mid},
-    )
+    rid = _db_return(conn, users, team.gate_id, "TICKET_RAISE")
     conn.execute(
         text(
             "update public.ecommerce_returns set status='PENDING_TICKET', submitted_at=now() "
@@ -849,14 +809,16 @@ async def test_store_receipt_guard_only_store_user_with_movement(
         storage,
         team,
         product,
-        {"resolution_code": "FREE_REPLACEMENT", "resolution_qty": 1},
+        ("FREE_REPLACEMENT", 1),
         qty=1,
     )
     res = await client.post(
         f"{SETTLE}/unboxing",
         json={
             "platform_code": "AMAZON",
-            "lines": [{"return_id": ret["id"], "good_qty": 1, "repair_qty": 0, "wastage_qty": 0}],
+            "lines": [
+                {"item_id": ret["items"][0]["id"], "good_qty": 1, "repair_qty": 0, "wastage_qty": 0}
+            ],
         },
         headers=_h(team.unboxer, _key()),
     )
@@ -914,7 +876,7 @@ async def test_settlement_steps_have_work_queues(
     assert await count(team.exec, "ECOM_PORTAL_CHECK") == portal0 + 1
     res = await client.post(
         f"{TICKETS}/portal-checks/{body['id']}",
-        json={"resolution_code": "REFUND", "resolution_qty": 1},
+        json=_res(body, "REFUND", 1),
         headers=_h(team.exec, _key()),
     )
     assert res.status_code == 200, res.text
@@ -924,7 +886,14 @@ async def test_settlement_steps_have_work_queues(
         f"{SETTLE}/unboxing",
         json={
             "platform_code": "AMAZON",
-            "lines": [{"return_id": body["id"], "good_qty": 1, "repair_qty": 0, "wastage_qty": 0}],
+            "lines": [
+                {
+                    "item_id": body["items"][0]["id"],
+                    "good_qty": 1,
+                    "repair_qty": 0,
+                    "wastage_qty": 0,
+                }
+            ],
         },
         headers=_h(team.unboxer, _key()),
     )
@@ -932,3 +901,271 @@ async def test_settlement_steps_have_work_queues(
     assert await count(team.unboxer, "ECOM_UNBOXING") == unbox0
     assert await count(team.store, "ECOM_STORE_RECEIPTS") == store0 + 1
     assert await count(team.accounts, "ECOM_ACTION_SHEETS") == sheets0 + 1
+
+
+# --- DEC-91: several products in one order ------------------------------------------------------
+@pytest.fixture
+def second_product(db_conn: Connection, product: dict[str, Any]) -> dict[str, Any]:  # noqa: F811
+    """Another active product of the same Intermediate Store as `product`."""
+    rows = fetch_all(
+        as_admin(db_conn),
+        """
+        select p.id, p.code, p.name from public.products p
+          join public.product_categories pc on pc.id = p.category_id
+         where p.is_active and pc.is_active and p.id <> cast(:pid as uuid)
+           and rms_private.store_for_product(p.id)
+               = rms_private.store_for_product(cast(:pid as uuid))
+         order by p.code limit 1
+        """,
+        pid=str(product["id"]),
+    )
+    assert rows, "the seed has no second product in the store"
+    return rows[0]
+
+
+@pytest.mark.parametrize(("platform", "route"), [("AMAZON", "TICKET"), ("FLIPKART", "PORTAL")])
+async def test_order_with_several_products_end_to_end(
+    client: AsyncClient,  # noqa: F811
+    storage: FakeStorage,  # noqa: F811
+    team: Team,
+    product: dict[str, Any],  # noqa: F811
+    second_product: dict[str, Any],
+    db_conn: Connection,
+    platform: str,
+    route: str,
+) -> None:
+    """One order id with two of our products and a different one: one return, one ticket / portal
+    check, one action sheet; every product has its own resolution, split, stock and CN qty."""
+    body = await _submitted(
+        client,
+        storage,
+        team.gate,
+        _payload(
+            platform_code=platform,
+            order_id="MULTI-1",
+            qc_routing_code="TICKET_RAISE" if route == "TICKET" else "ISSUE_TO_CHECKING",
+            items=[_item(product, qty=2), _item(second_product, qty=3), _item(qty=1)],
+        ),
+    )
+    assert body["qty"] == 6 and [i["line_no"] for i in body["items"]] == [1, 2, 3]
+    assert [i["qty"] for i in body["items"]] == [2, 3, 1]
+    first, second, third = (i["id"] for i in body["items"])
+
+    # The executive sees every product of the order, and search finds the order by any of them.
+    if route == "TICKET":
+        tid = body["ticket"]["id"]
+        rows = (await client.get(TICKETS, headers=_h(team.exec))).json()["rows"]
+        await client.post(f"{TICKETS}/{tid}/raise", headers=_h(team.exec, _key()))
+        res = await client.post(
+            f"{TICKETS}/{tid}/response",
+            json={"response_code": "CLAIM_RECEIVED", "claim_amount": "100"},
+            headers=_h(team.exec, _key()),
+        )
+        assert res.status_code == 200, res.text
+        resolve_url = f"{TICKETS}/{tid}/close"
+    else:
+        rows = (await client.get(f"{TICKETS}/portal-checks", headers=_h(team.exec))).json()["rows"]
+        resolve_url = f"{TICKETS}/portal-checks/{body['id']}"
+    row = next(r for r in rows if r["return_id"] == body["id"])
+    assert [i["item_id"] for i in row["items"]] == [first, second, third] and row["qty"] == 6
+    found = await client.get(BASE, params={"q": second_product["code"]}, headers=_h(team.exec))
+    assert [r["id"] for r in found.json()["rows"]].count(body["id"]) == 1
+
+    # Every product needs its own resolution, at most its own qty.
+    lines = [
+        {"item_id": first, "resolution_code": "REFUND", "resolution_qty": 1},
+        {"item_id": second, "resolution_code": "FREE_REPLACEMENT", "resolution_qty": 3},
+        {"item_id": third, "resolution_code": "REFUND", "resolution_qty": 1},
+    ]
+    for bad, field in (
+        (lines[:2], "lines"),
+        ([*lines, lines[0]], "lines.3.item_id"),
+        ([{**lines[0], "resolution_qty": 3}, *lines[1:]], "lines.0.resolution_qty"),
+        ([{**lines[0], "item_id": str(uuid.uuid4())}, *lines[1:]], "lines.0.item_id"),
+    ):
+        res = await client.post(resolve_url, json={"lines": bad}, headers=_h(team.exec, _key()))
+        assert res.status_code == 422, res.text
+        assert field in res.json()["error"]["details"], (field, res.text)
+    res = await client.post(resolve_url, json={"lines": lines}, headers=_h(team.exec, _key()))
+    assert res.status_code == 200, res.text
+    assert res.json()["status"] == "PENDING_UNBOXING"
+    assert [i["resolution_code"] for i in res.json()["items"]] == [
+        "REFUND",
+        "FREE_REPLACEMENT",
+        "REFUND",
+    ]
+
+    # Unboxing: one queue row per product; the order is never unboxed in part.
+    q = (await client.get(f"{SETTLE}/unboxing", headers=_h(team.unboxer))).json()
+    mine = [r for r in q["rows"] if r["return_id"] == body["id"]]
+    assert [(r["item_id"], r["cn_qty"]) for r in mine] == [(first, 1), (second, 0), (third, 1)]
+    dept = q["repair_locations"][0]["id"]
+    split = [
+        {"item_id": first, "good_qty": 2, "repair_qty": 0, "wastage_qty": 0},
+        {
+            "item_id": second,
+            "good_qty": 1,
+            "repair_qty": 1,
+            "wastage_qty": 1,
+            "repair_location_id": dept,
+        },
+        {"item_id": third, "good_qty": 0, "repair_qty": 0, "wastage_qty": 1},
+    ]
+    res = await client.post(
+        f"{SETTLE}/unboxing",
+        json={"platform_code": platform, "lines": split[:2]},
+        headers=_h(team.unboxer, _key()),
+    )
+    assert res.status_code == 422 and "lines" in res.json()["error"]["details"], res.text
+    res = await client.post(
+        f"{SETTLE}/unboxing",
+        json={"platform_code": platform, "lines": split},
+        headers=_h(team.unboxer, _key()),
+    )
+    assert res.status_code == 201, res.text
+    sheet = res.json()
+    assert sheet["orders"] == 1 and len(sheet["lines"]) == 3
+    assert sheet["total_received"] == 6 and sheet["total_cn_qty"] == 2
+    assert [ln["cn_qty"] for ln in sheet["lines"]] == [1, 0, 1]
+    _commit_checks(db_conn)
+
+    # Stock is booked per product.
+    stocked = fetch_all(
+        as_admin(db_conn),
+        """
+        select s.product_id, sum(b.qty) as qty
+          from public.stock_balances b join public.stock_lots l on l.id = b.lot_id
+          join public.stock_items s on s.id = l.stock_item_id
+         where l.ecommerce_return_id = cast(:rid as uuid) group by 1
+        """,
+        rid=body["id"],
+    )
+    assert {str(r["product_id"]): int(r["qty"]) for r in stocked} == {
+        str(product["id"]): 2,
+        str(second_product["id"]): 3,
+    }
+
+    # Store and repair work per product; the order closes only when every product is settled.
+    async def acknowledge() -> list[str]:
+        rec = (await client.get(f"{SETTLE}/store-receipts", headers=_h(team.store))).json()["rows"]
+        ours = [r for r in rec if r["return_id"] == body["id"]]
+        res = await client.post(
+            f"{SETTLE}/store-receipts/acknowledge",
+            json={"receipt_ids": [r["id"] for r in ours]},
+            headers=_h(team.store, _key()),
+        )
+        assert res.status_code == 200, res.text
+        return sorted(r["product_code"] for r in ours)
+
+    async def status() -> str:
+        return str(
+            (await client.get(f"{BASE}/{body['id']}", headers=_h(team.exec))).json()["status"]
+        )
+
+    assert await acknowledge() == sorted([product["code"], second_product["code"]])
+    res = await client.post(
+        f"{SETTLE}/action-sheets/{sheet['id']}/complete",
+        json={"cn_no": "CN-M", "cn_date": date.today().isoformat(), "cn_value": "10"},
+        headers=_h(team.accounts, _key()),
+    )
+    assert res.status_code == 200, res.text
+    assert await status() == "UNBOXED"
+    q = (await client.get(f"{SETTLE}/unboxing", headers=_h(team.unboxer))).json()
+    repair = next(r for r in q["repairs"] if r["return_id"] == body["id"])
+    assert second_product["code"] in repair["product_text"]
+    res = await client.post(
+        f"{SETTLE}/repairs/{repair['repair_id']}/return",
+        json={"qty_ok": 1, "qty_scrap": 0},
+        headers=_h(team.unboxer, _key()),
+    )
+    assert res.status_code == 200, res.text
+    assert await status() == "UNBOXED"
+    assert await acknowledge() == [second_product["code"]]
+    assert await status() == "CLOSED"
+    _commit_checks(db_conn)
+
+    detail = (await client.get(f"{BASE}/{body['id']}", headers=_h(team.exec))).json()
+    settled = detail["settlement"]
+    assert (settled["good_qty"], settled["repair_qty"], settled["wastage_qty"]) == (3, 1, 2)
+    assert [len(i["receipts"]) for i in settled["items"]] == [1, 2, 0]
+    assert [i["repair"] is not None for i in settled["items"]] == [False, True, False]
+
+
+async def test_order_products_are_validated_per_line(
+    client: AsyncClient,  # noqa: F811
+    team: Team,
+    product: dict[str, Any],  # noqa: F811
+) -> None:
+    async def create(items: list[dict[str, Any]]) -> Any:
+        return await client.post(BASE, json=_payload(items=items), headers=_h(team.gate, _key()))
+
+    res = await create(
+        [_item(product), _item(product), _item(different_product_desc=" "), _item(product_id=None)]
+    )
+    assert res.status_code == 422
+    details = res.json()["error"]["details"]
+    assert set(details) == {"items.1.product_id", "items.2.different_product_desc"}, details
+    assert (await create([])).status_code == 422
+
+
+def test_db_guards_products_of_an_order(
+    db_conn: Connection, users: UserFactory, team: Team
+) -> None:
+    conn = as_admin(db_conn)
+    rid = _db_return(conn, users, team.gate_id, "ISSUE_TO_CHECKING", qty=3)
+    item = conn.execute(
+        text("select id from public.ecommerce_return_items where return_id=:id"), {"id": rid}
+    ).scalar_one()
+    # A second line makes the products add up to more than the order.
+    with pytest.raises(DBAPIError, match="ECOM_ITEMS_MISMATCH"), conn.begin_nested():
+        _db_item(conn, rid, 2, 1)
+        conn.execute(text("set constraints all immediate"))
+    with pytest.raises(DBAPIError, match="ECOM_ITEMS_MISMATCH"), conn.begin_nested():
+        _db_item(conn, rid, 2, 1)
+        conn.execute(
+            text(
+                "update public.ecommerce_returns set status='IN_CHECKING', submitted_at=now() "
+                "where id=:id"
+            ),
+            {"id": rid},
+        )
+    # The gate data of a product is never edited or deleted.
+    with pytest.raises(DBAPIError, match="ECOM_RETURN_IMMUTABLE"), conn.begin_nested():
+        conn.execute(
+            text("update public.ecommerce_return_items set qty=1 where id=:id"), {"id": item}
+        )
+    with pytest.raises(DBAPIError, match="ECOM_RETURN_IMMUTABLE"), conn.begin_nested():
+        conn.execute(text("delete from public.ecommerce_return_items where id=:id"), {"id": item})
+    # No product is resolved before the gate submitted the return.
+    users.set_actor(team.exec_id)
+    with pytest.raises(DBAPIError, match="ECOM_INVALID_STATE"), conn.begin_nested():
+        conn.execute(
+            text(
+                "update public.ecommerce_return_items set resolution_code='REFUND', "
+                "resolution_label='x', resolution_qty=1 where id=:id"
+            ),
+            {"id": item},
+        )
+    # No product is added after the gate entry.
+    users.set_actor(team.gate_id)
+    conn.execute(
+        text(
+            "update public.ecommerce_returns set status='IN_CHECKING', submitted_at=now() "
+            "where id=:id"
+        ),
+        {"id": rid},
+    )
+    with pytest.raises(DBAPIError, match="ECOM_RETURN_IMMUTABLE"), conn.begin_nested():
+        _db_item(conn, rid, 2, 1)
+    # A product resolved without its order moving on is refused at commit.
+    users.set_actor(team.exec_id)
+    with pytest.raises(DBAPIError, match="ECOM_ITEMS_MISMATCH"), conn.begin_nested():
+        conn.execute(
+            text(
+                "update public.ecommerce_return_items set resolution_code='REFUND', "
+                "resolution_label='x', resolution_qty=1 where id=:id"
+            ),
+            {"id": item},
+        )
+        conn.execute(text("set constraints all immediate"))
+    users.set_actor(None)

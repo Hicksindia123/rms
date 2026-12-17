@@ -28,6 +28,7 @@ QcRoutingCode = Literal["TICKET_RAISE", "ISSUE_TO_CHECKING"]
 ResponseCode = Literal["REJECTED", "CLAIM_RECEIVED", "PENDING"]
 MediaKind = Literal["PACKAGE_VIDEO", "IMAGE"]
 SlaState = Literal["ON_TIME", "OVERDUE", "RAISED_ON_TIME", "RAISED_LATE"]
+MAX_ITEMS = 50  # technical request limit, not a business rule (DEC-91)
 
 
 # --- form configuration ------------------------------------------------------------------------
@@ -62,6 +63,7 @@ class FormConfigOut(BaseModel):
     video: VideoRuleOut
     images: ImageRuleOut
     ticket_sla_hours: int
+    max_items: int
 
 
 class ProductLookupOut(BaseModel):
@@ -88,16 +90,25 @@ class MediaIn(BaseModel):
     file_name: str | None = Field(default=None, max_length=255)
 
 
+class ReturnItemIn(BaseModel):
+    """DEC-91: one product of the order."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    product_type_code: ProductTypeCode
+    product_id: UUID | None = None
+    different_product_desc: str | None = Field(default=None, max_length=500)
+    qty: int = Field(ge=1, le=100000)
+
+
 class ReturnCreateIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     entry_date: date
     platform_code: str = Field(min_length=1, max_length=50)
     order_id: str = Field(min_length=1, max_length=60)
-    product_type_code: ProductTypeCode
-    product_id: UUID | None = None
-    different_product_desc: str | None = Field(default=None, max_length=500)
-    qty: int = Field(ge=1, le=100000)
+    # DEC-91: one order id can hold several products, all recorded in one return.
+    items: list[ReturnItemIn] = Field(min_length=1, max_length=MAX_ITEMS)
     qc_routing_code: QcRoutingCode
     # DEC-90: no video at gate entry; still accepted (optional) from an older client.
     video: MediaIn | None = None
@@ -162,6 +173,33 @@ class EventOut(BaseModel):
     created_at: datetime
 
 
+class ReturnItemOut(BaseModel):
+    """DEC-91: one product of the order with its own portal resolution."""
+
+    id: UUID
+    line_no: int
+    product_type_code: ProductTypeCode
+    product_type_label: str
+    product_id: UUID | None
+    product_code: str | None
+    product_name: str | None
+    different_product_desc: str | None
+    product_text: str
+    qty: int
+    resolution_code: str | None
+    resolution_label: str | None
+    resolution_qty: int | None
+
+
+class ItemBriefOut(BaseModel):
+    """DEC-91: a product of the order in a list / queue row."""
+
+    item_id: UUID
+    line_no: int
+    product_text: str
+    qty: int
+
+
 class ReturnOut(BaseModel):
     id: UUID
     return_no: str
@@ -169,13 +207,8 @@ class ReturnOut(BaseModel):
     platform_code: str
     platform_label: str
     order_id: str
-    product_type_code: ProductTypeCode
-    product_type_label: str
-    product_id: UUID | None
-    product_code: str | None
-    product_name: str | None
-    different_product_desc: str | None
-    qty: int
+    items: list[ReturnItemOut]
+    qty: int  # total pieces of the order
     qc_routing_code: QcRoutingCode
     qc_routing_label: str
     status: ReturnStatus
@@ -186,10 +219,8 @@ class ReturnOut(BaseModel):
     void_reason: str | None
     voided_at: datetime | None
     closed_at: datetime | None
-    # DEC-76: the E-Commerce Executive's portal resolution and the settlement after unboxing.
-    resolution_code: str | None
-    resolution_label: str | None
-    resolution_qty: int | None
+    # DEC-76: the E-Commerce Executive's portal resolution (per product: items) and the settlement
+    # after unboxing.
     resolution_note: str | None
     resolved_at: datetime | None
     resolved_by_name: str | None
@@ -210,7 +241,7 @@ class ReturnRowOut(BaseModel):
     entry_date: date
     platform_label: str
     order_id: str
-    product_text: str
+    items: list[ItemBriefOut]
     qty: int
     qc_routing_code: QcRoutingCode
     qc_routing_label: str
@@ -246,7 +277,7 @@ class TicketRowOut(BaseModel):
     entry_date: date
     platform_label: str
     order_id: str
-    product_text: str
+    items: list[ItemBriefOut]
     qty: int
     status: ReturnStatus
     status_label: str
@@ -260,13 +291,22 @@ class TicketQueueOut(BaseModel):
 
 
 # --- DEC-76: the E-Commerce Executive's resolution and follow-ups --------------------------------
-class ResolutionIn(BaseModel):
-    """What the portal shows for the order (ECOM_PORTAL_RESOLUTION code) and its qty."""
+class ResolutionLineIn(BaseModel):
+    """What the portal shows for one product (ECOM_PORTAL_RESOLUTION code) and its qty."""
 
     model_config = ConfigDict(extra="forbid")
 
+    item_id: UUID
     resolution_code: str = Field(min_length=1, max_length=50)
     resolution_qty: int = Field(ge=1, le=100000)
+
+
+class ResolutionIn(BaseModel):
+    """DEC-91: the portal resolution of every product of the order, in one step."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lines: list[ResolutionLineIn] = Field(min_length=1, max_length=MAX_ITEMS)
     resolution_note: str | None = Field(default=None, max_length=200)
 
 
@@ -283,7 +323,7 @@ class PortalCheckRowOut(BaseModel):
     entry_date: date
     platform_label: str
     order_id: str
-    product_text: str
+    items: list[ItemBriefOut]
     qty: int
     submitted_at: datetime | None
 

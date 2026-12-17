@@ -28,9 +28,18 @@ from tests.integration.test_unboxing import FakeStorage
 MB = 1024 * 1024
 BASE = "/api/v1/ecommerce-returns"
 TICKETS = "/api/v1/ecommerce-tickets"
-# DEC-76: closing a ticket carries the portal resolution.
-REFUND_2 = {"resolution_code": "REFUND", "resolution_qty": 2, "resolution_note": "Refund on portal"}
-REPLACE_1 = {"resolution_code": "FREE_REPLACEMENT", "resolution_qty": 1}
+ITEM_FIELDS = ("product_type_code", "product_id", "different_product_desc", "qty")
+
+
+def _res(ret: dict[str, Any], code: str, qty: int, note: str | None = None) -> dict[str, Any]:
+    """DEC-76 / DEC-91: the same portal resolution for every product of the order."""
+    return {
+        "lines": [
+            {"item_id": i["id"], "resolution_code": code, "resolution_qty": qty}
+            for i in ret["items"]
+        ],
+        "resolution_note": note,
+    }
 
 
 @pytest.fixture
@@ -103,15 +112,24 @@ def _key() -> str:
     return f"ecom-{uuid.uuid4()}"
 
 
-def _payload(product: dict[str, Any] | None = None, **over: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {
-        "entry_date": date.today().isoformat(),
-        "platform_code": "AMAZON",
-        "order_id": "408-1234567-7654321",
+def _item(product: dict[str, Any] | None = None, **over: Any) -> dict[str, Any]:
+    return {
         "product_type_code": "COMPANY_PRODUCT" if product else "DIFFERENT_PRODUCT",
         "product_id": str(product["id"]) if product else None,
         "different_product_desc": None if product else "A blue plastic toy car",
         "qty": 2,
+        **over,
+    }
+
+
+def _payload(product: dict[str, Any] | None = None, **over: Any) -> dict[str, Any]:
+    """One-product order; item fields in `over` go to that product, or pass `items`."""
+    item = {k: over.pop(k) for k in ITEM_FIELDS if k in over}
+    base: dict[str, Any] = {
+        "entry_date": date.today().isoformat(),
+        "platform_code": "AMAZON",
+        "order_id": "408-1234567-7654321",
+        "items": [_item(product, **item)],
         "qc_routing_code": "TICKET_RAISE",
         "video": {"mime_type": "video/mp4", "size_bytes": 5 * MB, "file_name": "open.mp4"},
         "images": [],
@@ -217,7 +235,7 @@ async def test_validation_errors_name_the_fields(client: AsyncClient, actors: Ac
         "entry_date",
         "platform_code",
         "order_id",
-        "different_product_desc",
+        "items.0.different_product_desc",
         "video",
         "images.0",
         "images.1",
@@ -232,7 +250,7 @@ async def test_company_product_requires_the_product(client: AsyncClient, actors:
         _payload(product_type_code="COMPANY_PRODUCT", product_id=None, different_product_desc="x"),
     )
     assert res.status_code == 422
-    assert "product_id" in res.json()["error"]["details"]
+    assert "items.0.product_id" in res.json()["error"]["details"]
 
 
 async def test_images_combined_limit_is_50_mb(client: AsyncClient, actors: Actors) -> None:
@@ -278,7 +296,8 @@ async def test_ticket_path_end_to_end(
     ret = created["ecommerce_return"]
     rid = ret["id"]
     assert ret["status"] == "DRAFT" and ret["return_no"].startswith("ECR/")
-    assert ret["product_code"] == product["code"] and ret["different_product_desc"] is None
+    assert ret["items"][0]["product_code"] == product["code"]
+    assert ret["items"][0]["different_product_desc"] is None
     assert len(created["uploads"]) == 3
     assert {u["media"]["kind"] for u in created["uploads"]} == {"PACKAGE_VIDEO", "IMAGE"}
 
@@ -297,6 +316,7 @@ async def test_ticket_path_end_to_end(
     due = datetime.fromisoformat(ticket["sla_due_at"])
     assert timedelta(minutes=110) < due - datetime.now(UTC) <= timedelta(hours=2, minutes=1)
     tid = ticket["id"]
+    refund_2 = _res(ret, "REFUND", 2, "Refund on portal")
 
     # Only a Ticket Handler works the ticket.
     res = await client.post(f"{TICKETS}/{tid}/raise", headers=_h(actors.gate, _key()))
@@ -323,7 +343,7 @@ async def test_ticket_path_end_to_end(
     res = await client.post(f"{TICKETS}/{tid}/close", headers=_h(actors.handler, _key()))
     assert res.status_code == 422
     res = await client.post(
-        f"{TICKETS}/{tid}/close", json=REFUND_2, headers=_h(actors.handler, _key())
+        f"{TICKETS}/{tid}/close", json=refund_2, headers=_h(actors.handler, _key())
     )
     assert res.status_code == 409 and res.json()["error"]["code"] == "ECOM_TICKET_NO_RESPONSE"
 
@@ -334,7 +354,7 @@ async def test_ticket_path_end_to_end(
     )
     assert res.status_code == 200 and res.json()["ticket"]["response_code"] == "PENDING"
     res = await client.post(
-        f"{TICKETS}/{tid}/close", json=REFUND_2, headers=_h(actors.handler, _key())
+        f"{TICKETS}/{tid}/close", json=refund_2, headers=_h(actors.handler, _key())
     )
     assert res.status_code == 409 and res.json()["error"]["code"] == "ECOM_TICKET_PENDING"
 
@@ -362,30 +382,31 @@ async def test_ticket_path_end_to_end(
     # DEC-76: the resolution qty cannot exceed the received qty; an unknown code is refused.
     res = await client.post(
         f"{TICKETS}/{tid}/close",
-        json={"resolution_code": "REFUND", "resolution_qty": 3},
+        json=_res(ret, "REFUND", 3),
         headers=_h(actors.handler, _key()),
     )
-    assert res.status_code == 422 and "resolution_qty" in res.json()["error"]["details"]
+    assert res.status_code == 422 and "lines.0.resolution_qty" in res.json()["error"]["details"]
     res = await client.post(
         f"{TICKETS}/{tid}/close",
-        json={"resolution_code": "NOPE", "resolution_qty": 1},
+        json=_res(ret, "NOPE", 1),
         headers=_h(actors.handler, _key()),
     )
-    assert res.status_code == 422 and "resolution_code" in res.json()["error"]["details"]
+    assert res.status_code == 422 and "lines.0.resolution_code" in res.json()["error"]["details"]
 
     close_key = _key()
     res = await client.post(
-        f"{TICKETS}/{tid}/close", json=REFUND_2, headers=_h(actors.handler, close_key)
+        f"{TICKETS}/{tid}/close", json=refund_2, headers=_h(actors.handler, close_key)
     )
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["status"] == "PENDING_UNBOXING" and body["closed_at"] is None
     assert body["ticket"]["closed_at"] is not None
-    assert body["resolution_code"] == "REFUND" and body["resolution_qty"] == 2
+    assert body["items"][0]["resolution_code"] == "REFUND"
+    assert body["items"][0]["resolution_qty"] == 2
     assert body["resolution_note"] == "Refund on portal"
     # G-16 pattern: the same key replays the original result.
     again = await client.post(
-        f"{TICKETS}/{tid}/close", json=REFUND_2, headers=_h(actors.handler, close_key)
+        f"{TICKETS}/{tid}/close", json=refund_2, headers=_h(actors.handler, close_key)
     )
     assert again.status_code == 200 and again.headers.get("Idempotency-Replayed") == "true"
 
@@ -423,7 +444,9 @@ async def test_rejected_ticket_closes_with_remark(
     )
     assert res.status_code == 200, res.text
     res = await client.post(
-        f"{TICKETS}/{tid}/close", json=REPLACE_1, headers=_h(actors.handler, _key())
+        f"{TICKETS}/{tid}/close",
+        json=_res(body, "FREE_REPLACEMENT", 1),
+        headers=_h(actors.handler, _key()),
     )
     assert res.status_code == 200 and res.json()["status"] == "PENDING_UNBOXING"
     res = await client.post(
@@ -442,7 +465,7 @@ async def test_issue_to_checking_stays_open_and_can_be_voided(
         client, storage, actors.gate, _payload(qc_routing_code="ISSUE_TO_CHECKING")
     )
     assert body["status"] == "IN_CHECKING" and body["ticket"] is None
-    assert body["different_product_desc"] == "A blue plastic toy car"
+    assert body["items"][0]["different_product_desc"] == "A blue plastic toy car"
     res = await client.post(
         f"{BASE}/{body['id']}/void",
         json={"reason": "Entered twice"},
@@ -534,22 +557,40 @@ async def test_order_check_lists_earlier_returns(client: AsyncClient, actors: Ac
 
 
 # --- DB guards (service bypassed) -------------------------------------------------------------
-def _db_return(conn: Connection, users: UserFactory, actor: uuid.UUID, routing: str) -> uuid.UUID:
+def _db_return(
+    conn: Connection, users: UserFactory, actor: uuid.UUID, routing: str, qty: int = 1
+) -> uuid.UUID:
     users.set_actor(actor)
     rid = conn.execute(
         text(
             """
             insert into public.ecommerce_returns
-              (return_no, entry_date, platform_code, platform_label, order_id, product_type_code,
-               product_type_label, different_product_desc, qty, qc_routing_code, qc_routing_label)
-            values (:no, current_date, 'AMAZON', 'Amazon', 'ORDER1', 'DIFFERENT_PRODUCT',
-                    'Different Product', 'Something else', 1, :routing, 'x')
+              (return_no, entry_date, platform_code, platform_label, order_id, qty,
+               qc_routing_code, qc_routing_label)
+            values (:no, current_date, 'AMAZON', 'Amazon', 'ORDER1', :qty, :routing, 'x')
             returning id
             """
         ),
-        {"no": f"T-{uuid.uuid4().hex[:8]}", "routing": routing},
+        {"no": f"T-{uuid.uuid4().hex[:8]}", "routing": routing, "qty": qty},
     ).scalar_one()
+    _db_item(conn, rid, 1, qty)
     return uuid.UUID(str(rid))
+
+
+def _db_item(conn: Connection, rid: Any, line_no: int, qty: int) -> Any:
+    """DEC-91: a "different product" line of a return."""
+    return conn.execute(
+        text(
+            """
+            insert into public.ecommerce_return_items
+              (return_id, line_no, product_type_code, product_type_label, different_product_desc,
+               qty)
+            values (:rid, :n, 'DIFFERENT_PRODUCT', 'Different Product', 'Something else', :qty)
+            returning id
+            """
+        ),
+        {"rid": rid, "n": line_no, "qty": qty},
+    ).scalar_one()
 
 
 def _confirmed_video(conn: Connection, rid: uuid.UUID) -> None:

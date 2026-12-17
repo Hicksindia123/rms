@@ -161,7 +161,7 @@ export const EcomStoreReceiptsPage: React.FC<Props> = ({ onOpen }) => {
                   <input
                     type="checkbox"
                     className="mt-1 h-6 w-6 shrink-0"
-                    aria-label={`Select ${r.return_no}`}
+                    aria-label={`Select ${r.return_no} ${r.product_name ?? ''}`.trim()}
                     checked={selected.has(r.id)}
                     onChange={(e) => {
                       toggle(r.id, e.target.checked);

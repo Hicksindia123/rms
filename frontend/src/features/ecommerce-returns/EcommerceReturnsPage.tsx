@@ -8,6 +8,7 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import { formatDate } from '@/features/goods-slips/format';
 
 import { ecomApi } from './api';
+import { OrderItems } from './OrderItems';
 import { EcomStatusChip, SlaChip } from './SlaChip';
 import type { ReturnList, ReturnStatus } from './types';
 
@@ -117,9 +118,8 @@ export const EcommerceReturnsPage: React.FC<Props> = ({ onOpen, onNew }) => {
                   <div className="break-words text-sm text-ink-600">
                     {r.platform_label} · Order {r.order_id} · {formatDate(r.entry_date)}
                   </div>
-                  <div className="break-words text-sm text-ink-600">
-                    {r.product_text} · Qty {r.qty} · {r.qc_routing_label}
-                  </div>
+                  <div className="break-words text-sm text-ink-600">{r.qc_routing_label}</div>
+                  <OrderItems items={r.items} />
                 </div>
                 <ChevronRight
                   className="h-5 w-5 shrink-0 text-foreground-muted"

@@ -9,7 +9,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, Eye, RefreshCw, Trash2, Upload } from 'lucide-react';
 
 import { PageHeader } from '@/components/erp';
-import { Button, ErrorState, LoadingState, Modal, Textarea } from '@/components/ui';
+import { Button, CopyButton, ErrorState, LoadingState, Modal, Textarea } from '@/components/ui';
 import type { ErrorLike } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
@@ -17,7 +17,7 @@ import { formatDate, formatDateTime } from '@/features/goods-slips/format';
 
 import { ecomApi } from './api';
 import { EcomStatusChip, SlaChip } from './SlaChip';
-import type { EcomReturn, FormConfig, Media, MediaKind } from './types';
+import type { EcomReturn, FormConfig, ItemSettlement, Media, MediaKind } from './types';
 import { checkImages, checkVideo, formatBytes, mimeOf, uploadAndConfirm } from './uploads';
 
 interface Props {
@@ -78,11 +78,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
     ['Date', formatDate(r.entry_date)],
     ['Platform', r.platform_label],
     ['Order ID', r.order_id],
-    ['Product Type', r.product_type_label],
-    r.product_type_code === 'COMPANY_PRODUCT'
-      ? ['Product', `${r.product_name ?? ''} (${r.product_code ?? ''})`]
-      : ['Different Product', r.different_product_desc ?? ''],
-    ['Qty', String(r.qty)],
+    ['Total Qty', String(r.qty)],
     ['QC Status', r.qc_routing_label],
     [
       'Recorded',
@@ -138,10 +134,31 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
         {facts.map(([k, v]) => (
           <div key={k} className="min-w-0">
             <dt className="text-xs text-foreground-muted">{k}</dt>
-            <dd className="m-0 break-words">{v}</dd>
+            <dd className="m-0 break-words">
+              {v}
+              {k === 'Order ID' ? <CopyButton value={v} label="Copy Order ID" /> : null}
+            </dd>
           </div>
         ))}
       </dl>
+
+      <section
+        className="space-y-2 rounded-xl border border-border bg-surface p-4"
+        data-testid="ecom-products"
+      >
+        <h2 className="m-0 text-base font-semibold">Products ({r.items.length})</h2>
+        <ol className="m-0 list-none divide-y divide-border p-0">
+          {r.items.map((i) => (
+            <li key={i.id} className="flex items-start gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="break-words">{i.product_text}</div>
+                <div className="text-xs text-foreground-muted">{i.product_type_label}</div>
+              </div>
+              <span className="shrink-0 font-semibold tabular-nums">Qty {i.qty}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
 
       {r.status === 'DRAFT' && canCreate ? <FinishDraft ret={r} onChanged={query.setData} /> : null}
 
@@ -210,16 +227,19 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
         </section>
       ) : null}
 
-      {r.resolution_code ? (
+      {r.resolved_at ? (
         <section
           className="space-y-1 rounded-xl border border-border bg-surface p-4 text-sm"
           data-testid="ecom-resolution"
         >
           <h2 className="m-0 text-base font-semibold">Portal resolution</h2>
-          <p className="m-0">
-            <strong>{r.resolution_label}</strong> · Qty {r.resolution_qty}
-            {r.resolution_note ? ` · “${r.resolution_note}”` : ''}
-          </p>
+          {r.items.map((i) => (
+            <p key={i.id} className="m-0 break-words">
+              <strong>{i.resolution_label}</strong> · Qty {i.resolution_qty}
+              {r.items.length > 1 ? ` · ${i.product_text}` : ''}
+            </p>
+          ))}
+          {r.resolution_note ? <p className="m-0 break-words">“{r.resolution_note}”</p> : null}
           <p className="m-0 text-xs text-foreground-muted">
             {formatDateTime(r.resolved_at)}
             {r.resolved_by_name ? ` by ${r.resolved_by_name}` : ''}
@@ -251,31 +271,16 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
             · {r.settlement.sheet_status === 'COMPLETED' ? 'completed' : 'pending with Accounts'} ·
             Qty Issue CN {r.settlement.cn_qty}
           </p>
-          <p className="m-0">
-            Store {r.settlement.good_qty} · Repair {r.settlement.repair_qty}
-            {r.settlement.repair_location_name ? ` (${r.settlement.repair_location_name})` : ''} ·
-            Wastage {r.settlement.wastage_qty}
-            {r.settlement.unbox_note ? ` · “${r.settlement.unbox_note}”` : ''}
-          </p>
           <p className="m-0 text-xs text-foreground-muted">
             Unboxed {formatDateTime(r.settlement.unboxed_at)}
             {r.settlement.unboxed_by_name ? ` by ${r.settlement.unboxed_by_name}` : ''}
           </p>
-          {r.settlement.repair ? (
-            <p className="m-0">
-              Repair:{' '}
-              {r.settlement.repair.status === 'RETURNED'
-                ? `back ${formatDateTime(r.settlement.repair.returned_at)} · OK ${String(r.settlement.repair.qty_ok ?? 0)} · scrap ${String(r.settlement.repair.qty_scrap ?? 0)}`
-                : `${String(r.settlement.repair.qty_sent)} pc(s) at ${r.settlement.repair.location_name}`}
-            </p>
-          ) : null}
-          {r.settlement.receipts.map((x) => (
-            <p key={x.id} className="m-0">
-              {x.source === 'REPAIR' ? 'Repaired' : 'Good'} {x.qty} pc(s) → {x.store_name}:{' '}
-              {x.status === 'ACKNOWLEDGED'
-                ? `received ${formatDateTime(x.acknowledged_at)}${x.acknowledged_by_name ? ` by ${x.acknowledged_by_name}` : ''}`
-                : 'waiting for the store'}
-            </p>
+          {r.settlement.items.map((i) => (
+            <ItemSettlementLines
+              key={i.item_id}
+              item={i}
+              showProduct={(r.settlement?.items.length ?? 0) > 1}
+            />
           ))}
         </section>
       ) : null}
@@ -307,6 +312,47 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
     </div>
   );
 };
+
+/** DEC-91: the unboxing result of one product and where its pieces are. */
+function ItemSettlementLines({
+  item,
+  showProduct,
+}: {
+  item: ItemSettlement;
+  showProduct: boolean;
+}) {
+  return (
+    <div className={showProduct ? 'space-y-1 border-t border-border pt-2' : 'space-y-1'}>
+      {showProduct ? (
+        <p className="m-0 break-words font-semibold">
+          {item.product_text} · Qty Issue CN {item.cn_qty}
+        </p>
+      ) : null}
+      <p className="m-0">
+        Store {item.good_qty} · Repair {item.repair_qty}
+        {item.repair_location_name ? ` (${item.repair_location_name})` : ''} · Wastage{' '}
+        {item.wastage_qty}
+        {item.unbox_note ? ` · “${item.unbox_note}”` : ''}
+      </p>
+      {item.repair ? (
+        <p className="m-0">
+          Repair:{' '}
+          {item.repair.status === 'RETURNED'
+            ? `back ${formatDateTime(item.repair.returned_at)} · OK ${String(item.repair.qty_ok ?? 0)} · scrap ${String(item.repair.qty_scrap ?? 0)}`
+            : `${String(item.repair.qty_sent)} pc(s) at ${item.repair.location_name}`}
+        </p>
+      ) : null}
+      {item.receipts.map((x) => (
+        <p key={x.id} className="m-0">
+          {x.source === 'REPAIR' ? 'Repaired' : 'Good'} {x.qty} pc(s) → {x.store_name}:{' '}
+          {x.status === 'ACKNOWLEDGED'
+            ? `received ${formatDateTime(x.acknowledged_at)}${x.acknowledged_by_name ? ` by ${x.acknowledged_by_name}` : ''}`
+            : 'waiting for the store'}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 function VoidModal({
   open,
@@ -447,8 +493,7 @@ function FinishDraft({ ret, onChanged }: { ret: EcomReturn; onChanged: (r: EcomR
     >
       <h2 className="m-0 text-base font-semibold">Finish this return</h2>
       <p className="m-0 text-sm">
-        The return was recorded but not submitted. Upload or remove any waiting file, then
-        submit.
+        The return was recorded but not submitted. Upload or remove any waiting file, then submit.
       </p>
       {cfg.error ? <ErrorState error={cfg.error} onRetry={cfg.reload} /> : null}
       <ul className="m-0 list-none space-y-2 p-0">

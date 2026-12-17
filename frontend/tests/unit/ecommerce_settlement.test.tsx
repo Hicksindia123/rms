@@ -61,7 +61,7 @@ describe('E-Commerce Executive (DEC-76)', () => {
     entry_date: '2026-11-26',
     platform_label: 'Amazon',
     order_id: '408-1',
-    product_text: 'Thermometer',
+    items: [{ item_id: 'i-1', line_no: 1, product_text: 'Thermometer', qty: 3 }],
     qty: 3,
     status: 'TICKET_RAISED',
     status_label: 'Ticket Raised',
@@ -98,7 +98,10 @@ describe('E-Commerce Executive (DEC-76)', () => {
         expect.objectContaining({
           method: 'POST',
           idempotencyKey: 'web-test-key',
-          body: { resolution_code: 'REFUND', resolution_qty: 2, resolution_note: 'Refunded' },
+          body: {
+            lines: [{ item_id: 'i-1', resolution_code: 'REFUND', resolution_qty: 2 }],
+            resolution_note: 'Refunded',
+          },
         }),
       );
     });
@@ -128,7 +131,7 @@ describe('E-Commerce Executive (DEC-76)', () => {
               entry_date: '2026-11-26',
               platform_label: 'Flipkart',
               order_id: 'OD1',
-              product_text: 'Thermometer',
+              items: [{ item_id: 'i-2', line_no: 1, product_text: 'Thermometer', qty: 1 }],
               qty: 1,
               submitted_at: '2026-11-26T08:00:00Z',
             },
@@ -139,16 +142,77 @@ describe('E-Commerce Executive (DEC-76)', () => {
     render(<PortalCheckPage canEdit onOpen={vi.fn()} />);
     fireEvent.click(await screen.findByTestId('portal-check-record'));
     fireEvent.click(screen.getByLabelText('Free Replacement'));
-    expect(screen.getByText('No credit note for this order.')).toBeTruthy();
+    expect(screen.getByText('No credit note for this product.')).toBeTruthy();
     fireEvent.click(screen.getByTestId('resolution-save'));
     await waitFor(() => {
       expect(apiRequest).toHaveBeenCalledWith(
         '/ecommerce-tickets/portal-checks/r-2',
         expect.objectContaining({
-          body: { resolution_code: 'FREE_REPLACEMENT', resolution_qty: 1, resolution_note: null },
+          body: {
+            lines: [{ item_id: 'i-2', resolution_code: 'FREE_REPLACEMENT', resolution_qty: 1 }],
+            resolution_note: null,
+          },
         }),
       );
     });
+  });
+
+  it('resolves every product of an order and copies the order id in one click (DEC-91)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    apiRequest.mockImplementation((path, options) => {
+      if (path === '/ecommerce-tickets/portal-checks' && !options?.method)
+        return Promise.resolve({
+          resolution_options: RESOLUTIONS,
+          rows: [
+            {
+              return_id: 'r-3',
+              return_no: 'ECR/2026-27/00003',
+              entry_date: '2026-12-17',
+              platform_label: 'Amazon',
+              order_id: '408-1234567-7654321',
+              items: [
+                { item_id: 'i-a', line_no: 1, product_text: 'Thermometer', qty: 2 },
+                { item_id: 'i-b', line_no: 2, product_text: 'BP Monitor', qty: 1 },
+              ],
+              qty: 3,
+              submitted_at: null,
+            },
+          ],
+        });
+      return Promise.resolve({});
+    });
+    const onOpen = vi.fn();
+    render(<PortalCheckPage canEdit onOpen={onOpen} />);
+    expect((await screen.findByTestId('order-items')).textContent).toContain('2 products');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy Order ID' }));
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith('408-1234567-7654321');
+    expect(onOpen).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('portal-check-record'));
+    const one = within(screen.getByTestId('resolution-line-1'));
+    const two = within(screen.getByTestId('resolution-line-2'));
+    fireEvent.click(one.getByLabelText('Refund'));
+    fireEvent.click(screen.getByTestId('resolution-save'));
+    expect(await screen.findByText('Product 2: choose what the portal shows')).toBeTruthy();
+    fireEvent.click(two.getByLabelText('Free Replacement'));
+    fireEvent.click(screen.getByTestId('resolution-save'));
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith(
+        '/ecommerce-tickets/portal-checks/r-3',
+        expect.objectContaining({
+          body: {
+            lines: [
+              { item_id: 'i-a', resolution_code: 'REFUND', resolution_qty: 2 },
+              { item_id: 'i-b', resolution_code: 'FREE_REPLACEMENT', resolution_qty: 1 },
+            ],
+            resolution_note: null,
+          },
+        }),
+      );
+    });
+    Reflect.deleteProperty(navigator, 'clipboard');
   });
 
   it('hides the portal check action without ecommerce_tickets.edit', async () => {
@@ -180,6 +244,8 @@ describe('E-Commerce unboxing (DEC-76)', () => {
     rows: [
       {
         ...base,
+        item_id: 'ia1',
+        line_no: 1,
         return_id: 'a1',
         return_no: 'ECR/1',
         platform_code: 'AMAZON',
@@ -195,6 +261,8 @@ describe('E-Commerce unboxing (DEC-76)', () => {
       },
       {
         ...base,
+        item_id: 'ia2',
+        line_no: 1,
         return_id: 'a2',
         return_no: 'ECR/2',
         platform_code: 'AMAZON',
@@ -211,6 +279,8 @@ describe('E-Commerce unboxing (DEC-76)', () => {
       },
       {
         ...base,
+        item_id: 'if1',
+        line_no: 1,
         return_id: 'f1',
         return_no: 'ECR/3',
         platform_code: 'FLIPKART',
@@ -266,7 +336,7 @@ describe('E-Commerce unboxing (DEC-76)', () => {
             platform_code: 'AMAZON',
             lines: [
               {
-                return_id: 'a1',
+                item_id: 'ia1',
                 good_qty: 1,
                 repair_qty: 1,
                 wastage_qty: 0,
@@ -274,7 +344,7 @@ describe('E-Commerce unboxing (DEC-76)', () => {
                 note: null,
               },
               {
-                return_id: 'a2',
+                item_id: 'ia2',
                 good_qty: 0,
                 repair_qty: 0,
                 wastage_qty: 1,
@@ -288,6 +358,49 @@ describe('E-Commerce unboxing (DEC-76)', () => {
     });
     await waitFor(() => {
       expect(onOpenSheet).toHaveBeenCalledWith('sheet-1');
+    });
+  });
+
+  it('splits every product of one order and keeps them together (DEC-91)', async () => {
+    const [first, , flip] = QUEUE.rows;
+    const second = {
+      ...first,
+      item_id: 'ia1b',
+      line_no: 2,
+      product_text: 'BP Monitor (B1)',
+      qty: 1,
+      resolution_qty: 1,
+      cn_qty: 1,
+    };
+    apiRequest.mockImplementation((path, options) => {
+      if (path === '/ecommerce-settlement/unboxing' && !options?.method)
+        return Promise.resolve({ ...QUEUE, rows: [first, second, flip] });
+      return Promise.resolve({ id: 'sheet-2' });
+    });
+    render(<EcomUnboxingPage canEdit onOpen={vi.fn()} onOpenSheet={vi.fn()} />);
+    const card = await screen.findByTestId('unbox-ECR/1');
+    // One order in the tab count and in the bar, with the CN qty of both products.
+    expect(screen.getByTestId('unbox-platform-AMAZON').textContent).toContain('Amazon (1)');
+    expect(within(card).getByText('2 products')).toBeTruthy();
+    expect(within(card).getByText('Qty Issue CN 3')).toBeTruthy();
+    const bp = within(within(card).getByTestId('unbox-item-2'));
+    fireEvent.change(within(bp.getByTestId('unbox-good')).getByRole('spinbutton'), {
+      target: { value: '0' },
+    });
+    expect(screen.getByTestId<HTMLButtonElement>('unbox-submit').disabled).toBe(true);
+    fireEvent.change(within(bp.getByTestId('unbox-wastage')).getByRole('spinbutton'), {
+      target: { value: '1' },
+    });
+    fireEvent.click(screen.getByTestId('unbox-submit'));
+    await waitFor(() => {
+      const call = apiRequest.mock.calls.find((c) => c[1]?.method === 'POST');
+      expect(call?.[1]?.body).toMatchObject({
+        platform_code: 'AMAZON',
+        lines: [
+          { item_id: 'ia1', good_qty: 2, wastage_qty: 0 },
+          { item_id: 'ia1b', good_qty: 0, wastage_qty: 1 },
+        ],
+      });
     });
   });
 
@@ -328,8 +441,8 @@ describe('Store receipts and action sheet (DEC-76)', () => {
     });
     render(<EcomStoreReceiptsPage onOpen={vi.fn()} />);
     await screen.findByTestId('receipt-ECR/1');
-    expect(screen.queryByLabelText('Select ECR/2')).toBeNull(); // another store's receipt
-    fireEvent.click(screen.getByLabelText('Select ECR/1'));
+    expect(screen.queryByLabelText('Select ECR/2 Thermometer')).toBeNull(); // another store's receipt
+    fireEvent.click(screen.getByLabelText('Select ECR/1 Thermometer'));
     fireEvent.click(screen.getByTestId('receipts-acknowledge'));
     await waitFor(() => {
       expect(apiRequest).toHaveBeenCalledWith(
@@ -359,8 +472,10 @@ describe('Store receipts and action sheet (DEC-76)', () => {
     completed_by_name: null,
     company_name: 'Hicks',
     business_today: '2026-11-26',
+    orders: 2,
     lines: [
       {
+        item_id: 'ia1',
         return_id: 'a1',
         return_no: 'ECR/1',
         entry_date: '2026-11-26',
@@ -378,6 +493,7 @@ describe('Store receipts and action sheet (DEC-76)', () => {
         status_label: 'In Process',
       },
       {
+        item_id: 'ia2',
         return_id: 'a2',
         return_no: 'ECR/2',
         entry_date: '2026-11-26',

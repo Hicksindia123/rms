@@ -130,10 +130,10 @@ export const EcomActionSheetPage: React.FC<Props> = ({
             </div>
           </dl>
 
-          {/* Phones: one card per order. Wider screens and print: the table. */}
+          {/* Phones: one card per product line (DEC-91: an order can have several). Wider screens and print: the table. */}
           <ul className="m-0 list-none space-y-2 p-0 sm:hidden print:hidden" aria-label="Orders">
             {s.lines.map((l) => (
-              <li key={l.return_id} className="rounded-card border border-border p-3 text-sm">
+              <li key={l.item_id} className="rounded-card border border-border p-3 text-sm">
                 <button
                   type="button"
                   className="min-h-[44px] w-full border-0 bg-transparent p-0 text-left"
@@ -179,7 +179,7 @@ export const EcomActionSheetPage: React.FC<Props> = ({
               </thead>
               <tbody>
                 {s.lines.map((l, i) => (
-                  <tr key={l.return_id}>
+                  <tr key={l.item_id}>
                     <td className="tabular-nums">{i + 1}</td>
                     <td className="break-all">
                       <button
@@ -208,7 +208,10 @@ export const EcomActionSheetPage: React.FC<Props> = ({
               </tbody>
               <tfoot>
                 <tr>
-                  <th colSpan={4}>Total ({s.lines.length} order(s))</th>
+                  <th colSpan={4}>
+                    Total ({s.orders} order(s)
+                    {s.lines.length > s.orders ? `, ${String(s.lines.length)} products` : ''})
+                  </th>
                   <th className={qty}>{s.total_received}</th>
                   <th className={qty}>{s.total_cn_qty}</th>
                   <th />
@@ -217,8 +220,8 @@ export const EcomActionSheetPage: React.FC<Props> = ({
             </table>
           </div>
           <p className="m-0 text-sm tabular-nums sm:hidden print:hidden">
-            Total: {s.lines.length} order(s) · Qty Received <strong>{s.total_received}</strong> ·
-            Qty Issue CN <strong>{s.total_cn_qty}</strong>
+            Total: {s.orders} order(s) · Qty Received <strong>{s.total_received}</strong> · Qty
+            Issue CN <strong>{s.total_cn_qty}</strong>
           </p>
 
           {/* The credit note and the signatures land on the last page together. */}

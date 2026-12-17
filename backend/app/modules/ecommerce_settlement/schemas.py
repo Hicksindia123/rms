@@ -29,6 +29,10 @@ class LocationOut(BaseModel):
 
 # --- unboxing -----------------------------------------------------------------------------------
 class UnboxingRowOut(BaseModel):
+    """DEC-91: one product line; the lines of one order follow each other."""
+
+    item_id: UUID
+    line_no: int
     return_id: UUID
     return_no: str
     entry_date: date
@@ -69,9 +73,11 @@ class UnboxingQueueOut(BaseModel):
 
 
 class UnboxLineIn(BaseModel):
+    """DEC-91: one product line of an order (every product of the order is in the same batch)."""
+
     model_config = ConfigDict(extra="forbid")
 
-    return_id: UUID
+    item_id: UUID
     good_qty: int = Field(ge=0, le=100000)
     repair_qty: int = Field(ge=0, le=100000)
     wastage_qty: int = Field(ge=0, le=100000)
@@ -85,7 +91,7 @@ class UnboxBatchIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     platform_code: str = Field(min_length=1, max_length=50)
-    lines: list[UnboxLineIn] = Field(min_length=1, max_length=200)
+    lines: list[UnboxLineIn] = Field(min_length=1, max_length=500)
 
 
 class RepairReturnIn(BaseModel):
@@ -130,6 +136,7 @@ class AcknowledgeIn(BaseModel):
 
 # --- action sheets ------------------------------------------------------------------------------
 class ActionSheetLineOut(BaseModel):
+    item_id: UUID
     return_id: UUID
     return_no: str
     entry_date: date
@@ -166,6 +173,7 @@ class ActionSheetOut(BaseModel):
     completed_by_name: str | None
     company_name: str | None
     business_today: date
+    orders: int  # order ids on the sheet (DEC-91: an order can have several lines)
     lines: list[ActionSheetLineOut]
 
 
@@ -221,7 +229,25 @@ class ReturnReceiptOut(BaseModel):
     acknowledged_by_name: str | None
 
 
+class ItemSettlementOut(BaseModel):
+    """DEC-91: the unboxing result of one product and what happened to its pieces."""
+
+    item_id: UUID
+    line_no: int
+    product_text: str
+    good_qty: int
+    repair_qty: int
+    wastage_qty: int
+    cn_qty: int
+    unbox_note: str | None
+    repair_location_name: str | None
+    repair: ReturnRepairOut | None
+    receipts: list[ReturnReceiptOut]
+
+
 class ReturnSettlementOut(BaseModel):
+    """Totals of the order, and one entry per product (DEC-91)."""
+
     action_sheet_id: UUID
     sheet_no: str
     sheet_status: SheetStatus
@@ -229,9 +255,6 @@ class ReturnSettlementOut(BaseModel):
     repair_qty: int
     wastage_qty: int
     cn_qty: int
-    unbox_note: str | None
     unboxed_at: datetime
     unboxed_by_name: str | None
-    repair_location_name: str | None
-    repair: ReturnRepairOut | None
-    receipts: list[ReturnReceiptOut]
+    items: list[ItemSettlementOut]

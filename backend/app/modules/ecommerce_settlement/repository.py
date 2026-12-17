@@ -103,46 +103,66 @@ def user_acts_for_store(session: Session, user_id: UUID, store_id: UUID) -> bool
 
 # --- returns -----------------------------------------------------------------------------------
 _PRODUCT_TEXT = """
-    case when r.product_id is not null
-         then r.product_name_snapshot || ' (' || r.product_code_snapshot || ')'
-         else r.different_product_desc end
+    case when i.product_id is not null
+         then i.product_name_snapshot || ' (' || i.product_code_snapshot || ')'
+         else i.different_product_desc end
 """
 
 
 def unboxing_rows(session: Session, *, limit: int) -> list[dict[str, Any]]:
+    """One row per product (DEC-91). The limit counts orders, so an order is never cut in half."""
     return _all(
         session,
         f"""
-        select r.id as return_id, r.return_no, r.entry_date, r.platform_code, r.platform_label,
-               r.order_id, {_PRODUCT_TEXT} as product_text,
-               r.product_id is not null as is_company_product,
-               r.qty, r.qc_routing_label, r.resolution_code, r.resolution_label, r.resolution_qty,
+        with waiting as (
+          select r.* from public.ecommerce_returns r
+           where r.status = 'PENDING_UNBOXING'
+           order by r.platform_label, r.entry_date, r.resolved_at, r.id
+           limit :limit)
+        select i.id as item_id, i.line_no, r.id as return_id, r.return_no, r.entry_date,
+               r.platform_code, r.platform_label, r.order_id, {_PRODUCT_TEXT} as product_text,
+               i.product_id is not null as is_company_product,
+               i.qty, r.qc_routing_label, i.resolution_code, i.resolution_label, i.resolution_qty,
                r.resolution_note, r.resolved_at,
                (select s.name from public.intermediate_stores s
-                 where r.product_id is not null
-                   and s.id = rms_private.store_for_product(r.product_id))
+                 where i.product_id is not null
+                   and s.id = rms_private.store_for_product(i.product_id))
                  as store_name
-          from public.ecommerce_returns r
-         where r.status = 'PENDING_UNBOXING'
-         order by r.platform_label, r.entry_date, r.resolved_at
-         limit :limit
+          from waiting r
+          join public.ecommerce_return_items i on i.return_id = r.id
+         order by r.platform_label, r.entry_date, r.resolved_at, r.id, i.line_no
         """,  # noqa: S608 - constant fragments only
         {"limit": limit},
     )
 
 
-def lock_returns(session: Session, ids: list[UUID]) -> list[dict[str, Any]]:
+def lock_orders_of_items(session: Session, item_ids: list[UUID]) -> list[dict[str, Any]]:
+    """Lock the returns of the given product lines and read ALL their lines (DEC-91)."""
+    session.execute(
+        text(
+            """
+            select 1 from public.ecommerce_returns r
+             where r.id in (select i.return_id from public.ecommerce_return_items i
+                             where i.id = any(:ids))
+             order by r.id
+               for update
+            """
+        ),
+        {"ids": item_ids},
+    )
     return _all(
         session,
-        """
-        select r.id, r.return_no, r.status, r.platform_code, r.product_id, r.qty,
-               r.resolution_code, r.resolution_qty, r.action_sheet_id
+        f"""
+        select i.id as item_id, i.line_no, r.id as return_id, r.return_no, r.status,
+               r.platform_code, i.product_id, {_PRODUCT_TEXT} as product_text, i.qty,
+               i.resolution_code, i.resolution_qty
           from public.ecommerce_returns r
-         where r.id = any(:ids)
-         order by r.id
-           for update
-        """,
-        {"ids": ids},
+          join public.ecommerce_return_items i on i.return_id = r.id
+         where r.id in (select x.return_id from public.ecommerce_return_items x
+                         where x.id = any(:ids))
+         order by r.id, i.line_no
+        """,  # noqa: S608 - constant fragments only
+        {"ids": item_ids},
     )
 
 
@@ -153,8 +173,7 @@ def get_return_brief(
     return _one(
         session,
         f"""
-        select r.id, r.return_no, r.status, r.platform_code, r.product_id, r.qty, r.good_qty,
-               r.repair_qty, r.action_sheet_id
+        select r.id, r.return_no, r.status, r.platform_code, r.qty, r.action_sheet_id
           from public.ecommerce_returns r
          where r.id = :id{lock}
         """,  # noqa: S608 - constant fragments only
@@ -162,14 +181,28 @@ def get_return_brief(
     )
 
 
+def set_item_unboxed(session: Session, item_id: UUID, fields: dict[str, Any]) -> None:
+    session.execute(
+        text(
+            """
+            update public.ecommerce_return_items
+               set good_qty = :good_qty, repair_qty = :repair_qty, wastage_qty = :wastage_qty,
+                   cn_qty = :cn_qty, repair_location_id = :repair_location_id, unbox_note = :note
+             where id = :id
+            """
+        ),
+        {"id": item_id, **fields},
+    )
+
+
 def set_return_unboxed(session: Session, return_id: UUID, fields: dict[str, Any]) -> None:
+    """The order joins its action sheet with the totals of its products (DEC-91)."""
     session.execute(
         text(
             """
             update public.ecommerce_returns
                set status = 'UNBOXED', action_sheet_id = :sheet_id, good_qty = :good_qty,
                    repair_qty = :repair_qty, wastage_qty = :wastage_qty, cn_qty = :cn_qty,
-                   repair_location_id = :repair_location_id, unbox_note = :note,
                    unboxed_at = now(), unboxed_by = :by
              where id = :id
             """
@@ -294,13 +327,14 @@ def sheet_lines(session: Session, sheet_id: UUID) -> list[dict[str, Any]]:
     return _all(
         session,
         f"""
-        select r.id as return_id, r.return_no, r.entry_date, r.order_id,
+        select i.id as item_id, r.id as return_id, r.return_no, r.entry_date, r.order_id,
                {_PRODUCT_TEXT} as product_text,
-               r.qty as qty_received, r.resolution_code, r.resolution_label, r.resolution_qty,
-               r.cn_qty, r.good_qty, r.repair_qty, r.wastage_qty, r.status
+               i.qty as qty_received, i.resolution_code, i.resolution_label, i.resolution_qty,
+               i.cn_qty, i.good_qty, i.repair_qty, i.wastage_qty, r.status
           from public.ecommerce_returns r
+          join public.ecommerce_return_items i on i.return_id = r.id
          where r.action_sheet_id = :id
-         order by r.entry_date, r.order_id, r.return_no
+         order by r.entry_date, r.order_id, r.return_no, i.line_no
         """,  # noqa: S608 - constant fragments only
         {"id": sheet_id},
     )
@@ -348,19 +382,26 @@ def complete_sheet(
 
 # --- repairs -----------------------------------------------------------------------------------
 def insert_repair(
-    session: Session, *, return_id: UUID, location_id: UUID, lot_id: UUID, qty: int
+    session: Session,
+    *,
+    return_id: UUID,
+    item_id: UUID,
+    location_id: UUID,
+    lot_id: UUID,
+    qty: int,
 ) -> UUID:
     return cast(
         UUID,
         session.execute(
             text(
                 """
-                insert into public.ecommerce_repairs (return_id, location_id, lot_id, qty_sent)
-                values (:rid, :loc, :lot, :qty)
+                insert into public.ecommerce_repairs
+                  (return_id, item_id, location_id, lot_id, qty_sent)
+                values (:rid, :item, :loc, :lot, :qty)
                 returning id
                 """
             ),
-            {"rid": return_id, "loc": location_id, "lot": lot_id, "qty": qty},
+            {"rid": return_id, "item": item_id, "loc": location_id, "lot": lot_id, "qty": qty},
         ).scalar_one(),
     )
 
@@ -374,6 +415,7 @@ def open_repairs(session: Session, *, limit: int) -> list[dict[str, Any]]:
                p.created_at as sent_at
           from public.ecommerce_repairs p
           join public.ecommerce_returns r on r.id = p.return_id
+          join public.ecommerce_return_items i on i.id = p.item_id
           join public.inventory_locations l on l.id = p.location_id
          where p.status = 'AT_DEPARTMENT'
          order by p.created_at
@@ -386,12 +428,14 @@ def open_repairs(session: Session, *, limit: int) -> list[dict[str, Any]]:
 def get_repair(
     session: Session, repair_id: UUID, *, for_update: bool = False
 ) -> dict[str, Any] | None:
-    lock = " for update" if for_update else ""
+    lock = " for update of p" if for_update else ""
     return _one(
         session,
         f"""
-        select p.id, p.return_id, p.location_id, p.lot_id, p.qty_sent, p.status
+        select p.id, p.return_id, p.item_id, i.product_id, p.location_id, p.lot_id, p.qty_sent,
+               p.status
           from public.ecommerce_repairs p
+          join public.ecommerce_return_items i on i.id = p.item_id
          where p.id = :id{lock}
         """,  # noqa: S608 - constant fragments only
         {"id": repair_id},
@@ -419,6 +463,7 @@ def insert_receipt(
     session: Session,
     *,
     return_id: UUID,
+    item_id: UUID,
     source: str,
     store_id: UUID,
     lot_id: UUID,
@@ -431,13 +476,14 @@ def insert_receipt(
             text(
                 """
                 insert into public.ecommerce_store_receipts
-                  (return_id, source, store_id, lot_id, from_location_id, qty)
-                values (:rid, :src, :store, :lot, :loc, :qty)
+                  (return_id, item_id, source, store_id, lot_id, from_location_id, qty)
+                values (:rid, :item, :src, :store, :lot, :loc, :qty)
                 returning id
                 """
             ),
             {
                 "rid": return_id,
+                "item": item_id,
                 "src": source,
                 "store": store_id,
                 "lot": lot_id,
@@ -450,13 +496,14 @@ def insert_receipt(
 
 _RECEIPT_COLUMNS = """
     x.id, x.return_id, r.return_no, r.platform_label, r.order_id,
-    r.product_code_snapshot as product_code, r.product_name_snapshot as product_name,
+    i.product_code_snapshot as product_code, i.product_name_snapshot as product_name,
     x.source, x.store_id, st.name as store_name, st.location_id as store_location_id,
     fl.name as from_location_name, x.from_location_id, x.lot_id, x.qty, x.status, x.created_at,
     x.acknowledged_at, ab.full_name as acknowledged_by_name
 """
 _RECEIPT_JOINS = """
     join public.ecommerce_returns r on r.id = x.return_id
+    join public.ecommerce_return_items i on i.id = x.item_id
     join public.intermediate_stores st on st.id = x.store_id
     join public.inventory_locations fl on fl.id = x.from_location_id
     left join public.profiles ab on ab.id = x.acknowledged_by
@@ -521,24 +568,39 @@ def return_settlement(session: Session, return_id: UUID) -> dict[str, Any] | Non
         session,
         """
         select r.action_sheet_id, s.sheet_no, s.status as sheet_status, r.good_qty, r.repair_qty,
-               r.wastage_qty, r.cn_qty, r.unbox_note, r.unboxed_at, ub.full_name as unboxed_by_name,
-               rl.name as repair_location_name
+               r.wastage_qty, r.cn_qty, r.unboxed_at, ub.full_name as unboxed_by_name
           from public.ecommerce_returns r
           join public.ecommerce_action_sheets s on s.id = r.action_sheet_id
           left join public.profiles ub on ub.id = r.unboxed_by
-          left join public.inventory_locations rl on rl.id = r.repair_location_id
          where r.id = :id
         """,
         {"id": return_id},
     )
 
 
-def repair_for_return(session: Session, return_id: UUID) -> dict[str, Any] | None:
-    return _one(
+def item_settlements(session: Session, return_id: UUID) -> list[dict[str, Any]]:
+    """DEC-91: the unboxing result of every product of the order."""
+    return _all(
+        session,
+        f"""
+        select i.id as item_id, i.line_no, {_PRODUCT_TEXT} as product_text, i.good_qty,
+               i.repair_qty, i.wastage_qty, i.cn_qty, i.unbox_note,
+               rl.name as repair_location_name
+          from public.ecommerce_return_items i
+          left join public.inventory_locations rl on rl.id = i.repair_location_id
+         where i.return_id = :id
+         order by i.line_no
+        """,  # noqa: S608 - constant fragments only
+        {"id": return_id},
+    )
+
+
+def repairs_for_return(session: Session, return_id: UUID) -> list[dict[str, Any]]:
+    return _all(
         session,
         """
-        select p.id, l.name as location_name, p.status, p.qty_sent, p.qty_ok, p.qty_scrap,
-               p.return_note, p.returned_at, rb.full_name as returned_by_name
+        select p.id, p.item_id, l.name as location_name, p.status, p.qty_sent, p.qty_ok,
+               p.qty_scrap, p.return_note, p.returned_at, rb.full_name as returned_by_name
           from public.ecommerce_repairs p
           join public.inventory_locations l on l.id = p.location_id
           left join public.profiles rb on rb.id = p.returned_by
@@ -552,7 +614,7 @@ def receipts_for_return(session: Session, return_id: UUID) -> list[dict[str, Any
     return _all(
         session,
         """
-        select x.id, x.source, st.name as store_name, x.qty, x.status, x.acknowledged_at,
+        select x.id, x.item_id, x.source, st.name as store_name, x.qty, x.status, x.acknowledged_at,
                ab.full_name as acknowledged_by_name
           from public.ecommerce_store_receipts x
           join public.intermediate_stores st on st.id = x.store_id

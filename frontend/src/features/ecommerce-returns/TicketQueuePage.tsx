@@ -11,6 +11,7 @@ import { ChevronRight, RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/erp';
 import {
   Button,
+  CopyButton,
   EmptyState,
   ErrorState,
   Input,
@@ -25,6 +26,7 @@ import { formatDate, formatDateTime } from '@/features/goods-slips/format';
 import { CHOICE_OPTION, CHOICE_STRIP } from './choiceStrip';
 
 import { ecomApi } from './api';
+import { OrderItems } from './OrderItems';
 import { FollowUpModal, ResolutionModal } from './ResolutionModal';
 import { EcomStatusChip, SlaChip } from './SlaChip';
 import type { Option, ResponseCode, TicketQueue, TicketRow } from './types';
@@ -136,9 +138,7 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
                     <div className="break-words text-sm text-ink-600">
                       {r.platform_label} · Order {r.order_id} · {formatDate(r.entry_date)}
                     </div>
-                    <div className="break-words text-sm text-ink-600">
-                      {r.product_text} · Qty {r.qty}
-                    </div>
+                    <OrderItems items={r.items} />
                     <div className="text-xs text-foreground-muted">
                       Due {formatDateTime(t.sla_due_at)}
                       {t.raised_at
@@ -165,9 +165,10 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
                     aria-hidden="true"
                   />
                 </button>
-                {canEdit && state === 'OPEN' ? (
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    {!t.raised_at ? (
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                  <CopyButton showLabel value={r.order_id} label="Copy Order ID" />
+                  {canEdit && state === 'OPEN' ? (
+                    !t.raised_at ? (
                       <Button
                         type="button"
                         className="min-h-[44px]"
@@ -218,9 +219,9 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
                           Close ticket
                         </Button>
                       </>
-                    )}
-                  </div>
-                ) : null}
+                    )
+                  ) : null}
+                </div>
               </li>
             );
           })}
@@ -232,12 +233,12 @@ export const TicketQueuePage: React.FC<Props> = ({ canEdit, onOpen }) => {
           title={`Close ticket · ${closing.return_no}`}
           intro={
             <p className="m-0 text-sm text-ink-600">
-              {closing.platform_label} · Order {closing.order_id} · {closing.product_text} · Qty{' '}
-              {closing.qty}. Check the order on the portal and record what it shows.
+              {closing.platform_label} · Order {closing.order_id}. Check the order on the portal and
+              record what it shows.
             </p>
           }
           options={query.data.resolution_options}
-          maxQty={closing.qty}
+          items={closing.items}
           submitLabel="Close ticket"
           onSubmit={(body, key) => ecomApi.close(closing.ticket.id, body, key)}
           onClose={() => {
