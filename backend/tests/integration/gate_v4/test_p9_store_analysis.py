@@ -18,6 +18,7 @@ from httpx import AsyncClient
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError
 
+from tests.conftest import JwtFactory
 from tests.integration.conftest import UserFactory, as_admin, fetch_all
 from tests.integration.gate_v4.test_gate_v4 import Actors
 from tests.integration.gate_v4.test_p5_transfer_slips import (
@@ -335,6 +336,8 @@ async def test_send_for_management_approval(
     rm: str,
     stores: StoreUsers,
     db_conn: Connection,
+    users: UserFactory,
+    make_token: JwtFactory,
 ) -> None:
     r = await _ready(client, storage, actors, masters, routing_products, rm, stores)
     url = f"{BASE}/gs/{r.gs_id}/management-approval"
@@ -359,7 +362,9 @@ async def test_send_for_management_approval(
             url, json={"lines": lines, "reason": reason}, headers=_auth(token, idem or key())
         )
 
-    assert (await send(rm, [line(dt, 0, 1)], "Please check")).status_code == 403
+    # DEC-92 P2b: the slip generator RI may now send any store's pieces; the Executive may not.
+    executive = make_token(users.create(roles=["INWARD_VERIFIER"]))
+    assert (await send(executive, [line(dt, 0, 1)], "Please check")).status_code == 403
     assert (await send(stores.dt, [line(dt, 0, 1)], "ab")).status_code == 422
     assert (await send(stores.dt, [], "Please check")).status_code == 422  # pieces required
 

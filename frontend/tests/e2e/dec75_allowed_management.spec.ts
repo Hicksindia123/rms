@@ -43,7 +43,8 @@ interface RoutingView {
 
 async function readyForAnalysis(tag: string): Promise<{ id: string; gs_no: string }> {
   const dmt = await productOf('DMT');
-  const gs = await lockedGs(tag, [[dmt, 3]]);
+  // DEC-92: RI's verdict first; the store analysis below keeps 2 of 3 pieces Not Allowed.
+  const gs = await lockedGs(tag, [[dmt, 3]], { [dmt.id]: 2 });
   const gen = await api<{ slips: Slip[] }>(
     USERS.ristore,
     'POST',

@@ -178,9 +178,10 @@ select throws_like($$ update public.goods_slips set status = 'STORE_PROCESSING' 
   'G-03: STORE_PROCESSING is reached from the transfer slips%', 'no way back to store processing');
 
 -- 18–20. "Send for Management Approval": a user of a store on the GS, reason, one OPEN per GS.
-select set_config('app.user_id', 'aaaaaaaa-0000-4000-8000-0000000009e2', true);
+-- DEC-92 P2b: the slip generator (RI) may now send any item's pieces; the Executive (e1) may not.
+select set_config('app.user_id', 'aaaaaaaa-0000-4000-8000-0000000009e1', true);
 select throws_like($$ select pg_temp.request('Please check') $$,
-  'DEC-69: only a user of an Intermediate Store on the goods slip%', 'the RM does not send it');
+  'DEC-69: only a user of an Intermediate Store on the goods slip%', 'the Executive does not send it');
 select set_config('app.user_id', 'aaaaaaaa-0000-4000-8000-0000000009e4', true);
 select lives_ok($$ select pg_temp.request('Party wants a credit note') $$, 'the DT user sends it');
 select throws_like($$ select pg_temp.request('Again') $$, '%gs_mgmt_approval_requests_one_open%',

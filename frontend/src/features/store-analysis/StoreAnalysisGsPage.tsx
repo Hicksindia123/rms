@@ -290,10 +290,17 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
   });
   const submitPick = pickSummary(submitRows, picks);
 
-  // Rows the store may send after the submission (its submitted stores, free pieces only).
+  // Rows the store may send after the submission (its submitted stores, free pieces only; RI:
+  // every submitted store, DEC-92 P2b).
   const sendRows: PickRow[] = data
     ? data.items
-        .filter((it) => it.is_mine && it.store_id && data.approval_store_ids.includes(it.store_id))
+        // DEC-92 (P2b): RI may send a party objection for any store's item.
+        .filter(
+          (it) =>
+            (it.is_mine || Boolean(data.handles_party_actions)) &&
+            it.store_id &&
+            data.approval_store_ids.includes(it.store_id),
+        )
         .flatMap((it) =>
           it.groups.flatMap((g) =>
             (g.sendable ?? [])

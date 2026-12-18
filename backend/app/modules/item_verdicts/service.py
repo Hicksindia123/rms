@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.core.db import UnitOfWork
 from app.core.errors import Conflict, NotFound, PermissionDenied, ValidationFailed
 from app.core.idempotency import IdempotencyKey, IdempotentResult, run_idempotent
-from app.core.permissions import EffectivePermissions
+from app.core.permissions import EffectivePermissions, effective_permissions
 from app.core.security import CurrentUser
 from app.modules.goods_slips import service as gs_service
 from app.modules.item_verdicts import repository as repo
@@ -56,6 +56,15 @@ def _labels(session: Session) -> VerdictLabelsOut:
 
 def may_decide(user: CurrentUser, perms: EffectivePermissions) -> bool:
     return user.is_super_admin or perms.allows("item_verdicts", "create")
+
+
+def handles_party_actions(session: Session, user: CurrentUser) -> bool:
+    """DEC-92 (P2b): the Intermediate Store RI handles the party's objections (a new piece or a
+    Credit Note for Management) for ANY item of a goods slip, whichever store holds it."""
+    if user.is_super_admin:
+        return True
+    perms = effective_permissions(session, user.id, is_super_admin=user.is_super_admin)
+    return perms.allows("item_verdicts", "create")
 
 
 def incomplete_gs_nos(session: Session, gs_ids: list[UUID]) -> list[str]:

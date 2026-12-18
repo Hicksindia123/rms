@@ -1249,6 +1249,8 @@ class StoreAnalysisService:
         store role: RM, Management); a store user sees only the stores whose role they hold."""
         if actor.is_super_admin:
             return None
+        if verdict_service.handles_party_actions(session, actor):
+            return None  # DEC-92 (P2b): RI acts on the party's objections for every store
         return set(repo.user_store_ids(session, actor.id)) or None
 
     @staticmethod
@@ -1393,7 +1395,10 @@ class StoreAnalysisService:
         open_request = next((r for r in requests if r.status == "OPEN"), None)
         # Q36 / DEC-75: a store sends pieces once it submitted its own analysis.
         is_csr = bool(gs["is_csr"])
-        mine = [s.store_id for s in stores if s.is_mine and s.analysis_status == "SUBMITTED"]
+        party = verdict_service.handles_party_actions(session, actor)  # DEC-92 (P2b)
+        mine = [
+            s.store_id for s in stores if (s.is_mine or party) and s.analysis_status == "SUBMITTED"
+        ]
         can_analyse = gs["status"] == ANALYSIS_STATUS and not is_csr
         can_send = (
             not is_csr  # DEC-88: nothing of a Complete Sales Return goes to Management
@@ -1425,6 +1430,7 @@ class StoreAnalysisService:
             proposals=self._proposals(session),
             request_lines=lines,
             can_send_to_management=can_send,
+            handles_party_actions=party and not is_csr,
             is_complete_sales_return=is_csr,
             csr_issuable_store_ids=[
                 s.store_id
@@ -2085,6 +2091,8 @@ class StoreAnalysisService:
         progress = {s["store_id"]: s for s in repo.store_analysis_progress(session, gs_id)}
         proposals = {p.code: p.label for p in self._proposals(session)}
         acts: dict[UUID, bool] = {}
+        # DEC-92 (P2b): RI sends the party's objections for any item (any store).
+        party = verdict_service.handles_party_actions(session, actor)
         current: dict[tuple[UUID, UUID | None, str], dict[str, Any]] = {}
         for a in repo.current_actions(session, gs_id, 1):
             current[(a["gs_item_id"], a["condition_field_id"], a["action_code"])] = a
@@ -2103,10 +2111,11 @@ class StoreAnalysisService:
                     code="CONDITION_NOT_IN_ITEM",
                     details={"gs_item_id": str(ln.gs_item_id)},
                 )
-            if not self._acts_for(session, actor, acts, grp["store_id"]):
+            if not (party or self._acts_for(session, actor, acts, grp["store_id"])):
                 raise PermissionDenied(
                     f"{where(grp)} belongs to {grp['store_name'] or 'no Intermediate Store'}; "
-                    "only a user of that store sends its pieces to Management",
+                    "only a user of that store (or the Intermediate Store RI) sends its pieces to "
+                    "Management",
                     code="ITEM_OF_OTHER_STORE",
                 )
             part = progress.get(grp["store_id"])

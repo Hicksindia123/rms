@@ -331,6 +331,9 @@ class StoreAnalysisGsOut(BaseModel):
     request_lines: list[ManagementRequestLineOut] = Field(default_factory=list)
     # The user's submitted stores may send pieces now (until Accounts completes the GS).
     can_send_to_management: bool = False
+    # DEC-92 (P2b): the user is the Intermediate Store RI, who sends the party's objections for
+    # any item of the goods slip (not only his own store's).
+    handles_party_actions: bool = False
     # DEC-88: a Complete Sales Return: no analysis; the user's stores (acknowledged, not issued
     # yet) review the pieces and issue every one of them to the store.
     is_complete_sales_return: bool = False
