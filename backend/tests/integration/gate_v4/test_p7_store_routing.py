@@ -88,12 +88,14 @@ async def _dt_acked(
     products: dict[str, str],
     rm: str,
     st: StoreUsers,
+    verdict_na: dict[str, int] | None = None,
 ) -> tuple[str, list[str], dict[str, dict[str, Any]]]:
-    """One GS: a DT line of 3 (split 2 + 1) and an OP line of 1, on two slips; DT acknowledged."""
+    """One GS: a DT line of 3 (split 2 + 1) and an OP line of 1, on two slips; DT acknowledged.
+    DEC-92: RI's verdict first (verdict_na Not Allowed pieces per product, the rest Allowed)."""
     gs_id, items = await _locked(
         client, storage, actors, masters, [(products["DT"], 3), (products["OP"], 1)]
     )
-    gen = await _generate(client, rm, [gs_id])
+    gen = await _generate(client, rm, [gs_id], verdict_na=verdict_na)
     assert gen.status_code == 201, gen.text
     slips = {s["store"]["code"]: s for s in gen.json()["slips"]}
     await _ack(client, st.dt, slips["DT"]["id"])

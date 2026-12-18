@@ -44,6 +44,7 @@ from app.modules.intermediate_stores.router import admin_router as intermediate_
 from app.modules.intermediate_stores.router import router as intermediate_stores_router
 from app.modules.inventory.battery_router import router as battery_router
 from app.modules.inventory.router import router as inventory_router
+from app.modules.item_verdicts.router import router as item_verdicts_router
 from app.modules.itemization.router import router as itemization_router
 from app.modules.journeys.router import router as journeys_router
 from app.modules.management_approval.router import router as management_approval_router
@@ -158,6 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Phase P5 20-11-2026 (DEC-65): transfer slips + edit requests.
     app.include_router(transfer_slips_router, prefix=API_PREFIX)
     app.include_router(transfer_slips_gs_router, prefix=API_PREFIX)
+    app.include_router(item_verdicts_router, prefix=API_PREFIX)  # DEC-92
     # DEC-73 (2026-11-24): E-Commerce Returns + platform tickets.
     app.include_router(ecommerce_returns_router, prefix=API_PREFIX)
     app.include_router(ecommerce_tickets_router, prefix=API_PREFIX)

@@ -268,6 +268,11 @@ const DepartmentReceivingQueuePage = lazy(() =>
   })),
 );
 // Gap plan G2 (DEC-55): Store Manager issues planned routing to departments.
+const ItemVerdictPage = lazy(() =>
+  import('@/features/item-verdicts/ItemVerdictPage').then((m) => ({
+    default: m.ItemVerdictPage,
+  })),
+);
 const TransferSlipsPage = lazy(() =>
   import('@/features/transfer-slips/TransferSlipsPage').then((m) => ({
     default: m.TransferSlipsPage,
@@ -689,6 +694,25 @@ export function AppRoutes({
                 navigate(`/custody/transfers/${trfId}/note`);
               }}
             />
+          ) : second && third === 'verdicts' ? (
+            // DEC-92: RI's Allowed / Not Allowed before the transfer slips.
+            can('item_verdicts', 'view') || isSuperAdmin ? (
+              <ItemVerdictPage
+                gsId={second}
+                onBack={() => {
+                  navigate(
+                    can('transfer_slips', 'create') || isSuperAdmin
+                      ? '/transfer-slips'
+                      : `/gs/${second}`,
+                  );
+                }}
+              />
+            ) : (
+              <EmptyState
+                title="Access Restricted"
+                hint="You do not have permission to view Allowed / Not Allowed."
+              />
+            )
           ) : second && third === 'itemization' ? (
             <ItemizationPage
               gsId={second}
@@ -1187,6 +1211,13 @@ export function AppRoutes({
                 onOpenGs={(id: string) => {
                   navigate(`/gs/${id}`);
                 }}
+                {...(can('item_verdicts', 'view') || isSuperAdmin
+                  ? {
+                      onOpenVerdict: (id: string) => {
+                        navigate(`/gs/${id}/verdicts`);
+                      },
+                    }
+                  : {})}
                 onOpenSlip={(id: string) => {
                   navigate(`/transfer-slips/${id}`);
                 }}

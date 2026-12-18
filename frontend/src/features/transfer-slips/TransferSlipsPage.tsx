@@ -16,6 +16,7 @@ import {
   MessageSquareWarning,
   RefreshCw,
   Send,
+  ShieldCheck,
 } from 'lucide-react';
 
 import {
@@ -50,7 +51,14 @@ interface Props {
   canGenerate: boolean;
   onOpenGs: (gsId: string) => void;
   onOpenSlip: (slipId: string) => void;
+  /** DEC-92: open RI's Allowed / Not Allowed screen of a goods slip. */
+  onOpenVerdict?: (gsId: string) => void;
 }
+
+/** DEC-92: a goods slip waits for RI's Allowed / Not Allowed before its transfer slip. */
+const awaitsVerdict = (gs: PendingGs): boolean =>
+  Boolean(gs.verdict_required) && !gs.verdict_finalised;
+const isBlocked = (gs: PendingGs): boolean => Boolean(gs.open_edit_request) || awaitsVerdict(gs);
 
 /** Error with the request id (slipErrorMessage appends it) and an optional retry. */
 function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
@@ -202,7 +210,7 @@ const EditRequestModal: React.FC<{
   );
 };
 
-const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
+const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip, onOpenVerdict }) => {
   const [rows, setRows] = useState<PendingGs[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -273,8 +281,8 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
       }),
     [rows, party, store, from, to],
   );
-  const selectable = visible.filter((r) => !r.open_edit_request);
-  const chosen = rows.filter((r) => selected.has(r.gs_id) && !r.open_edit_request);
+  const selectable = visible.filter((r) => !isBlocked(r));
+  const chosen = rows.filter((r) => selected.has(r.gs_id) && !isBlocked(r));
   const allChecked = selectable.length > 0 && selectable.every((r) => selected.has(r.gs_id));
 
   const plan = useMemo(() => {
@@ -421,7 +429,7 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
           ) : null}
           <ul className="m-0 flex list-none flex-col gap-3 p-0" data-testid="pending-gs-list">
             {visible.map((gs) => {
-              const blocked = Boolean(gs.open_edit_request);
+              const blocked = isBlocked(gs);
               const isOpen = open.has(gs.gs_id);
               return (
                 <li key={gs.gs_id} data-testid="pending-gs">
@@ -455,7 +463,20 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
                               {gs.category_label ?? gs.category_code}
                             </Badge>
                           ) : null}
-                          {blocked ? <Badge variant="warning">Edit requested</Badge> : null}
+                          {gs.open_edit_request ? (
+                            <Badge variant="warning">Edit requested</Badge>
+                          ) : null}
+                          {gs.verdict_required ? (
+                            gs.verdict_finalised ? (
+                              <Badge variant="success" data-testid="pending-gs-verdict-done">
+                                Allowed / Not Allowed done
+                              </Badge>
+                            ) : (
+                              <Badge variant="warning" data-testid="pending-gs-verdict-open">
+                                Allowed / Not Allowed pending
+                              </Badge>
+                            )
+                          ) : null}
                           {gs.partially_on_slips ? (
                             <Badge variant="neutral">Partly on slips</Badge>
                           ) : null}
@@ -508,7 +529,20 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
                       >
                         {isOpen ? 'Hide items' : 'View items'}
                       </Button>
-                      {canGenerate && !blocked ? (
+                      {gs.verdict_required && onOpenVerdict ? (
+                        <Button
+                          type="button"
+                          variant={awaitsVerdict(gs) ? 'primary' : 'outline'}
+                          size="sm"
+                          leftIcon={<ShieldCheck size={16} aria-hidden="true" />}
+                          onClick={() => {
+                            onOpenVerdict(gs.gs_id);
+                          }}
+                        >
+                          Allowed / Not Allowed
+                        </Button>
+                      ) : null}
+                      {canGenerate && !gs.open_edit_request ? (
                         <Button
                           type="button"
                           variant="outline"

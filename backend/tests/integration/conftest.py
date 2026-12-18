@@ -328,6 +328,18 @@ _GATE_V4_DEACTIVATED_TYPES = (
 )
 
 
+@pytest.fixture
+def legacy_goods_slips(db_conn: Connection) -> None:
+    """Test SETUP only (rolled back with the test): goods slips locked in this test behave like the
+    ones locked before DEC-92 (2026-12-18), which finish on the earlier rules - no Allowed / Not
+    Allowed verdict by RI before the slips; the store decides Allowed / Not Allowed at its
+    analysis (DEC-75). The stamp trigger is switched off inside the test transaction only; the
+    DEC-92 path is proven by tests/integration/gate_v4/test_dec92_p2_verdict_gate.py."""
+    as_admin(db_conn).execute(
+        text("alter table public.goods_slips disable trigger goods_slips_verdict_stamp")
+    )
+
+
 def use_gate_form_v3(conn: Connection) -> None:
     """Test SETUP only (rolled back with the test): publish gate form v3 again (`no_document`,
     no acknowledgement field, no `transport_document`) and reactivate the GATE_DOCUMENT types gate

@@ -77,6 +77,7 @@ from app.modules.final_actions.schemas import (
 )
 from app.modules.goods_slips import service as gs_service
 from app.modules.inventory import ledger_service
+from app.modules.item_verdicts import service as verdict_service
 from app.modules.management_approval import service as management_approval
 from app.modules.notifications import service as notifications
 from app.shared.branding import template_logo
@@ -1336,6 +1337,7 @@ class StoreAnalysisService:
         locked = repo.locked_not_allowed(session, gs_id)
         not_allowed_codes = list(verdicts.not_allowed.actions)
         issue_state = repo.issue_to_store_by_item(session, gs_id)  # DEC-85
+        ri_verdict = verdict_service.verdict_by_item(session, gs_id)  # DEC-92
         options: dict[UUID, list[FinalActionOption]] = {}
         items: dict[UUID, StoreAnalysisItemOut] = {}
         for g in repo.store_analysis_groups(session, gs_id):
@@ -1359,6 +1361,12 @@ class StoreAnalysisService:
                     options=options[g["product_id"]],
                     issuable_qty=issue_state.get(g["gs_item_id"], {}).get("issuable_qty", 0),
                     issued_to_store_qty=issue_state.get(g["gs_item_id"], {}).get("issued_qty", 0),
+                    ri_allowed_qty=ri_verdict[g["gs_item_id"]][0]
+                    if g["gs_item_id"] in ri_verdict
+                    else None,
+                    ri_not_allowed_qty=ri_verdict[g["gs_item_id"]][1]
+                    if g["gs_item_id"] in ri_verdict
+                    else None,
                 )
             key = (g["gs_item_id"], g["condition_field_id"])
             group_lines = open_lines.get(key, [])
@@ -1639,6 +1647,30 @@ class StoreAnalysisService:
                 code="LINES_MISSING",
                 details={"line_nos": missing},
             )
+        # DEC-92: per item, the analysis keeps the Intermediate Store RI's Allowed / Not Allowed.
+        ri_verdict = verdict_service.verdict_by_item(session, gs_id)
+        if ri_verdict:
+            per_item: dict[UUID, dict[str, Any]] = {}
+            for grp in groups.values():
+                if grp["gs_item_id"] in ri_verdict:
+                    it = per_item.setdefault(
+                        grp["gs_item_id"], {"grp": grp, "decided": 0, "na": 0, "locked": 0}
+                    )
+                    it["locked"] += locked.get((grp["gs_item_id"], grp["condition_field_id"]), 0)
+            for grp, code, qty in new_rows:
+                if grp["gs_item_id"] in per_item:
+                    per_item[grp["gs_item_id"]]["decided"] += qty
+                    if code in verdicts.not_allowed.actions:
+                        per_item[grp["gs_item_id"]]["na"] += qty
+            for item_id, it in per_item.items():
+                verdict_service.check_store_not_allowed(
+                    where=f"Item #{it['grp']['line_no']} {it['grp']['product_name']}",
+                    verdict_na=ri_verdict[item_id][1],
+                    decided=it["decided"],
+                    not_allowed=it["na"],
+                    locked=it["locked"],
+                    label=verdicts.not_allowed.label,
+                )
 
         # 3. Write: the decisions (one revision for the store's part) and the submission.
         revision_no = repo.max_revision(session, gs_id) + 1

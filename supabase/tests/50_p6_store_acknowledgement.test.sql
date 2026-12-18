@@ -54,6 +54,16 @@ update public.goods_slips set status = 'PENDING_TRANSFER_SLIP', categorisation_l
  where gs_no like 'PGTAP-P6-%';
 
 select set_config('app.user_id', 'aaaaaaaa-0000-4000-8000-0000000006e2', true);
+-- DEC-92: the Intermediate Store RI (this user) finalises Allowed / Not Allowed (all Allowed here)
+-- before the transfer slips (hard gate, trigger transfer_slip_gs_verdict_gate).
+insert into public.gs_item_verdicts (gs_id, gs_item_id, condition_field_id, condition_code_snapshot,
+                                     condition_label_snapshot, qty, allowed_qty, not_allowed_qty)
+select g.id, l.gs_item_id, l.condition_field_id, l.condition_code, l.condition_label, l.qty, l.qty, 0
+  from public.goods_slips g cross join lateral rms_private.gs_verdict_lines(g.id) l
+ where g.verdict_required and g.status = 'PENDING_TRANSFER_SLIP' and g.verdict_finalised_at is null;
+update public.goods_slips
+   set verdict_finalised_at = now(), verdict_finalised_by = current_setting('app.user_id')::uuid
+ where verdict_required and status = 'PENDING_TRANSFER_SLIP' and verdict_finalised_at is null;
 insert into public.custody_transfers (transfer_no, from_location_id, to_location_id, status, initiated_by)
 select 'PGTAP-P6-CT-' || s, staging, dt_loc, 'INITIATED', 'aaaaaaaa-0000-4000-8000-0000000006e2'
   from _p6, (values ('A'), ('B')) as v(s);

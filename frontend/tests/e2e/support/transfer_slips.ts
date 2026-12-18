@@ -36,8 +36,50 @@ export async function productOf(category: string): Promise<Product> {
   throw new Error(`no ${category} product with condition buckets`);
 }
 
-/** A locked Replacement GS with one line per product (API setup, P4 endpoints). */
-export async function lockedGs(tag: string, lines: Array<[Product, number]>) {
+interface VerdictView {
+  verdict_required: boolean;
+  finalised: boolean;
+  lines: Array<{
+    gs_item_id: string;
+    product_id: string;
+    condition_field_id: string | null;
+    qty: number;
+  }>;
+}
+
+/**
+ * DEC-92: the Intermediate Store RI finalises Allowed / Not Allowed (API). `notAllowed` = Not
+ * Allowed pieces per product id, spread over its lines in order; the rest is Allowed.
+ */
+export async function finaliseVerdict(
+  gsId: string,
+  notAllowed: Record<string, number> = {},
+): Promise<void> {
+  const view = await api<VerdictView>(USERS.ristore, 'GET', `/gs/${gsId}/verdicts`);
+  if (!view.verdict_required || view.finalised) return;
+  const left = { ...notAllowed };
+  const lines = view.lines.map((l) => {
+    const na = Math.min(left[l.product_id] ?? 0, l.qty);
+    left[l.product_id] = (left[l.product_id] ?? 0) - na;
+    return {
+      gs_item_id: l.gs_item_id,
+      condition_field_id: l.condition_field_id,
+      not_allowed_qty: na,
+    };
+  });
+  await api(USERS.ristore, 'POST', `/gs/${gsId}/verdicts/finalise`, { lines }, true);
+}
+
+/**
+ * A locked Replacement GS with one line per product (API setup, P4 endpoints). DEC-92: by default
+ * RI then finalises Allowed / Not Allowed (all Allowed, or `verdict` = Not Allowed pieces per
+ * product id); `verdict: 'none'` leaves it open (the verdict screen specs).
+ */
+export async function lockedGs(
+  tag: string,
+  lines: Array<[Product, number]>,
+  verdict: 'none' | Record<string, number> = {},
+) {
   const gs = await createGs(tag);
   await unboxed(gs);
   const ids: string[] = [];
@@ -56,5 +98,6 @@ export async function lockedGs(tag: string, lines: Array<[Product, number]>) {
   }
   await api(USERS.aman, 'POST', `/gs/${gs.id}/categorisation/lock`, {}, true);
   expect(await gsStatus(gs.id)).toBe('PENDING_TRANSFER_SLIP');
+  if (verdict !== 'none') await finaliseVerdict(gs.id, verdict);
   return gs;
 }

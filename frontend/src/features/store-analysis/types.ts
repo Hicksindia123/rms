@@ -115,6 +115,9 @@ export interface StoreAnalysisItem {
   issuable_qty?: number;
   /** DEC-85: pieces issued to the Main Store with the analysis. */
   issued_to_store_qty?: number;
+  /** DEC-92: the Intermediate Store RI's verdict before the transfer slips (null = none). */
+  ri_allowed_qty?: number | null;
+  ri_not_allowed_qty?: number | null;
 }
 
 export interface ManagementApprovalRequest {

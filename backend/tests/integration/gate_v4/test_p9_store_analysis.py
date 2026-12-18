@@ -43,7 +43,9 @@ from tests.integration.test_gate_inward import Masters, _auth
 from tests.integration.test_itemization import key
 from tests.integration.test_unboxing import FakeStorage
 
-pytestmark = pytest.mark.gate_v4
+# DEC-92: these tests prove the store-analysis rules (DEC-69/75) that goods slips locked before
+# DEC-92 still follow; the RI verdict path is in test_dec92_p2_verdict_gate.py.
+pytestmark = [pytest.mark.gate_v4, pytest.mark.usefixtures("legacy_goods_slips")]
 
 # fixtures re-used from the P5 / P7 tests
 __all__ = ["dec59", "mgmt", "products", "rm", "routing_products", "stores"]
@@ -73,8 +75,11 @@ async def _ready(
     products: dict[str, str],
     rm: str,
     st: StoreUsers,
+    verdict_na: dict[str, int] | None = None,
 ) -> Ready:
-    gs_id, _, slips = await _dt_acked(client, storage, actors, masters, products, rm, st)
+    gs_id, _, slips = await _dt_acked(
+        client, storage, actors, masters, products, rm, st, verdict_na=verdict_na
+    )
     view = (await _view(client, st.dt, gs_id)).json()
     dt_item = next(i for i in view["items"] if i["store"]["code"] == "DT")
     res = await _route(

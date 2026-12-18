@@ -96,7 +96,9 @@ select tables_are('public', array[
   'department_outcome_head_categories',
   -- DEC-83: Product Registration
   'districts','product_pack_sizes','qr_batches','qr_cartons','qr_units','qr_dispatches','qr_dispatch_cartons',
-  'registration_customers','product_registrations','registration_otps','registration_sessions','registration_texts'
+  'registration_customers','product_registrations','registration_otps','registration_sessions','registration_texts',
+  -- DEC-92: RI's Allowed / Not Allowed before the transfer slips
+  'gs_item_verdicts'
 ],'public schema holds foundation, inward and inventory ledger tables');
 
 select has_schema('rms_private');

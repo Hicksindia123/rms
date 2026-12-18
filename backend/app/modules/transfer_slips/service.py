@@ -48,6 +48,7 @@ from app.modules.custody import service as custody_service
 from app.modules.custody.schemas import TransferLineIn
 from app.modules.goods_slips import service as gs_service
 from app.modules.intermediate_stores import service as store_service
+from app.modules.item_verdicts import service as verdict_service
 from app.modules.notifications import service as notifications
 from app.modules.transfer_slips import repository as repo
 from app.modules.transfer_slips.schemas import (
@@ -291,6 +292,7 @@ class TransferSlipService:
             buckets = repo.buckets_for_items(session, item_ids)
             covered = {c["gs_item_id"]: c for c in repo.live_coverage(session, item_ids)}
             requests = {r["gs_id"]: r for r in repo.open_edit_requests(session, gs_ids)}
+            verdicts = verdict_service.verdict_states(session, gs_ids)
             b_by_item: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
             for b in buckets:
                 b_by_item[b["gs_item_id"]].append(b)
@@ -346,6 +348,8 @@ class TransferSlipService:
                         lines=lines,
                         open_edit_request=_request_out(req) if req else None,
                         partially_on_slips=any(ln.on_slip_no for ln in lines),
+                        verdict_required=verdicts.get(h["gs_id"], (False, False))[0],
+                        verdict_finalised=verdicts.get(h["gs_id"], (False, False))[1],
                     )
                 )
             return out
@@ -671,6 +675,15 @@ class TransferSlipService:
                 "A goods slip with an open edit request cannot go on a transfer slip",
                 code="EDIT_REQUEST_OPEN",
                 details={"gs_nos": sorted(r["gs_no"] for r in requested)},
+            )
+        # DEC-92: HARD GATE - no transfer slip before RI's Allowed / Not Allowed (DB trigger too).
+        undecided = verdict_service.incomplete_gs_nos(session, gs_ids)
+        if undecided:
+            raise Conflict(
+                "Allowed / Not Allowed must be finalised by the Intermediate Store RI before the "
+                "transfer slip",
+                code="VERDICT_NOT_FINALISED",
+                details={"gs_nos": undecided},
             )
 
         items = [i for i in repo.physical_items(session, gs_ids) if int(i["received_qty"]) > 0]

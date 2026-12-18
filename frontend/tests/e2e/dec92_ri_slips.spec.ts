@@ -87,7 +87,8 @@ test.describe('DEC-92 RI generates and acknowledges own transfer slips', () => {
       const restore = await prismaticAtRi();
       try {
         const prism = await productOf('PRISMATIC');
-        const gs = await lockedGs(`D92${String(vp.width)}`, [[prism, 2]]);
+        // DEC-92 P2: RI's Allowed / Not Allowed is still open after the lock.
+        const gs = await lockedGs(`D92${String(vp.width)}`, [[prism, 2]], 'none');
 
         // The menu (DB-driven, /me/journey): Transfer Slips left the Executive and opened for RI.
         type Journey = { entries: Array<{ code: string }> };
@@ -95,6 +96,39 @@ test.describe('DEC-92 RI generates and acknowledges own transfer slips', () => {
           (await api<Journey>(email, 'GET', '/me/journey')).entries.map((e) => e.code);
         expect(await codes(USERS.aman)).not.toContain('TRANSFER_SLIPS');
         expect(await codes(USERS.ristore)).toContain('TRANSFER_SLIPS');
+
+        // P2: the Transfer Slips list blocks the goods slip until RI finalises the verdict.
+        const ri0 = await asUser(browser, USERS.ristore, '/transfer-slips');
+        await ri0.page.setViewportSize({ width: vp.width, height: vp.height });
+        const card = ri0.page.getByTestId('pending-gs').filter({ hasText: gs.gs_no });
+        await expect(card.getByTestId('pending-gs-verdict-open')).toBeVisible({ timeout: 20_000 });
+        await expect(card.getByRole('checkbox', { name: `Select ${gs.gs_no}` })).toBeDisabled();
+        await expectNoHorizontalOverflow(ri0.page);
+        await card.getByRole('button', { name: 'Allowed / Not Allowed' }).click();
+
+        // The verdict screen: 1 of 2 pieces Not Allowed, finalise.
+        await expect(ri0.page.getByTestId('item-verdict-page')).toBeVisible({ timeout: 20_000 });
+        await expect(ri0.page.getByTestId('verdict-line')).toHaveCount(1);
+        const inc = ri0.page.getByRole('button', { name: /^Increase Not Allowed pieces/ });
+        expect((await inc.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+        await inc.click();
+        await expect(ri0.page.getByTestId('verdict-totals')).toHaveText(
+          '1 Allowed · 1 Not Allowed',
+        );
+        await expectNoHorizontalOverflow(ri0.page);
+        await ri0.page.screenshot({
+          path: `test-results/dec92/${vp.name}-verdict.png`,
+          fullPage: true,
+        });
+        await ri0.page.getByRole('button', { name: 'Finalise' }).click();
+        await ri0.page.getByRole('alertdialog').getByRole('button', { name: 'Finalise' }).click();
+        await expect(ri0.page.getByTestId('verdict-saved')).toBeVisible({ timeout: 20_000 });
+        await ri0.page.getByRole('button', { name: 'Back to Transfer Slips' }).click();
+        const done = ri0.page.getByTestId('pending-gs').filter({ hasText: gs.gs_no });
+        await expect(done.getByTestId('pending-gs-verdict-done')).toBeVisible({ timeout: 20_000 });
+        await expect(done.getByRole('checkbox', { name: `Select ${gs.gs_no}` })).toBeEnabled();
+        expect(ri0.errors).toEqual([]);
+        await ri0.context.close();
 
         const gen = await api<{ slips: Slip[] }>(
           USERS.ristore,
@@ -123,7 +157,10 @@ test.describe('DEC-92 RI generates and acknowledges own transfer slips', () => {
         });
         expect(await gsStatus(gs.id)).toBe('STORE_ACKNOWLEDGED');
         await expectNoHorizontalOverflow(ri.page);
-        await ri.page.screenshot({ path: `test-results/dec92/${vp.name}-ri-ack.png`, fullPage: true });
+        await ri.page.screenshot({
+          path: `test-results/dec92/${vp.name}-ri-ack.png`,
+          fullPage: true,
+        });
         expect(ri.errors).toEqual([]);
         await ri.context.close();
       } finally {

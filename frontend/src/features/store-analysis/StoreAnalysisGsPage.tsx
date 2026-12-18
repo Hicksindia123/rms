@@ -745,6 +745,16 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                         ? ` · issued to store: ${String(it.issued_to_store_qty)} pcs`
                         : ''}
                     </div>
+                    {it.ri_not_allowed_qty != null ? (
+                      // DEC-92: decided by RI before the transfer slips; the analysis keeps it.
+                      <div
+                        className="mt-1 text-xs font-medium text-ink-700"
+                        data-testid="ri-verdict"
+                      >
+                        Decided by Intermediate Store RI: {it.ri_allowed_qty ?? 0} {allowedLabel} ·{' '}
+                        {it.ri_not_allowed_qty} {notAllowedLabel}
+                      </div>
+                    ) : null}
                   </div>
                   {it.store_name ? (
                     <Badge variant={it.is_mine ? 'info' : 'neutral'}>{it.store_name}</Badge>

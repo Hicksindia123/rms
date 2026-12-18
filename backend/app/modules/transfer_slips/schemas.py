@@ -70,6 +70,9 @@ class PendingGsOut(_Out):
     open_edit_request: EditRequestOut | None = None
     # Some lines are already on a live slip; generation covers only the others.
     partially_on_slips: bool = False
+    # DEC-92: RI's Allowed / Not Allowed must be finalised before the slip (hard gate).
+    verdict_required: bool = False
+    verdict_finalised: bool = False
 
 
 class GenerateIn(BaseModel):

@@ -293,6 +293,10 @@ class StoreAnalysisItemOut(BaseModel):
     # the pieces issued to the Main Store with the analysis.
     issuable_qty: int = 0
     issued_to_store_qty: int = 0
+    # DEC-92: the Intermediate Store RI's Allowed / Not Allowed pieces decided before the transfer
+    # slips (None = a goods slip without that verdict). The analysis keeps them.
+    ri_allowed_qty: int | None = None
+    ri_not_allowed_qty: int | None = None
 
 
 class ManagementApprovalRequestOut(BaseModel):

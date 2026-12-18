@@ -48,7 +48,9 @@ from tests.integration.test_gate_inward import Masters, _auth
 from tests.integration.test_itemization import key
 from tests.integration.test_unboxing import FakeStorage
 
-pytestmark = pytest.mark.gate_v4
+# DEC-92: these tests prove the store-analysis rules (DEC-69/75) that goods slips locked before
+# DEC-92 still follow; the RI verdict path is in test_dec92_p2_verdict_gate.py.
+pytestmark = [pytest.mark.gate_v4, pytest.mark.usefixtures("legacy_goods_slips")]
 
 # fixtures re-used from the P5 / P7 tests
 __all__ = ["dec59", "mgmt", "products", "rm", "routing_products", "stores"]

@@ -60,6 +60,9 @@ export interface PendingGs {
   lines: PendingLine[];
   open_edit_request: EditRequest | null;
   partially_on_slips: boolean;
+  /** DEC-92: RI's Allowed / Not Allowed must be finalised before the slip (hard gate). */
+  verdict_required?: boolean;
+  verdict_finalised?: boolean;
 }
 
 export type SlipStatus = 'GENERATED' | 'ACKNOWLEDGED' | 'VOIDED';

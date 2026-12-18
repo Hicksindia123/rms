@@ -104,9 +104,50 @@ async def _locked(
     return gs_id, items
 
 
-async def _generate(
-    client: AsyncClient, token: str, gs_ids: list[str], idem: str | None = None
+async def _finalise_verdict(
+    client: AsyncClient,
+    token: str,
+    gs_id: str,
+    verdict_na: dict[str, int] | None = None,
 ) -> Any:
+    """DEC-92: RI finalises Allowed / Not Allowed. verdict_na = Not Allowed pieces per product id,
+    spread over that product's lines in order (default: every piece Allowed)."""
+    view = (await client.get(f"/api/v1/gs/{gs_id}/verdicts", headers=_auth(token))).json()
+    left = dict(verdict_na or {})
+    lines = []
+    for ln in view["lines"]:
+        na = min(left.get(ln["product_id"], 0), ln["qty"])
+        if na:
+            left[ln["product_id"]] -= na
+        lines.append(
+            {
+                "gs_item_id": ln["gs_item_id"],
+                "condition_field_id": ln["condition_field_id"],
+                "not_allowed_qty": na,
+            }
+        )
+    return await client.post(
+        f"/api/v1/gs/{gs_id}/verdicts/finalise", json={"lines": lines}, headers=_auth(token, key())
+    )
+
+
+async def _generate(
+    client: AsyncClient,
+    token: str,
+    gs_ids: list[str],
+    idem: str | None = None,
+    verdict_na: dict[str, int] | None = None,
+) -> Any:
+    """Generate the slips; DEC-92: first finalises RI's verdict (verdict_na Not Allowed pieces per
+    product, the rest Allowed) where it is still open and the token may decide it (RI generates
+    the slips and decides the verdict)."""
+    for gs_id in gs_ids:
+        res = await client.get(f"/api/v1/gs/{gs_id}/verdicts", headers=_auth(token))
+        if res.status_code == 200:
+            view = res.json()
+            if view["verdict_required"] and not view["finalised"] and view["can_edit"]:
+                done = await _finalise_verdict(client, token, gs_id, verdict_na)
+                assert done.status_code == 200, done.text
     return await client.post(
         "/api/v1/transfer-slips", json={"gs_ids": gs_ids}, headers=_auth(token, idem or key())
     )

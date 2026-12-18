@@ -4082,6 +4082,8 @@ select rms_private.retire_replacement_manager_dec86();
 -- slip alerts, Transfer Slip template). The store merge (OP -> DT "User 2") only runs on the live
 -- catalogue; this test seed keeps its three stores.
 select rms_private.apply_offline_workflow_dec92_p1();
+-- DEC-92 P2: permission item_verdicts (RI decides Allowed / Not Allowed before the slips).
+select rms_private.apply_offline_workflow_dec92_p2();
 
 -- DEMO:BEGIN — local development demo data. NOT for remote/production.
 -- docs/SETUP.md (Option B) strips this block (from this line to the DEMO END line).
