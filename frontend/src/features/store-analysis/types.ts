@@ -118,6 +118,8 @@ export interface StoreAnalysisItem {
   /** DEC-92: the Intermediate Store RI's verdict before the transfer slips (null = none). */
   ri_allowed_qty?: number | null;
   ri_not_allowed_qty?: number | null;
+  /** DEC-92 P5: FRESH / REPAIRED / NOT_REPAIRED / MERCURY / WASTAGE pieces of the item. */
+  disposition?: Record<string, number>;
 }
 
 export interface ManagementApprovalRequest {

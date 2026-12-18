@@ -8,7 +8,9 @@ import { lockedGs, productOf } from './support/transfer_slips';
  * A DMT goods slip (3 pcs) reaches store DT (User 2). The DT user routes it to Technician / Repair
  * and must pick the reason (Repair); the Technician (rajkumar@rms.local) acknowledges the goods in
  * "Department Work", then reports 2 pcs Repaired + 1 pc Not Repaired (two return heads); the DT
- * user sees the report and confirms it as the receipt. No console errors, no horizontal scroll.
+ * user sees the report and confirms it as the receipt; P5: the analysis shows the disposition
+ * (2 repaired, 1 not repaired) and RI's Ledgers list the Not Repaired piece. No console errors,
+ * no horizontal scroll.
  */
 const DT_STORE = 'dtstore@rms.local';
 const WIDTHS = [
@@ -137,6 +139,34 @@ test.describe('DEC-92 P3 department handshake', () => {
       });
       expect(back.errors).toEqual([]);
       await back.context.close();
+
+      // --- DEC-92 P5: the disposition on the analysis and RI's Ledgers ---------------------
+      const an = await asUser(browser, DT_STORE, `/store-analysis/${gs.id}`);
+      await an.page.setViewportSize({ width: vp.width, height: vp.height });
+      const disp = an.page.getByTestId('item-disposition').first();
+      await expect(disp).toContainText('Repaired · held for dispatch 2', { timeout: 20_000 });
+      await expect(disp).toContainText('Not repaired · held for dismantling 1');
+      await expectNoHorizontalOverflow(an.page);
+      await an.page.screenshot({
+        path: `test-results/dec92/${vp.name}-p5-disposition.png`,
+        fullPage: true,
+      });
+      expect(an.errors).toEqual([]);
+      await an.context.close();
+
+      const led = await asUser(browser, USERS.ristore, '/offline-ledgers');
+      await led.page.setViewportSize({ width: vp.width, height: vp.height });
+      await expect(
+        led.page.getByTestId('ledger-nr').filter({ hasText: gs.gs_no }).first(),
+      ).toBeVisible({ timeout: 20_000 });
+      await expect(led.page.getByTestId('ledger-type').first()).toBeVisible();
+      await expectNoHorizontalOverflow(led.page);
+      await led.page.screenshot({
+        path: `test-results/dec92/${vp.name}-p5-ledgers.png`,
+        fullPage: true,
+      });
+      expect(led.errors).toEqual([]);
+      await led.context.close();
     });
   }
 });

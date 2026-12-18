@@ -1340,6 +1340,7 @@ class StoreAnalysisService:
         not_allowed_codes = list(verdicts.not_allowed.actions)
         issue_state = repo.issue_to_store_by_item(session, gs_id)  # DEC-85
         ri_verdict = verdict_service.verdict_by_item(session, gs_id)  # DEC-92
+        disposition = repo.disposition_by_item(session, gs_id)  # DEC-92 P5
         options: dict[UUID, list[FinalActionOption]] = {}
         items: dict[UUID, StoreAnalysisItemOut] = {}
         for g in repo.store_analysis_groups(session, gs_id):
@@ -1369,6 +1370,7 @@ class StoreAnalysisService:
                     ri_not_allowed_qty=ri_verdict[g["gs_item_id"]][1]
                     if g["gs_item_id"] in ri_verdict
                     else None,
+                    disposition=disposition.get(g["gs_item_id"], {}),
                 )
             key = (g["gs_item_id"], g["condition_field_id"])
             group_lines = open_lines.get(key, [])

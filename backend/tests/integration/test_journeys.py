@@ -183,6 +183,8 @@ async def test_every_store_role_has_the_store_menu(
     expected = (["TRANSFER_SLIPS"] if role == "ISTORE_RI" else []) + _FLOW_MENUS["ISTORE_OP"]
     if role == "ISTORE_RI":
         expected.insert(expected.index("GS_LIST"), "MERCURY_LEDGER")
+    # DEC-92 P5: both stores read the offline ledgers.
+    expected.insert(expected.index("GS_LIST"), "OFFLINE_LEDGERS")
     assert _codes(body) == expected
 
 

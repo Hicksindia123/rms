@@ -297,6 +297,9 @@ class StoreAnalysisItemOut(BaseModel):
     # slips (None = a goods slip without that verdict). The analysis keeps them.
     ri_allowed_qty: int | None = None
     ri_not_allowed_qty: int | None = None
+    # DEC-92 P5: where the pieces stand after the departments: FRESH (issuable to store),
+    # REPAIRED (held for dispatch), NOT_REPAIRED (held for dismantling), MERCURY, WASTAGE.
+    disposition: dict[str, int] = Field(default_factory=dict)
 
 
 class ManagementApprovalRequestOut(BaseModel):

@@ -142,6 +142,18 @@ const ItemSummaryList: React.FC<{
     </ul>
   );
 
+/** DEC-92 P5: how each post-receipt disposition is shown (system codes, fixed meaning). */
+const DISPOSITION: Record<
+  string,
+  { label: string; tone: 'success' | 'info' | 'warning' | 'danger' | 'neutral' }
+> = {
+  FRESH: { label: 'Fresh · issuable to store', tone: 'success' },
+  REPAIRED: { label: 'Repaired · held for dispatch', tone: 'info' },
+  NOT_REPAIRED: { label: 'Not repaired · held for dismantling', tone: 'warning' },
+  MERCURY: { label: 'Mercury ledger', tone: 'neutral' },
+  WASTAGE: { label: 'Wastage', tone: 'danger' },
+};
+
 export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs }) => {
   const [data, setData] = useState<StoreAnalysisGs | null>(null);
   const [loading, setLoading] = useState(true);
@@ -752,6 +764,16 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                         ? ` · issued to store: ${String(it.issued_to_store_qty)} pcs`
                         : ''}
                     </div>
+                    {Object.keys(it.disposition ?? {}).length > 0 ? (
+                      // DEC-92 P5: where the pieces stand after the departments.
+                      <div className="mt-1 flex flex-wrap gap-1.5" data-testid="item-disposition">
+                        {Object.entries(it.disposition ?? {}).map(([k, v]) => (
+                          <Badge key={k} variant={DISPOSITION[k]?.tone ?? 'neutral'}>
+                            {DISPOSITION[k]?.label ?? k} {v}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
                     {it.ri_not_allowed_qty != null ? (
                       // DEC-92: decided by RI before the transfer slips; the analysis keeps it.
                       <div

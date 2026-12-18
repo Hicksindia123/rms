@@ -268,6 +268,11 @@ const DepartmentReceivingQueuePage = lazy(() =>
   })),
 );
 // Gap plan G2 (DEC-55): Store Manager issues planned routing to departments.
+const OfflineLedgersPage = lazy(() =>
+  import('@/features/offline-ledgers/OfflineLedgersPage').then((m) => ({
+    default: m.OfflineLedgersPage,
+  })),
+);
 const MercuryLedgerPage = lazy(() =>
   import('@/features/mercury-ledger/MercuryLedgerPage').then((m) => ({
     default: m.MercuryLedgerPage,
@@ -1281,6 +1286,27 @@ export function AppRoutes({
             <EmptyState
               title="Access Restricted"
               hint="You do not have permission to view Department Routing."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'offline-ledgers' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('offline_ledgers', 'view') || isSuperAdmin ? (
+            // DEC-92 P5: received / fresh / repaired / not repaired / wastage / mercury.
+            <OfflineLedgersPage
+              onOpenGs={(id: string) => {
+                navigate(`/gs/${id}`);
+              }}
+            />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the Ledgers."
             />
           )}
         </RequireAuth>
