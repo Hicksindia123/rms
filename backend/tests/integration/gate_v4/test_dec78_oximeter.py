@@ -46,7 +46,10 @@ from tests.integration.test_gate_inward import Masters, _auth
 from tests.integration.test_itemization import key
 from tests.integration.test_unboxing import FakeStorage
 
-pytestmark = pytest.mark.gate_v4
+# DEC-92: these tests prove the DEC-78 rules on goods slips locked before DEC-92 (the store routes
+# to Technician without a sub-reason and receives back directly); the DEC-92 handshake is in
+# test_dec92_p3_department_handshake.py.
+pytestmark = [pytest.mark.gate_v4, pytest.mark.usefixtures("legacy_goods_slips")]
 
 __all__ = ["rm"]  # fixture re-used from the P5 tests
 

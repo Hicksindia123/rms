@@ -4084,6 +4084,9 @@ select rms_private.retire_replacement_manager_dec86();
 select rms_private.apply_offline_workflow_dec92_p1();
 -- DEC-92 P2: permission item_verdicts (RI decides Allowed / Not Allowed before the slips).
 select rms_private.apply_offline_workflow_dec92_p2();
+-- DEC-92 P3: role PRODUCTION_USER, department_work grants, Department Work menu (Technician /
+-- Production); the Grading / Mercury Extraction -> Production remap runs on the live catalogue only.
+select rms_private.apply_offline_workflow_dec92_p3();
 
 -- DEMO:BEGIN — local development demo data. NOT for remote/production.
 -- docs/SETUP.md (Option B) strips this block (from this line to the DEMO END line).

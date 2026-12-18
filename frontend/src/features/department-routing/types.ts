@@ -125,6 +125,9 @@ export interface DepartmentRoutingLineOut {
   qty_received: number;
   qty_pending: number;
   notes?: string | null;
+  /** DEC-92: why the pieces were issued (Technician: Repair / Inspection; Production: …). */
+  sub_reason_code?: string | null;
+  sub_reason_label?: string | null;
   /** DEC-56 Q7: conditions the pieces may come back in (empty = routed without a condition). */
   condition_options?: ConditionOption[];
   /** DEC-77: outcome heads the item's category may be received with (absent = all heads). */
@@ -353,6 +356,8 @@ export interface StoreRoutingDepartment {
   label: string;
   /** "Issue to Store": no stock move, ready for analysis. */
   is_no_work: boolean;
+  /** DEC-92: one of these is required on a line to this department (configuration). */
+  sub_reasons?: Array<{ code: string; label: string }>;
 }
 
 export interface StoreRoutingCondition {
@@ -426,6 +431,8 @@ export interface StoreRoutingLineIn {
   department_field_id: string;
   qty: number;
   notes?: string | null;
+  /** DEC-92: required when the department lists sub-reasons. */
+  sub_reason_code?: string | null;
 }
 
 export interface StoreRoutingIn {
@@ -461,6 +468,48 @@ export interface StoreReceivingDin {
   qty_pending: number;
   /** The signed-in user acts for the DIN's store (may receive it). */
   is_mine: boolean;
+  /** DEC-92: the department role that acknowledges + reports (null = the store receives). */
+  handshake_role_code?: string | null;
+  dept_acknowledged_at?: string | null;
+  dept_acknowledged_by_name?: string | null;
+  open_report?: CompletionReport | null;
+}
+
+/** DEC-92: what the department reports for a note (return heads + qty). */
+export interface CompletionLine {
+  routing_line_id: string;
+  item_name: string;
+  outcome_head_id: string;
+  outcome_code: string;
+  outcome_label: string;
+  quantity: number;
+  condition_field_id: string | null;
+  condition_label: string | null;
+  weight_grams: string | number | null;
+  remarks: string | null;
+}
+
+export interface CompletionReport {
+  id: string;
+  status: string;
+  remarks: string | null;
+  reported_by_name: string | null;
+  reported_at: string;
+  lines: CompletionLine[];
+}
+
+/** DEC-92: a Department Issue Note waiting for the user's department. */
+export interface DepartmentWorkItem {
+  routing: DepartmentRoutingOut;
+  gs_no: string;
+  party_name: string | null;
+  store_name: string | null;
+  handshake_role_code: string;
+  dept_acknowledged_at: string | null;
+  dept_acknowledged_by_name: string | null;
+  open_report: CompletionReport | null;
+  can_acknowledge: boolean;
+  can_report: boolean;
 }
 
 /** One goods slip (party-wise) with its open DINs per department (StoreReceivingGsOut). */

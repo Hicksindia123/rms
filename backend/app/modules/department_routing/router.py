@@ -30,12 +30,15 @@ from app.core.permissions import require
 from app.core.security import CurrentUser
 from app.modules.department_routing.schemas import (
     CancelPlanLineIn,
+    CompletionReportIn,
+    ConfirmReportIn,
     CreateDepartmentReceiptIn,
     CreateRoutingPlanIn,
     DepartmentLegOut,
     DepartmentOutcomeHeadOut,
     DepartmentReceiptOut,
     DepartmentRoutingOut,
+    DepartmentWorkItemOut,
     GsReconciliationOut,
     IssueQueueGroupOut,
     ReceivingQueueItemOut,
@@ -62,6 +65,9 @@ IssueUser = Annotated[CurrentUser, Depends(require("department_routing", "approv
 StoreViewUser = Annotated[CurrentUser, Depends(require("store_routing", "view"))]
 StoreRouteUser = Annotated[CurrentUser, Depends(require("store_routing", "create"))]
 StoreReceiveUser = Annotated[CurrentUser, Depends(require("store_routing", "edit"))]
+# DEC-92: Technician / Production users (acknowledge + report completion).
+WorkViewUser = Annotated[CurrentUser, Depends(require("department_work", "view"))]
+WorkUser = Annotated[CurrentUser, Depends(require("department_work", "create"))]
 
 
 @router.get("/store/queue", response_model=list[StoreRoutingQueueRowOut])
@@ -142,6 +148,52 @@ def receive_store_din(
     condition after work (DEC-56), partial receipts allowed. Stock department -> the store's
     location (or scrap / Non-Functional per outcome). One transaction, `Idempotency-Key` (G-16)."""
     return department_routing_service.receive_store_din(
+        uow, actor=user, routing_id=routing_id, payload=payload, idem=idem
+    ).to_response()
+
+
+@router.post("/store/routings/{routing_id}/confirm-report", response_model=StoreReceiptResultOut)
+def confirm_store_report(
+    routing_id: UUID,
+    payload: ConfirmReportIn,
+    user: StoreReceiveUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+) -> JSONResponse:
+    """DEC-92: the store confirms the department's completion report as its receipt (stock
+    department -> store / outcome). One transaction, `Idempotency-Key` (G-16)."""
+    return department_routing_service.confirm_store_report(
+        uow, actor=user, routing_id=routing_id, payload=payload, idem=idem
+    ).to_response()
+
+
+@router.get("/work", response_model=list[DepartmentWorkItemOut])
+def get_department_work(user: WorkViewUser, uow: UowDep) -> list[DepartmentWorkItemOut]:
+    """DEC-92: open Department Issue Notes for the user's department role(s)."""
+    with uow.transaction(user.id) as session:
+        return department_routing_service.department_work(session, user)
+
+
+@router.post("/work/{routing_id}/acknowledge", response_model=DepartmentWorkItemOut)
+def acknowledge_department_work(
+    routing_id: UUID, user: WorkUser, uow: UowDep, idem: IdempotencyKeyDep
+) -> JSONResponse:
+    """DEC-92: the department acknowledges the goods issued to it. `Idempotency-Key`."""
+    return department_routing_service.acknowledge_department_work(
+        uow, actor=user, routing_id=routing_id, idem=idem
+    ).to_response()
+
+
+@router.post("/work/{routing_id}/report", response_model=DepartmentWorkItemOut)
+def report_department_work(
+    routing_id: UUID,
+    payload: CompletionReportIn,
+    user: WorkUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+) -> JSONResponse:
+    """DEC-92: the department reports the completion in return heads + qty. `Idempotency-Key`."""
+    return department_routing_service.report_department_work(
         uow, actor=user, routing_id=routing_id, payload=payload, idem=idem
     ).to_response()
 

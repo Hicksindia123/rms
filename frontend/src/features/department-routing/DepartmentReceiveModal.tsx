@@ -26,6 +26,13 @@ interface DepartmentReceiveModalProps {
   onSuccess: () => void;
   /** DEC-68: receive a store's DIN through the store endpoint (the store user). */
   storeMode?: boolean;
+  /** DEC-92: the department reports its work instead (same lines; the store confirms later). */
+  submit?: (
+    payload: { lines: DepartmentReceiptLineIn[]; remarks?: string | undefined },
+    idempotencyKey: string,
+  ) => Promise<unknown>;
+  title?: string;
+  submitLabel?: string;
 }
 
 /** DEC-56 default destination: a head without its own location sends the pieces "back to the
@@ -81,6 +88,9 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
   onClose,
   onSuccess,
   storeMode = false,
+  submit,
+  title = 'Receive from Department',
+  submitLabel = 'Confirm receipt',
 }) => {
   const [outcomeHeads, setOutcomeHeads] = useState<DepartmentOutcomeHead[]>([]);
   const [loadingHeads, setLoadingHeads] = useState(true);
@@ -221,13 +231,19 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
     setIsSubmitting(true);
     setError(null);
     const remarks = generalRemarks.trim() || undefined;
-    const request = storeMode
-      ? departmentRoutingApi.receiveStoreDin(routing.id, { lines, remarks }, idempotencyKey.current)
-      : departmentRoutingApi.receiveRouting(
-          routing.id,
-          { routing_id: routing.id, lines, remarks },
-          idempotencyKey.current,
-        );
+    const request = submit
+      ? submit({ lines, remarks }, idempotencyKey.current)
+      : storeMode
+        ? departmentRoutingApi.receiveStoreDin(
+            routing.id,
+            { lines, remarks },
+            idempotencyKey.current,
+          )
+        : departmentRoutingApi.receiveRouting(
+            routing.id,
+            { routing_id: routing.id, lines, remarks },
+            idempotencyKey.current,
+          );
     request
       .then(() => {
         onSuccess();
@@ -252,7 +268,7 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
       isOpen
       closeOnBackdrop={false}
       onClose={guardedClose}
-      title="Receive from Department"
+      title={title}
       size="lg"
       footer={
         <>
@@ -271,7 +287,9 @@ export const DepartmentReceiveModal: React.FC<DepartmentReceiveModalProps> = ({
             {isSubmitting ? (
               'Recording receipt…'
             ) : (
-              <span>Confirm receipt ({totalReceivingQty} pcs)</span>
+              <span>
+                {submitLabel} ({totalReceivingQty} pcs)
+              </span>
             )}
           </Button>
         </>

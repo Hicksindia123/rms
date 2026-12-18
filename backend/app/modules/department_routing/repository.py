@@ -64,8 +64,8 @@ def lock_routing_header(session: Session, routing_id: UUID) -> dict[str, Any] | 
     row = (
         session.execute(
             text(
-                "select id, gs_id, status, location_id, store_id from public.department_routings"
-                " where id = :id for update"
+                "select id, gs_id, status, location_id, store_id, routing_no, handshake_role_code,"
+                " dept_acknowledged_at from public.department_routings where id = :id for update"
             ),
             {"id": routing_id},
         )
@@ -777,9 +777,11 @@ def create_department_routing(
     stmt_line = text(
         """
         insert into public.department_routing_lines (
-          routing_id, gs_item_id, source_bucket_field_id, lot_id, qty_sent, qty_received, notes
+          routing_id, gs_item_id, source_bucket_field_id, lot_id, qty_sent, qty_received, notes,
+          sub_reason_code
         ) values (
-          :routing_id, :gs_item_id, :source_bucket_field_id, :lot_id, :qty_sent, 0, :notes
+          :routing_id, :gs_item_id, :source_bucket_field_id, :lot_id, :qty_sent, 0, :notes,
+          :sub_reason_code
         )
         returning id
         """
@@ -794,6 +796,7 @@ def create_department_routing(
                 "lot_id": line.get("lot_id"),
                 "qty_sent": line["qty_sent"],
                 "notes": line.get("notes"),
+                "sub_reason_code": line.get("sub_reason_code"),
             },
         ).scalar_one()
 
@@ -852,6 +855,8 @@ def get_routing(session: Session, routing_id: UUID) -> dict[str, Any] | None:
           rl.qty_received,
           (rl.qty_sent - rl.qty_received)::int as qty_pending,
           rl.notes,
+          rl.sub_reason_code,
+          rl.sub_reason_label,
           -- DEC-77 / DEC-81: received-back heads allowed for the item's category and
           -- sub-category (DB rule, incl. inactive).
           array(select rms_private.outcome_head_ids_for_item(gi.category_id, pr.subcategory_id))
@@ -920,14 +925,16 @@ def create_department_receipt(
     received_by: UUID,
     remarks: str | None = None,
     lines: list[dict[str, Any]],
+    completion_report_id: UUID | None = None,
 ) -> dict[str, Any]:
-    """Insert a receipt header and receipt outcome breakdown lines."""
+    """Insert a receipt header and receipt outcome breakdown lines (DEC-92: a handshake note's
+    receipt names the completion report it confirms)."""
     stmt_ins = text(
         """
         insert into public.department_receipts (
-          receipt_no, routing_id, received_by, remarks
+          receipt_no, routing_id, received_by, remarks, completion_report_id
         ) values (
-          :receipt_no, :routing_id, :received_by, :remarks
+          :receipt_no, :routing_id, :received_by, :remarks, :report_id
         )
         returning id, receipt_no, routing_id, received_by, received_at, remarks
         """
@@ -940,6 +947,7 @@ def create_department_receipt(
                 "routing_id": routing_id,
                 "received_by": received_by,
                 "remarks": remarks,
+                "report_id": completion_report_id,
             },
         )
         .mappings()
@@ -1304,9 +1312,12 @@ def store_receiving_dins(
                    st.name as station_name,
                    coalesce(sum(rl.qty_sent), 0)::int as qty_sent,
                    coalesce(sum(rl.qty_received), 0)::int as qty_received,
-                   coalesce(sum(rl.qty_sent - rl.qty_received), 0)::int as qty_pending
+                   coalesce(sum(rl.qty_sent - rl.qty_received), 0)::int as qty_pending,
+                   r.handshake_role_code, r.dept_acknowledged_at,
+                   ua.full_name as dept_acknowledged_by_name
               from public.department_routings r
               join public.intermediate_stores s on s.id = r.store_id
+              left join public.profiles ua on ua.id = r.dept_acknowledged_by
               join public.department_routing_lines rl on rl.routing_id = r.id
               join public.goods_slips g on g.id = r.gs_id
               left join public.parties pa on pa.id = g.party_id
@@ -1317,7 +1328,7 @@ def store_receiving_dins(
                     or r.status in ('DISPATCHED', 'PARTIALLY_RECEIVED'))
                and (cast(:gs_id as uuid) is null or r.gs_id = cast(:gs_id as uuid))
                and (cast(:routing_id as uuid) is null or r.id = cast(:routing_id as uuid))
-             group by r.id, s.code, s.name, u.full_name, g.id, pa.name, st.name
+             group by r.id, s.code, s.name, u.full_name, g.id, pa.name, st.name, ua.full_name
              order by r.dispatched_at, r.routing_no
             """
         ),
@@ -1327,3 +1338,166 @@ def store_receiving_dins(
         },
     ).mappings()
     return [dict(r) for r in rows]
+
+
+# --- DEC-92: sub-reasons and the department handshake -------------------------------------------
+def gs_on_dec92_flow(session: Session, gs_id: UUID) -> bool:
+    return bool(
+        session.execute(text("select rms_private.gs_on_dec92_flow(:g)"), {"g": gs_id}).scalar()
+    )
+
+
+def sub_reasons(session: Session) -> dict[str, list[dict[str, Any]]]:
+    """Active sub-reasons per department code, in their order."""
+    rows = session.execute(
+        text(
+            """select department_code, code, label from public.department_sub_reasons
+                where is_active order by department_code, sort_order, label"""
+        )
+    ).mappings()
+    out: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        out.setdefault(r["department_code"], []).append({"code": r["code"], "label": r["label"]})
+    return out
+
+
+def set_dept_acknowledged(session: Session, routing_id: UUID, user_id: UUID) -> None:
+    session.execute(
+        text(
+            """update public.department_routings
+                  set dept_acknowledged_at = now(), dept_acknowledged_by = :u
+                where id = :id"""
+        ),
+        {"id": routing_id, "u": user_id},
+    )
+
+
+def insert_completion_report(session: Session, routing_id: UUID, remarks: str | None) -> UUID:
+    return UUID(
+        str(
+            session.execute(
+                text(
+                    """insert into public.department_completion_reports (routing_id, remarks)
+                       values (:r, :rem) returning id"""
+                ),
+                {"r": routing_id, "rem": remarks},
+            ).scalar_one()
+        )
+    )
+
+
+def insert_completion_line(session: Session, report_id: UUID, line: dict[str, Any]) -> None:
+    session.execute(
+        text(
+            """insert into public.department_completion_lines
+                 (report_id, routing_line_id, outcome_head_id, quantity, condition_field_id,
+                  weight_grams, remarks)
+               values (:rep, :rl, :head, :qty, :cond, :w, :rem)"""
+        ),
+        {
+            "rep": report_id,
+            "rl": line["routing_line_id"],
+            "head": line["outcome_head_id"],
+            "qty": line["quantity"],
+            "cond": line.get("condition_field_id"),
+            "w": line.get("weight_grams"),
+            "rem": line.get("remarks"),
+        },
+    )
+
+
+def open_reports(session: Session, routing_ids: list[UUID]) -> dict[UUID, dict[str, Any]]:
+    """routing_id -> its OPEN completion report with lines."""
+    if not routing_ids:
+        return {}
+    heads = session.execute(
+        text(
+            """
+            select c.id, c.routing_id, c.status, c.remarks, c.reported_at,
+                   p.full_name as reported_by_name
+              from public.department_completion_reports c
+              left join public.profiles p on p.id = c.reported_by
+             where c.routing_id = any(cast(:ids as uuid[])) and c.status = 'OPEN'
+            """
+        ),
+        {"ids": [str(i) for i in routing_ids]},
+    ).mappings()
+    out = {r["routing_id"]: {**dict(r), "lines": []} for r in heads}
+    if not out:
+        return out
+    by_id = {v["id"]: v for v in out.values()}
+    lines = session.execute(
+        text(
+            """
+            select cl.report_id, cl.routing_line_id, cl.outcome_head_id, cl.outcome_code,
+                   cl.outcome_label, cl.quantity, cl.condition_field_id,
+                   f.label as condition_label, cl.weight_grams, cl.remarks,
+                   coalesce(gi.product_name_snapshot, pr.name) as item_name
+              from public.department_completion_lines cl
+              join public.department_routing_lines rl on rl.id = cl.routing_line_id
+              join public.gs_items gi on gi.id = rl.gs_item_id
+              join public.products pr on pr.id = gi.product_id
+              left join public.item_field_library f on f.id = cl.condition_field_id
+             where cl.report_id = any(cast(:ids as uuid[]))
+             order by cl.created_at, rl.id, cl.outcome_label, cl.quantity
+            """
+        ),
+        {"ids": [str(i) for i in by_id]},
+    ).mappings()
+    for ln in lines:
+        by_id[ln["report_id"]]["lines"].append(dict(ln))
+    return out
+
+
+def confirm_completion_report(session: Session, report_id: UUID, receipt_id: UUID) -> None:
+    session.execute(
+        text(
+            """update public.department_completion_reports
+                  set status = 'CONFIRMED', receipt_id = :rec
+                where id = :id"""
+        ),
+        {"id": report_id, "rec": receipt_id},
+    )
+
+
+def department_work_routings(
+    session: Session, role_codes: list[str] | None
+) -> list[dict[str, Any]]:
+    """DEC-92: open handshake notes for the given roles (None = every role: Super Admin)."""
+    return [
+        dict(r)
+        for r in session.execute(
+            text(
+                """
+                select r.id, r.handshake_role_code, r.dept_acknowledged_at,
+                       ua.full_name as dept_acknowledged_by_name,
+                       g.gs_no, pa.name as party_name, s.name as store_name
+                  from public.department_routings r
+                  join public.goods_slips g on g.id = r.gs_id
+                  left join public.parties pa on pa.id = g.party_id
+                  left join public.intermediate_stores s on s.id = r.store_id
+                  left join public.profiles ua on ua.id = r.dept_acknowledged_by
+                 where r.handshake_role_code is not null
+                   and r.status in ('DISPATCHED', 'PARTIALLY_RECEIVED')
+                   and g.status = 'STORE_PROCESSING'
+                   and (cast(:roles as text[]) is null
+                        or r.handshake_role_code = any(cast(:roles as text[])))
+                 order by r.dispatched_at, r.routing_no
+                """
+            ),
+            {"roles": role_codes},
+        ).mappings()
+    ]
+
+
+def user_role_codes(session: Session, user_id: UUID) -> list[str]:
+    return [
+        str(c)
+        for c in session.execute(
+            text(
+                """select r.code from public.user_roles ur join public.roles r on r.id = ur.role_id
+                    where ur.user_id = :u"""
+            ),
+            {"u": user_id},
+        ).scalars()
+    ]

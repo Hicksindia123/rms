@@ -151,6 +151,9 @@ class DepartmentRoutingLineOut(BaseModel):
     qty_received: int
     qty_pending: int
     notes: str | None = None
+    # DEC-92: why the pieces were issued (Technician: Repair / Inspection; Production: ...).
+    sub_reason_code: str | None = None
+    sub_reason_label: str | None = None
     # DEC-56 Q7: conditions the pieces may come back in (empty = routed without a condition).
     condition_options: list[ConditionOptionOut] = Field(default_factory=list)
     # DEC-77: outcome heads (received-back heads) the item's category may be received with.
@@ -343,6 +346,10 @@ class StoreRoutingLineIn(BaseModel):
     department_field_id: UUID
     qty: int = Field(gt=0, le=100_000, description="Pieces routed to the department")
     notes: str | None = Field(default=None, max_length=500)
+    # DEC-92: the department's sub-reason (required when the department lists sub-reasons).
+    sub_reason_code: str | None = Field(
+        default=None, min_length=1, max_length=64, pattern=r"^[A-Z][A-Z0-9_]*$"
+    )
 
 
 class StoreRoutingIn(BaseModel):
@@ -379,6 +386,15 @@ class StoreProgressOut(BaseModel):
     is_mine: bool = False
 
 
+class SubReasonOut(BaseModel):
+    """DEC-92: a reason goods are issued to a department (configuration)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    code: str
+    label: str
+
+
 class StoreRoutingDepartmentOut(BaseModel):
     """A department allowed for the product by the GS's pinned profile version (DEC-59, F9)."""
 
@@ -388,6 +404,8 @@ class StoreRoutingDepartmentOut(BaseModel):
     code: str
     label: str
     is_no_work: bool
+    # DEC-92: one of these is required on the line (goods slips on the DEC-92 flow).
+    sub_reasons: list[SubReasonOut] = Field(default_factory=list)
 
 
 class StoreRoutingConditionOut(BaseModel):
@@ -501,6 +519,12 @@ class StoreReceivingDinOut(BaseModel):
     qty_pending: int
     # The signed-in user acts for the DIN's store (may receive it).
     is_mine: bool = False
+    # DEC-92 handshake: the department role that acknowledges and reports (None = the store
+    # receives directly), its acknowledgement and the OPEN completion report the store confirms.
+    handshake_role_code: str | None = None
+    dept_acknowledged_at: datetime | None = None
+    dept_acknowledged_by_name: str | None = None
+    open_report: CompletionReportOut | None = None
 
 
 class StoreReceivingGsOut(BaseModel):
@@ -523,3 +547,62 @@ class StoreReceiptResultOut(BaseModel):
     # The store's progress after the receipt (READY_FOR_ANALYSIS once everything is back;
     # ROUTING_PENDING when an outcome returned pieces to routing).
     store: StoreProgressOut
+
+
+# --- DEC-92: department handshake --------------------------------------------------------------
+class CompletionLineOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    routing_line_id: UUID
+    item_name: str
+    outcome_head_id: UUID
+    outcome_code: str
+    outcome_label: str
+    quantity: int
+    condition_field_id: UUID | None = None
+    condition_label: str | None = None
+    weight_grams: Decimal | None = None
+    remarks: str | None = None
+
+
+class CompletionReportOut(BaseModel):
+    """DEC-92: what the department reports for a Department Issue Note (return heads + qty)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    status: str
+    remarks: str | None = None
+    reported_by_name: str | None = None
+    reported_at: datetime
+    lines: list[CompletionLineOut] = Field(default_factory=list)
+
+
+class CompletionReportIn(BaseModel):
+    """DEC-92: per routing line one or more return heads with qty (fewer or more heads than
+    sent; the total stays <= the outstanding qty, the rest remains as variance)."""
+
+    lines: list[DepartmentReceiptLineIn] = Field(min_length=1, max_length=500)
+    remarks: str | None = Field(default=None, max_length=500)
+
+
+class ConfirmReportIn(BaseModel):
+    remarks: str | None = Field(default=None, max_length=500)
+
+
+class DepartmentWorkItemOut(BaseModel):
+    """DEC-92: a Department Issue Note waiting for the user's department."""
+
+    routing: DepartmentRoutingOut
+    gs_no: str
+    party_name: str | None = None
+    store_name: str | None = None
+    handshake_role_code: str
+    dept_acknowledged_at: datetime | None = None
+    dept_acknowledged_by_name: str | None = None
+    open_report: CompletionReportOut | None = None
+    can_acknowledge: bool = False
+    can_report: bool = False
+
+
+StoreReceivingDinOut.model_rebuild()

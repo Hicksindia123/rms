@@ -30,6 +30,7 @@ const BY_ROUTE: Record<string, ModuleKey> = {
   // Store & Routing
   'store-routing': 'store',
   'store-receiving': 'store',
+  'department-work': 'store', // DEC-92
   'department-routing': 'store',
   'department-issue': 'store',
   'department-receiving': 'store',

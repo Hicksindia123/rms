@@ -39,6 +39,9 @@ from app.core.idempotency import IdempotencyKey, IdempotentResult, run_idempoten
 from app.core.security import CurrentUser
 from app.modules.department_routing import repository as repo
 from app.modules.department_routing.schemas import (
+    CompletionReportIn,
+    CompletionReportOut,
+    ConfirmReportIn,
     CreateDepartmentReceiptIn,
     CreateRoutingPlanIn,
     DepartmentLegOut,
@@ -46,6 +49,7 @@ from app.modules.department_routing.schemas import (
     DepartmentReceiptLineIn,
     DepartmentReceiptOut,
     DepartmentRoutingOut,
+    DepartmentWorkItemOut,
     GsReconciliationOut,
     IssueQueueGroupOut,
     ReceivingQueueItemOut,
@@ -614,31 +618,17 @@ class DepartmentRoutingService:
             )
         return receipt
 
-    def _book_receipt(
+    def validate_receipt_lines(
         self,
         session: Session,
-        actor: CurrentUser,
         header: dict[str, Any],
+        routing: dict[str, Any],
         payload_lines: list[DepartmentReceiptLineIn],
-        remarks: str | None,
-    ) -> tuple[DepartmentReceiptOut, dict[str, Any]]:
-        """DEC-56 receipt of one routing (the caller checked the actor and locked routing + GS):
-        validate the lines, write the receipt (the DB guards snapshot the outcome, move the
-        pieces to their condition after work and pick the destination), move the stock per line
-        and check G-20. Returns the receipt and the routing as it was before the receipt."""
-        routing_id = header["id"]
-        routing = repo.get_routing(session, routing_id)
-        if not routing:
-            raise NotFound(f"Routing {routing_id} not found", code="ROUTING_NOT_FOUND")
-        if routing["status"] not in OPEN_ROUTING_STATUSES:
-            raise ValidationFailed(
-                f"Routing {routing['routing_no']} cannot be received (status: {routing['status']})",
-                code="INVALID_ROUTING_STATUS",
-            )
-
-        locs = self._locations(session, TECHNICIAN_LOCATION)
-        # DEC-55: stock comes back from the location the Store issued it to (legacy: bench).
-        from_location = header["location_id"] or locs[TECHNICIAN_LOCATION]
+    ) -> list[dict[str, Any]]:
+        """DEC-56 / DEC-77 / DEC-81 rules of a receipt's lines (shared by the store receipt and,
+        DEC-92, the department's completion report): the line belongs to the routing, qty <=
+        pending, the outcome head is active and allowed for the item, the condition after work,
+        the weight, the head's destination. Returns the lines to book. The DB re-checks all."""
         pending = {ln["id"]: ln["qty_sent"] - ln["qty_received"] for ln in routing["lines"]}
         line_items = {ln["id"]: ln for ln in routing["lines"]}
 
@@ -712,6 +702,36 @@ class DepartmentRoutingService:
                 }
             )
 
+        return lines_to_create
+
+    def _book_receipt(
+        self,
+        session: Session,
+        actor: CurrentUser,
+        header: dict[str, Any],
+        payload_lines: list[DepartmentReceiptLineIn],
+        remarks: str | None,
+        completion_report_id: UUID | None = None,
+    ) -> tuple[DepartmentReceiptOut, dict[str, Any]]:
+        """DEC-56 receipt of one routing (the caller checked the actor and locked routing + GS):
+        validate the lines, write the receipt (the DB guards snapshot the outcome, move the
+        pieces to their condition after work and pick the destination), move the stock per line
+        and check G-20. Returns the receipt and the routing as it was before the receipt."""
+        routing_id = header["id"]
+        routing = repo.get_routing(session, routing_id)
+        if not routing:
+            raise NotFound(f"Routing {routing_id} not found", code="ROUTING_NOT_FOUND")
+        if routing["status"] not in OPEN_ROUTING_STATUSES:
+            raise ValidationFailed(
+                f"Routing {routing['routing_no']} cannot be received (status: {routing['status']})",
+                code="INVALID_ROUTING_STATUS",
+            )
+
+        locs = self._locations(session, TECHNICIAN_LOCATION)
+        # DEC-55: stock comes back from the location the Store issued it to (legacy: bench).
+        from_location = header["location_id"] or locs[TECHNICIAN_LOCATION]
+        lines_to_create = self.validate_receipt_lines(session, header, routing, payload_lines)
+
         # 4. Receipt document first (DB triggers update qty_received / status, move the pieces to
         #    their condition after work, snapshot the destination and check G-20).
         receipt_no = repo.next_number(session, "DEPT_RECEIPT")
@@ -722,6 +742,7 @@ class DepartmentRoutingService:
             received_by=actor.id,
             remarks=remarks,
             lines=lines_to_create,
+            completion_report_id=completion_report_id,
         )
 
         # 5. Stock per line to the destination the DB snapshotted (DEC-56): wastage ->
@@ -866,6 +887,8 @@ class DepartmentRoutingService:
                     RoutingPlanLineOut.model_validate(pl)
                 )
         depts_by_product: dict[UUID, list[StoreRoutingDepartmentOut]] = {}
+        # DEC-92: the sub-reasons the store picks from (DEC-92 flow only).
+        reasons = repo.sub_reasons(session) if repo.gs_on_dec92_flow(session, gs_id) else {}
         items: list[StoreRoutingItemOut] = []
         for it in repo.routing_items(session, gs_id):
             mine = it["store_id"] is not None and self._acts_for(
@@ -873,7 +896,9 @@ class DepartmentRoutingService:
             )
             if it["product_id"] not in depts_by_product:
                 depts_by_product[it["product_id"]] = [
-                    StoreRoutingDepartmentOut.model_validate(d)
+                    StoreRoutingDepartmentOut.model_validate(
+                        {**d, "sub_reasons": [] if d["is_no_work"] else reasons.get(d["code"], [])}
+                    )
                     for d in repo.allowed_departments(
                         session, it["product_id"], gs["item_field_profile_version_id"]
                     )
@@ -1138,6 +1163,29 @@ class DepartmentRoutingService:
                 )
             item_left[line.gs_item_id] -= line.qty
 
+        # DEC-92: on the DEC-92 flow a line to a department with sub-reasons (Technician,
+        # Production) names one of them; other departments take none (the DB re-checks).
+        reasons = repo.sub_reasons(session) if repo.gs_on_dec92_flow(session, gs_id) else {}
+        for line in payload.lines:
+            dept = depts[line.department_field_id]
+            options = (
+                {}
+                if dept["no_work"]
+                else {r["code"]: r["label"] for r in reasons.get(dept["code"], [])}
+            )
+            if options and line.sub_reason_code not in options:
+                raise ValidationFailed(
+                    f"Choose why the goods go to {dept['label']}: " + ", ".join(options.values()),
+                    code="SUB_REASON_REQUIRED",
+                    details={"department_code": dept["code"], "options": list(options)},
+                )
+            if not options and line.sub_reason_code is not None:
+                raise ValidationFailed(
+                    f"{dept['label']} takes no sub-reason here",
+                    code="SUB_REASON_NOT_APPLICABLE",
+                    details={"department_code": dept["code"]},
+                )
+
         # 3. Write: one plan line per payload line (NO_WORK for "Issue to Store"), then one DIN
         #    per work department: routing lines, plan lines ISSUED, stock store -> department.
         groups: dict[UUID, list[dict[str, Any]]] = {}
@@ -1165,6 +1213,7 @@ class DepartmentRoutingService:
                     "lot_id": self._lot_for_item(session, line.gs_item_id),
                     "qty_sent": line.qty,
                     "notes": line.notes,
+                    "sub_reason_code": line.sub_reason_code,  # DEC-92
                 }
             )
         routing_ids: list[UUID] = []
@@ -1290,6 +1339,15 @@ class DepartmentRoutingService:
                     {**d, "is_mine": self._acts_for(session, actor, cache, d["store_id"])}
                 )
             )
+        reports = repo.open_reports(
+            session,
+            [d.id for row in by_gs.values() for d in row["dins"] if d.handshake_role_code],
+        )
+        for row in by_gs.values():
+            for d in row["dins"]:
+                rep_row = reports.get(d.id)
+                if rep_row:
+                    d.open_report = CompletionReportOut.model_validate(rep_row)
         out: list[StoreReceivingGsOut] = []
         for row in by_gs.values():
             stores = [
@@ -1324,7 +1382,12 @@ class DepartmentRoutingService:
             )
 
     def _receive_store(
-        self, session: Session, actor: CurrentUser, routing_id: UUID, payload: StoreReceiptIn
+        self,
+        session: Session,
+        actor: CurrentUser,
+        routing_id: UUID,
+        payload: StoreReceiptIn,
+        completion_report_id: UUID | None = None,
     ) -> StoreReceiptResultOut:
         # 1. Lock the routing, then the GS (G-20 serialisation, same order as the legacy path).
         header = repo.lock_routing_header(session, routing_id)
@@ -1345,6 +1408,13 @@ class DepartmentRoutingService:
                 code="NOT_STORE_USER",
                 details={"store_code": store["code"]},
             )
+        if header["handshake_role_code"] and completion_report_id is None:
+            # DEC-92: the department acknowledges and reports; the store confirms the report.
+            raise Conflict(
+                f"{header['routing_no']} is received by confirming the completion report of the "
+                "department",
+                code="HANDSHAKE_REQUIRED",
+            )
         gs_service.lock_goods_slip(session, header["gs_id"])
         gs = repo.get_routing_gs(session, header["gs_id"])
         if not gs or gs["status"] != PROCESSING_STATUS:
@@ -1356,7 +1426,7 @@ class DepartmentRoutingService:
 
         # 2. The shared DEC-56 receipt: lines, receipt, stock back to the store / outcome, G-20.
         receipt, routing = self._book_receipt(
-            session, actor, header, payload.lines, payload.remarks
+            session, actor, header, payload.lines, payload.remarks, completion_report_id
         )
 
         # 3. The store's progress: pieces back with a "return to routing" outcome reopen its
@@ -1400,6 +1470,231 @@ class DepartmentRoutingService:
             din=StoreReceivingDinOut.model_validate({**din, "is_mine": True}),
             store=progress,
         )
+
+    # --- DEC-92: the department handshake ---------------------------------------------------
+    def department_work(self, session: Session, actor: CurrentUser) -> list[DepartmentWorkItemOut]:
+        """Open Department Issue Notes for the user's department roles (Super Admin: all)."""
+        roles = None if actor.is_super_admin else repo.user_role_codes(session, actor.id)
+        rows = repo.department_work_routings(session, roles)
+        reports = repo.open_reports(session, [r["id"] for r in rows])
+        out: list[DepartmentWorkItemOut] = []
+        for r in rows:
+            routing = repo.get_routing(session, r["id"])
+            if not routing:  # pragma: no cover - listed above
+                continue
+            report = reports.get(r["id"])
+            acked = r["dept_acknowledged_at"] is not None
+            out.append(
+                DepartmentWorkItemOut(
+                    routing=DepartmentRoutingOut.model_validate(routing),
+                    gs_no=r["gs_no"],
+                    party_name=r["party_name"],
+                    store_name=r["store_name"],
+                    handshake_role_code=r["handshake_role_code"],
+                    dept_acknowledged_at=r["dept_acknowledged_at"],
+                    dept_acknowledged_by_name=r["dept_acknowledged_by_name"],
+                    open_report=CompletionReportOut.model_validate(report) if report else None,
+                    can_acknowledge=not acked,
+                    can_report=acked and report is None,
+                )
+            )
+        return out
+
+    def _work_header(
+        self, session: Session, actor: CurrentUser, routing_id: UUID
+    ) -> dict[str, Any]:
+        header = repo.lock_routing_header(session, routing_id)
+        if not header:
+            raise NotFound(f"Routing {routing_id} not found", code="ROUTING_NOT_FOUND")
+        role = header["handshake_role_code"]
+        if not role:
+            raise Conflict(
+                f"{header['routing_no']} is received by the store directly (no department step)",
+                code="NOT_HANDSHAKE_ROUTING",
+            )
+        if not actor.is_super_admin and role not in repo.user_role_codes(session, actor.id):
+            raise PermissionDenied(
+                f"Only a user of role {role} works on {header['routing_no']} (DEC-92)",
+                code="DEPT_ROLE_REQUIRED",
+                details={"role_code": role},
+            )
+        if header["status"] not in OPEN_ROUTING_STATUSES:
+            raise Conflict(
+                f"{header['routing_no']} is {header['status']}; nothing is outstanding",
+                code="INVALID_ROUTING_STATUS",
+            )
+        gs_service.lock_goods_slip(session, header["gs_id"])
+        gs = repo.get_routing_gs(session, header["gs_id"])
+        if not gs or gs["status"] != PROCESSING_STATUS:
+            raise Conflict(
+                "The goods slip is not in store processing "
+                f"(status {gs['status'] if gs else 'missing'})",
+                code="INVALID_GS_STATUS",
+            )
+        return header
+
+    def _work_item(
+        self, session: Session, actor: CurrentUser, routing_id: UUID
+    ) -> DepartmentWorkItemOut:
+        item = next(
+            (w for w in self.department_work(session, actor) if w.routing.id == routing_id), None
+        )
+        if item is None:  # pragma: no cover - just acted on it
+            raise NotFound(f"Routing {routing_id} not found", code="ROUTING_NOT_FOUND")
+        return item
+
+    def acknowledge_department_work(
+        self, uow: UnitOfWork, *, actor: CurrentUser, routing_id: UUID, idem: IdempotencyKey
+    ) -> IdempotentResult:
+        """DEC-92: the Technician / Production user acknowledges the goods (one transaction,
+        Idempotency-Key)."""
+        with uow.transaction(actor.id) as session:
+            return run_idempotent(
+                session,
+                idem,
+                actor.id,
+                lambda: (
+                    200,
+                    self._acknowledge(session, actor, routing_id).model_dump(mode="json"),
+                ),
+            )
+
+    def _acknowledge(
+        self, session: Session, actor: CurrentUser, routing_id: UUID
+    ) -> DepartmentWorkItemOut:
+        header = self._work_header(session, actor, routing_id)
+        if header["dept_acknowledged_at"] is not None:
+            raise Conflict(
+                f"{header['routing_no']} is already acknowledged", code="ALREADY_ACKNOWLEDGED"
+            )
+        repo.set_dept_acknowledged(session, routing_id, actor.id)
+        log.info("department_work_acknowledged", routing_no=header["routing_no"])
+        return self._work_item(session, actor, routing_id)
+
+    def report_department_work(
+        self,
+        uow: UnitOfWork,
+        *,
+        actor: CurrentUser,
+        routing_id: UUID,
+        payload: CompletionReportIn,
+        idem: IdempotencyKey,
+    ) -> IdempotentResult:
+        """DEC-92: the department reports the completion in return heads + qty (any number of
+        heads per line; returned <= outstanding). One transaction, Idempotency-Key."""
+        with uow.transaction(actor.id) as session:
+            return run_idempotent(
+                session,
+                idem,
+                actor.id,
+                lambda: (
+                    200,
+                    self._report(session, actor, routing_id, payload).model_dump(mode="json"),
+                ),
+            )
+
+    def _report(
+        self, session: Session, actor: CurrentUser, routing_id: UUID, payload: CompletionReportIn
+    ) -> DepartmentWorkItemOut:
+        header = self._work_header(session, actor, routing_id)
+        if header["dept_acknowledged_at"] is None:
+            raise Conflict(
+                f"Acknowledge {header['routing_no']} before reporting its completion",
+                code="DEPT_NOT_ACKNOWLEDGED",
+            )
+        if repo.open_reports(session, [routing_id]):
+            raise Conflict(
+                f"{header['routing_no']} already has a report waiting for the store",
+                code="REPORT_ALREADY_OPEN",
+            )
+        routing = repo.get_routing(session, routing_id)
+        if not routing:  # pragma: no cover - locked above
+            raise NotFound(f"Routing {routing_id} not found", code="ROUTING_NOT_FOUND")
+        # The same rules as the store's receipt (heads allowed for the item, condition after
+        # work, weight, qty <= outstanding), checked now so the store's confirmation books it.
+        lines = self.validate_receipt_lines(session, header, routing, payload.lines)
+        report_id = repo.insert_completion_report(
+            session, routing_id, (payload.remarks or "").strip() or None
+        )
+        for ln in lines:
+            repo.insert_completion_line(session, report_id, ln)
+        store = repo.get_store(session, header["store_id"]) if header["store_id"] else None
+        notifications.publish(
+            session,
+            "DEPT_ROUTING_COMPLETED",
+            role_codes=[store["role_code"]] if store and store["role_code"] else [],
+            title=f"{routing['routing_no']}: the department reported its work",
+            body=(
+                f"{routing['department_label']} reported "
+                f"{sum(int(ln['quantity']) for ln in lines)} pc(s); confirm the receipt."
+            ),
+            entity_type="department_routings",
+            entity_id=routing_id,
+            gs_id=header["gs_id"],
+        )
+        log.info(
+            "department_work_reported",
+            routing_no=header["routing_no"],
+            lines=len(lines),
+            qty=sum(int(ln["quantity"]) for ln in lines),
+        )
+        return self._work_item(session, actor, routing_id)
+
+    def confirm_store_report(
+        self,
+        uow: UnitOfWork,
+        *,
+        actor: CurrentUser,
+        routing_id: UUID,
+        payload: ConfirmReportIn,
+        idem: IdempotencyKey,
+    ) -> IdempotentResult:
+        """DEC-92: the store confirms the department's report = its receipt (stock moves as for
+        any receipt, DEC-56 / DEC-68). One transaction, Idempotency-Key."""
+        with uow.transaction(actor.id) as session:
+            return run_idempotent(
+                session,
+                idem,
+                actor.id,
+                lambda: (
+                    200,
+                    self._confirm_report(session, actor, routing_id, payload).model_dump(
+                        mode="json"
+                    ),
+                ),
+            )
+
+    def _confirm_report(
+        self, session: Session, actor: CurrentUser, routing_id: UUID, payload: ConfirmReportIn
+    ) -> StoreReceiptResultOut:
+        header = repo.lock_routing_header(session, routing_id)
+        if not header:
+            raise NotFound(f"Routing {routing_id} not found", code="ROUTING_NOT_FOUND")
+        report = repo.open_reports(session, [routing_id]).get(routing_id)
+        if report is None:
+            raise Conflict(
+                f"{header['routing_no']} has no completion report to confirm",
+                code="NO_OPEN_REPORT",
+            )
+        receipt_in = StoreReceiptIn(
+            lines=[
+                DepartmentReceiptLineIn(
+                    routing_line_id=ln["routing_line_id"],
+                    outcome_head_id=ln["outcome_head_id"],
+                    quantity=ln["quantity"],
+                    condition_field_id=ln["condition_field_id"],
+                    remarks=ln["remarks"],
+                    weight_grams=ln["weight_grams"],
+                )
+                for ln in report["lines"]
+            ],
+            remarks=(payload.remarks or "").strip() or report["remarks"],
+        )
+        result = self._receive_store(
+            session, actor, routing_id, receipt_in, completion_report_id=report["id"]
+        )
+        repo.confirm_completion_report(session, report["id"], result.receipt.id)
+        return result
 
 
 department_routing_service = DepartmentRoutingService()

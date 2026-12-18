@@ -170,6 +170,8 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
   const [storeId, setStoreId] = useState<string | null>(null);
   // qty per `${itemId}|${bucketId}|${deptId}`
   const [qty, setQty] = useState<Record<string, number>>({});
+  // DEC-92: sub-reason per cell (department with sub-reasons: Technician, Production).
+  const [reason, setReason] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState<ApiError | null>(null);
@@ -273,6 +275,17 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
     editItems.some((it) => (sums.item[it.item_id] ?? 0) > it.routable_qty) ||
     editItems.some((it) => rowsFor(it).some((r) => (sums.row[r.key] ?? 0) > r.free));
   const total = Object.values(qty).reduce((a, b) => a + b, 0);
+  const subReasonsOf = (deptId: string): Array<{ code: string; label: string }> => {
+    for (const it of editItems) {
+      const d = it.allowed_departments.find((x) => x.field_id === deptId);
+      if (d) return d.sub_reasons ?? [];
+    }
+    return [];
+  };
+  // DEC-92: every routed cell of a department with sub-reasons names one.
+  const reasonMissing = Object.keys(qty).some(
+    (k) => subReasonsOf(k.split('|')[2] ?? '').length > 0 && !reason[k],
+  );
 
   const setCell = (cellKey: string, raw: string) => {
     const n = parseInt(raw, 10);
@@ -333,6 +346,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
         source_bucket_field_id: bucket || null,
         department_field_id: dept,
         qty: v,
+        ...(reason[k] ? { sub_reason_code: reason[k] } : {}),
       };
     });
     setBusy(true);
@@ -342,6 +356,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
       .then((res) => {
         setResult(res);
         setQty({});
+        setReason({});
         setConfirming(false);
         idemKey.current = newIdempotencyKey();
         load();
@@ -590,7 +605,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                   return (
                                     <div
                                       key={d.field_id}
-                                      className="flex items-center justify-between gap-2"
+                                      className="flex flex-wrap items-center justify-between gap-2"
                                     >
                                       <label
                                         htmlFor={inputId}
@@ -621,6 +636,27 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                         }}
                                         className="min-h-[44px] w-20 shrink-0 rounded-control border border-border-strong bg-surface px-2 text-right text-sm font-semibold text-ink-900 focus:border-brand-500 focus:outline-none"
                                       />
+                                      {(d.sub_reasons ?? []).length > 0 &&
+                                      (qty[cellKey] ?? 0) > 0 ? (
+                                        <select
+                                          aria-label={`Reason for ${d.label}`}
+                                          value={reason[cellKey] ?? ''}
+                                          onChange={(e) => {
+                                            setReason((prev) => ({
+                                              ...prev,
+                                              [cellKey]: e.target.value,
+                                            }));
+                                          }}
+                                          className="basis-full min-h-[44px] w-full rounded-control border border-border-strong bg-surface px-2 text-sm text-ink-900 focus:border-brand-500 focus:outline-none"
+                                        >
+                                          <option value="">Reason…</option>
+                                          {(d.sub_reasons ?? []).map((sr) => (
+                                            <option key={sr.code} value={sr.code}>
+                                              {sr.label}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      ) : null}
                                     </div>
                                   );
                                 })}
@@ -691,11 +727,17 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
             <span className="flex items-center gap-1.5 text-xs text-ink-700">
               <ShieldCheck className="h-4 w-4 shrink-0 text-success-fg" aria-hidden="true" />
               Routing {total} pcs. Saving issues the goods (DIN) and moves the stock.
+              {reasonMissing ? (
+                <span className="font-medium text-warning-fg" data-testid="route-reason-missing">
+                  {' '}
+                  Choose the reason for each Technician / Production line.
+                </span>
+              ) : null}
             </span>
             <Button
               type="button"
               className="min-h-[44px]"
-              disabled={total === 0 || over}
+              disabled={total === 0 || over || reasonMissing}
               onClick={() => {
                 setSubmitError(null);
                 setConfirming(true);

@@ -268,6 +268,11 @@ const DepartmentReceivingQueuePage = lazy(() =>
   })),
 );
 // Gap plan G2 (DEC-55): Store Manager issues planned routing to departments.
+const DepartmentWorkPage = lazy(() =>
+  import('@/features/department-work/DepartmentWorkPage').then((m) => ({
+    default: m.DepartmentWorkPage,
+  })),
+);
 const ItemVerdictPage = lazy(() =>
   import('@/features/item-verdicts/ItemVerdictPage').then((m) => ({
     default: m.ItemVerdictPage,
@@ -1271,6 +1276,23 @@ export function AppRoutes({
             <EmptyState
               title="Access Restricted"
               hint="You do not have permission to view Department Routing."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'department-work' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('department_work', 'view') || isSuperAdmin ? (
+            // DEC-92: Technician / Production acknowledge and report their work.
+            <DepartmentWorkPage />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view Department Work."
             />
           )}
         </RequireAuth>

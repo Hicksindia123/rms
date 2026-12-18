@@ -63,7 +63,8 @@ async def test_all_13_roles_seeded(db_conn: Connection) -> None:
     """The 13 original system roles plus the P1 (DEC-60 / DEC-61) and DEC-73 roles exist."""
     conn = as_admin(db_conn)
     rows = conn.execute(text("select code from public.roles order by code")).scalars().all()
-    expected = set(ALL_13_ROLES + P1_ROLES + ECOM_ROLES + PRODUCT_REG_ROLES)
+    # DEC-92 P3: Production User (department handshake).
+    expected = set(ALL_13_ROLES + P1_ROLES + ECOM_ROLES + PRODUCT_REG_ROLES + ["PRODUCTION_USER"])
     assert set(rows) == expected, f"Mismatch in seeded roles: {rows}"
 
 

@@ -8,9 +8,17 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, CheckCircle2, PackageOpen, Printer, RefreshCw, X } from 'lucide-react';
 
-import { Button, Callout, EmptyState, ErrorState, IconButton, LoadingState } from '@/components/ui';
+import {
+  Button,
+  Callout,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  LoadingState,
+} from '@/components/ui';
 import { PageHeader, QueueLayout } from '@/components/erp';
-import { toApiError, type ApiError } from '@/lib/api/client';
+import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 import { formatDateTime } from '@/features/goods-slips/format';
 import { StatusChip } from '@/features/goods-slips/display';
 
@@ -36,6 +44,30 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
   const [openError, setOpenError] = useState<ApiError | null>(null);
   const [active, setActive] = useState<DepartmentRoutingOut | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // DEC-92: confirming a department's completion report (= the store's receipt).
+  const [confirming, setConfirming] = useState<StoreReceivingDin | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const [confirmError, setConfirmError] = useState<ApiError | null>(null);
+  const confirmKey = React.useRef<string>(newIdempotencyKey());
+
+  const confirmReport = async () => {
+    if (!confirming) return;
+    setConfirmBusy(true);
+    setConfirmError(null);
+    try {
+      await departmentRoutingApi.confirmStoreReport(confirming.id, null, confirmKey.current);
+      confirmKey.current = newIdempotencyKey();
+      setDone(
+        `Receipt recorded for ${confirming.routing_no} (${confirming.department_label}) from the department's report.`,
+      );
+      setConfirming(null);
+      load();
+    } catch (err) {
+      setConfirmError(toApiError(err));
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
 
   // State changes only in the request callbacks (the triggers set `loading`).
   useEffect(() => {
@@ -198,6 +230,30 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
                         Issued {formatDateTime(d.dispatched_at)}
                         {d.dispatched_by_name ? ` by ${d.dispatched_by_name}` : ''}
                       </div>
+                      {d.handshake_role_code ? (
+                        // DEC-92: the department acknowledges and reports; the store confirms.
+                        <div className="text-xs text-ink-700" data-testid="din-handshake">
+                          {d.open_report ? (
+                            <>
+                              <span className="font-semibold text-success-fg">Report ready</span>
+                              {d.open_report.reported_by_name
+                                ? ` by ${d.open_report.reported_by_name}`
+                                : ''}
+                              :{' '}
+                              {d.open_report.lines
+                                .map(
+                                  (l) =>
+                                    `${l.item_name} – ${l.outcome_label} ${String(l.quantity)}`,
+                                )
+                                .join(' · ')}
+                            </>
+                          ) : d.dept_acknowledged_at ? (
+                            `At the department (acknowledged by ${d.dept_acknowledged_by_name ?? '—'}); waiting for its report`
+                          ) : (
+                            'Waiting for the department to acknowledge the goods'
+                          )}
+                        </div>
+                      ) : null}
                     </div>
                     <div className="flex gap-2">
                       <Button
@@ -211,7 +267,21 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
                       >
                         DIN
                       </Button>
-                      {d.is_mine ? (
+                      {d.is_mine && d.handshake_role_code && d.open_report ? (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          className="flex-1 sm:flex-none"
+                          leftIcon={<CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+                          onClick={() => {
+                            setConfirmError(null);
+                            setConfirming(d);
+                          }}
+                        >
+                          Confirm receipt
+                        </Button>
+                      ) : null}
+                      {d.is_mine && !d.handshake_role_code ? (
                         <Button
                           type="button"
                           variant="primary"
@@ -233,6 +303,30 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        isOpen={confirming !== null}
+        onClose={() => {
+          setConfirming(null);
+        }}
+        onConfirm={confirmReport}
+        isLoading={confirmBusy}
+        title={`Confirm receipt of ${confirming?.routing_no ?? ''}?`}
+        confirmLabel="Confirm receipt"
+        description={
+          confirming?.open_report ? (
+            <span>
+              {confirming.department_label} reports:{' '}
+              {confirming.open_report.lines
+                .map((l) => `${l.item_name} – ${l.outcome_label} ${String(l.quantity)}`)
+                .join(' · ')}
+              . The pieces are booked exactly as reported.
+            </span>
+          ) : undefined
+        }
+      >
+        {confirmError ? <ErrorState error={confirmError} title="Nothing was booked" /> : null}
+      </ConfirmDialog>
 
       {active ? (
         <DepartmentReceiveModal

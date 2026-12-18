@@ -1,5 +1,6 @@
 import { apiRequest, toApiError } from '@/lib/api/client';
 import type {
+  DepartmentWorkItem,
   CreateDepartmentReceiptIn,
   CreateRoutingPlanIn,
   DepartmentLegOut,
@@ -126,6 +127,28 @@ export const departmentRoutingApi = {
     ),
 
   /** DEC-68: the store receives a DIN back (stock department -> store). Idempotency-Key (G-16). */
+  /** DEC-92: the store confirms the department's completion report = its receipt. */
+  confirmStoreReport: (routingId: string, remarks: string | null, idempotencyKey: string) =>
+    apiRequest<StoreReceiptResult>(
+      `/department-routing/store/routings/${encodeURIComponent(routingId)}/confirm-report`,
+      { method: 'POST', body: { remarks }, idempotencyKey },
+    ),
+
+  /** DEC-92: open notes for the user's department role(s). */
+  departmentWork: () => apiRequest<DepartmentWorkItem[]>('/department-routing/work'),
+
+  acknowledgeWork: (routingId: string, idempotencyKey: string) =>
+    apiRequest<DepartmentWorkItem>(
+      `/department-routing/work/${encodeURIComponent(routingId)}/acknowledge`,
+      { method: 'POST', idempotencyKey },
+    ),
+
+  reportWork: (routingId: string, payload: StoreReceiptIn, idempotencyKey: string) =>
+    apiRequest<DepartmentWorkItem>(
+      `/department-routing/work/${encodeURIComponent(routingId)}/report`,
+      { method: 'POST', body: payload, idempotencyKey },
+    ),
+
   receiveStoreDin: (routingId: string, payload: StoreReceiptIn, idempotencyKey: string) =>
     apiRequest<StoreReceiptResult>(
       `/department-routing/store/routings/${encodeURIComponent(routingId)}/receive`,

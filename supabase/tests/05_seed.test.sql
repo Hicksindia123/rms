@@ -104,11 +104,13 @@ select set_eq($$select code from public.roles$$,
         -- DEC-76: E-Commerce settlement
         'ECOM_ACCOUNTS',
         -- DEC-83: Product Registration
-        'PRODUCT_REG_ADMIN'],
+        'PRODUCT_REG_ADMIN',
+        -- DEC-92: Production User (department handshake)
+        'PRODUCTION_USER'],
   'roles match master plan §3.3');
-select is((select count(*)::int from public.permissions), 186, '20 modules × 7 actions + 5 department_routing (G2 approve = Store issue) + 4 final_actions + 3 ac_entry + 4 intermediate_stores (DEC-61) + 3 transfer_slips (DEC-65, DEC-66 approve = acknowledge) + 3 store_routing (DEC-67; DEC-68 edit = receive) + 2 store_analysis (DEC-69) + 2 management_approval (DEC-70) + 3 ecommerce_returns + 2 ecommerce_tickets (DEC-73) + 2 ecommerce_unboxing + 2 ecommerce_store_receipts + 2 ecommerce_accounts (DEC-76) + 3 qr_codes + 2 qr_dispatch + 2 product_registrations (DEC-83) + 2 item_verdicts (DEC-92) actions');
+select is((select count(*)::int from public.permissions), 188, '20 modules × 7 actions + 5 department_routing (G2 approve = Store issue) + 4 final_actions + 3 ac_entry + 4 intermediate_stores (DEC-61) + 3 transfer_slips (DEC-65, DEC-66 approve = acknowledge) + 3 store_routing (DEC-67; DEC-68 edit = receive) + 2 store_analysis (DEC-69) + 2 management_approval (DEC-70) + 3 ecommerce_returns + 2 ecommerce_tickets (DEC-73) + 2 ecommerce_unboxing + 2 ecommerce_store_receipts + 2 ecommerce_accounts (DEC-76) + 3 qr_codes + 2 qr_dispatch + 2 product_registrations (DEC-83) + 2 item_verdicts + 2 department_work (DEC-92) actions');
 select is((select count(*)::int from public.role_permissions rp join public.roles r on r.id = rp.role_id
-            where r.code = 'SUPER_ADMIN'), 186, 'SUPER_ADMIN marker role holds every permission');
+            where r.code = 'SUPER_ADMIN'), 188, 'SUPER_ADMIN marker role holds every permission');
 select is((select count(*)::int from public.roles r
             where not exists (select 1 from public.role_permissions rp where rp.role_id = r.id)), 0,
           'every role has a default permission set');

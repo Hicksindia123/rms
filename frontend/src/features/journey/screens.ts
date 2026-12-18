@@ -68,6 +68,7 @@ const SCREEN_PATHS: Record<string, string> = {
   'department-issue': '/department-issue',
   'store-routing': '/store-routing', // DEC-67
   'store-receiving': '/store-receiving', // DEC-68
+  'department-work': '/department-work', // DEC-92
   'store-analysis': '/store-analysis', // DEC-69
   'management-approval': '/management-approval', // DEC-70
   'ecom-return-new': '/ecom-returns/new', // DEC-73
