@@ -51,6 +51,20 @@ def get_setting(session: Session, key: str) -> Any:
     ).scalar()
 
 
+def user_acts_for_destination_store(session: Session, user_id: UUID, transfer_id: UUID) -> bool:
+    """DEC-92: the user acts for the Intermediate Store the transfer goes to (its location)."""
+    return bool(
+        session.execute(
+            text(
+                "select exists (select 1 from public.custody_transfers t"
+                " join public.intermediate_stores s on s.location_id = t.to_location_id"
+                " where t.id = :tid and rms_private.user_acts_for_store(:uid, s.id))"
+            ),
+            {"tid": transfer_id, "uid": user_id},
+        ).scalar()
+    )
+
+
 def insert_transfer(
     session: Session,
     *,

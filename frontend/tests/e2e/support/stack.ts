@@ -20,6 +20,8 @@ export const PASSWORD = process.env.RMS_DEMO_PASSWORD ?? 'Demo@123456';
 export const USERS = {
   gate: 'anuj@rms.local',
   aman: 'aman@rms.local',
+  /** DEC-92: the Intermediate Store user RI generates the transfer slips (was aman, DEC-86). */
+  ristore: 'ristore@rms.local',
   rm: 'pratham@rms.local',
   accounts: 'deepak@rms.local',
   sahil: 'sahil@rms.local',

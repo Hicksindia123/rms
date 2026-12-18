@@ -134,7 +134,7 @@ export const TAB_ROUTES: TourRoute[] = [
   tab('/container-audit', LOCAL.aman),
   tab('/pendencies', LOCAL.rm),
   // Store & routing
-  tab('/transfer-slips', LOCAL.rm),
+  tab('/transfer-slips', LOCAL.ristore), // DEC-92
   tab('/store-routing', LOCAL.dtstore),
   tab('/store-receiving', LOCAL.dtstore),
   tab('/store-analysis', LOCAL.dtstore),

@@ -1,0 +1,11 @@
+-- DEC-92 P1 (2026-12-18): Intermediate Store RI generates the transfer slips; two stores
+-- (DT = "Intermediate Store User 2": Digital + Oval + Prismatic; RI: everything else incl.
+-- Veterinary, Non-Contact, Room); OP deactivated when nothing is open on it.
+-- On an existing database (Supabase Cloud) migration 20261218000100 already applies it. After a
+-- local `supabase db reset`, load the DEC-87 catalogue and the DEC-89 masters first, then this file
+-- (idempotent; re-running the DEC-89 snippet afterwards maps Oval / Prismatic back to OP, so run
+-- this file again after it):
+--   supabase db query -f supabase/snippets/release_20261212_dec87_catalogue.sql
+--   supabase db query -f supabase/snippets/release_20261214_dec89_thermometer_masters.sql
+--   supabase db query -f supabase/snippets/release_20261218_dec92_p1_two_stores.sql
+select rms_private.apply_offline_workflow_dec92_p1() as applied;

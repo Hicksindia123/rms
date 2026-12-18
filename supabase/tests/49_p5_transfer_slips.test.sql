@@ -14,7 +14,7 @@ insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
 insert into public.user_roles (user_id, role_id)
 select 'aaaaaaaa-0000-4000-8000-0000000005e1'::uuid, id from public.roles where code = 'INWARD_VERIFIER'
 union all
-select 'aaaaaaaa-0000-4000-8000-0000000005e2'::uuid, id from public.roles where code = 'INWARD_VERIFIER'  -- DEC-86
+select 'aaaaaaaa-0000-4000-8000-0000000005e2'::uuid, id from public.roles where code = 'ISTORE_RI'  -- DEC-92 (was DEC-86 Executive)
 union all
 select 'aaaaaaaa-0000-4000-8000-0000000005e3'::uuid, id from public.roles where code = 'MANAGEMENT';
 

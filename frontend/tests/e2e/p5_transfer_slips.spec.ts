@@ -26,7 +26,7 @@ test.describe('P5 transfer slips (RM)', () => {
   });
 
   for (const vp of WIDTHS) {
-    test(`Executive (DEC-86) multi-selects, generates per store, views the slip, requests an edit at ${vp.name}`, async ({
+    test(`RI (DEC-92) multi-selects, generates per store, views the slip, requests an edit at ${vp.name}`, async ({
       browser,
     }) => {
       test.setTimeout(240_000);
@@ -40,7 +40,7 @@ test.describe('P5 transfer slips (RM)', () => {
       const b = await lockedGs(`P5B${w}`, [[dmt, 4]]);
       const c = await lockedGs(`P5C${w}`, [[eo, 1]]);
 
-      const rm = await asUser(browser, USERS.aman, '/transfer-slips');
+      const rm = await asUser(browser, USERS.ristore, '/transfer-slips');
       await rm.page.setViewportSize({ width: vp.width, height: vp.height });
       await expect(rm.page.getByRole('heading', { name: 'Transfer Slips' })).toBeVisible();
       await expect(rm.page.getByText(a.gs_no)).toBeVisible();

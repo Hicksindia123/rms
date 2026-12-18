@@ -4078,6 +4078,11 @@ $$;
 -- Slip template); the migration's function moves them, exactly as on an existing database.
 select rms_private.retire_replacement_manager_dec86();
 
+-- DEC-92 P1 (2026-12-18): the Intermediate Store user RI generates the transfer slips (grants, menu,
+-- slip alerts, Transfer Slip template). The store merge (OP -> DT "User 2") only runs on the live
+-- catalogue; this test seed keeps its three stores.
+select rms_private.apply_offline_workflow_dec92_p1();
+
 -- DEMO:BEGIN — local development demo data. NOT for remote/production.
 -- docs/SETUP.md (Option B) strips this block (from this line to the DEMO END line).
 -- Demo users are created by the P1-05 script, not here.

@@ -752,7 +752,11 @@ def accept_slip_transfer(session: Session, *, user: CurrentUser, transfer_id: UU
     in full (Q13: no partial or short receipt; every count = the quantity sent, ACCEPTED_VERIFIED,
     TRANSIT -> the store's location). The transfer-slip service has authorised the store user and
     marked the slip ACKNOWLEDGED first (the DB requires that order). Segregation of duties applies
-    as for any transfer: the initiator (the RM who generated the slip) never accepts it."""
+    as for any transfer, except (DEC-92, user answer 2026-12-18): the Intermediate Store RI
+    generates every slip and acknowledges the ones addressed to his own store, so the initiator
+    may accept a slip transfer when they act for its store (the DB guard
+    custody_transfers_g09_guard checks the same; every other transfer keeps segregation of
+    duties)."""
     transfer = _locked(session, transfer_id)
     if transfer["status"] != "INITIATED" or not transfer["stock_moved"]:
         raise Conflict(
@@ -760,7 +764,8 @@ def accept_slip_transfer(session: Session, *, user: CurrentUser, transfer_id: UU
             code="TRANSFER_NOT_AWAITING_ACCEPTANCE",
             details={"transfer_no": transfer["transfer_no"], "status": transfer["status"]},
         )
-    _assert_segregation(session, transfer, user)
+    if not repo.user_acts_for_destination_store(session, user.id, transfer_id):
+        _assert_segregation(session, transfer, user)
     option = _form_option(session, ACCEPT_FORM, ACCEPT_FIELD, ACCEPTED_VERIFIED)
     lines = repo.lines_for_transfers(session, [transfer_id])
     for ln in lines:

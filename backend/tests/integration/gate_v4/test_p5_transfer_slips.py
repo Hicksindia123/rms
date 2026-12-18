@@ -47,8 +47,9 @@ def mgmt(users: UserFactory, make_token: JwtFactory) -> str:
 
 @pytest.fixture
 def rm(users: UserFactory, make_token: JwtFactory) -> str:
-    """The transfer-slip generator: the Replacement Executive (DEC-86; was the RM, DEC-65)."""
-    return make_token(users.create(roles=["INWARD_VERIFIER"], full_name="Slip Executive"))
+    """The transfer-slip generator: the Intermediate Store user RI (DEC-92; was the Replacement
+    Executive, DEC-86, and the RM, DEC-65)."""
+    return make_token(users.create(roles=["ISTORE_RI"], full_name="Slip RI"))
 
 
 @pytest.fixture
@@ -156,6 +157,8 @@ async def test_one_gs_one_store_gives_one_slip(
     masters: Masters,
     products: dict[str, str],
     rm: str,
+    users: UserFactory,
+    make_token: JwtFactory,
     db_conn: Connection,
 ) -> None:
     gs_id, _ = await _locked(
@@ -169,8 +172,11 @@ async def test_one_gs_one_store_gives_one_slip(
     assert row["physical_qty"] == 5 and row["open_edit_request"] is None
     assert all(ln["buckets"] for ln in row["lines"])
 
-    # DEC-86: the Replacement Executive generates the slips; other roles (e.g. Gate) cannot.
+    # DEC-92: the Intermediate Store RI generates the slips; other roles (the Gate, the Replacement
+    # Executive, who stops at the categorisation lock) cannot.
     assert (await _generate(client, actors.gate, [gs_id])).status_code == 403
+    executive = make_token(users.create(roles=["INWARD_VERIFIER"], full_name="Executive"))
+    assert (await _generate(client, executive, [gs_id])).status_code == 403
 
     idem = key()
     first = await _generate(client, rm, [gs_id], idem)
@@ -224,7 +230,8 @@ async def test_one_gs_one_store_gives_one_slip(
         "Grand total",
         "Handed over by",
         "Received by",
-        "Slip Executive",
+        "Intermediate Store RI",  # DEC-92: handed over by RI
+        "Slip RI",
     ):
         assert expected in words, expected
     again_pdf = await client.get(f"/api/v1/transfer-slips/{slip['id']}/pdf", headers=_auth(rm))
@@ -331,7 +338,7 @@ async def test_edit_request_keeps_the_gs_off_the_slips(
     )
     assert res.status_code == 201, res.text
     req = res.json()
-    assert req["status"] == "OPEN" and req["requested_by_name"] == "Slip Executive"
+    assert req["status"] == "OPEN" and req["requested_by_name"] == "Slip RI"
     dup = await client.post(url, json={"reason": "again"}, headers=_auth(rm, key()))
     assert dup.status_code == 409 and dup.json()["error"]["code"] == "EDIT_REQUEST_OPEN"
     notes = fetch_all(

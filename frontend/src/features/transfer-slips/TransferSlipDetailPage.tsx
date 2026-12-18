@@ -118,7 +118,7 @@ const AcknowledgeModal: React.FC<{
           </p>
         ) : (
           <p className="m-0 text-ink-700">
-            The Replacement Executive, the Admin and Management are alerted. No quantity changes;
+            The Intermediate Store RI, the Admin and Management are alerted. No quantity changes;
             the slip stays open until you acknowledge it.
           </p>
         )}
@@ -476,7 +476,7 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
             setNotice(
               dialog === 'acknowledge'
                 ? `${updated.slip_no} acknowledged. The goods are now in ${updated.store.name}.`
-                : 'Discrepancy reported to the Replacement Executive, the Admin and Management.',
+                : 'Discrepancy reported to the Intermediate Store RI, the Admin and Management.',
             );
             setDialog(null);
           }}

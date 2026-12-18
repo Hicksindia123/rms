@@ -34,8 +34,9 @@ def mgmt(users: UserFactory, make_token: JwtFactory) -> str:
 
 @pytest.fixture
 def rm(users: UserFactory, make_token: JwtFactory) -> str:
-    """The transfer-slip generator: the Replacement Executive (DEC-86; was the RM, DEC-65)."""
-    return make_token(users.create(roles=["INWARD_VERIFIER"], full_name="Slip Executive"))
+    """The transfer-slip generator: the Intermediate Store user RI (DEC-92; was the Replacement
+    Executive, DEC-86, and the RM, DEC-65)."""
+    return make_token(users.create(roles=["ISTORE_RI"], full_name="Slip RI"))
 
 
 @pytest.fixture

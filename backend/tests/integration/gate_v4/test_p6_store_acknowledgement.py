@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import Connection
+from sqlalchemy import Connection, text
 
 from tests.conftest import JwtFactory
 from tests.integration.conftest import UserFactory, fetch_all
@@ -231,26 +231,43 @@ async def test_generic_custody_accept_and_cancel_are_refused(
     assert res.status_code == 409 and res.json()["error"]["code"] == "TRANSFER_SLIP_BACKED"
 
 
-async def test_super_admin_may_acknowledge_but_not_the_slip_generator(
+async def test_ri_acknowledges_own_slip_but_never_another_stores(
     client: AsyncClient,
     storage: FakeStorage,
     actors: Actors,
     masters: Masters,
     products: dict[str, str],
-    users: UserFactory,
-    make_token: JwtFactory,
+    rm: str,
     super_admin_token: str,
     db_conn: Connection,
 ) -> None:
-    """Segregation of duties (custody §9.3, DEC-66): the Executive who generated a slip never
-    acknowledges it, even when that user also holds the store role."""
-    both = make_token(users.create(roles=["INWARD_VERIFIER", "ISTORE_DT"], full_name="Both"))
-    gs_id, _ = await _locked(client, storage, actors, masters, [(products["DT"], 1)])
-    slip = (await _generate(client, both, [gs_id])).json()["slips"][0]
-    res = await _ack(client, both, slip["id"])
-    assert res.status_code == 403 and res.json()["error"]["code"] == "SEGREGATION_OF_DUTIES"
-    assert (await _ack(client, super_admin_token, slip["id"])).status_code == 200
-    assert _status(db_conn, gs_id) == "STORE_ACKNOWLEDGED"
+    """DEC-92 (user answer 2026-12-18): the Intermediate Store RI generates every slip and
+    acknowledges the slips addressed to his own store (segregation of duties is waived for a slip
+    transfer whose acceptor acts for its store - service and DB guard); a slip of another store is
+    acknowledged by that store (or the Super Admin), never by RI."""
+    ri_gs, _ = await _locked(client, storage, actors, masters, [(products["RI"], 1)])
+    ri_slip = (await _generate(client, rm, [ri_gs])).json()["slips"][0]
+    assert ri_slip["store"]["code"] == "RI"
+    res = await _ack(client, rm, ri_slip["id"])
+    assert res.status_code == 200, res.text
+    assert _status(db_conn, ri_gs) == "STORE_ACKNOWLEDGED"
+
+    dt_gs, _ = await _locked(client, storage, actors, masters, [(products["DT"], 1)])
+    dt_slip = (await _generate(client, rm, [dt_gs])).json()["slips"][0]
+    assert (await _ack(client, rm, dt_slip["id"])).status_code == 403
+    assert (await _ack(client, super_admin_token, dt_slip["id"])).status_code == 200
+    assert _status(db_conn, dt_gs) == "STORE_ACKNOWLEDGED"
+
+
+def test_db_keeps_segregation_for_other_custody_transfers(db_conn: Connection) -> None:
+    """DEC-92: the exemption is limited to TRANSFER_SLIP transfers into a store the acceptor acts
+    for (custody_transfers_g09_guard)."""
+    src = db_conn.execute(
+        text("select pg_get_functiondef('rms_private.custody_transfers_g09_guard'::regproc)")
+    ).scalar_one()
+    assert "new.purpose_code = 'TRANSFER_SLIP'" in src
+    assert "rms_private.user_acts_for_store(new.accepted_by, s.id)" in src
+    assert "SEGREGATION_OF_DUTIES: the initiator of transfer" in src
 
 
 # --- discrepancy ------------------------------------------------------------------------------
@@ -291,7 +308,7 @@ async def test_report_discrepancy_keeps_the_slip_open(
             where n.type = 'TRANSFER_SLIP_DISCREPANCY' and n.entity_id = :s""",
         s=slip["id"],
     )
-    assert {"INWARD_VERIFIER", "MANAGEMENT"} <= {a["code"] for a in alerts}  # DEC-86
+    assert {"ISTORE_RI", "MANAGEMENT"} <= {a["code"] for a in alerts}  # DEC-92 (was DEC-86)
 
     # Still acknowledgeable after the report; no report on an acknowledged slip.
     assert (await _ack(client, dt_user, slip["id"])).status_code == 200

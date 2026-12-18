@@ -66,7 +66,7 @@ async def test_retired_role_is_listed_as_retired_and_never_assigned(
     assert keep.status_code == 200, keep.text
 
 
-async def test_only_the_executive_generates_transfer_slips(
+async def test_only_ri_generates_transfer_slips(  # DEC-92 (was the Executive, DEC-86)
     api: AsyncClient,  # noqa: F811
     users: UserFactory,
     make_token: JwtFactory,
@@ -81,8 +81,18 @@ async def test_only_the_executive_generates_transfer_slips(
     assert res.json()["error"]["details"] == {"module": "transfer_slips", "action": "create"}
     assert (await api.get(f"{API}/me/journey", headers=_h(rm_only))).json()["entries"] == []
 
+    # DEC-92: the Executive stops at the categorisation lock; the store user RI generates the slips.
     executive = make_token(users.create(roles=[EXECUTIVE]))
     journey = (await api.get(f"{API}/me/journey", headers=_h(executive))).json()
+    assert "TRANSFER_SLIPS" not in [e["code"] for e in journey["entries"]]
+    res = await api.post(
+        f"{API}/transfer-slips",
+        json={"gs_ids": [str(uuid.uuid4())]},
+        headers={**_h(executive), "Idempotency-Key": str(uuid.uuid4())},
+    )
+    assert res.status_code == 403, res.text
+    ri = make_token(users.create(roles=["ISTORE_RI"]))
+    journey = (await api.get(f"{API}/me/journey", headers=_h(ri))).json()
     assert "TRANSFER_SLIPS" in [e["code"] for e in journey["entries"]]
 
 
@@ -93,11 +103,17 @@ def test_former_rm_alerts_go_to_the_executive_and_admin(db_conn: Connection) -> 
     )
     assert not [r["event_type"] for r in rules if RM in r["roles"]]
     by_event = {r["event_type"]: set(r["roles"]) for r in rules}
+    # DEC-92: the slip alerts go to the Intermediate Store RI (who generates the slips) instead.
     for event in (
         "CATEGORISATION_LOCKED",
         "TRANSFER_SLIP_VOIDED",
         "GS_EDIT_REQUEST_RESOLVED",
         "TRANSFER_SLIP_DISCREPANCY",
+    ):
+        assert {"ISTORE_RI", "SUPER_ADMIN"} <= by_event[event], event
+        assert EXECUTIVE not in by_event[event], event
+    assert {"ISTORE_RI", EXECUTIVE} <= by_event["LOCKED_GS_EDITED"]
+    for event in (
         "STORE_ANALYSIS_SUBMITTED",
         "GS_ANALYSIS_COMPLETED",
         "GS_MANAGEMENT_APPROVED",
@@ -107,7 +123,7 @@ def test_former_rm_alerts_go_to_the_executive_and_admin(db_conn: Connection) -> 
         assert {EXECUTIVE, "SUPER_ADMIN"} <= by_event[event], event
     # Management keeps the alerts it already had.
     assert "MANAGEMENT" in by_event["TRANSFER_SLIP_DISCREPANCY"]
-    # The Transfer Slip PDF is handed over by the Executive.
+    # The Transfer Slip PDF is handed over by the Intermediate Store RI (DEC-92).
     sigs = fetch_all(
         db_conn,
         """select b ->> 'role' as role
@@ -115,7 +131,8 @@ def test_former_rm_alerts_go_to_the_executive_and_admin(db_conn: Connection) -> 
                   jsonb_array_elements(coalesce(t.snapshot, t.layout) -> 'signature_blocks') b
             where t.code = 'TRANSFER_SLIP' and t.status = 'PUBLISHED'""",
     )
-    assert "Replacement Executive" in {s["role"] for s in sigs}
+    assert "Intermediate Store RI" in {s["role"] for s in sigs}
+    assert "Replacement Executive" not in {s["role"] for s in sigs}
     assert "Replacement Manager" not in {s["role"] for s in sigs}
 
 

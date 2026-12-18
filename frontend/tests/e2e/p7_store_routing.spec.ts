@@ -48,7 +48,7 @@ test.describe('P7 store department routing', () => {
         [eo, 1],
       ]);
       const gen = await api<{ slips: Slip[] }>(
-        USERS.aman,
+        USERS.ristore,
         'POST',
         '/transfer-slips',
         { gs_ids: [gs.id] },

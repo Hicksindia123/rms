@@ -643,7 +643,7 @@ class TransferSlipService:
     ) -> dict[str, Any]:
         if not perms.allows("transfer_slips", "create"):
             raise PermissionDenied(
-                "Only the Replacement Executive generates transfer slips (DEC-86)"
+                "Only the Intermediate Store RI generates transfer slips (DEC-92)"
             )
         tz = _tz(session)
         gs_ids = sorted(payload.gs_ids, key=str)  # fixed lock order (no deadlocks)
@@ -1048,7 +1048,7 @@ class TransferSlipService:
         payload: EditRequestIn,
     ) -> dict[str, Any]:
         if not perms.allows("transfer_slips", "create"):
-            raise PermissionDenied("Only the Replacement Executive sends edit requests (DEC-86)")
+            raise PermissionDenied("Only the Intermediate Store RI sends edit requests (DEC-92)")
         gs = gs_service.lock_goods_slip(session, gs_id)
         gs_service.get_visible_goods_slip(session, user, perms, gs_id)
         if gs["status"] != PENDING:

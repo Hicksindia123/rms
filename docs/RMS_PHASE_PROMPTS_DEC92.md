@@ -1,0 +1,51 @@
+# DEC-92: offline returns workflow change (user spec 2026-12-18): phase plan
+
+Spec: `.claude/skills/offline-returns-workflow/SKILL.md` (business) and
+`.claude/skills/ledger-reconciliation/SKILL.md` (ledgers). Current map: `docs/CURRENT_STATE.md`.
+Offline goods slips only. E-Commerce returns are never touched.
+Run the phases in order. Each phase ends with the CLAUDE.md Definition of Done and a tick in §3.
+
+## 1. User answers (2026-12-18, CONFIRMED)
+1. DEC-86 + DEC-75 superseded for new GSs: **RI** sets Allowed / Not Allowed for every item right
+   after the categorisation lock. This is a hard gate (DB + service): no transfer slip without it. **RI**
+   generates the slips, and the Executive stops at the lock.
+2. OP merged into DT = **User 2** (Digital + Oval + Prismatic). Veterinary goes to RI (default store). OP is
+   deactivated, never deleted.
+3. Departments **Technician** (Repair, Inspection) and **Production** (Mercury Extraction,
+   Repackaging, Cleaning, Grading). Technician / Production users acknowledge routed goods, then
+   report the return heads + qty. The store user confirms the receipt back.
+4. Mercury Extraction = deferred ledger. Booking a piece to "mercury pending" settles it for its
+   GS. A batch holds ONE item type and is sent at the threshold (setting, default 500). Production reports the grams extracted, and RI confirms the
+   grams received. The ledger never blocks a GS.
+5. Segregation of duties (answer 2026-12-18): the generator of a transfer slip may acknowledge it
+   when the slip is addressed to a store they belong to. This applies to transfer slips only, and other custody transfers
+   keep `segregation_of_duties_transfer`.
+
+## 2. Details decided by Claude (PROVISIONAL, recorded in DEC-92)
+- A. GSs locked before the DEC-92 migration finish on the old rules (`goods_slips.verdict_required`
+  false). CSR goods slips need no verdict (all Issue CN, DEC-88).
+- B. The store analysis (DEC-69/75) stays. For a verdict GS its Not Allowed qty per item + condition
+  is fixed to RI's verdict (prefilled, DB guard). The store only splits Allowed into Send New / Send
+  Repaired. Later party objections (new piece / CN) use the existing Management request path
+  (DEC-75), which **RI may raise for any item of the GS**.
+- C. Returned qty stays <= sent qty (CHECK kept). Any number of heads is allowed. Variance = sent - returned is
+  shown.
+- D. Waste Management and Send To Vendor departments stay as configured (the spec is silent).
+  Grading / Mercury Extraction as standalone departments are replaced by Production sub-reasons in
+  the assignments and stay active for legacy GSs.
+- E. A Not Repaired piece of a mercury-bearing item type goes to the mercury PENDING ledger. Other Not
+  Repaired pieces go to the Not Repaired (dismantling) ledger. "Mercury-bearing" is a configuration flag
+  on the sub-category.
+- F. Accounts Action Sheet = per GS, per item: Received Qty | Sending New | Issuing CN | Sending
+  Repaired, plus a list over a date range. It reads the current decisions and covers offline goods slips only.
+
+## 3. Phases
+| Phase | Content | Status |
+|---|---|---|
+| P1 | Stores + roles: DT renamed User 2 + Oval / Prismatic mapped to it, Veterinary to RI, OP deactivated; RI gets transfer_slips.create, the Executive loses it; menus; slip alerts; slip PDF; RI self-acknowledges own-store slips (role `PRODUCTION_USER` moved to P3, where it is used) | **DONE 2026-12-18** (local, not committed) |
+| P2 | RI verdict gate: `gs_item_verdicts`, `goods_slips.verdict_required` / `verdict_finalised_*`, API + screen, slip guard (DB + service), store analysis prefilled + Not Allowed fixed, RI Management requests for any item | |
+| P3 | Departments + handshake: `department_sub_reasons`, routing sub-reason snapshot, department acknowledge + completion report (heads + qty) by Technician / Production, store confirms the receipt; variance shown | |
+| P4 | Mercury ledger: MERCURY_PENDING location, ledger + batches (threshold setting, one item type, grams extracted / received), settlement skips ledgered pieces, never in any GS gate | |
+| P5 | Not Repaired + Wastage ledgers, post-receipt disposition view (fresh / repaired / not repaired) per store | |
+| P6 | Accounts Action Sheet (API, screen, CSV) | |
+| P7 | E2E of the full offline flow at 360 / 1280, docs (USER_GUIDE, ADMIN_GUIDE), release snippet list | |

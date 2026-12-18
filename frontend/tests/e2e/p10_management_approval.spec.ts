@@ -50,7 +50,7 @@ async function analysedAndSent(tag: string): Promise<{ id: string; gs_no: string
   const dmt = await productOf('DMT');
   const gs = await lockedGs(tag, [[dmt, 3]]);
   const gen = await api<{ slips: Slip[] }>(
-    USERS.aman,
+    USERS.ristore,
     'POST',
     '/transfer-slips',
     { gs_ids: [gs.id] },

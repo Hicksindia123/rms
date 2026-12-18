@@ -279,6 +279,8 @@ async def test_store_routing_guards(
     mgmt: str,
     stores: StoreUsers,
     db_conn: Connection,
+    users: UserFactory,
+    make_token: JwtFactory,
 ) -> None:
     gs_id, _, slips = await _dt_acked(
         client, storage, actors, masters, routing_products, rm, stores
@@ -293,10 +295,14 @@ async def test_store_routing_guards(
         res = await _route(client, token, gs_id, store, lines)
         return res.status_code, res.json()["error"]["code"]
 
-    # Who: the Executive (DEC-86; was the RM) and Management see the progress but do not route.
-    assert (await _view(client, rm, gs_id)).status_code == 200
+    # Who: the Executive (read-only, DEC-86) and Management see the progress but do not route.
+    # DEC-92: the slip generator RI is a store user; another store's goods slip stays outside his
+    # store scope and he never routes for another store.
+    executive = make_token(users.create(roles=["INWARD_VERIFIER"], full_name="Executive"))
+    assert (await _view(client, executive, gs_id)).status_code == 200
     assert (await _view(client, mgmt, gs_id)).status_code == 200
-    assert (await refused(rm, dt_store, [ok_line]))[0] == 403
+    assert (await refused(executive, dt_store, [ok_line]))[0] == 403
+    assert (await refused(rm, dt_store, [ok_line]))[0] in (403, 404)
     assert (await refused(mgmt, dt_store, [ok_line]))[0] == 403
     # Cross-store routing is refused.
     assert await refused(stores.op, dt_store, [ok_line]) == (403, "NOT_STORE_USER")

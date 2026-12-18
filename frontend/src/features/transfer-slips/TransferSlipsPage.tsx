@@ -1,5 +1,5 @@
 /**
- * Phase P5 (DEC-65; DEC-86 Replacement Executive): the "Pending Transfer Slip" screen. Goods slips whose
+ * Phase P5 (DEC-65; DEC-92 Intermediate Store RI): the "Pending Transfer Slip" screen. Goods slips whose
  * categorisation is locked are listed with their items (read-only). The RM selects one or more
  * (or all) and generates the transfer slips: ONE slip per Intermediate Store, covering every
  * selected GS that has lines for that store. Or the RM sends an Edit Request (reason) to
@@ -400,7 +400,7 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip }) => {
           title={rows.length === 0 ? 'No goods slip is waiting for a transfer slip' : 'No match'}
           hint={
             rows.length === 0
-              ? 'Goods slips appear here when the Replacement Executive locks the categorisation.'
+              ? 'Goods slips appear here when the Replacement Executive locks the categorisation; the Intermediate Store RI generates their slips.'
               : 'Change the filters to see more goods slips.'
           }
         />

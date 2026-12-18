@@ -88,7 +88,7 @@ test.describe('DEC-88 Complete Sales Return → stores → Accounts', () => {
 
       // b) Slips generated (Executive) and the DT slip acknowledged (API set-up).
       const gen = await api<{ slips: Slip[] }>(
-        USERS.aman,
+        USERS.ristore,
         'POST',
         '/transfer-slips',
         { gs_ids: [gs.id] },

@@ -73,7 +73,7 @@ async def test_inward_verifier_journey_order_steps_then_tools(
     assert _codes(body) == [
         "CARTON_OPENING",
         "COUNTING",  # DEC-53: Counting & Categorisation, one entry
-        "TRANSFER_SLIPS",  # DEC-86: the Executive generates the transfer slips
+        # DEC-92: the Executive stops at the categorisation lock; RI generates the transfer slips.
         # DEC-72 (P12): INSPECTION hidden (unreachable since the categorisation lock, DEC-64).
         # DEC-68 (P8): DEPT_RECEIVING hidden; the Intermediate Stores receive their goods back.
         "ECOM_UNBOXING",  # DEC-76
@@ -106,12 +106,11 @@ async def test_menu_follows_db_config_not_code(
 # (RM_REVIEW, STORE_ACCEPT, DEPT_ROUTING, DEPT_ISSUE, DEPT_RECEIVING, FINAL_ACTIONS, APPROVALS,
 # INSPECTION) are hidden, not deleted.
 _FLOW_MENUS: dict[str, list[str]] = {
-    # DEC-86: the Replacement Executive generates the transfer slips; the Replacement Manager role
-    # is retired (no menu).
+    # DEC-86: the Replacement Manager role is retired (no menu). DEC-92: the Intermediate Store RI
+    # (not the Executive) generates the transfer slips.
     "INWARD_VERIFIER": [
         "CARTON_OPENING",
         "COUNTING",
-        "TRANSFER_SLIPS",
         "ECOM_UNBOXING",
         "ECOM_ACTION_SHEETS",
         "CONTAINER_AUDIT",
@@ -179,7 +178,9 @@ async def test_every_store_role_has_the_store_menu(
     client: AsyncClient, users: UserFactory, make_token: JwtFactory, role: str
 ) -> None:
     body = await _journey(client, make_token(users.create(roles=[role])))
-    assert _codes(body) == _FLOW_MENUS["ISTORE_OP"]
+    # DEC-92: RI also generates the transfer slips (first entry of its menu).
+    expected = (["TRANSFER_SLIPS"] if role == "ISTORE_RI" else []) + _FLOW_MENUS["ISTORE_OP"]
+    assert _codes(body) == expected
 
 
 def test_retired_steps_are_hidden_not_deleted(db_conn: Connection) -> None:

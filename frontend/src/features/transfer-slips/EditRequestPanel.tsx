@@ -200,7 +200,7 @@ export const EditRequestPanel: React.FC<Props> = ({ gsId, canResolve, version, o
         <div className="grid gap-3">
           <Field
             id="reject-note"
-            label="Why is no change needed? (sent to the Replacement Executive)"
+            label="Why is no change needed? (sent to the Intermediate Store RI)"
           >
             {(control) => (
               <Textarea
