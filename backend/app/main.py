@@ -49,6 +49,7 @@ from app.modules.itemization.router import router as itemization_router
 from app.modules.journeys.router import router as journeys_router
 from app.modules.management_approval.router import router as management_approval_router
 from app.modules.masters.router import router as masters_router
+from app.modules.mercury_ledger.router import router as mercury_ledger_router
 from app.modules.notifications.router import admin_router as notifications_admin_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.party_notifications.router import router as party_notifications_router
@@ -160,6 +161,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(transfer_slips_router, prefix=API_PREFIX)
     app.include_router(transfer_slips_gs_router, prefix=API_PREFIX)
     app.include_router(item_verdicts_router, prefix=API_PREFIX)  # DEC-92
+    app.include_router(mercury_ledger_router, prefix=API_PREFIX)  # DEC-92 P4
     # DEC-73 (2026-11-24): E-Commerce Returns + platform tickets.
     app.include_router(ecommerce_returns_router, prefix=API_PREFIX)
     app.include_router(ecommerce_tickets_router, prefix=API_PREFIX)

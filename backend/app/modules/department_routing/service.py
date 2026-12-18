@@ -658,8 +658,15 @@ class DepartmentRoutingService:
                 raise ValidationFailed(
                     f"Outcome head {head['label']} is inactive", code="OUTCOME_HEAD_INACTIVE"
                 )
+            # DEC-92 P4: the system head Mercury Pending only on a mercury booking (DB re-checks).
+            if head.get("is_system") or header.get("is_mercury_booking"):
+                if not (head.get("is_system") and header.get("is_mercury_booking")):
+                    raise ValidationFailed(
+                        f"Outcome {head['label']} is booked by the system only",
+                        code="OUTCOME_HEAD_NOT_FOR_CATEGORY",
+                    )
             # DEC-77: a category with its own received-back heads uses only those (DB re-checks).
-            if head["id"] not in r_line.get("outcome_head_ids", []):
+            elif head["id"] not in r_line.get("outcome_head_ids", []):
                 raise ValidationFailed(
                     f"Outcome {head['label']} is not available for {r_line['item_name']}",
                     code="OUTCOME_HEAD_NOT_FOR_CATEGORY",
@@ -897,7 +904,17 @@ class DepartmentRoutingService:
             if it["product_id"] not in depts_by_product:
                 depts_by_product[it["product_id"]] = [
                     StoreRoutingDepartmentOut.model_validate(
-                        {**d, "sub_reasons": [] if d["is_no_work"] else reasons.get(d["code"], [])}
+                        {
+                            **d,
+                            "sub_reasons": []
+                            if d["is_no_work"]
+                            else [
+                                r
+                                for r in reasons.get(d["code"], [])
+                                if not r["books_mercury_ledger"]
+                                or repo.product_contains_mercury(session, it["product_id"])
+                            ],
+                        }
                     )
                     for d in repo.allowed_departments(
                         session, it["product_id"], gs["item_field_profile_version_id"]
@@ -1166,12 +1183,25 @@ class DepartmentRoutingService:
         # DEC-92: on the DEC-92 flow a line to a department with sub-reasons (Technician,
         # Production) names one of them; other departments take none (the DB re-checks).
         reasons = repo.sub_reasons(session) if repo.gs_on_dec92_flow(session, gs_id) else {}
+        mercury_codes: set[tuple[str, str]] = {
+            (dept_code, r["code"])
+            for dept_code, rs in reasons.items()
+            for r in rs
+            if r["books_mercury_ledger"]
+        }
         for line in payload.lines:
             dept = depts[line.department_field_id]
+            mercury_item = repo.product_contains_mercury(
+                session, items[line.gs_item_id]["product_id"]
+            )
             options = (
                 {}
                 if dept["no_work"]
-                else {r["code"]: r["label"] for r in reasons.get(dept["code"], [])}
+                else {
+                    r["code"]: r["label"]
+                    for r in reasons.get(dept["code"], [])
+                    if mercury_item or not r["books_mercury_ledger"]
+                }
             )
             if options and line.sub_reason_code not in options:
                 raise ValidationFailed(
@@ -1188,7 +1218,8 @@ class DepartmentRoutingService:
 
         # 3. Write: one plan line per payload line (NO_WORK for "Issue to Store"), then one DIN
         #    per work department: routing lines, plan lines ISSUED, stock store -> department.
-        groups: dict[UUID, list[dict[str, Any]]] = {}
+        # DEC-92 P4: Mercury Extraction lines go on their own note, booked to the mercury ledger.
+        groups: dict[tuple[UUID, bool], list[dict[str, Any]]] = {}
         no_work_qty = 0
         for line in payload.lines:
             plan_line_id = repo.insert_plan_line(
@@ -1205,7 +1236,10 @@ class DepartmentRoutingService:
             if depts[line.department_field_id]["no_work"]:
                 no_work_qty += line.qty
                 continue
-            groups.setdefault(line.department_field_id, []).append(
+            is_mercury = (depts[line.department_field_id]["code"], line.sub_reason_code or "") in (
+                mercury_codes
+            )
+            groups.setdefault((line.department_field_id, is_mercury), []).append(
                 {
                     "plan_line_id": plan_line_id,
                     "gs_item_id": line.gs_item_id,
@@ -1217,7 +1251,8 @@ class DepartmentRoutingService:
                 }
             )
         routing_ids: list[UUID] = []
-        for dept_id, lines_to_create in groups.items():
+        mercury_routings: list[UUID] = []
+        for (dept_id, is_mercury), lines_to_create in groups.items():
             dept = depts[dept_id]
             routing_no = repo.next_number(session, "DEPT_ROUTING")
             routing = repo.create_department_routing(
@@ -1232,8 +1267,11 @@ class DepartmentRoutingService:
                 remarks=payload.remarks,
                 lines=lines_to_create,
                 store_id=store["id"],
+                is_mercury_booking=is_mercury,
             )
             routing_ids.append(routing["id"])
+            if is_mercury:
+                mercury_routings.append(routing["id"])
             for ld in lines_to_create:
                 repo.mark_plan_line_issued(
                     session,
@@ -1274,6 +1312,38 @@ class DepartmentRoutingService:
                 by=actor.id,
             )
             status = PROCESSING_STATUS
+        # DEC-92 P4 (after the goods slip is in store processing): a mercury booking is
+        # received at once with the system head Mercury Pending
+        # (pieces -> MERCURY_PENDING; the DB books the ledger lines). No dispatch to work.
+        if mercury_routings:
+            head_id = repo.system_head_id(session, "MERCURY_PENDING")
+            if head_id is None:
+                log.error("mercury_pending_head_missing")
+                raise Conflict(
+                    "The Mercury Extraction (ledger) head is not configured",
+                    code="SETTING_INVALID",
+                )
+            for routing_id in mercury_routings:
+                booking = repo.lock_routing_header(session, routing_id)
+                booked = repo.get_routing(session, routing_id)
+                if not booking or not booked:  # pragma: no cover - just created
+                    raise NotFound(f"Routing {routing_id} not found", code="ROUTING_NOT_FOUND")
+                self._book_receipt(
+                    session,
+                    actor,
+                    booking,
+                    [
+                        DepartmentReceiptLineIn(
+                            routing_line_id=ln["id"],
+                            outcome_head_id=head_id,
+                            quantity=ln["qty_sent"],
+                            condition_field_id=ln.get("source_bucket_field_id"),
+                        )
+                        for ln in booked["lines"]
+                    ],
+                    "Booked to the mercury ledger (DEC-92): waits for a batch of its item type",
+                )
+
         cache: dict[UUID, bool] = {}
         progress = next(
             p for p in self._progress(session, actor, gs_id, cache) if p.store_id == store["id"]

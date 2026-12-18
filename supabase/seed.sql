@@ -4087,6 +4087,8 @@ select rms_private.apply_offline_workflow_dec92_p2();
 -- DEC-92 P3: role PRODUCTION_USER, department_work grants, Department Work menu (Technician /
 -- Production); the Grading / Mercury Extraction -> Production remap runs on the live catalogue only.
 select rms_private.apply_offline_workflow_dec92_p3();
+-- DEC-92 P4: mercury ledger grants + menu (RI, Production) and mercury-bearing item types.
+select rms_private.apply_offline_workflow_dec92_p4();
 
 -- DEMO:BEGIN — local development demo data. NOT for remote/production.
 -- docs/SETUP.md (Option B) strips this block (from this line to the DEMO END line).

@@ -268,6 +268,11 @@ const DepartmentReceivingQueuePage = lazy(() =>
   })),
 );
 // Gap plan G2 (DEC-55): Store Manager issues planned routing to departments.
+const MercuryLedgerPage = lazy(() =>
+  import('@/features/mercury-ledger/MercuryLedgerPage').then((m) => ({
+    default: m.MercuryLedgerPage,
+  })),
+);
 const DepartmentWorkPage = lazy(() =>
   import('@/features/department-work/DepartmentWorkPage').then((m) => ({
     default: m.DepartmentWorkPage,
@@ -1276,6 +1281,23 @@ export function AppRoutes({
             <EmptyState
               title="Access Restricted"
               hint="You do not have permission to view Department Routing."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'mercury-ledger' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('mercury_ledger', 'view') || isSuperAdmin ? (
+            // DEC-92 P4: pending pieces per item type, batches, grams.
+            <MercuryLedgerPage />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the Mercury Ledger."
             />
           )}
         </RequireAuth>

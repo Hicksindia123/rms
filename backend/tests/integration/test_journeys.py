@@ -178,8 +178,11 @@ async def test_every_store_role_has_the_store_menu(
     client: AsyncClient, users: UserFactory, make_token: JwtFactory, role: str
 ) -> None:
     body = await _journey(client, make_token(users.create(roles=[role])))
-    # DEC-92: RI also generates the transfer slips (first entry of its menu).
+    # DEC-92: RI also generates the transfer slips (first entry of its menu) and keeps the
+    # mercury ledger (P4, before the goods-slip list).
     expected = (["TRANSFER_SLIPS"] if role == "ISTORE_RI" else []) + _FLOW_MENUS["ISTORE_OP"]
+    if role == "ISTORE_RI":
+        expected.insert(expected.index("GS_LIST"), "MERCURY_LEDGER")
     assert _codes(body) == expected
 
 

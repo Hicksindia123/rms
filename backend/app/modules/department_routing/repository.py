@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 _OUTCOME_HEAD_SELECT = """
         select h.id, h.code, h.label, h.is_wastage, h.returns_to_routing, h.sort_order, h.is_active,
-               h.forces_not_allowed, h.requires_weight,
+               h.forces_not_allowed, h.requires_weight, h.is_system,
                d.code as destination_location_code, l.name as destination_location_name
           from public.department_outcome_heads h
           -- DEC-56 Q8 / Q17: configured destination, default as in the DB receipt guard.
@@ -30,6 +30,7 @@ def list_outcome_heads(session: Session, *, active_only: bool = True) -> list[di
         _OUTCOME_HEAD_SELECT
         + """
          where (not :active_only or h.is_active)
+           and not h.is_system  -- DEC-92: system heads (Mercury Pending) are never offered
          order by h.sort_order asc, h.label asc
         """
     )
@@ -65,7 +66,8 @@ def lock_routing_header(session: Session, routing_id: UUID) -> dict[str, Any] | 
         session.execute(
             text(
                 "select id, gs_id, status, location_id, store_id, routing_no, handshake_role_code,"
-                " dept_acknowledged_at from public.department_routings where id = :id for update"
+                " dept_acknowledged_at, is_mercury_booking from public.department_routings"
+                " where id = :id for update"
             ),
             {"id": routing_id},
         )
@@ -737,6 +739,7 @@ def create_department_routing(
     remarks: str | None = None,
     lines: list[dict[str, Any]],
     store_id: UUID | None = None,
+    is_mercury_booking: bool = False,
 ) -> dict[str, Any]:
     """Insert a new department routing header and lines. Each line dict gets its new `id`.
     `store_id` set = DEC-67 (the store's location is the source); None = legacy (DEC-55)."""
@@ -744,10 +747,10 @@ def create_department_routing(
         """
         insert into public.department_routings (
           routing_no, gs_id, department_field_id, department_code, department_label,
-          status, dispatched_by, notes, location_id, store_id
+          status, dispatched_by, notes, location_id, store_id, is_mercury_booking
         ) values (
           :routing_no, :gs_id, :dept_field_id, :dept_code, :dept_label,
-          'DISPATCHED', :dispatched_by, :notes, :location_id, :store_id
+          'DISPATCHED', :dispatched_by, :notes, :location_id, :store_id, :mercury
         )
         returning id, routing_no, gs_id, department_field_id, department_code, department_label,
                   status, dispatched_at, dispatched_by, notes as remarks
@@ -757,6 +760,7 @@ def create_department_routing(
         session.execute(
             stmt_ins,
             {
+                "mercury": is_mercury_booking,
                 "routing_no": routing_no,
                 "gs_id": gs_id,
                 "dept_field_id": department_field_id,
@@ -1351,13 +1355,20 @@ def sub_reasons(session: Session) -> dict[str, list[dict[str, Any]]]:
     """Active sub-reasons per department code, in their order."""
     rows = session.execute(
         text(
-            """select department_code, code, label from public.department_sub_reasons
+            """select department_code, code, label, books_mercury_ledger
+                 from public.department_sub_reasons
                 where is_active order by department_code, sort_order, label"""
         )
     ).mappings()
     out: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
-        out.setdefault(r["department_code"], []).append({"code": r["code"], "label": r["label"]})
+        out.setdefault(r["department_code"], []).append(
+            {
+                "code": r["code"],
+                "label": r["label"],
+                "books_mercury_ledger": r["books_mercury_ledger"],
+            }
+        )
     return out
 
 
@@ -1501,3 +1512,19 @@ def user_role_codes(session: Session, user_id: UUID) -> list[str]:
             {"u": user_id},
         ).scalars()
     ]
+
+
+def product_contains_mercury(session: Session, product_id: UUID) -> bool:
+    return bool(
+        session.execute(
+            text("select rms_private.product_contains_mercury(:p)"), {"p": product_id}
+        ).scalar()
+    )
+
+
+def system_head_id(session: Session, code: str) -> UUID | None:
+    val = session.execute(
+        text("select id from public.department_outcome_heads where code = :c and is_system"),
+        {"c": code},
+    ).scalar()
+    return UUID(str(val)) if val else None

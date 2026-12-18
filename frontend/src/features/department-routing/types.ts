@@ -357,7 +357,7 @@ export interface StoreRoutingDepartment {
   /** "Issue to Store": no stock move, ready for analysis. */
   is_no_work: boolean;
   /** DEC-92: one of these is required on a line to this department (configuration). */
-  sub_reasons?: Array<{ code: string; label: string }>;
+  sub_reasons?: Array<{ code: string; label: string; books_mercury_ledger?: boolean }>;
 }
 
 export interface StoreRoutingCondition {

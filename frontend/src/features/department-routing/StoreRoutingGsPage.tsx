@@ -653,6 +653,9 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                           {(d.sub_reasons ?? []).map((sr) => (
                                             <option key={sr.code} value={sr.code}>
                                               {sr.label}
+                                              {sr.books_mercury_ledger
+                                                ? ' (mercury ledger, not dispatched)'
+                                                : ''}
                                             </option>
                                           ))}
                                         </select>

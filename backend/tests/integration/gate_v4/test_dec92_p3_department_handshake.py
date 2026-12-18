@@ -101,7 +101,9 @@ async def test_department_acknowledges_reports_and_store_confirms(
         client, storage, actors, masters, routing_products, rm, stores
     )
     grading = next(d for d in item["allowed_departments"] if d["code"] == "GRADING")
-    assert grading["sub_reasons"] == [{"code": "SORTING", "label": "Sorting"}]
+    assert grading["sub_reasons"] == [
+        {"code": "SORTING", "label": "Sorting", "books_mercury_ledger": False}
+    ]
 
     # A line to Grading names its sub-reason (both conditions: 2 + 1 pieces).
     n0, n1 = (c["current_qty"] for c in item["conditions"][:2])

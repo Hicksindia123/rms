@@ -393,6 +393,8 @@ class SubReasonOut(BaseModel):
 
     code: str
     label: str
+    # DEC-92 P4: Mercury Extraction books the pieces to the mercury ledger (no dispatch).
+    books_mercury_ledger: bool = False
 
 
 class StoreRoutingDepartmentOut(BaseModel):

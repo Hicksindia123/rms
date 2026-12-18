@@ -69,6 +69,7 @@ const SCREEN_PATHS: Record<string, string> = {
   'store-routing': '/store-routing', // DEC-67
   'store-receiving': '/store-receiving', // DEC-68
   'department-work': '/department-work', // DEC-92
+  'mercury-ledger': '/mercury-ledger', // DEC-92 P4
   'store-analysis': '/store-analysis', // DEC-69
   'management-approval': '/management-approval', // DEC-70
   'ecom-return-new': '/ecom-returns/new', // DEC-73

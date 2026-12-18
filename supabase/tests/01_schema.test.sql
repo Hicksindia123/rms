@@ -100,7 +100,9 @@ select tables_are('public', array[
   -- DEC-92: RI's Allowed / Not Allowed before the transfer slips
   'gs_item_verdicts',
   -- DEC-92: department sub-reasons and the department handshake
-  'department_sub_reasons','department_completion_reports','department_completion_lines'
+  'department_sub_reasons','department_completion_reports','department_completion_lines',
+  -- DEC-92 P4: mercury extraction ledger
+  'mercury_batches','mercury_ledger_pieces'
 ],'public schema holds foundation, inward and inventory ledger tables');
 
 select has_schema('rms_private');
