@@ -65,6 +65,11 @@ const PendencyRegisterPage = lazy(() =>
 const FormBuilder = lazy(() =>
   import('@/features/config/forms/FormBuilder').then((m) => ({ default: m.FormBuilder })),
 );
+const DepartmentReasonsPage = lazy(() =>
+  import('@/features/config/department-reasons/DepartmentReasonsPage').then((m) => ({
+    default: m.DepartmentReasonsPage,
+  })),
+);
 const OutcomeHeadsPage = lazy(() =>
   import('@/features/config/outcome-heads/OutcomeHeadsPage').then((m) => ({
     default: m.OutcomeHeadsPage,
@@ -2017,6 +2022,23 @@ export function AppRoutes({
             <EmptyState
               title="Access Restricted"
               hint="You do not have permission to view the Received-Back Heads."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'department-reasons' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('config', 'view') || isSuperAdmin ? (
+            // DEC-92: why goods go to a department (Technician / Production reasons).
+            <DepartmentReasonsPage canConfigure={can('config', 'configure') || isSuperAdmin} />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the Department Reasons."
             />
           )}
         </RequireAuth>

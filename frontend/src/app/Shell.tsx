@@ -2,6 +2,7 @@ import { createElement, lazy, Suspense, useCallback, useEffect, useState } from 
 import {
   Layers,
   Undo2,
+  ListChecks,
   Users,
   Shield,
   FileCode,
@@ -190,6 +191,9 @@ export function Shell() {
       : []),
     ...(signedIn && (can('config', 'view') || isSuperAdmin)
       ? [{ id: 'outcome-heads' as const, label: 'Received-Back Heads', icon: Undo2 }]
+      : []),
+    ...(signedIn && (can('config', 'view') || isSuperAdmin)
+      ? [{ id: 'department-reasons' as const, label: 'Department Reasons', icon: ListChecks }]
       : []),
     ...(signedIn && (can('config', 'view') || isSuperAdmin)
       ? [{ id: 'numbering' as const, label: 'Number Series', icon: Hash }]

@@ -14,7 +14,7 @@ Do the steps in order. Stop at the first surprise.
 supabase migration list --linked
 ```
 
-Expected: everything up to `20261217000100` is applied on **Remote**, and exactly the 7 files in step 4
+Expected: everything up to `20261217000100` is applied on **Remote**, and exactly the 8 files in step 4
 are missing.
 
 ## 2. Backup
@@ -50,6 +50,7 @@ supabase db push --linked
 | 5 | `20261218000500_dec92_p4_mercury_ledger.sql` | Mercury ledger and batches, setting `mercury.batch_threshold` = 500, mercury-bearing item types. |
 | 6 | `20261218000600_dec92_p5_ledgers_disposition.sql` | Head disposition, Not Repaired mercury pieces go to the ledger, Ledgers views + menu. |
 | 7 | `20261219000100_dec92_p6_accounts_action_sheet.sql` | Accounts Action Sheet (setting `accounts.action_sheet_columns`, view, permission, menu). |
+| 8 | `20261219000200_dec92_admin_reasons_dispositions.sql` | Admin screens: the API may add / edit department reasons (never delete). Receipt lines get a `disposition` snapshot, backfilled from their head, and the Not Repaired ledger reads it. |
 
 ## 5. Live-catalogue snippet (SQL editor)
 
@@ -99,6 +100,9 @@ union all select code, contains_mercury from public.product_subcategories where 
 2. User 2 / RI acknowledge and route. Technician / Production work shows in **Department Work**, and
    the store confirms the report in **Receive from Departments**.
 3. **Ledgers**, **Mercury Ledger** and **Accounts Action Sheet** open without errors.
+4. Administration → **Department Reasons** shows Technician (Repair, Inspection) and Production
+   (Mercury Extraction, Repackaging, Cleaning, Grading); **Received-Back Heads** shows each head's
+   disposition.
 
 ## Rollback
 

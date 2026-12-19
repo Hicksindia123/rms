@@ -25,6 +25,7 @@ export type NavTab =
   | 'options'
   | 'field-profiles'
   | 'outcome-heads'
+  | 'department-reasons'
   | 'numbering'
   | 'settings'
   | 'templates'
@@ -89,6 +90,7 @@ export const STATIC_TABS: ReadonlySet<string> = new Set([
   'options',
   'field-profiles',
   'outcome-heads',
+  'department-reasons',
   'numbering',
   'settings',
   'templates',
@@ -142,6 +144,7 @@ export const ADMIN_TABS: ReadonlySet<string> = new Set([
   'options',
   'field-profiles',
   'outcome-heads',
+  'department-reasons',
   'numbering',
   'settings',
   'templates',

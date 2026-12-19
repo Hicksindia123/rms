@@ -34,11 +34,10 @@ def summary(session: Session) -> list[dict[str, Any]]:
           select case when p.subcategory_id is not null then 'S:' || p.subcategory_id::text
                  else 'C:' || p.category_id::text end as k, max(coalesce(sc.name, c.name)) as label,
                  coalesce(sum(rcl.quantity) filter (
-                   where h.disposition = 'FRESH'), 0)::int as fresh,
+                   where rcl.disposition = 'FRESH'), 0)::int as fresh,
                  coalesce(sum(rcl.quantity) filter (
-                   where h.disposition = 'REPAIRED'), 0)::int as repaired
+                   where rcl.disposition = 'REPAIRED'), 0)::int as repaired
             from public.department_receipt_lines rcl
-            join public.department_outcome_heads h on h.id = rcl.outcome_head_id
             join public.department_routing_lines rl on rl.id = rcl.routing_line_id
             join public.gs_items gi on gi.id = rl.gs_item_id
             join public.products p on p.id = gi.product_id

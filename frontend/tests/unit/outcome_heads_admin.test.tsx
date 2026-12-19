@@ -35,6 +35,8 @@ const base = {
   forces_not_allowed: false,
   requires_weight: false,
   can_issue_to_store: false,
+  disposition: null,
+  is_system: false,
   is_active: true,
   destination_location_code: null,
   receipt_count: 0,
@@ -152,6 +154,7 @@ describe('DEC-82: Received-Back Heads admin', () => {
       label: 'Cleaned',
       code: 'THP_CLEANED',
       description: null,
+      disposition: null,
       sort_order: null,
       is_wastage: false,
       returns_to_routing: false,
@@ -162,6 +165,61 @@ describe('DEC-82: Received-Back Heads admin', () => {
       subcategory_ids: ['sub-pr'],
       reason: null,
     });
+  });
+
+  it('DEC-92: shows and edits the disposition; not with Wastage; fixed on system heads', async () => {
+    const heads = [
+      {
+        ...base,
+        id: 'h-rep',
+        code: 'REPAIRED',
+        label: 'Repaired',
+        sort_order: 10,
+        disposition: 'REPAIRED',
+      },
+      {
+        ...base,
+        id: 'h-hg',
+        code: 'MERCURY_PENDING',
+        label: 'Mercury (ledger)',
+        sort_order: 1,
+        is_system: true,
+      },
+    ];
+    let patched: ApiRequestOptions | undefined;
+    apiRequestFn.mockImplementation((path, opts) => {
+      if (path === '/config/outcome-heads/tree') return Promise.resolve(TREE);
+      if (path === '/config/outcome-heads/h-rep' && opts?.method === 'PATCH') {
+        patched = opts;
+        return Promise.resolve({ ...heads[0], disposition: 'NOT_REPAIRED' });
+      }
+      if (path === '/config/outcome-heads') return Promise.resolve(heads);
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+    render(<OutcomeHeadsPage canConfigure />);
+    const card = await screen.findByTestId('ohead-REPAIRED');
+    expect(within(card).getByTestId('ohead-disposition')).toHaveTextContent(
+      'Repaired · held for dispatch',
+    );
+
+    fireEvent.click(within(card).getByRole('button', { name: /^Edit Repaired/ }));
+    let dialog = await screen.findByRole('dialog');
+    const select = within(dialog).getByLabelText('Disposition after the receipt');
+    fireEvent.change(select, { target: { value: 'NOT_REPAIRED' } });
+    fireEvent.click(within(dialog).getByLabelText(/^Wastage/));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/stay in the store/);
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.click(within(dialog).getByLabelText(/^Wastage/));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Saved Repaired.');
+    });
+    expect((patched?.body as { disposition: string }).disposition).toBe('NOT_REPAIRED');
+
+    // A system head: the disposition cannot be changed.
+    fireEvent.click(screen.getByRole('button', { name: /^Edit Mercury \(ledger\)/ }));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('Disposition after the receipt')).toBeDisabled();
   });
 
   it('read-only users see no Add / Edit controls', async () => {

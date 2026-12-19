@@ -18,6 +18,11 @@ import {
 } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
+import {
+  DISPOSITION,
+  HEAD_DISPOSITIONS,
+  type HeadDisposition,
+} from '@/features/store-analysis/disposition';
 
 import {
   createHead,
@@ -65,6 +70,12 @@ const flagConflict = (f: HeadFlags) =>
         (f.is_wastage || f.returns_to_routing || f.forces_not_allowed || f.requires_weight)
       ? '“Can be issued to store” cannot be combined with Wastage, Back to routing, Forces Not Allowed or Requires weight.'
       : null;
+
+// DEC-92: pieces that do not stay in the store take no disposition (mirrors the API rule).
+const dispositionConflict = (f: HeadFlags, d: HeadDisposition | null) =>
+  d !== null && (f.is_wastage || f.returns_to_routing)
+    ? 'A disposition is for pieces that stay in the store; it cannot be combined with Wastage or Back to routing.'
+    : null;
 
 function scopeText(h: OutcomeHeadAdmin): string {
   const parts = [
@@ -235,6 +246,13 @@ export function OutcomeHeadsPage({ canConfigure }: OutcomeHeadsPageProps) {
                 {h.description ? (
                   <p className="m-0 break-words text-sm text-foreground-muted">{h.description}</p>
                 ) : null}
+                {h.disposition ? (
+                  <span className="flex flex-wrap gap-1.5" data-testid="ohead-disposition">
+                    <Badge variant={DISPOSITION[h.disposition]?.tone ?? 'neutral'}>
+                      {DISPOSITION[h.disposition]?.label ?? h.disposition}
+                    </Badge>
+                  </span>
+                ) : null}
                 {FLAG_KEYS.some((k) => h[k]) ? (
                   <span className="flex flex-wrap gap-1.5">
                     {FLAG_KEYS.filter((k) => h[k]).map((k) => (
@@ -332,6 +350,7 @@ function HeadFormModal({
     requires_weight: head?.requires_weight ?? false,
     can_issue_to_store: head?.can_issue_to_store ?? false,
   });
+  const [disposition, setDisposition] = useState<HeadDisposition | null>(head?.disposition ?? null);
   const [cats, setCats] = useState<ReadonlySet<string>>(
     new Set(head?.categories.map((c) => c.id) ?? []),
   );
@@ -344,7 +363,7 @@ function HeadFormModal({
   // G-16: one key per opened form, reused on retry.
   const idem = useRef(newIdempotencyKey());
 
-  const conflict = flagConflict(flags);
+  const conflict = flagConflict(flags) ?? dispositionConflict(flags, disposition);
   const codeTrim = code.trim().toUpperCase();
   const codeOk = head !== null || codeTrim === '' || /^[A-Z][A-Z0-9_]{0,59}$/.test(codeTrim);
   const order = sortOrder.trim() === '' ? null : Number(sortOrder);
@@ -365,13 +384,18 @@ function HeadFormModal({
       label: label.trim(),
       description: description.trim() || null,
       ...flags,
+      // System heads keep the disposition the system gave them.
+      ...(head?.is_system ? {} : { disposition }),
       category_ids: [...cats],
       subcategory_ids: [...subs],
       reason: reason.trim() || null,
     };
     const call =
       head === null
-        ? createHead({ ...common, code: codeTrim || null, sort_order: order }, idem.current)
+        ? createHead(
+            { ...common, disposition, code: codeTrim || null, sort_order: order },
+            idem.current,
+          )
         : updateHead(head.id, { ...common, ...(order === null ? {} : { sort_order: order }) });
     call.then(
       (h) => {
@@ -496,6 +520,30 @@ function HeadFormModal({
             </p>
           ) : null}
         </fieldset>
+
+        <div>
+          <label htmlFor="ohead-disposition" className="form-label">
+            Disposition after the receipt
+          </label>
+          <Select
+            id="ohead-disposition"
+            placeholder="None (e.g. wastage, back to routing)"
+            options={HEAD_DISPOSITIONS.map((d) => ({
+              value: d,
+              label: DISPOSITION[d]?.label ?? d,
+            }))}
+            value={disposition ?? ''}
+            disabled={head?.is_system ?? false}
+            onChange={(e) => {
+              setDisposition(e.target.value === '' ? null : (e.target.value as HeadDisposition));
+            }}
+          />
+          <p className="m-0 mt-1 break-words text-xs text-foreground-muted">
+            {head?.is_system
+              ? 'System head: its disposition is set by the system.'
+              : 'Drives the Ledgers and the analysis chips. Each receipt keeps the disposition it was booked with; a change applies to new receipts.'}
+          </p>
+        </div>
 
         <fieldset className="m-0 min-w-0 border-0 p-0">
           <legend className="form-label">Used for</legend>

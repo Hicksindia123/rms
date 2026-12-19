@@ -16,6 +16,9 @@ from app.modules.attachments.router import router as attachments_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.closure.router import router as closure_router
+from app.modules.config.department_reasons.router import (
+    router as department_reasons_router,
+)
 from app.modules.config.field_profiles.router import router as field_profiles_router
 from app.modules.config.forms.router import router as forms_router
 from app.modules.config.history.router import router as history_router
@@ -117,6 +120,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(history_router, prefix=API_PREFIX)
     app.include_router(field_profiles_router, prefix=API_PREFIX)
     app.include_router(outcome_heads_router, prefix=API_PREFIX)
+    app.include_router(department_reasons_router, prefix=API_PREFIX)  # DEC-92
     app.include_router(goods_slips_router, prefix=API_PREFIX)
     app.include_router(tasks_router, prefix=API_PREFIX)
     app.include_router(unboxing_router, prefix=API_PREFIX)

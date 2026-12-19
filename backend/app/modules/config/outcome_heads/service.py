@@ -8,6 +8,10 @@ in rms_private.outcome_head_ids_for_item; the receipt-line trigger enforces it.
 G-18: the code is immutable (DB trigger + no code on update); heads are never deleted (receipts
 keep snapshots of code, label and flags, so an edit only affects future receipts).
 DEC-78: "forces Not Allowed" is not for wastage or back-to-routing heads (DB CHECK, mirrored here).
+DEC-92: the disposition (Fresh / Repaired / Not Repaired) says where the pieces stand after the
+receipt; it is snapshotted on each receipt line, so a change affects future receipts only. It is not
+for wastage or back-to-routing heads (those pieces do not stay in the store), and system heads
+(MERCURY_PENDING) are never changed by hand.
 """
 
 from __future__ import annotations
@@ -61,6 +65,15 @@ def _check_flags(flags: dict[str, bool]) -> None:
         )
 
 
+def _check_disposition(disposition: str | None, flags: dict[str, bool]) -> None:
+    if disposition is not None and (flags["is_wastage"] or flags["returns_to_routing"]):
+        raise ValidationFailed(
+            "A disposition (Fresh / Repaired / Not Repaired) is for pieces that stay in the store; "
+            "it cannot be combined with Wastage or Back to routing",
+            code="HEAD_DISPOSITION_CONFLICT",
+        )
+
+
 def _check_scope(session: Any, category_ids: list[UUID], subcategory_ids: list[UUID]) -> None:
     unknown_c = set(category_ids) - repo.existing_category_ids(session, category_ids)
     unknown_s = set(subcategory_ids) - repo.existing_subcategory_ids(session, subcategory_ids)
@@ -99,6 +112,7 @@ class OutcomeHeadService:
             )
         flags = {f: bool(getattr(payload, f)) for f in _FLAGS}
         _check_flags(flags)
+        _check_disposition(payload.disposition, flags)
         cats = list(dict.fromkeys(payload.category_ids))
         subs = list(dict.fromkeys(payload.subcategory_ids))
 
@@ -123,6 +137,7 @@ class OutcomeHeadService:
                         "code": code,
                         "label": label,
                         "description": payload.description,
+                        "disposition": payload.disposition,
                         "sort_order": sort_order,
                         **flags,
                     },
@@ -154,11 +169,26 @@ class OutcomeHeadService:
             data = payload.model_dump(
                 exclude_unset=True, exclude={"reason", "category_ids", "subcategory_ids"}
             )
-            # Nulls mean "unchanged" except for the description (null clears it).
-            data = {k: v for k, v in data.items() if v is not None or k == "description"}
+            # Nulls mean "unchanged" except for the description and the disposition (null clears).
+            data = {
+                k: v
+                for k, v in data.items()
+                if v is not None or k in ("description", "disposition")
+            }
             if "label" in data:
                 data["label"] = " ".join(str(data["label"]).split())
-            _check_flags({f: bool(data.get(f, current[f])) for f in _FLAGS})
+            merged = {f: bool(data.get(f, current[f])) for f in _FLAGS}
+            _check_flags(merged)
+            if (
+                "disposition" in data
+                and data["disposition"] != current.get("disposition")
+                and current.get("is_system")
+            ):
+                raise ValidationFailed(
+                    f"{current['code']} is a system head; its disposition is fixed",
+                    code="HEAD_SYSTEM",
+                )
+            _check_disposition(data.get("disposition", current.get("disposition")), merged)
             if (
                 data.get("can_issue_to_store")
                 and (current.get("destination_location_code") or "INTERMEDIATE_STORE")

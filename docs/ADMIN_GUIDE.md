@@ -126,18 +126,26 @@ deactivated when idle. The local test seed keeps the three stores.
 | `accounts.action_sheet_columns` | Sending New Qty = `SEND_NEW`, Issuing CN Qty = `ISSUE_CN`, Sending Repaired Qty (Challan) = `SEND_REPAIRED`; `received_label`, `other_label` | DEC-92: columns of the Accounts Action Sheet: heading + the ACTION codes counted in it. A code may be in one column only (otherwise the sheet answers `SETTING_INVALID`). Pieces in no column are shown under `other_label`. |
 
 ### 3.5a DEC-92 configuration (offline returns)
-- **Department sub-reasons** (`department_sub_reasons`, configuration table; no Admin screen yet):
-  Technician (`REPAIR`) = Repair, Inspection; Production (`PRODUCTION`) = Mercury Extraction,
-  Repackaging, Cleaning, Grading. A store routing line to a department with active sub-reasons needs
-  one (DEC-92 goods slips). The sub-reason flag `books_mercury_ledger` (Mercury Extraction) books the
-  pieces to the Mercury Ledger instead of issuing them.
+- **Department reasons** (**Administration → Department Reasons**, `config:view` to see,
+  `config:configure` to change): Technician (`REPAIR`) = Repair, Inspection; Production
+  (`PRODUCTION`) = Mercury Extraction, Repackaging, Cleaning, Grading. While a department has active
+  reasons, a store routing line to it (DEC-92 goods slips) must name one.
+  - **Add reason** (work departments only; "no work" and wastage departments take none), **Edit**
+    (label, sort order) and **Deactivate / Activate**. The code is made from the label when left
+    empty and never changes. Reasons are never deleted. Each card shows how often a reason was used
+    and which role acknowledges and reports the work (setting `department.receiving_roles`).
+  - Saved routings keep the label they were saved with; a relabel affects new routings only.
+  - "Books to the Mercury Ledger" (`books_mercury_ledger`, Mercury Extraction) is set by the
+    release and shown read-only: those pieces go to the Mercury Ledger instead of being issued.
 - **Mercury-bearing item types:** flag `contains_mercury` on product categories / sub-categories
   (live: Oval, Prismatic, Veterinary thermometers). Not Repaired pieces of these go to the Mercury
   Ledger.
-- **Received-back heads** (Administration → Received-Back Heads): column `disposition` (FRESH =
-  issuable to store, REPAIRED = held for dispatch, NOT_REPAIRED = held for dismantling) drives the
-  Ledgers and the analysis chips. It is set by the release functions; it is not yet editable on the
-  Admin screen. The system head `MERCURY_PENDING` is never offered for a manual receipt.
+- **Received-back heads** (Administration → Received-Back Heads): **Disposition after the
+  receipt** = Fresh · issuable to store / Repaired · held for dispatch / Not repaired · held for
+  dismantling, or none. It drives the Ledgers and the analysis chips. It cannot be combined with
+  Wastage or Back to routing (those pieces do not stay in the store). Each receipt line keeps the
+  disposition it was received with, so a change affects new receipts only. The system head
+  `MERCURY_PENDING` (never offered for a manual receipt) keeps its disposition.
 - **Live catalogue:** after a catalogue reload (DEC-87 / DEC-89 snippets) re-run
   `supabase/snippets/release_20261218_dec92_live_catalogue.sql` (store merge, Grading / Mercury
   Extraction -> Production, mercury-bearing types, head dispositions). It is idempotent.

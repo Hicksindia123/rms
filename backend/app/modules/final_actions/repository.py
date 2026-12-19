@@ -898,18 +898,18 @@ def action_labels(session: Session, codes: list[str]) -> dict[str, str]:
 
 
 def disposition_by_item(session: Session, gs_id: UUID) -> dict[UUID, dict[str, int]]:
-    """DEC-92 P5: per item, pieces back FRESH / REPAIRED / NOT_REPAIRED (head disposition),
-    MERCURY (mercury ledger) and WASTAGE (wastage head or no-work routing to wastage)."""
+    """DEC-92 P5: per item, pieces back FRESH / REPAIRED / NOT_REPAIRED (the head's disposition
+    snapshotted on the receipt line), MERCURY (mercury ledger) and WASTAGE (wastage head or no-work
+    routing to wastage)."""
     rows = session.execute(
         text(
             """
             select rl.gs_item_id,
                    case when rcl.destination_location_code = 'MERCURY_PENDING' then 'MERCURY'
                         when rcl.is_wastage then 'WASTAGE'
-                        else h.disposition end as disp,
+                        else rcl.disposition end as disp,
                    sum(rcl.quantity)::int as qty
               from public.department_receipt_lines rcl
-              join public.department_outcome_heads h on h.id = rcl.outcome_head_id
               join public.department_routing_lines rl on rl.id = rcl.routing_line_id
               join public.department_routings r on r.id = rl.routing_id
              where r.gs_id = :gs

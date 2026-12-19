@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 _HEAD_SELECT = """
 select h.id, h.code, h.label, h.description, h.is_wastage, h.returns_to_routing,
        h.forces_not_allowed, h.requires_weight, h.can_issue_to_store, h.sort_order, h.is_active,
-       h.destination_location_code, h.updated_at,
+       h.destination_location_code, h.updated_at, h.disposition, h.is_system,
        (select count(*) from public.department_receipt_lines rl
          where rl.outcome_head_id = h.id)::int as receipt_count,
        coalesce((
@@ -70,9 +70,10 @@ def insert_head(db: Session, data: dict[str, Any]) -> UUID:
             """
             insert into public.department_outcome_heads
               (code, label, description, is_wastage, returns_to_routing, forces_not_allowed,
-               requires_weight, can_issue_to_store, sort_order, is_active)
+               requires_weight, can_issue_to_store, disposition, sort_order, is_active)
             values (:code, :label, :description, :is_wastage, :returns_to_routing,
-                    :forces_not_allowed, :requires_weight, :can_issue_to_store, :sort_order, true)
+                    :forces_not_allowed, :requires_weight, :can_issue_to_store, :disposition,
+                    :sort_order, true)
             returning id
             """
         ),
@@ -89,6 +90,7 @@ _UPDATABLE = (
     "forces_not_allowed",
     "requires_weight",
     "can_issue_to_store",
+    "disposition",
     "sort_order",
     "is_active",
 )

@@ -441,6 +441,15 @@ Menu → **Accounts Action Sheet** (also RI and Management) is read-only. It cov
   stock location) and map product categories / sub-categories to it. A sub-category mapping overrides
   its category; anything unmapped goes to the default store. See `docs/ADMIN_GUIDE.md` §3.4.
 
+### 10.6 Department Reasons and head dispositions (DEC-92)
+- **Administration → Department Reasons**: the reasons a store picks when it sends goods to
+  Technician (Repair, Inspection) or Production (Mercury Extraction, Repackaging, Cleaning,
+  Grading). **Add reason**, **Edit** (label, order) or **Deactivate**. Codes never change and
+  reasons are never deleted.
+- **Administration → Received-Back Heads → Edit → Disposition after the receipt**: Fresh · issuable
+  to store, Repaired · held for dispatch, or Not repaired · held for dismantling. Past receipts keep
+  the disposition they were booked with. See `docs/ADMIN_GUIDE.md` §3.5a.
+
 ---
 
 ## 11. Appendix: goods slips from the earlier flow

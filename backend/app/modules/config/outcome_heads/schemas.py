@@ -4,9 +4,14 @@ scope (department_outcome_head_categories, DEC-77 / DEC-81)."""
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+
+# DEC-92: FRESH = issuable to store, REPAIRED = held for dispatch, NOT_REPAIRED = held for
+# dismantling. Null = none of these (e.g. wastage, back to routing).
+Disposition = Literal["FRESH", "REPAIRED", "NOT_REPAIRED"]
 
 
 class ScopeCategoryOut(BaseModel):
@@ -32,6 +37,10 @@ class OutcomeHeadAdminOut(BaseModel):
     requires_weight: bool
     # DEC-85: ready sellable pieces the Intermediate Store may issue to the Main Store.
     can_issue_to_store: bool = False
+    # DEC-92: where pieces received with this head stand (snapshotted on each receipt line).
+    disposition: Disposition | None = None
+    # System heads (e.g. MERCURY_PENDING) are set by the system, never by hand.
+    is_system: bool = False
     sort_order: int
     is_active: bool
     destination_location_code: str | None
@@ -69,6 +78,7 @@ class OutcomeHeadCreate(HeadFlags):
     # Immutable once created (G-18). Optional: derived from the label when omitted.
     code: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9_]*$", max_length=60)
     description: str | None = Field(default=None, max_length=500)
+    disposition: Disposition | None = None
     sort_order: int | None = Field(default=None, ge=0, le=100000)
     # Empty = a shared head (used by categories that have no heads of their own).
     category_ids: list[UUID] = Field(default_factory=list, max_length=500)
@@ -81,6 +91,8 @@ class OutcomeHeadUpdate(HeadFlags):
 
     label: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)
+    # Sent as null: clears the disposition. Not sent: unchanged.
+    disposition: Disposition | None = None
     sort_order: int | None = Field(default=None, ge=0, le=100000)
     is_active: bool | None = None
     category_ids: list[UUID] | None = Field(default=None, max_length=500)

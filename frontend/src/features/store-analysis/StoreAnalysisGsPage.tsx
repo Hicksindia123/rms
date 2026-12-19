@@ -64,6 +64,7 @@ import type {
   StoreAnalysisItem,
   StoreAnalysisLineIn,
 } from './types';
+import { DISPOSITION } from './disposition';
 
 interface Props {
   gsId: string;
@@ -143,16 +144,6 @@ const ItemSummaryList: React.FC<{
   );
 
 /** DEC-92 P5: how each post-receipt disposition is shown (system codes, fixed meaning). */
-const DISPOSITION: Record<
-  string,
-  { label: string; tone: 'success' | 'info' | 'warning' | 'danger' | 'neutral' }
-> = {
-  FRESH: { label: 'Fresh · issuable to store', tone: 'success' },
-  REPAIRED: { label: 'Repaired · held for dispatch', tone: 'info' },
-  NOT_REPAIRED: { label: 'Not repaired · held for dismantling', tone: 'warning' },
-  MERCURY: { label: 'Mercury ledger', tone: 'neutral' },
-  WASTAGE: { label: 'Wastage', tone: 'danger' },
-};
 
 export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs }) => {
   const [data, setData] = useState<StoreAnalysisGs | null>(null);

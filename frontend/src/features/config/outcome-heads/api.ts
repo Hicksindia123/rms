@@ -1,4 +1,5 @@
 import { apiRequest } from '@/lib/api/client';
+import type { HeadDisposition } from '@/features/store-analysis/disposition';
 
 /**
  * DEC-82: Received-back heads (department outcome heads) admin.
@@ -26,6 +27,10 @@ export interface OutcomeHeadAdmin {
   forces_not_allowed: boolean;
   requires_weight: boolean;
   can_issue_to_store: boolean;
+  /** DEC-92: where the pieces stand after the receipt (snapshotted on each receipt line). */
+  disposition: HeadDisposition | null;
+  /** System heads (e.g. MERCURY_PENDING): set by the system, not editable. */
+  is_system: boolean;
   sort_order: number;
   is_active: boolean;
   destination_location_code: string | null;
@@ -59,6 +64,7 @@ export interface HeadCreate extends HeadFlags {
   label: string;
   code?: string | null;
   description: string | null;
+  disposition: HeadDisposition | null;
   sort_order?: number | null;
   category_ids: string[];
   subcategory_ids: string[];
@@ -68,6 +74,8 @@ export interface HeadCreate extends HeadFlags {
 export type HeadUpdate = Partial<HeadFlags> & {
   label?: string;
   description?: string | null;
+  /** null clears the disposition; leave it out to keep it. */
+  disposition?: HeadDisposition | null;
   sort_order?: number;
   is_active?: boolean;
   category_ids?: string[];
