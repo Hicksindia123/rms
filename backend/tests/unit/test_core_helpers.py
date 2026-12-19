@@ -154,6 +154,33 @@ def test_storage_service_wraps_client() -> None:
     assert set(fake.used) == {"rms-videos", "rms-documents"}
 
 
+def test_storage_links_for_browsers_use_the_public_address() -> None:
+    """Own_Server: the backend reaches Supabase internally (http://s); browsers get the public
+    address. Other URLs and the Supabase Cloud case (no internal address) are left alone."""
+    svc = StorageService(
+        _FakeStorage(),
+        signed_url_ttl_seconds=600,
+        public_url="https://sb.example.test/",
+        internal_url="http://s",
+    )
+    up = svc.create_signed_upload_url(Bucket.VIDEOS, "gs/1/video/a.mp4")
+    assert up.signed_url == "https://sb.example.test/gs/1/video/a.mp4?token=t"
+    assert svc.create_signed_url(Bucket.DOCUMENTS, "p") == "https://sb.example.test/p?e=600"
+    assert svc.create_resumable_upload(Bucket.VIDEOS, "x.mp4").endpoint == (
+        "https://sb.example.test/storage/v1/upload/resumable/sign"
+    )
+    cloud = StorageService(_FakeStorage(), signed_url_ttl_seconds=600, public_url="http://s")
+    assert cloud.create_signed_url(Bucket.DOCUMENTS, "p") == "http://s/p?e=600"
+
+
+def test_supabase_public_url_setting(settings: Settings) -> None:
+    assert settings.storage_public_url == settings.supabase_url
+    own = settings.model_copy(update={"supabase_public_url": "https://sb.example.test"})
+    assert own.storage_public_url == "https://sb.example.test"
+    with pytest.raises(ValueError, match="SUPABASE_PUBLIC_URL"):
+        Settings(supabase_public_url="sb.example.test", database_url="postgresql://u:p@db/x")  # type: ignore[call-arg]
+
+
 def test_storage_requires_service_role_key(settings: Settings) -> None:
     from app.shared.storage import create_storage_service
 

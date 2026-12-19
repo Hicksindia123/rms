@@ -86,11 +86,26 @@ class _StorageApi(Protocol):
 
 class StorageService:
     def __init__(
-        self, storage: _StorageApi, *, signed_url_ttl_seconds: int, public_url: str = ""
+        self,
+        storage: _StorageApi,
+        *,
+        signed_url_ttl_seconds: int,
+        public_url: str = "",
+        internal_url: str = "",
     ) -> None:
         self._storage = storage
         self._ttl = signed_url_ttl_seconds
         self._public_url = public_url.rstrip("/")
+        # Own_Server: the client talks to Supabase on an internal address; links for browsers
+        # must use the public one. Empty or equal = no rewrite (Supabase Cloud).
+        self._internal_url = internal_url.rstrip("/")
+
+    def _for_browser(self, url: str) -> str:
+        """A signed link the browser can open (the internal base replaced by the public one)."""
+        base = self._internal_url
+        if base and self._public_url and base != self._public_url and url.startswith(base + "/"):
+            return self._public_url + url[len(base) :]
+        return url
 
     def _bucket(self, bucket: Bucket) -> _BucketApi:
         return self._storage.from_(bucket.value)
@@ -100,7 +115,9 @@ class StorageService:
             data = self._bucket(bucket).create_signed_upload_url(path)
         except StorageApiError as exc:
             raise self._unavailable("create_signed_upload_url", bucket, exc) from exc
-        return SignedUpload(bucket.value, path, data["signed_url"], data["token"])
+        return SignedUpload(
+            bucket.value, path, self._for_browser(data["signed_url"]), data["token"]
+        )
 
     def create_resumable_upload(self, bucket: Bucket, path: str) -> ResumableUpload:
         """Signed TUS upload (Supabase resumable uploads, for large videos). The token is the
@@ -121,7 +138,7 @@ class StorageService:
         url = data.get("signedURL") or data.get("signedUrl")
         if not url:
             raise ServiceUnavailable("Storage did not return a signed URL", code="STORAGE_ERROR")
-        return str(url)
+        return self._for_browser(str(url))
 
     def object_info(self, bucket: Bucket, path: str) -> ObjectInfo:
         try:
@@ -181,7 +198,8 @@ def create_storage_service(settings: Settings) -> StorageService:
     return StorageService(
         client.storage,
         signed_url_ttl_seconds=settings.signed_url_ttl_seconds,
-        public_url=settings.supabase_url,
+        public_url=settings.storage_public_url,
+        internal_url=settings.supabase_url,
     )
 
 

@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     # Own_Server: a self-hosted Supabase Auth signs access tokens with the shared JWT secret
     # (HS256). Off by default (Supabase Cloud uses asymmetric keys from the JWKS).
     supabase_jwt_hs256: bool = False
+    # Own_Server: the address browsers use for Supabase (e.g. https://sb.example.com) when the
+    # backend reaches Supabase on an internal address (SUPABASE_URL=http://kong:8000). Signed
+    # storage links handed to browsers use it. Empty = SUPABASE_URL (Supabase Cloud).
+    supabase_public_url: str | None = None
     # Defaults to {SUPABASE_URL}/auth/v1/.well-known/jwks.json when empty.
     supabase_jwks_url: str | None = None
     # Defaults to {SUPABASE_URL}/auth/v1 (the `iss` claim Supabase Auth writes) when empty.
@@ -118,6 +122,16 @@ class Settings(BaseSettings):
         value = value.strip().rstrip("/")
         if not value.startswith(("http://", "https://")):
             raise ValueError("SUPABASE_URL must be an http(s) URL")
+        return value
+
+    @field_validator("supabase_public_url", mode="before")
+    @classmethod
+    def _public_url(cls, value: object) -> object:
+        if not isinstance(value, str) or not value.strip():
+            return None
+        value = value.strip().rstrip("/")
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("SUPABASE_PUBLIC_URL must be an http(s) URL")
         return value
 
     @field_validator(
@@ -188,6 +202,11 @@ class Settings(BaseSettings):
     @property
     def is_local(self) -> bool:
         return self.app_env in LOCAL_ENVS
+
+    @property
+    def storage_public_url(self) -> str:
+        """Base of the storage links browsers open (Own_Server: the public Supabase address)."""
+        return self.supabase_public_url or self.supabase_url
 
     @property
     def jwks_url(self) -> str:
