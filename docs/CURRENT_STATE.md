@@ -1,5 +1,9 @@
 # Offline returns: current state (2026-12-18)
 
+> **Superseded 2026-12-19:** DEC-92 (P1–P7) is now built. This file records the flow as it was
+> *before* that change. Use it to compare, not as the current flow. For the current flow see
+> `docs/USER_GUIDE.md` §3–§5b and §8.3, `docs/ADMIN_GUIDE.md` §2.1 and §3.5a, and `docs/RELEASE_DEC92.md`.
+
 This map shows the offline-return flow as it is built today. It was written before any change for the 2026-12-18 spec (skill
 `.claude/skills/offline-returns-workflow`). E-Commerce returns (`ecommerce_returns`,
 `ecommerce_settlement`, `ecommerce-returns` UI) are out of scope. Nothing here touches them.

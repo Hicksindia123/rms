@@ -1,7 +1,7 @@
 # RMS End-User Guide (Role-by-Role Operations)
 
 **System:** Replacement Management System (RMS)  
-**Version:** 1.1.0 (12-step offline return flow, 2026-11-23)  
+**Version:** 1.2.0 (offline returns with RI's Allowed / Not Allowed, department work and ledgers, DEC-92, 2026-12-19)  
 **Target Audience:** Operational teams, Store Managers, Technicians, Coordinators, Accounts, and Administrators  
 **Device Support:** Desktop Web Browsers (Chrome, Firefox, Edge, Safari) & Mobile Phones (Android & iOS)
 
@@ -12,9 +12,10 @@
    - [1.3 Your journey: one page per role](#13-your-journey-one-page-per-role)
 2. [Gate User — Step 1 (Anuj)](#2-gate-user--step-1-anuj)
 3. [Replacement Executive — Steps 2a–2c (Aman)](#3-replacement-executive--steps-2a2c-aman)
-4. [Replacement Manager — Step 2d (Pratham Pratap Singh)](#4-replacement-manager--step-2d-pratham-pratap-singh)
-5. [Intermediate Store users OP / DT / RI — Steps 3–8](#5-intermediate-store-users-op--dt--ri--steps-38)
+4. [Intermediate Store RI — Allowed / Not Allowed and transfer slips, Step 2d](#4-intermediate-store-ri--allowed--not-allowed-and-transfer-slips-step-2d)
+5. [Intermediate Store users RI / User 2 — Steps 3–8](#5-intermediate-store-users-ri--user-2--steps-38)
    - [5a. Management — corrections, Steps 9–10](#5a-management--corrections-steps-910)
+   - [5b. Technician and Production — Department Work](#5b-technician-and-production--department-work)
 6. [Technician Coordinator Guide (Aman / Sahil)](#6-technician-coordinator-guide-aman--sahil)
 7. [Spare Parts & Parts Recovery Guide (Technician & Manager)](#7-spare-parts--parts-recovery-guide-technician--manager)
 8. [Accounts — Steps 11–12 (Deepak Ji)](#8-accounts--steps-1112-deepak-ji)
@@ -38,7 +39,7 @@ RMS adapts to your device:
    work on, in the order you work: how many goods slips (GS) are waiting at the step and the **next**
    one (the one waiting longest). **Open next** takes you to that GS's screen; **View all** lists every
    GS waiting at the step, oldest first.
-2. Store users see **only their own store's** work (OP, DT or RI): the counts and lists are per store.
+2. Store users see **only their own store's** work (RI or User 2): the counts and lists are per store.
 3. The left menu shows **only your own steps and tools**, with the number waiting next to each step.
 4. Alerts (the bell) tell you when work reaches you, e.g. a transfer slip for your store, a goods slip
    sent for Management approval, or a goods slip at Accounts. Email alerts are not switched on yet.
@@ -51,10 +52,11 @@ administrator can rename steps or change the order (Administration → Role Jour
 |---|---|---|---|
 | 1 | **Gate User** (Anuj) | **Gate Entry**: party, cartons, how the goods came, optional documents → summary → Submit → print the GS tag | Goods Slips |
 | 2a–2c | **Replacement Executive** (Aman) | **Carton Opening** (one video per carton, optional carton document) → **Counting & Categorisation** (items and quantities → Replacement / Complete Sales Return → split each item by condition → **Lock**) | Container Register, Goods Slips, Reports |
-| 2d | **Replacement Executive** (DEC-86; the Replacement Manager role is retired) | **Transfer Slips**: one slip per Intermediate Store for one or many goods slips, or an **Edit Request** to Management | Goods Slips, Reports |
-| 3–8 | **Intermediate Store OP / DT / RI** | **Acknowledge Transfer Slips** → **Department Routing** → **Receive from Departments** → **Analysis** (Dispatch New / Dispatch Repaired / Not Allowed; optionally send for Management approval) | Goods Slips |
+| 2d | **Intermediate Store RI** (DEC-92) | **Transfer Slips**: **Allowed / Not Allowed** for every item, then one slip per Intermediate Store for one or many goods slips, or an **Edit Request** to Management | Mercury Ledger, Ledgers, Accounts Action Sheet, Goods Slips |
+| 3–8 | **Intermediate Store RI / User 2** | **Acknowledge Transfer Slips** → **Department Routing** → **Receive from Departments** → **Analysis** (Dispatch New / Dispatch Repaired / Not Allowed; optionally send for Management approval) | Ledgers, Goods Slips |
+| 5–6 | **Technician** / **Production** | **Department Work**: acknowledge the goods, report the outcomes | — |
 | 9–10 | **Management** | **Management Approval** (change any decision, incl. Issue CN; approve = e-approval stamp) · **Edit Requests** (correct a locked goods slip) | Dashboard, Goods Slips, Pendency Register, Reports, Audit Explorer |
-| 11–12 | **Accounts** (Deepak Ji) | **Gate Documents Check** · **Accounts Entry** (one Challan and, if needed, one Credit Note per goods slip → Dispatch Slip) · **Party Email** | Goods Slips, Credit Notes, Reports |
+| 11–12 | **Accounts** (Deepak Ji) | **Gate Documents Check** · **Accounts Entry** (one Challan and, if needed, one Credit Note per goods slip → Dispatch Slip) · **Party Email** | Accounts Action Sheet, Goods Slips, Credit Notes, Reports |
 | — | **Dispatch** | **Dispatch**: ship each ready Dispatch Slip | Goods Slips, Dispatch Queue |
 | — | **Management Viewer** | Read-only | Dashboard, Goods Slips, Pendency Register, Reports, Audit Explorer |
 | — | **Super Admin** | Every step and tool, plus Administration | All |
@@ -62,8 +64,9 @@ administrator can rename steps or change the order (Administration → Role Jour
 A goods slip moves through these statuses (labels are configurable): Gate Created → Carton Opening →
 Counting → Categorisation → **Pending Transfer Slip** → **Transfer Slip Generated** → **Acknowledged
 by Store** → **In Store Processing** → **Analysis Completed** → **At Accounts** → **Pending Dispatch**
-→ In Process → Closed. Two parking statuses: **Sales Return – On Hold** (Complete Sales Return; that
-journey is built later) and **On Hold – Not Allowed** (every piece Not Allowed: no Accounts entry).
+→ In Process → Closed. A Complete Sales Return follows the same path without categorisation and
+without RI's Allowed / Not Allowed (DEC-88). Parking status: **On Hold – Not Allowed** (every piece Not
+Allowed: no Accounts entry).
 
 ---
 
@@ -105,14 +108,17 @@ journey is built later) and **On Hold – Not Allowed** (every piece Not Allowed
 1. For each product: search by name or code, enter **As per document** (optional) and **Physically
    received**, tap **Add line**.
 2. Tap **Next**. A popup asks: **Replacement** or **Complete Sales Return**.
-   - **Complete Sales Return**: the GS parks as *Sales Return – On Hold* (no further steps for now).
+   - **Complete Sales Return** (DEC-88): no categorisation. The GS waits for its transfer slip, the
+     stores issue the pieces to the store, and Accounts issues the credit note. RI gives no Allowed /
+     Not Allowed for it.
    - **Replacement**: the categorisation screen opens.
 
 ### 3.3 Categorisation and Lock (Step 2c)
 1. For each line tap **Edit line** and split the physical quantity across the conditions offered for
    that product's category (e.g. 3 OK + 1 Broken). The line shows "Split 4 / Physical 4" when it adds up.
 2. **Lock** is enabled only when every line adds up. Tap **Lock** and confirm. The goods are booked into
-   Inward Staging and the GS waits for the Replacement Executive's transfer slip (DEC-86).
+   Inward Staging. Your part ends here: the Intermediate Store user RI now decides Allowed / Not
+   Allowed and generates the transfer slips (DEC-92).
 3. After the lock only Management (or the Super Admin) can change the GS, and only until department
    routing has started.
 
@@ -121,40 +127,64 @@ Menu → **Container Register**: count each DMT bin, tick the confirmation and s
 
 ---
 
-## 4. Replacement Manager — Step 2d (Pratham Pratap Singh)
+## 4. Intermediate Store RI — Allowed / Not Allowed and transfer slips, Step 2d
 
-**Role:** `REPLACEMENT_MANAGER` · **Device:** desktop or tablet
+**Role:** `ISTORE_RI` (Intermediate Store RI, the replacement manager) · **Device:** desktop or phone
 
-### 4.1 Generating transfer slips
-1. Menu → **Transfer Slips** → tab **Pending Transfer Slip** lists every locked GS. **View items**
-   shows a GS's items (read-only).
-2. Tick one GS, several, or all. Tap **Generate Transfer Slip**. The confirmation shows one slip per
-   Intermediate Store (e.g. "DT · 2 GS · 7 pc", "OP · 1 GS · 2 pc"); confirm.
-3. Each store gets one slip that combines its items from all the selected goods slips (`TRF/DT/…`,
-   `TRF/OP/…`, `TRF/RI/…`). Which store gets which item comes from the category → store mapping
-   (Administration → Intermediate Stores).
-4. Tab **Generated slips**: open a slip to see its lines per GS and condition, subtotals and the grand
-   total; **Download PDF** prints it with the HICKS logo.
+### 4.1 Allowed / Not Allowed (before the transfer slip)
+1. Menu → **Transfer Slips** → tab **Pending Transfer Slip**. A goods slip that still needs your
+   decision shows **Allowed / Not Allowed open**. You cannot select it for a slip yet.
+2. Tap **Allowed / Not Allowed**. For every item and condition, set how many pieces are **Not Allowed**
+   with the + / − buttons. The rest are Allowed. The total line shows e.g. "5 Allowed · 1 Not Allowed".
+3. **Finalise** and confirm. The goods slip can now go on its transfer slip. Until the slip is
+   generated you can open the screen again and change your decision.
+4. If Management corrects a locked line, your decision for that goods slip opens again: decide it
+   again before the slip.
+5. A Complete Sales Return needs no decision.
 
-### 4.2 Edit Request instead of a slip
-If a locked GS is wrong (e.g. a wrong product or count), tap **Send Edit Request** on its card, write
-what should be corrected and tap **Send to Management**. The GS shows "Edit requested" and cannot be
-selected until Management resolves the request. If Management changes a GS that already has a slip,
-that slip is voided and the GS comes back to your pending list: generate it again.
+### 4.2 Generating transfer slips
+1. On **Pending Transfer Slip**, tick one goods slip, several, or all of them. **View items** shows a
+   goods slip's items.
+2. Tap **Generate Transfer Slip**. The confirmation shows one slip per Intermediate Store, for example
+   "DT · 2 GS · 7 pc". Confirm.
+3. There are two stores. **Intermediate Store User 2** gets Digital, Enclosed Oval (including XL) and
+   Prismatic thermometers. **RI** gets every other item. The mapping is set in Administration →
+   Intermediate Stores.
+4. A slip addressed to your own store (RI) can be acknowledged by you (§5.1).
+5. Tab **Generated slips**: open a slip to see its lines, subtotals and the grand total. **Download
+   PDF** prints it.
 
----
+### 4.3 Edit Request instead of a slip
+If a locked goods slip is wrong (for example a wrong product or count), tap **Send Edit Request** on its
+card, write what should be corrected and tap **Send to Management**. The goods slip shows "Edit
+requested" until Management resolves it. If Management changes a goods slip that already has a slip,
+that slip is voided and the goods slip comes back to your pending list. Decide Allowed / Not Allowed
+again, then generate the slip again.
 
-## 5. Intermediate Store users OP / DT / RI — Steps 3–8
+### 4.4 Party asks for a new piece or a credit note
+For any item, Allowed or Not Allowed, and in either store, you can send pieces to Management with a
+proposal (**new piece** or **Credit Note**). You do this from the **Analysis** screen of the goods slip
+(§5.4), once that item's store has submitted its analysis. Management decides (§5a.2).
 
-**Roles:** `ISTORE_OP`, `ISTORE_DT`, `ISTORE_RI` (one per store; the Admin can add stores)
-**Device:** phone or desktop. You only see your own store's slips and items; **Show all items of this
-GS** shows the other stores' items read-only.
+### 4.5 Mercury Ledger
+Menu → **Mercury Ledger**. Pieces booked for mercury extraction wait here, counted per item type
+(§5.2). They never hold up their goods slip.
+1. When an item type reaches the batch size (setting, default 500 pieces), tap **Send for
+   extraction**. One batch holds one item type and takes all of its pending pieces.
+2. Production acknowledges the batch and enters the grams extracted.
+3. When the mercury reaches you, tap **Confirm grams received** and enter the grams received.
+
+## 5. Intermediate Store users RI / User 2 — Steps 3–8
+
+**Roles:** `ISTORE_RI` (RI) and `ISTORE_DT` ("Intermediate Store User 2"). The Admin can add stores.
+**Device:** phone or desktop. You only see your own store's slips and items. **Show all items of this
+GS** shows the other store's items read-only.
 
 ### 5.1 Acknowledge the transfer slip (Step 3)
 1. Menu → **Acknowledge Transfer Slips** → open the slip. Check the goods against the lines.
 2. Tap **Acknowledge receipt**, add a remark if you like, **Confirm receipt**. The goods are now in
    your store's location. A slip is always acknowledged in full.
-3. Something wrong (e.g. a damaged carton)? Tap **Report discrepancy** and describe it; the RM and
+3. Something wrong (e.g. a damaged carton)? Tap **Report discrepancy** and describe it. RI and
    Management are alerted. You still acknowledge the slip afterwards.
 
 ### 5.2 Department Routing (Steps 4–5)
@@ -162,22 +192,40 @@ GS** shows the other stores' items read-only.
    as **your** slip is acknowledged; you do not wait for the other stores.
 2. For each item and condition, enter how many pieces go to which department. "Issue to Store" (stays
    in store) means no department work.
-3. **Save routing** → check the summary → **Save & issue**. Saving issues the pieces at once: a
+3. **Technician** and **Production** need a **reason**:
+   - Technician: Repair or Inspection;
+   - Production: Mercury Extraction, Repackaging, Cleaning or Grading.
+   **Save routing** stays off until every such line has its reason.
+4. **Production / Mercury Extraction** does not send the pieces anywhere. They are booked to the
+   **Mercury Ledger** (§4.5) and count as settled for this goods slip.
+5. **Save routing** → check the summary → **Save & issue**. Saving issues the pieces at once: a
    Department Issue Note (DIN) is created; tap it to print. The pieces wait at the department.
-4. Saved an "Issue to Store" line by mistake? Tap **Undo**, give a reason, and route those pieces again
+6. Saved an "Issue to Store" line by mistake? Tap **Undo**, give a reason, and route those pieces again
    (possible until the piece is analysed).
 
 ### 5.3 Receive from Departments (Step 6)
 1. Menu → **Receive from Departments** shows each GS with goods still at a department (per party).
-2. Tap **Receive** on a DIN. Enter the quantity back, the outcome (e.g. Repaired, Cleaned / Calibrated,
+2. **Technician / Production goods**: the department user reports what came out (§5b). When the DIN
+   shows **Report ready**, check the report and tap **Confirm receipt**. The report becomes your
+   receipt; you cannot receive those goods any other way.
+3. **Other departments**: tap **Receive** on a DIN. Enter the quantity back, the outcome (e.g. Repaired, Cleaned / Calibrated,
    Not Repaired, **Return for Re-routing**) and the condition after the work. Partial receipts are
    fine. **Confirm receipt**: the stock goes back to your store.
-3. "Return for Re-routing" sends the pieces back to your Department Routing list.
-4. When everything of your store is back (or stayed in store), the GS is **ready for analysis**.
+4. "Return for Re-routing" sends the pieces back to your Department Routing list.
+5. What happens to each outcome:
+   - **Fresh** (e.g. Cleaned / Calibrated): can be issued to the Main Store.
+   - **Repaired**: held for dispatch to the party.
+   - **Not Repaired**: held for dismantling. A Not Repaired piece of a mercury item (Oval, Prismatic,
+     Veterinary) goes to the Mercury Ledger instead.
+   - **Wastage**: destroyed.
+6. When everything of your store is back (or stayed in store), the GS is **ready for analysis**.
 
 ### 5.4 Analysis (Steps 7–8)
-1. Menu → **Analysis** → open the GS ("DT: Ready for analysis").
-2. For each item and condition decide the pieces: **Dispatch New Piece**, **Dispatch Repaired Piece**
+1. Menu → **Analysis** → open the GS ("DT: Ready for analysis"). Each item shows RI's decision
+   ("Decided by Intermediate Store RI: 2 Allowed · 1 Not Allowed") and where its pieces are now
+   (repaired, not repaired, mercury, wastage).
+2. RI's Not Allowed pieces stay Not Allowed. An Allowed piece becomes Not Allowed only if it came back
+   Non-Working. For each item and condition decide the pieces: **Dispatch New Piece**, **Dispatch Repaired Piece**
    or **Not Allowed** (you may split, e.g. 1 new + 2 repaired). The one-tap buttons put every piece of
    a condition on one decision.
    **Issue CN Request** (DEC-74): a store cannot issue a credit note itself, but it can put pieces on
@@ -192,6 +240,15 @@ GS** shows the other stores' items read-only.
 5. When every store on the GS has submitted, the GS is *Analysis Completed* and moves on by itself: to
    Accounts, or on hold if every piece is Not Allowed.
 
+### 5.5 Ledgers
+Menu → **Ledgers** (RI, User 2, Management) is read-only. It shows, per item type:
+- pieces received;
+- pieces back fresh or repaired;
+- pieces not repaired (held for dismantling);
+- wastage (destroyed);
+- the mercury figures (pending, sent, received, grams).
+Below that come the lists of Not Repaired pieces and wastage. Tap a goods slip number to open it.
+
 ---
 
 ## 5a. Management — corrections, Steps 9–10
@@ -201,13 +258,13 @@ GS** shows the other stores' items read-only.
 ### 5a.1 Edit Requests (after the lock)
 1. Menu → **Edit Requests** → open the GS. The request is shown at the top.
 2. **Change line** (quantities, product or condition split; a reason is required), or add / remove a
-   line. Possible until department routing has started. A change voids that GS's transfer slips; the
-   RM generates them again.
-3. **Mark as edited** closes the request, or **Reject request** with a note to the RM.
+   line. Possible until department routing has started. A change voids that GS's transfer slips and
+   re-opens RI's Allowed / Not Allowed. RI decides again and generates them again.
+3. **Mark as edited** closes the request, or **Reject request** with a note to RI.
 
 ### 5a.2 Management Approval (Steps 9–10)
-1. Menu → **Management Approval** lists the goods slips stores sent to you (with their reason); you can
-   also search any analysed goods slip.
+1. Menu → **Management Approval** lists the goods slips that stores or RI sent to you, with their
+   reason and proposal (new piece or Credit Note, §4.4). You can also search any analysed goods slip.
 2. Open a GS. You may change any decision to any other, including **Issue CN** (only Management sets
    Issue CN), change quantities, and add or remove decision lines. Every change needs a reason;
    **Save changes**.
@@ -221,6 +278,23 @@ GS** shows the other stores' items read-only.
 4. A goods slip with Issue CN always carries this stamp. Approving sends the GS on to Accounts (or on
    hold). Until Accounts completes it you may still change it: the Replacement Slip is withdrawn and
    your next approval sends version 2 to Accounts.
+
+---
+
+## 5b. Technician and Production — Department Work
+
+**Roles:** `TECHNICIAN` (Repair, Inspection) and `PRODUCTION_USER` (Repackaging, Cleaning, Grading;
+Mercury Extraction batches) · **Device:** phone or desktop
+
+1. Menu → **Department Work** lists the goods the stores sent you, with the reason (e.g. Repair).
+2. When the goods arrive, tap **Acknowledge goods** and confirm.
+3. When the work is done, tap **Report completion**. For each line choose an **Outcome** (e.g.
+   Repaired, Not Repaired, Cleaned) and the **Qty**. Use **Split: add another outcome** to report
+   several outcomes for one line. You can report fewer pieces than you got: the rest stays open as a
+   difference. **Send report**.
+4. The card shows "Report sent · waiting for the store" until the store confirms the receipt.
+5. Production also acknowledges mercury batches in **Mercury Ledger** (**Acknowledge · grams
+   extracted**, §4.5).
 
 ---
 
@@ -302,6 +376,21 @@ the GST input check. Acknowledge each.
    Note and stamp) goes to Dispatch and the GS shows *Pending Dispatch*. If nothing ships (Issue CN
    only), completing settles the pieces and the GS goes on to closure.
 6. **Party Email** (menu): send the party the Credit Note / Challan / dispatch details.
+
+### 8.3 Accounts Action Sheet
+Menu → **Accounts Action Sheet** (also RI and Management) is read-only. It covers offline returns only.
+1. It lists the goods slips by gate entry date: the last 30 days, or the dates you choose (up to one
+   year). Search by GS number or party and tap **Show**.
+2. For each goods slip and item it shows:
+   - **Received Qty**;
+   - **Sending New Qty**;
+   - **Issuing CN Qty**;
+   - **Sending Repaired Qty (Challan)**;
+   - **Other / Not Decided**: Not Allowed, pending, waiting for Management, wastage or mercury.
+   Each row adds up to the received quantity. A goods slip with several items has a **Total**.
+3. The figures follow the current decisions, so a Management change shows at once. **Accounts done**
+   marks a goods slip whose Accounts entry is complete.
+4. **Open** shows one goods slip. **CSV** downloads the list (one row per item).
 
 ---
 

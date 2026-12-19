@@ -29,21 +29,24 @@ Administrators have granular authority over:
 ## 2. Managing Users, Roles & Permissions
 
 ### 2.1 Role Catalogue (§3.3)
-RMS defines 17 roles (the 12-step offline flow added `MANAGEMENT` and one role per Intermediate Store, DEC-60 / DEC-61; role names are editable, codes are not):
+The offline-return roles are below (the 12-step flow added `MANAGEMENT` and one role per Intermediate Store, DEC-60 / DEC-61; DEC-92 added `PRODUCTION_USER`; the e-commerce roles are in the DEC-73 / DEC-76 notes). Role names are editable, codes are not:
 
 | Role Code | Description / Department | Typical Personnel | Key Responsibilities |
 |---|---|---|---|
 | `SUPER_ADMIN` | Global System Administrator | IT Admin | Full administrative access, user creation, config publishing. |
 | `GATE_INWARD` | Gate User (Offline) | Anuj | Step 1: gate entry, cartons, documents, GS tag. |
 | `INWARD_VERIFIER` | Replacement Executive | Aman | Steps 2a–2c: carton videos, items, Replacement / Sales Return, categorisation + lock; daily container audit. |
-| `REPLACEMENT_MANAGER` | Replacement Manager | (retired) | **Retired by DEC-86 (2026-12-11)**: cannot be assigned; its users were deactivated. The Replacement Executive (`INWARD_VERIFIER`) generates the transfer slips; the former RM alerts go to the Executive and the Admin. |
+| `REPLACEMENT_MANAGER` | Replacement Manager | (retired) | **Retired by DEC-86 (2026-12-11)**: cannot be assigned; its users were deactivated. Since DEC-92 the Intermediate Store user RI (`ISTORE_RI`) decides Allowed / Not Allowed and generates the transfer slips. |
 | `INTERMEDIATE_STORE_MANAGER` | Intermediate Store Manager (earlier flow) | Sahil | Custody of the old `INTERMEDIATE_STORE` location and DEPT_* locations, Main Store issues. Not used by the 12-step flow. |
-| `ISTORE_OP` / `ISTORE_DT` / `ISTORE_RI` | Intermediate Store OP / DT / RI | Store users | Steps 3–8 for their own store only: acknowledge transfer slips, department routing, receiving back, analysis, send for Management approval. |
+| `ISTORE_RI` | Intermediate Store RI (default store; the replacement manager) | RI user | DEC-92: Allowed / Not Allowed for every item after the lock, transfer slips (may acknowledge a slip addressed to RI), party objections to Management for any item, Mercury Ledger, Ledgers, Accounts Action Sheet; Steps 3–8 for RI's items. |
+| `ISTORE_DT` | "Intermediate Store User 2" (Digital, Enclosed Oval incl. XL, Prismatic) | User 2 | Steps 3–8 for its own items: acknowledge slips, department routing, receiving back (confirms Technician / Production reports), analysis; Ledgers. |
+| `ISTORE_OP` | Intermediate Store OP | (inactive) | DEC-92: merged into User 2 on the live catalogue; the store is deactivated when idle, never deleted. |
+| `PRODUCTION_USER` | Production department | Production user | DEC-92: acknowledges goods routed to Production (Repackaging, Cleaning, Grading), reports outcomes; acknowledges mercury batches with the grams extracted. |
 | `TECHNICIAN_COORDINATOR` | Servicing Batch Coordinator | Aman, Sahil | Allots batches to technician, logs servicing results, tracks CR2032 battery stock. |
-| `TECHNICIAN` | Servicing & Repair Technician | Raj Kumar Ji | Performs cleaning, component fixes, and battery installations. |
+| `TECHNICIAN` | Servicing & Repair Technician | Raj Kumar Ji | Performs cleaning, component fixes, and battery installations. DEC-92: acknowledges goods routed to Technician (Repair, Inspection) in **Department Work** and reports the outcomes. |
 | `SPARE_PARTS_TECHNICIAN` | Parts Recovery Technician | Parts Recovery Tech | Dismantles non-good units, logs TIP/BODY/WIRE/PCB, records PCB model & supplier. |
 | `SPARE_PARTS_MANAGER` | Spare Parts Custodian | Spare Parts Manager | Exclusive custody of non-functional stock, scrap register, hazardous disposal manifests. |
-| `ACCOUNTS` | Accounts Team | Deepak Ji | Gate documents check; Steps 11–12: one Challan / Credit Note per goods slip, completion → Dispatch Slip; party email. |
+| `ACCOUNTS` | Accounts Team | Deepak Ji | Gate documents check; Steps 11–12: one Challan / Credit Note per goods slip, completion → Dispatch Slip; party email; Accounts Action Sheet (DEC-92). |
 | `DISPATCH` | Replacement Dispatch Team | Logistics Dispatch | Issues replacement dispatch notes, records tracking details for Send New/Repaired. |
 | `MAIN_STORE` | Central Commercial Warehouse | Main Store Manager | Receives certified functional stock from Intermediate Store for sales replenishment. |
 | `MANAGEMENT` | Management (approver) | mgmt user | Edits a locked GS until routing (Edit Requests), changes any analysis decision incl. Issue CN, approves (e-approval stamp, DEC-70). |
@@ -95,14 +98,17 @@ Navigate to **Admin Panel** → **Masters** to manage enterprise reference entit
 **Administration → Intermediate Stores.** Each store has an immutable code, a name, its own role and
 its own stock location (class FUNCTIONAL). Seeded: OP, DT, RI (`ISTORE_OP` / `ISTORE_DT` /
 `ISTORE_RI`, locations `ISTORE_OP` / `ISTORE_DT` / `ISTORE_RI`); RI is the **default** store.
+**DEC-92 (live catalogue):** two stores. DT is renamed "Intermediate Store User 2" and gets Digital,
+Enclosed Oval (incl. XL) and Prismatic thermometers. Veterinary thermometers go to RI. OP is
+deactivated when idle. The local test seed keeps the three stores.
 - **Rename** a store or **add** a new one (code, name; the role and location are created with it).
   Give users the store's role in Administration → Users. Stores are never deleted.
 - **Mapping:** pick the categories and sub-categories a store handles. A sub-category mapping
   overrides its category's; anything unmapped goes to the default store. Moving a mapped category to
   another store needs "reassign". Default (Q4): OP = ENCLOSED_OVAL + PRISMATIC, DT = DMT,
   RI = GENERAL + unmapped.
-- Transfer slips are split by this mapping when the Replacement Executive generates them; a slip already generated keeps
-  its store.
+- Transfer slips are split by this mapping when RI generates them (DEC-92); a slip already generated
+  keeps its store.
 - ⚠️ A product can only pass the categorisation lock when its category (or sub-category / product)
   has **condition fields** in Item Field Profiles (§10a, guard G-19). With the current masters GENERAL
   has none, so nothing reaches RI until condition fields are assigned to GENERAL or another category is
@@ -115,6 +121,26 @@ its own stock location (class FUNCTIONAL). Seeded: OP, DT, RI (`ISTORE_OP` / `IS
 | `management_approval_stamp_title` | "Digitally approved by Management" | Title of the e-approval stamp (screens + PDFs). |
 | Print templates `TRANSFER_SLIP`, `AC_ACTIONS_SLIP` ("Replacement Slip"), Dispatch Slip | published | Edit names / layout in the Template Designer (§8). |
 | GS_STATUS option labels | e.g. "At Accounts", "On Hold – Not Allowed" | Status labels everywhere; codes never change. |
+| `department.receiving_roles` | `{"REPAIR": "TECHNICIAN", "PRODUCTION": "PRODUCTION_USER"}` | DEC-92: departments whose goods are acknowledged and reported by a department user (handshake); the store then confirms the report as its receipt. A department not listed is received by the store directly. |
+| `mercury.batch_threshold` | `500` | DEC-92: pending pieces of ONE item type needed before RI sends a mercury batch. |
+| `accounts.action_sheet_columns` | Sending New Qty = `SEND_NEW`, Issuing CN Qty = `ISSUE_CN`, Sending Repaired Qty (Challan) = `SEND_REPAIRED`; `received_label`, `other_label` | DEC-92: columns of the Accounts Action Sheet: heading + the ACTION codes counted in it. A code may be in one column only (otherwise the sheet answers `SETTING_INVALID`). Pieces in no column are shown under `other_label`. |
+
+### 3.5a DEC-92 configuration (offline returns)
+- **Department sub-reasons** (`department_sub_reasons`, configuration table; no Admin screen yet):
+  Technician (`REPAIR`) = Repair, Inspection; Production (`PRODUCTION`) = Mercury Extraction,
+  Repackaging, Cleaning, Grading. A store routing line to a department with active sub-reasons needs
+  one (DEC-92 goods slips). The sub-reason flag `books_mercury_ledger` (Mercury Extraction) books the
+  pieces to the Mercury Ledger instead of issuing them.
+- **Mercury-bearing item types:** flag `contains_mercury` on product categories / sub-categories
+  (live: Oval, Prismatic, Veterinary thermometers). Not Repaired pieces of these go to the Mercury
+  Ledger.
+- **Received-back heads** (Administration → Received-Back Heads): column `disposition` (FRESH =
+  issuable to store, REPAIRED = held for dispatch, NOT_REPAIRED = held for dismantling) drives the
+  Ledgers and the analysis chips. It is set by the release functions; it is not yet editable on the
+  Admin screen. The system head `MERCURY_PENDING` is never offered for a manual receipt.
+- **Live catalogue:** after a catalogue reload (DEC-87 / DEC-89 snippets) re-run
+  `supabase/snippets/release_20261218_dec92_live_catalogue.sql` (store merge, Grading / Mercury
+  Extraction -> Production, mercury-bearing types, head dispositions). It is idempotent.
 
 ### 3.6 Retired menus (hidden, not deleted)
 The 12-step flow hid these journey steps (Administration → Role Journeys → Steps and tools): RM Review,
