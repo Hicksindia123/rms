@@ -147,7 +147,10 @@ def main() -> None:
 
     out = Path(args.out)
     if out.exists():
-        sys.exit(f"{out} exists: it holds the database password and the login signing key. Not overwritten.")
+        sys.exit(
+            f"{out} exists: it holds the database password and the login signing key. "
+            "Not overwritten."
+        )
     out.write_text(build(Path(args.example).read_text(encoding="utf-8"), args), encoding="utf-8")
     print(f"Wrote {out}. Keep a copy in the company password manager; never commit it.")
 
