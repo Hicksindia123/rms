@@ -136,9 +136,18 @@ running.
 .\deploy\own-server\rms.ps1 backup -BackupRoot D:\RMS-Backups
 ```
 
-A backup folder holds `rms.dump` (the whole database, including logins), `storage.tar.gz` (every
-uploaded video, photo and PDF) and `env.backup` (the secrets: keep the folder private). Backups
-older than 14 days are deleted (`-KeepDays`).
+A backup folder holds:
+
+| File | What |
+|---|---|
+| `rms_db_data.tar.gz`, `db-config.tar.gz` | snapshot of the whole database (RMS data, logins, file index) and its configuration |
+| `rms_storage.tar.gz` | every uploaded video, photo and PDF |
+| `rms-data.dump` | extra logical copy (`pg_dump`) of the RMS, login and storage tables, for inspection |
+| `env.backup` | the secrets (keep the folder private) |
+
+The snapshot is taken *cold*: the database and file storage stop for about a minute (tested: 110 s
+in total, RMS unavailable for about a minute), which is why the schedule below runs at night.
+Backups older than 14 days are deleted (`-KeepDays`).
 
 **Schedule it nightly** (Task Scheduler, as the user that runs Docker):
 
@@ -151,7 +160,9 @@ Register-ScheduledTask -TaskName 'RMS nightly backup' -Action $action -Trigger $
 Also copy the backup folder off the PC (a second disk, or a OneDrive / Google Drive folder). A
 backup on the same disk does not survive a disk failure.
 
-**Restore** (replaces ALL data; asks you to type `RESTORE`):
+**Restore** (replaces ALL data; asks you to type `RESTORE`; about a minute). It refuses to start
+if `.env` does not match the backup's `env.backup`, because the database snapshot carries its own
+passwords and login key:
 
 ```powershell
 .\deploy\own-server\rms.ps1 restore -From D:\RMS-Backups\20261220-023000
@@ -160,7 +171,32 @@ backup on the same disk does not survive a disk failure.
 To restore on a new PC: install as in §1, copy `env.backup` to `deploy\own-server\.env`, run
 `rms.ps1 up`, then `rms.ps1 restore -From <folder>`.
 
-## 7. Moving to another PC later
+## 7. Removing the dry run before going live
+
+The first test on this PC ran with `-Local` (localhost addresses, a test administrator and test
+users). Before `init -Domain ...` for real, remove it completely:
+
+```powershell
+.\deploy\own-server\rms.ps1 down
+docker volume rm rms-prod_rms_db_data rms-prod_db-config rms-prod_rms_storage
+Remove-Item .\deploy\own-server\.env
+```
+
+## 8. Testing a stack
+
+`frontend/tests/e2e/own_server_smoke.spec.ts` checks a running stack. It covers sign-in through the
+real form, the live-update connection, a signed upload, and a 13 MB resumable upload through the
+gateway, at 360 and 1280 px. It needs the e2e test users on that stack, so run it on a dry run, never
+on production:
+
+```powershell
+cd frontend
+$env:RMS_E2E_PORT='18080'; $env:RMS_E2E_API='http://localhost:18081'
+$env:RMS_E2E_ENV_FILE='<file with VITE_SUPABASE_URL=http://localhost:18082 and VITE_SUPABASE_ANON_KEY=<ANON_KEY>>'
+pnpm exec playwright test tests/e2e/own_server_smoke.spec.ts --project=desktop-chrome --workers=1
+```
+
+## 9. Moving to another PC later
 
 1. On the old PC: `rms.ps1 backup`, then `rms.ps1 down`.
 2. On the new PC: §1, then copy the backup folder and the `.env`, then `rms.ps1 up` and
@@ -168,7 +204,7 @@ To restore on a new PC: install as in §1, copy `env.backup` to `deploy\own-serv
 3. In Cloudflare nothing changes: the same tunnel token now runs on the new PC (stop the old one
    first).
 
-## 8. Limits and notes
+## 10. Limits and notes
 
 - **Uploads:** at most **100 MB per request** (Cloudflare free plan). Videos above 6 MB use resumable
   uploads in 6 MB pieces, so longer carton videos are fine.

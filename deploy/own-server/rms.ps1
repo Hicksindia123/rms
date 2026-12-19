@@ -37,7 +37,9 @@ param(
     [string]$Service,
     [string]$From,
     [string]$BackupRoot,
-    [int]$KeepDays = 14
+    [int]$KeepDays = 14,
+    # restore without the typed confirmation (scripts / tests only)
+    [switch]$Yes
 )
 
 $ErrorActionPreference = 'Stop'
@@ -262,29 +264,55 @@ function Command-Status {
     Info 'On this PC: web http://localhost:18080  api http://localhost:18081  Studio http://localhost:18000'
 }
 
+# Volumes of the stack that hold data: Postgres data, Postgres custom config (incl. the
+# pgsodium root key) and the uploaded files.
+$DataVolumes = @('rms_db_data', 'db-config', 'rms_storage')
+
+function Invoke-VolumeTar([string]$Volume, [string]$Dir, [string]$File, [switch]$Extract) {
+    $vol = "${Project}_$Volume"
+    if ($Extract) {
+        Invoke-Native "restore volume $Volume" {
+            docker run --rm -v "${vol}:/data" -v "${Dir}:/backup:ro" alpine:3.20 sh -c "find /data -mindepth 1 -delete && tar xzpf /backup/$File --numeric-owner -C /data"
+        }
+    }
+    else {
+        Invoke-Native "archive volume $Volume" {
+            docker run --rm -v "${vol}:/data:ro" -v "${Dir}:/backup" alpine:3.20 tar czf "/backup/$File" --numeric-owner -C /data .
+        }
+    }
+}
+
 function Command-Backup {
     $root = if ($BackupRoot) { $BackupRoot } else { Join-Path $Repo 'backups\own-server' }
     $dir = Join-Path $root (Get-Date -Format 'yyyyMMdd-HHmmss')
     New-Item -ItemType Directory -Force $dir | Out-Null
     Step "Backup to $dir"
 
-    Info 'database (pg_dump, custom format)'
-    Invoke-Native 'pg_dump' { docker exec $DbContainer pg_dump -U supabase_admin -d postgres -Fc -f /tmp/rms.dump }
-    try { Invoke-Native 'copy dump' { docker cp "${DbContainer}:/tmp/rms.dump" (Join-Path $dir 'rms.dump') | Out-Null } }
-    finally { docker exec $DbContainer rm -f /tmp/rms.dump | Out-Null }
+    # 1. Logical copy of the RMS data (inspection, moving data elsewhere); the stack keeps running.
+    Info 'logical dump of the RMS, login, storage and migration schemas (pg_dump)'
+    Invoke-Native 'pg_dump' { docker exec $DbContainer pg_dump -U supabase_admin -d postgres -Fc -n public -n rms_private -n auth -n storage -n supabase_migrations -f /tmp/rms-data.dump }
+    try { Invoke-Native 'copy dump' { docker cp "${DbContainer}:/tmp/rms-data.dump" (Join-Path $dir 'rms-data.dump') | Out-Null } }
+    finally { docker exec $DbContainer rm -f /tmp/rms-data.dump | Out-Null }
 
-    Info 'uploaded files (storage volume)'
-    Invoke-Native 'storage archive' {
-        docker run --rm -v "${Project}_rms_storage:/data:ro" -v "${dir}:/backup" alpine:3.20 tar czf /backup/storage.tar.gz -C /data .
+    # 2. Cold snapshot (what `restore` uses): the database and storage stop for about a minute.
+    Info 'cold snapshot: stopping RMS, storage and the database for about a minute'
+    Invoke-Native 'stop' { Invoke-Compose @('stop', 'rms-worker', 'rms-api', 'storage', 'auth', 'realtime', 'rest', 'meta', 'db') }
+    try {
+        foreach ($v in $DataVolumes) { Invoke-VolumeTar $v $dir "$v.tar.gz" }
     }
+    finally {
+        Info 'starting again'
+        Invoke-Native 'start' { Invoke-Compose @('up', '-d') }
+    }
+    Wait-Healthy 'rms-api'
 
     Info 'settings (.env: SECRET, keep this folder private)'
     Copy-Item $EnvFile (Join-Path $dir 'env.backup')
 
-    foreach ($f in @('rms.dump', 'storage.tar.gz', 'env.backup')) {
+    foreach ($f in @('rms-data.dump', 'rms_db_data.tar.gz', 'db-config.tar.gz', 'rms_storage.tar.gz', 'env.backup')) {
         $item = Get-Item (Join-Path $dir $f)
         if ($item.Length -le 0) { Fail "$f is empty" }
-        Info ("{0,-15} {1,10:N0} KB" -f $f, ($item.Length / 1KB))
+        Info ("{0,-20} {1,10:N0} KB" -f $f, ($item.Length / 1KB))
     }
 
     $old = Get-ChildItem $root -Directory | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$KeepDays) }
@@ -293,30 +321,30 @@ function Command-Backup {
 }
 
 function Command-Restore {
-    if (-not $From -or -not (Test-Path (Join-Path $From 'rms.dump'))) { Fail 'Give -From <backup folder> (one that contains rms.dump)' }
+    if (-not $From) { Fail 'Give -From <backup folder>' }
+    foreach ($v in $DataVolumes) {
+        if (-not (Test-Path (Join-Path $From "$v.tar.gz"))) { Fail "$From has no $v.tar.gz (not a backup made by rms.ps1 backup)" }
+    }
+    # The database volume carries its own passwords and the login signing key: .env must match.
+    $backupEnv = Join-Path $From 'env.backup'
+    if (Test-Path $backupEnv) {
+        foreach ($key in @('POSTGRES_PASSWORD', 'JWT_SECRET', 'RMS_API_DB_PASSWORD')) {
+            $inBackup = ([System.IO.File]::ReadAllLines($backupEnv) | Where-Object { $_ -like "$key=*" } | Select-Object -First 1)
+            if ($inBackup -ne "$key=$(Get-EnvValue $key)") {
+                Fail "$key in $EnvFile differs from the backup. Copy $backupEnv to $EnvFile first (see docs/SELF_HOSTING.md)."
+            }
+        }
+    }
     Write-Host "This REPLACES all RMS data on this server with the backup in $From." -ForegroundColor Yellow
-    if ((Read-Host 'Type RESTORE to continue') -ne 'RESTORE') { Fail 'Cancelled' }
+    if (-not $Yes -and (Read-Host 'Type RESTORE to continue') -ne 'RESTORE') { Fail 'Cancelled' }
 
-    Step 'Stopping RMS (API, worker, web)'
-    Invoke-Native 'stop' { Invoke-Compose @('stop', 'rms-api', 'rms-worker', 'rms-web', 'cloudflared') }
-
-    Step 'Restoring the database'
-    Invoke-Native 'copy dump' { docker cp (Join-Path $From 'rms.dump') "${DbContainer}:/tmp/rms.dump" | Out-Null }
-    try {
-        Invoke-Native 'pg_restore' { docker exec $DbContainer pg_restore -U supabase_admin -d postgres --clean --if-exists --no-owner --role=supabase_admin --single-transaction /tmp/rms.dump }
-    }
-    finally { docker exec $DbContainer rm -f /tmp/rms.dump | Out-Null }
-
-    Step 'Restoring the uploaded files'
-    Invoke-Native 'storage restore' {
-        docker run --rm -v "${Project}_rms_storage:/data" -v "${From}:/backup:ro" alpine:3.20 sh -c 'rm -rf /data/* && tar xzf /backup/storage.tar.gz -C /data'
-    }
-
-    Step 'Setting the rms_api password and restarting'
-    $pw = Get-EnvValue 'RMS_API_DB_PASSWORD'
-    Invoke-SqlText "alter role rms_api with login password '$pw';" 'alter role rms_api'
-    Invoke-Native 'compose up' { Invoke-Compose @('up', '-d') }
-    Wait-Healthy 'rms-api'
+    Step 'Stopping everything'
+    Invoke-Native 'stop' { Invoke-Compose @('stop') }
+    Step 'Restoring the database, its configuration and the uploaded files'
+    foreach ($v in $DataVolumes) { Info $v; Invoke-VolumeTar $v $From "$v.tar.gz" -Extract }
+    Step 'Starting'
+    Invoke-Native 'start' { Invoke-Compose @('up', '-d') }
+    foreach ($c in @($DbContainer, 'supabase-auth', 'supabase-storage', 'rms-api')) { Wait-Healthy $c }
     Info 'Restored.'
 }
 
