@@ -51,7 +51,9 @@ export const GATE_PROJECTS = [
 ];
 
 function frontendEnv(): Record<string, string> {
-  const text = readFileSync(resolve(process.cwd(), '.env.local'), 'utf-8');
+  // RMS_E2E_ENV_FILE: test another stack (e.g. the Own_Server dry run) without touching .env.local.
+  const file = process.env.RMS_E2E_ENV_FILE ?? resolve(process.cwd(), '.env.local');
+  const text = readFileSync(file, 'utf-8');
   return Object.fromEntries(
     text
       .split(/\r?\n/)

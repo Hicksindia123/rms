@@ -3,5 +3,6 @@
 !backend/pyproject.toml
 !backend/uv.lock
 !backend/app/**
+!backend/scripts/bootstrap_super_admin.py
 **/__pycache__
 **/*.pyc

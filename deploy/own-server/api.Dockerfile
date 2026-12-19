@@ -24,6 +24,8 @@ RUN pip install uv \
  && rm requirements.txt
 
 COPY backend/app ./app
+# First Super Admin of a fresh install (rms.ps1 install).
+COPY backend/scripts/bootstrap_super_admin.py ./scripts/bootstrap_super_admin.py
 
 RUN useradd --system --uid 10001 --home-dir /app rms && chown -R rms /app
 USER rms

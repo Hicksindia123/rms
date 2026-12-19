@@ -1,0 +1,180 @@
+# RMS on our own server (branch `Own_Server`)
+
+This guide covers running RMS on the company's own Windows PC instead of Supabase Cloud + Render.
+Everything for it lives on the git branch **`Own_Server`**. The `main` branch keeps the Supabase
+Cloud + Render setup until management decides.
+
+- **What runs:** self-hosted Supabase (database, login, file storage, live updates), the RMS API, the
+  background worker and the web app, all in Docker on one PC.
+- **How users reach it:** a Cloudflare Tunnel. The PC connects *out* to Cloudflare, so no port is
+  opened on the office router and the office IP address stays hidden.
+- **Addresses** (sub-domains can be changed in `init`):
+
+| Address | What | Who uses it |
+|---|---|---|
+| `https://rms.<domain>` | the web app | everyone |
+| `https://api.<domain>` | the RMS API | the web app |
+| `https://sb.<domain>` | login, file uploads, live updates (Supabase, filtered: see below) | the web app |
+
+Nothing else is reachable from the internet. The Supabase admin console (Studio) and the database
+answer only on the server PC itself.
+
+---
+
+## 1. The server PC
+
+**Minimum:** Windows 10/11 64-bit, 16 GB RAM, SSD with 100 GB free, wired internet.
+
+1. **Windows settings**
+   - Power: *Sleep = Never*, *Turn off the disk = Never*; in the BIOS, *Restore on AC power loss = On*.
+   - Windows Update: set *Active hours* to the working day, so a restart happens only at night.
+   - A **UPS** is strongly recommended: a power cut stops RMS for everyone.
+2. **WSL 2 and Docker Desktop**
+   - In an administrator PowerShell: `wsl --install`, then restart.
+   - Install Docker Desktop (WSL 2 engine). In *Settings → General*, tick **Start Docker Desktop when
+     you sign in**.
+   - Give Docker 8 GB of memory. With the WSL 2 engine this is set in `C:\Users\<user>\.wslconfig`
+     (create the file), then run `wsl --shutdown` and restart Docker Desktop:
+     ```ini
+     [wsl2]
+     memory=8GB
+     ```
+     Without it WSL takes about a quarter of the RAM. 16 GB then gives only ~4 GB, and the Supabase
+     services slow down or time out.
+   - Docker Desktop starts only after a Windows sign-in. For unattended restarts, enable automatic
+     sign-in for the account that runs RMS (`netplwiz`), and lock the screen with a policy if the PC is
+     in a shared room.
+3. **Tools:** Git for Windows and the Supabase CLI (`scoop install supabase`, or the Windows release
+   from https://github.com/supabase/cli/releases). The CLI applies the database migrations.
+4. **The code:**
+   ```powershell
+   git clone https://github.com/Hicksindia123/rms.git C:\RMS
+   cd C:\RMS
+   git checkout Own_Server
+   ```
+
+## 2. Domain: move the DNS from Bluehost to Cloudflare (once)
+
+The domain stays registered at Bluehost; only its DNS moves to Cloudflare (free plan).
+
+1. Create a free Cloudflare account → **Add a domain** → enter the domain → plan **Free**.
+2. Cloudflare imports the existing DNS records. **Check that the website and e-mail (MX) records are
+   all there** before going on, so the company website and mail keep working.
+3. Cloudflare shows two **nameservers**. In Bluehost: *Domains → (domain) → DNS / Nameservers →
+   Custom*, enter the two Cloudflare nameservers and save.
+4. Wait until Cloudflare says the domain is **Active** (minutes to 24 hours).
+
+## 3. First installation
+
+All commands run in PowerShell from the repository folder (e.g. `C:\RMS`).
+
+```powershell
+.\deploy\own-server\rms.ps1 init -Domain <your-domain>      # writes deploy\own-server\.env
+```
+
+`init` generates every secret (database password, login signing key, API keys, dashboard password)
+into `deploy\own-server\.env`. That file is **never committed**. **Store a copy in the company
+password manager**: without it, existing logins and backups cannot be used.
+
+Open `deploy\own-server\.env` and fill in:
+- `SUPER_ADMIN_EMAIL` (and `SUPER_ADMIN_NAME`): the first administrator. Leave
+  `SUPER_ADMIN_PASSWORD` empty to be asked for it.
+
+```powershell
+.\deploy\own-server\rms.ps1 up        # first start downloads ~2 GB
+.\deploy\own-server\rms.ps1 install   # empty database -> RMS (migrations, masters, catalogue, admin)
+.\deploy\own-server\rms.ps1 status
+```
+
+`install` loads the reference data, the party and item masters, and the business catalogue
+(DEC-87 / DEC-89 / DEC-92). It never loads demo data. It refuses to run on a database that already
+has RMS in it. Then sign in as the Super Admin and create the other users in **Administration →
+Users**.
+
+## 4. Cloudflare Tunnel
+
+1. Cloudflare dashboard → **Zero Trust → Networks → Tunnels → Create a tunnel** → *Cloudflared* →
+   name `rms`. Choose **Docker** as the environment and copy the **token** (the long value after
+   `--token`).
+2. Put it in `deploy\own-server\.env`: `CLOUDFLARE_TUNNEL_TOKEN=<token>`, then
+   `.\deploy\own-server\rms.ps1 up` (starts the `rms-cloudflared` container).
+3. In the tunnel, add three **Public hostnames**:
+
+| Subdomain | Domain | Type | URL |
+|---|---|---|---|
+| `rms` | your domain | HTTP | `rms-web:8080` |
+| `api` | your domain | HTTP | `rms-api:8000` |
+| `sb` | your domain | HTTP | `rms-sb-gateway:8080` |
+
+   Use these container names exactly. Never point a hostname at `kong`, `studio` or `db`.
+4. From a phone on mobile data, open `https://rms.<domain>`, sign in, and upload a carton video.
+
+**`sb.<domain>` filter:** the gateway (`deploy/own-server/gateway/sb-gateway.conf`) lets through
+only `/auth/v1`, `/storage/v1` and `/realtime/v1`. It refuses the Auth admin API, Studio, the REST
+API and everything else.
+
+## 5. Daily operation
+
+| Task | Command |
+|---|---|
+| Is everything running? | `rms.ps1 status` |
+| Logs of one service | `rms.ps1 logs -Service rms-api` (also `rms-web`, `rms-worker`, `auth`, `storage`, `db`, `cloudflared`) |
+| Stop / start | `rms.ps1 down` / `rms.ps1 up` (data is kept) |
+| New RMS version | `git pull`, then `rms.ps1 update` (rebuilds, applies new migrations, restarts) |
+| Supabase admin console | http://localhost:18000 on the server PC (user `DASHBOARD_USERNAME`, password `DASHBOARD_PASSWORD` from `.env`) |
+
+All containers restart by themselves after a crash or a Windows restart, once Docker Desktop is
+running.
+
+**Uptime alert:** a free monitor (e.g. UptimeRobot) checking `https://api.<domain>/health` every
+5 minutes e-mails you when RMS is unreachable (power, internet, Docker stopped).
+
+## 6. Backups
+
+```powershell
+.\deploy\own-server\rms.ps1 backup                       # -> backups\own-server\<date-time>\
+.\deploy\own-server\rms.ps1 backup -BackupRoot D:\RMS-Backups
+```
+
+A backup folder holds `rms.dump` (the whole database, including logins), `storage.tar.gz` (every
+uploaded video, photo and PDF) and `env.backup` (the secrets: keep the folder private). Backups
+older than 14 days are deleted (`-KeepDays`).
+
+**Schedule it nightly** (Task Scheduler, as the user that runs Docker):
+
+```powershell
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\RMS\deploy\own-server\rms.ps1 backup -BackupRoot D:\RMS-Backups'
+$trigger = New-ScheduledTaskTrigger -Daily -At 2:30am
+Register-ScheduledTask -TaskName 'RMS nightly backup' -Action $action -Trigger $trigger
+```
+
+Also copy the backup folder off the PC (a second disk, or a OneDrive / Google Drive folder). A
+backup on the same disk does not survive a disk failure.
+
+**Restore** (replaces ALL data; asks you to type `RESTORE`):
+
+```powershell
+.\deploy\own-server\rms.ps1 restore -From D:\RMS-Backups\20261220-023000
+```
+
+To restore on a new PC: install as in §1, copy `env.backup` to `deploy\own-server\.env`, run
+`rms.ps1 up`, then `rms.ps1 restore -From <folder>`.
+
+## 7. Moving to another PC later
+
+1. On the old PC: `rms.ps1 backup`, then `rms.ps1 down`.
+2. On the new PC: §1, then copy the backup folder and the `.env`, then `rms.ps1 up` and
+   `rms.ps1 restore -From <folder>`.
+3. In Cloudflare nothing changes: the same tunnel token now runs on the new PC (stop the old one
+   first).
+
+## 8. Limits and notes
+
+- **Uploads:** at most **100 MB per request** (Cloudflare free plan). Videos above 6 MB use resumable
+  uploads in 6 MB pieces, so longer carton videos are fine.
+- **E-mail:** RMS sends none by default. Users get their passwords from the administrator.
+- **Settings that only this branch uses** (`compose.own-server.yml`): `SUPABASE_JWT_HS256` (accept
+  the self-hosted login tokens), `DATABASE_PRIVATE_NETWORK` (no TLS to the database on the same
+  PC), `SUPABASE_PUBLIC_URL` (browser links to storage). They are off on `main`.
+- **Supabase version:** pinned in `deploy/own-server/supabase/VENDORED.md`. Update it on purpose,
+  after testing, never automatically.
