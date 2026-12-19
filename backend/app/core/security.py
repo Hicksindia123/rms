@@ -2,8 +2,9 @@
 
 * Asymmetric tokens (RS256 / ES256) are verified against the JWKS fetched from SUPABASE_JWKS_URL
   and cached (PyJWKClient; refetched on an unknown `kid` and after JWKS_CACHE_TTL_SECONDS).
-* HS256 tokens are accepted only when APP_ENV is local/test and SUPABASE_JWT_SECRET is set
-  (the Supabase CLI's local fallback). In dev/prod they are rejected.
+* HS256 tokens are accepted when SUPABASE_JWT_SECRET is set and either APP_ENV is local/test (the
+  Supabase CLI's local fallback) or SUPABASE_JWT_HS256 is on (a self-hosted Supabase, Own_Server;
+  the setting requires a secret of at least 32 characters). Otherwise they are rejected.
 * `exp`, `aud` (= SUPABASE_JWT_AUDIENCE, "authenticated") and `iss` are always validated.
 * The token itself is never logged.
 """
@@ -50,7 +51,9 @@ class TokenVerifier:
     def _signing_key(self, token: str, alg: str) -> Any:
         if alg == "HS256":
             secret = self._settings.supabase_jwt_secret
-            if not self._settings.is_local or secret is None:
+            # Supabase CLI locally; a self-hosted Supabase (Own_Server) when SUPABASE_JWT_HS256.
+            allowed = self._settings.is_local or self._settings.supabase_jwt_hs256
+            if not allowed or secret is None:
                 raise Unauthenticated("Token algorithm is not accepted", code="INVALID_TOKEN")
             return secret.get_secret_value()
         if alg in ASYMMETRIC_ALGORITHMS:

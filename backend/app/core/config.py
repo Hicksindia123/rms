@@ -4,6 +4,7 @@ Required values have no default: a missing one raises at startup (fail fast) ins
 the first request. Secrets are `SecretStr`, so they never appear in reprs or logs (rule i).
 """
 
+import ipaddress
 from functools import lru_cache
 from typing import Annotated, Literal, Self
 from urllib.parse import parse_qs, urlsplit
@@ -18,6 +19,22 @@ LOCAL_ENVS: frozenset[str] = frozenset({"local", "test"})
 
 # libpq sslmodes that refuse an unencrypted connection (required when APP_ENV=prod).
 _SECURE_SSLMODES: frozenset[str] = frozenset({"require", "verify-ca", "verify-full"})
+
+# Own_Server: the shared JWT secret of a self-hosted Supabase must be at least this long.
+_MIN_HS256_SECRET_LENGTH = 32
+
+
+def _is_private_host(host: str | None) -> bool:
+    """A Docker service name (one label, e.g. `db`), localhost, or a private / loopback IP."""
+    if not host:
+        return False
+    if host == "localhost" or "." not in host:
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback
 
 
 class Settings(BaseSettings):
@@ -34,6 +51,9 @@ class Settings(BaseSettings):
 
     # --- Database (rms_api role, §9.4) ---------------------------------------------------------
     database_url: SecretStr
+    # Own_Server: the database runs on the same machine (Docker's private network), where the
+    # connection never leaves the host. Only then may prod skip sslmode=require (checked below).
+    database_private_network: bool = False
     db_pool_size: int = Field(default=10, ge=1)
     db_max_overflow: int = Field(default=20, ge=0)
     db_pool_timeout_seconds: float = Field(default=30, gt=0)
@@ -45,8 +65,11 @@ class Settings(BaseSettings):
     supabase_url: str
     # Backend only (storage.py and the users admin service). Never exposed to the frontend.
     supabase_service_role_key: SecretStr | None = None
-    # HS256 fallback; honoured only when APP_ENV is local/test.
+    # HS256 fallback; honoured when APP_ENV is local/test, or when SUPABASE_JWT_HS256 is set.
     supabase_jwt_secret: SecretStr | None = None
+    # Own_Server: a self-hosted Supabase Auth signs access tokens with the shared JWT secret
+    # (HS256). Off by default (Supabase Cloud uses asymmetric keys from the JWKS).
+    supabase_jwt_hs256: bool = False
     # Defaults to {SUPABASE_URL}/auth/v1/.well-known/jwks.json when empty.
     supabase_jwks_url: str | None = None
     # Defaults to {SUPABASE_URL}/auth/v1 (the `iss` claim Supabase Auth writes) when empty.
@@ -138,13 +161,28 @@ class Settings(BaseSettings):
             raise ValueError("SMS_PROVIDER=log is for local / test only (it logs OTPs)")
         if self.app_env == "prod" and "*" in self.cors_origins:
             raise ValueError("CORS_ORIGINS must be an explicit allow-list in prod")
+        if self.supabase_jwt_hs256:
+            secret = self.supabase_jwt_secret.get_secret_value() if self.supabase_jwt_secret else ""
+            if len(secret) < _MIN_HS256_SECRET_LENGTH:
+                raise ValueError(
+                    "SUPABASE_JWT_HS256 needs SUPABASE_JWT_SECRET of at least "
+                    f"{_MIN_HS256_SECRET_LENGTH} characters"
+                )
         if self.app_env == "prod":
             # Production audit Phase 2: never fall back to plaintext (libpq default is "prefer").
-            query = parse_qs(urlsplit(self.database_url.get_secret_value()).query)
+            url = urlsplit(self.database_url.get_secret_value())
+            query = parse_qs(url.query)
             if query.get("sslmode", [""])[-1] not in _SECURE_SSLMODES:
-                raise ValueError(
-                    "DATABASE_URL must set sslmode=require (or verify-ca / verify-full) in prod"
-                )
+                if not self.database_private_network:
+                    raise ValueError(
+                        "DATABASE_URL must set sslmode=require (or verify-ca / verify-full) in prod"
+                    )
+                # Own_Server: plaintext only to a database on this machine's private network.
+                if not _is_private_host(url.hostname):
+                    raise ValueError(
+                        "DATABASE_PRIVATE_NETWORK allows a plaintext connection only to a Docker "
+                        "service name, localhost or a private IP; use sslmode=require otherwise"
+                    )
         return self
 
     @property
