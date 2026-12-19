@@ -9,6 +9,7 @@ from app.core.db import dispose_engine
 from app.core.errors import register_exception_handlers
 from app.core.logging import RequestContextMiddleware, configure_logging
 from app.core.middleware import install_http_middleware
+from app.modules.ac_action_sheet.router import router as ac_action_sheet_router
 from app.modules.ac_entry.router import dispatch_slips_router
 from app.modules.ac_entry.router import router as ac_entry_router
 from app.modules.attachments.router import router as attachments_router
@@ -164,6 +165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(item_verdicts_router, prefix=API_PREFIX)  # DEC-92
     app.include_router(mercury_ledger_router, prefix=API_PREFIX)  # DEC-92 P4
     app.include_router(offline_ledgers_router, prefix=API_PREFIX)  # DEC-92 P5
+    app.include_router(ac_action_sheet_router, prefix=API_PREFIX)  # DEC-92 P6
     # DEC-73 (2026-11-24): E-Commerce Returns + platform tickets.
     app.include_router(ecommerce_returns_router, prefix=API_PREFIX)
     app.include_router(ecommerce_tickets_router, prefix=API_PREFIX)

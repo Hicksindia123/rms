@@ -4091,6 +4091,8 @@ select rms_private.apply_offline_workflow_dec92_p3();
 select rms_private.apply_offline_workflow_dec92_p4();
 -- DEC-92 P5: offline ledgers permission + menu (RI, User 2).
 select rms_private.apply_offline_workflow_dec92_p5();
+-- DEC-92 P6: Accounts Action Sheet permission + menu (Accounts, RI, Management).
+select rms_private.apply_offline_workflow_dec92_p6();
 
 -- DEMO:BEGIN — local development demo data. NOT for remote/production.
 -- docs/SETUP.md (Option B) strips this block (from this line to the DEMO END line).

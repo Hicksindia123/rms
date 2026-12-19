@@ -33,6 +33,7 @@ const BY_ROUTE: Record<string, ModuleKey> = {
   'department-work': 'store', // DEC-92
   'mercury-ledger': 'store', // DEC-92 P4
   'offline-ledgers': 'insight', // DEC-92 P5
+  'ac-action-sheet': 'insight', // DEC-92 P6
   'department-routing': 'store',
   'department-issue': 'store',
   'department-receiving': 'store',

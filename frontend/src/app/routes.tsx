@@ -273,6 +273,11 @@ const OfflineLedgersPage = lazy(() =>
     default: m.OfflineLedgersPage,
   })),
 );
+const AcActionSheetPage = lazy(() =>
+  import('@/features/ac-action-sheet/AcActionSheetPage').then((m) => ({
+    default: m.AcActionSheetPage,
+  })),
+);
 const MercuryLedgerPage = lazy(() =>
   import('@/features/mercury-ledger/MercuryLedgerPage').then((m) => ({
     default: m.MercuryLedgerPage,
@@ -1307,6 +1312,36 @@ export function AppRoutes({
             <EmptyState
               title="Access Restricted"
               hint="You do not have permission to view the Ledgers."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'ac-action-sheet' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('ac_action_sheet', 'view') || isSuperAdmin ? (
+            // DEC-92 P6: per goods slip and item - received / sending new / CN / sending repaired.
+            <AcActionSheetPage
+              key={second ?? 'list'}
+              {...(second ? { gsId: second } : {})}
+              canExport={can('ac_action_sheet', 'export') || isSuperAdmin}
+              onOpenGs={(id: string) => {
+                navigate(`/gs/${id}`);
+              }}
+              onOpenSheet={(id: string) => {
+                navigate(`/ac-action-sheet/${id}`);
+              }}
+              onBack={() => {
+                navigate('/ac-action-sheet');
+              }}
+            />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the Accounts Action Sheet."
             />
           )}
         </RequireAuth>

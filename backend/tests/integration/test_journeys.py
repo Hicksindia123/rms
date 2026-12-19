@@ -147,6 +147,7 @@ _FLOW_MENUS: dict[str, list[str]] = {
         "ACCOUNTS_DOCS",
         "ACCOUNTS_ENTRY",
         "PARTY_EMAIL",
+        "ACCOUNTS_ACTION_SHEET",  # DEC-92 P6
         "GS_LIST",
         "CREDIT_NOTES",
         "REPORTS",
@@ -185,6 +186,9 @@ async def test_every_store_role_has_the_store_menu(
         expected.insert(expected.index("GS_LIST"), "MERCURY_LEDGER")
     # DEC-92 P5: both stores read the offline ledgers.
     expected.insert(expected.index("GS_LIST"), "OFFLINE_LEDGERS")
+    # DEC-92 P6: RI reads the Accounts Action Sheet.
+    if role == "ISTORE_RI":
+        expected.insert(expected.index("GS_LIST"), "ACCOUNTS_ACTION_SHEET")
     assert _codes(body) == expected
 
 
