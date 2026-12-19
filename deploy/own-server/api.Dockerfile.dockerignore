@@ -1,0 +1,7 @@
+# Only backend/pyproject.toml, backend/uv.lock and backend/app go into the image.
+**
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/app/**
+**/__pycache__
+**/*.pyc

@@ -1,0 +1,12 @@
+# Only the frontend sources and the nginx config go into the build.
+**
+!frontend/package.json
+!frontend/pnpm-lock.yaml
+!frontend/index.html
+!frontend/vite.config.ts
+!frontend/tsconfig.json
+!frontend/tailwind.config.ts
+!frontend/postcss.config.js
+!frontend/public/**
+!frontend/src/**
+!deploy/own-server/web/nginx.conf
