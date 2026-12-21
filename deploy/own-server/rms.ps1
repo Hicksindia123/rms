@@ -161,7 +161,8 @@ function Command-Init {
     Step 'Building the RMS backend image (also used to generate the secrets)'
     Invoke-Native 'docker build (api)' { docker build -q -f (Join-Path $Here 'api.Dockerfile') -t rms-own/api:latest $Repo | Out-Null }
     Step 'Generating .env'
-    $target = if ($Local) { @('--local') } elseif ($Quick) { @('--quick') } else { @('--domain', $Domain, '--web', $Web, '--api', $Api, '--sb', $Sb) }
+    # @(...) keeps a one-item list a list (splatting a plain string passes it letter by letter).
+    $target = @(if ($Local) { '--local' } elseif ($Quick) { '--quick' } else { '--domain', $Domain, '--web', $Web, '--api', $Api, '--sb', $Sb })
     Invoke-Native 'generate .env' {
         docker run --rm -v "${Here}:/w" -w /w --entrypoint python rms-own/api:latest scripts/generate_env.py @target
     }
@@ -396,3 +397,6 @@ switch ($Command) {
     'ps' { Invoke-Compose @('ps') }
     'logs' { if ($Service) { Invoke-Compose @('logs', '--tail', '200', '-f', $Service) } else { Invoke-Compose @('logs', '--tail', '100') } }
 }
+# Every failure above exits through Fail (exit 1); a probe such as `docker logs` of a container that
+# does not exist must not turn a successful command into a failed one.
+exit 0
