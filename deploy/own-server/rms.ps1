@@ -331,13 +331,16 @@ function Command-Backup {
 
     # 2. Cold snapshot (what `restore` uses): the database and storage stop for about a minute.
     Info 'cold snapshot: stopping RMS, storage and the database for about a minute'
-    Invoke-Native 'stop' { Invoke-Compose @('stop', 'rms-worker', 'rms-api', 'storage', 'auth', 'realtime', 'rest', 'meta', 'db') }
+    $paused = @('rms-worker', 'rms-api', 'storage', 'auth', 'realtime', 'rest', 'meta', 'db')
+    Invoke-Native 'stop' { Invoke-Compose (@('stop') + $paused) }
     try {
         foreach ($v in $DataVolumes) { Invoke-VolumeTar $v $dir "$v.tar.gz" }
     }
     finally {
+        # `start` restarts exactly the containers stopped above (never `up`, which would also
+        # create services that were not running, e.g. a tunnel).
         Info 'starting again'
-        Invoke-Native 'start' { Invoke-Compose @('up', '-d') }
+        Invoke-Native 'start' { Invoke-Compose (@('start') + $paused) }
     }
     Wait-Healthy 'rms-api'
 
@@ -377,8 +380,9 @@ function Command-Restore {
     Invoke-Native 'stop' { Invoke-Compose @('stop') }
     Step 'Restoring the database, its configuration and the uploaded files'
     foreach ($v in $DataVolumes) { Info $v; Invoke-VolumeTar $v $From "$v.tar.gz" -Extract }
+    # `start` brings back exactly the containers that existed (and were stopped) before.
     Step 'Starting'
-    Invoke-Native 'start' { Invoke-Compose @('up', '-d') }
+    Invoke-Native 'start' { Invoke-Compose @('start') }
     foreach ($c in @($DbContainer, 'supabase-auth', 'supabase-storage', 'rms-api')) { Wait-Healthy $c }
     Info 'Restored.'
 }
