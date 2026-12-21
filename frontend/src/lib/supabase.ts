@@ -7,6 +7,9 @@ const rawUrl = env.VITE_SUPABASE_URL ?? '';
 const anonKey = env.VITE_SUPABASE_ANON_KEY ?? '';
 
 function resolveSupabaseUrl(): string {
+  // Own_Server: "same-origin" = Supabase is served by the address the app was opened from (one
+  // edge address, e.g. a Cloudflare Quick Tunnel whose address changes); no rebuild per address.
+  if (rawUrl === 'same-origin' && typeof window !== 'undefined') return window.location.origin;
   if (
     rawUrl &&
     typeof window !== 'undefined' &&

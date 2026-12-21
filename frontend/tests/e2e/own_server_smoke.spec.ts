@@ -22,6 +22,11 @@ import {
  *    the file goes through sb-gateway into Storage, and the unboxing screen shows it again.
  * Needs the e2e users (anuj / aman / admin) to exist on the stack.
  */
+// Where the web app expects Supabase / storage links: the separate sb address (domain / local
+// mode) or, in quick mode, the app's own address (RMS_E2E_BASE_URL, links path-only).
+const SB = process.env.RMS_E2E_SB_URL ?? 'http://localhost:18082';
+const QUICK = process.env.RMS_E2E_BASE_URL !== undefined;
+
 const WIDTHS = [
   { name: 'phone-360', width: 360, height: 780 },
   { name: 'desktop-1280', width: 1280, height: 900 },
@@ -61,7 +66,7 @@ test.describe('Own_Server smoke', () => {
         timeout: 30_000,
       });
       const ws = await realtime;
-      expect(ws.url()).toContain('localhost:18082/realtime/v1/');
+      expect(ws.url()).toContain(`${new URL(SB).host}/realtime/v1/`);
       await expectNoHorizontalOverflow(page);
       await page.screenshot({ path: `test-results/own-server/${vp.name}-signed-in.png` });
       expect(errors).toEqual([]);
@@ -85,11 +90,11 @@ test.describe('Own_Server smoke', () => {
         box_no: 1,
       },
     );
-    expect(ticket.upload.url).toMatch(/^http:\/\/localhost:18082\/storage\/v1\//);
+    expect(ticket.upload.url.startsWith(QUICK ? '/storage/v1/' : `${SB}/storage/v1/`)).toBe(true);
     expect(ticket.upload.url).not.toContain('kong');
-    expect(API).toBe('http://localhost:18081');
+    expect(API.length).toBeGreaterThan(0);
     // The browser-side PUT through sb-gateway into Storage, then the API confirms the object.
-    const put = await fetch(ticket.upload.url, {
+    const put = await fetch(new URL(ticket.upload.url, SB), {
       method: 'PUT',
       headers: { 'Content-Type': 'video/mp4', 'x-upsert': 'false' },
       body: new Uint8Array(FIXTURES.VIDEO),
@@ -115,7 +120,8 @@ test.describe('Own_Server smoke', () => {
     await d.page.getByRole('button', { name: /^Start / }).click();
     const tus = d.page.waitForRequest(
       (r) =>
-        r.url().includes('localhost:18082/storage/v1/upload/resumable') && r.method() === 'PATCH',
+        r.url().includes(`${new URL(SB).host}/storage/v1/upload/resumable`) &&
+        r.method() === 'PATCH',
       { timeout: 60_000 },
     );
     // 13 MB: above the 6 MB resumable threshold, so the app uploads in 6 MB TUS chunks.

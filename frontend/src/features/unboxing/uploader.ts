@@ -82,7 +82,9 @@ function tusTransfer(
   handlers: TransferHandlers,
 ): Transfer {
   const upload = new tus.Upload(file, {
-    endpoint: ticket.endpoint,
+    // The API may hand out a path-only endpoint (Own_Server, same-origin storage): make it absolute
+    // so tus can resolve the Location of the upload against it.
+    endpoint: new URL(ticket.endpoint, window.location.href).href,
     chunkSize: ticket.chunk_size,
     retryDelays: TUS_RETRY_DELAYS,
     uploadDataDuringCreation: true,

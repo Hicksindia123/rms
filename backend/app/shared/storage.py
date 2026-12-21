@@ -92,6 +92,7 @@ class StorageService:
         signed_url_ttl_seconds: int,
         public_url: str = "",
         internal_url: str = "",
+        relative_links: bool = False,
     ) -> None:
         self._storage = storage
         self._ttl = signed_url_ttl_seconds
@@ -99,10 +100,14 @@ class StorageService:
         # Own_Server: the client talks to Supabase on an internal address; links for browsers
         # must use the public one. Empty or equal = no rewrite (Supabase Cloud).
         self._internal_url = internal_url.rstrip("/")
+        # Own_Server single edge address: links are path-only (the browser's own origin).
+        self._relative = relative_links
 
     def _for_browser(self, url: str) -> str:
         """A signed link the browser can open (the internal base replaced by the public one)."""
         base = self._internal_url
+        if self._relative and base and url.startswith(base + "/"):
+            return url[len(base) :]
         if base and self._public_url and base != self._public_url and url.startswith(base + "/"):
             return self._public_url + url[len(base) :]
         return url
@@ -124,7 +129,8 @@ class StorageService:
         signed-upload token for exactly this bucket/path; the client sends it as `x-signature`."""
         signed = self.create_signed_upload_url(bucket, path)
         return ResumableUpload(
-            endpoint=f"{self._public_url}/storage/v1/upload/resumable/sign",
+            endpoint=("" if self._relative else self._public_url)
+            + "/storage/v1/upload/resumable/sign",
             bucket=bucket.value,
             path=path,
             token=signed.token,
@@ -200,6 +206,7 @@ def create_storage_service(settings: Settings) -> StorageService:
         signed_url_ttl_seconds=settings.signed_url_ttl_seconds,
         public_url=settings.storage_public_url,
         internal_url=settings.supabase_url,
+        relative_links=settings.storage_links_relative,
     )
 
 

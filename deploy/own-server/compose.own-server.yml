@@ -77,7 +77,9 @@ services:
       DB_MAX_OVERFLOW: "10"
       # Supabase on the internal network; browsers get the public address for storage links.
       SUPABASE_URL: http://kong:8000
-      SUPABASE_PUBLIC_URL: ${SUPABASE_PUBLIC_URL}
+      SUPABASE_PUBLIC_URL: ${RMS_API_SUPABASE_PUBLIC_URL:-}
+      # Quick mode (one edge address): storage links for browsers are path-only.
+      STORAGE_LINKS_RELATIVE: ${STORAGE_LINKS_RELATIVE:-false}
       SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
       # Self-hosted Supabase Auth signs logins with the shared secret (HS256); `iss` is its
       # public address.
@@ -112,8 +114,9 @@ services:
       context: ../../..
       dockerfile: deploy/own-server/web.Dockerfile
       args:
-        VITE_API_BASE_URL: ${RMS_API_URL}
-        VITE_SUPABASE_URL: ${SUPABASE_PUBLIC_URL}
+        # A URL, or "same-origin" (quick mode: the address the app is opened from).
+        VITE_API_BASE_URL: ${RMS_WEB_API_URL}
+        VITE_SUPABASE_URL: ${RMS_WEB_SUPABASE_URL}
         VITE_SUPABASE_ANON_KEY: ${ANON_KEY}
     image: rms-own/web:latest
     pull_policy: build
@@ -137,6 +140,40 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+
+  # Quick mode: one address for the web app, the API and Supabase.
+  rms-edge:
+    container_name: rms-edge
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      kong:
+        condition: service_healthy
+      rms-api:
+        condition: service_healthy
+      rms-web:
+        condition: service_started
+    volumes:
+      - ../gateway/edge.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:18090:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/edge-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Quick mode, no domain needed: a free Cloudflare Quick Tunnel to rms-edge. Cloudflare picks a
+  # random https://<words>.trycloudflare.com address, NEW at every start of this container
+  # (rms.ps1 url prints it). No account, no uptime guarantee: for use until the domain is ready.
+  cloudflared-quick:
+    container_name: rms-cloudflared-quick
+    image: cloudflare/cloudflared:2025.11.1
+    restart: unless-stopped
+    profiles: ["quick"]
+    command: ["tunnel", "--no-autoupdate", "--url", "http://rms-edge:8080"]
+    depends_on:
+      - rms-edge
 
   cloudflared:
     container_name: rms-cloudflared

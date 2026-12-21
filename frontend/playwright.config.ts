@@ -2,7 +2,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 // RMS_E2E_PORT lets a second dev server (e.g. :5174 against another API) be tested; default 5173.
 const PORT = Number(process.env.RMS_E2E_PORT ?? 5173);
-const baseURL = `http://localhost:${String(PORT)}`;
+// RMS_E2E_BASE_URL: test a deployed address (e.g. the Own_Server Quick Tunnel); no dev server.
+const remoteBase = process.env.RMS_E2E_BASE_URL;
+const baseURL = remoteBase ?? `http://localhost:${String(PORT)}`;
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -22,10 +24,14 @@ export default defineConfig({
     { name: 'mobile-iphone-14', use: { ...devices['iPhone 14'] } },
     { name: 'tablet-ipad', use: { ...devices['iPad (gen 7)'] } },
   ],
-  webServer: {
-    command: 'pnpm dev',
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
-  },
+  ...(remoteBase
+    ? {}
+    : {
+        webServer: {
+          command: 'pnpm dev',
+          url: baseURL,
+          reuseExistingServer: !process.env.CI,
+          timeout: 60_000,
+        },
+      }),
 });

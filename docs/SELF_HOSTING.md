@@ -113,6 +113,33 @@ Users**.
 only `/auth/v1`, `/storage/v1` and `/realtime/v1`. It refuses the Auth admin API, Studio, the REST
 API and everything else.
 
+## 4a. No domain yet: quick mode (Cloudflare Quick Tunnel)
+
+Until the domain is moved to Cloudflare, RMS can run with **one address** given by a free Cloudflare
+*Quick Tunnel*. It needs no domain and no Cloudflare account.
+
+```powershell
+.\deploy\own-server\rms.ps1 init -Quick      # instead of -Domain
+# put SUPER_ADMIN_EMAIL in deploy\own-server\.env
+.\deploy\own-server\rms.ps1 up
+.\deploy\own-server\rms.ps1 install
+.\deploy\own-server\rms.ps1 url             # prints https://<words>.trycloudflare.com
+```
+
+- **One address:** a small edge server (`rms-edge`, `gateway/edge.conf`) serves the web app at `/`,
+  the API at `/api`, and only `/auth/v1`, `/storage/v1` and `/realtime/v1` of Supabase. The REST /
+  GraphQL APIs, Edge Functions, Studio and the Auth admin API are refused (404). On the server PC
+  itself the same app is at http://localhost:18090.
+- **The address changes** whenever the tunnel restarts (PC restart, Docker restart, `rms.ps1 up` after
+  `down`). Run `rms.ps1 url` and send the new link. The app needs no rebuild: it is built with
+  `same-origin` addresses and storage links are path-only (`STORAGE_LINKS_RELATIVE`).
+- **Limits:** Cloudflare offers Quick Tunnels for testing, without an uptime guarantee; 100 MB per
+  upload. Users stay signed in only on the same address: after an address change they sign in again.
+- **Moving to the domain later:** `rms.ps1 backup`; change `deploy\own-server\.env` to the domain
+  values (run `init -Domain` on a scratch copy and copy the `RMS_*`, `SUPABASE_PUBLIC_URL`,
+  `API_EXTERNAL_URL` and `SITE_URL` lines over, keeping every secret); add `CLOUDFLARE_TUNNEL_TOKEN`
+  (§4); `rms.ps1 up`. The data stays.
+
 ## 5. Daily operation
 
 | Task | Command |

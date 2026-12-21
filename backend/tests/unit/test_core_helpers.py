@@ -173,6 +173,18 @@ def test_storage_links_for_browsers_use_the_public_address() -> None:
     assert cloud.create_signed_url(Bucket.DOCUMENTS, "p") == "http://s/p?e=600"
 
 
+def test_storage_links_relative_for_a_single_edge_address() -> None:
+    """Own_Server quick mode: one edge address serves the app and Supabase; links are path-only."""
+    svc = StorageService(
+        _FakeStorage(), signed_url_ttl_seconds=600, internal_url="http://s", relative_links=True
+    )
+    assert svc.create_signed_upload_url(Bucket.VIDEOS, "a.mp4").signed_url == "/a.mp4?token=t"
+    assert svc.create_signed_url(Bucket.DOCUMENTS, "p") == "/p?e=600"
+    assert svc.create_resumable_upload(Bucket.VIDEOS, "x.mp4").endpoint == (
+        "/storage/v1/upload/resumable/sign"
+    )
+
+
 def test_supabase_public_url_setting(settings: Settings) -> None:
     assert settings.storage_public_url == settings.supabase_url
     own = settings.model_copy(update={"supabase_public_url": "https://sb.example.test"})

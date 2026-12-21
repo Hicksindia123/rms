@@ -4,6 +4,10 @@ import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 const configuredBase: string | undefined = import.meta.env.VITE_API_BASE_URL;
 
 function resolveDefaultApiBase(): string {
+  // Own_Server: "same-origin" = the API is served by the address the app was opened from.
+  if (configuredBase === 'same-origin' && typeof window !== 'undefined') {
+    return window.location.origin;
+  }
   if (configuredBase && configuredBase.length > 0) return configuredBase;
   if (
     typeof window !== 'undefined' &&

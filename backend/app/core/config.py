@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     # backend reaches Supabase on an internal address (SUPABASE_URL=http://kong:8000). Signed
     # storage links handed to browsers use it. Empty = SUPABASE_URL (Supabase Cloud).
     supabase_public_url: str | None = None
+    # Own_Server with ONE edge address (e.g. a Cloudflare Quick Tunnel whose address changes): the
+    # web app serves Supabase under its own origin, so storage links for browsers are path-only
+    # (/storage/v1/...). Takes precedence over SUPABASE_PUBLIC_URL.
+    storage_links_relative: bool = False
     # Defaults to {SUPABASE_URL}/auth/v1/.well-known/jwks.json when empty.
     supabase_jwks_url: str | None = None
     # Defaults to {SUPABASE_URL}/auth/v1 (the `iss` claim Supabase Auth writes) when empty.
