@@ -141,7 +141,7 @@ services:
       timeout: 5s
       retries: 3
 
-  # Quick mode: one address for the web app, the API and Supabase.
+  # Quick and edge modes: one address for the web app, the API and Supabase.
   rms-edge:
     container_name: rms-edge
     image: nginx:1.27-alpine
@@ -183,10 +183,13 @@ services:
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    # domain mode: public hostnames rms. / api. / sb. -> rms-web / rms-api / rms-sb-gateway;
+    # edge mode (one fixed address): ONE public hostname rms.<domain> -> rms-edge:8080.
     depends_on:
       - rms-web
       - rms-api
       - sb-gateway
+      - rms-edge
 
 volumes:
   rms_db_data:

@@ -57,12 +57,22 @@ answer only on the server PC itself.
 
 The domain stays registered at Bluehost; only its DNS moves to Cloudflare (free plan).
 
-1. Create a free Cloudflare account → **Add a domain** → enter the domain → plan **Free**.
-2. Cloudflare imports the existing DNS records. **Check that the website and e-mail (MX) records are
-   all there** before going on, so the company website and mail keep working.
-3. Cloudflare shows two **nameservers**. In Bluehost: *Domains → (domain) → DNS / Nameservers →
-   Custom*, enter the two Cloudflare nameservers and save.
-4. Wait until Cloudflare says the domain is **Active** (minutes to 24 hours).
+1. In Bluehost, write down (or screenshot) every DNS record of the domain: *Domains → (domain) →
+   DNS*. Check **DNSSEC** there: if it is on, turn it off first (it would break the domain while the
+   nameservers change).
+2. Create a free Cloudflare account → **Add a domain** → enter the domain → plan **Free**.
+3. Cloudflare imports the existing DNS records. **Compare them with the Bluehost list**: the website
+   (`@`, `www`), the e-mail (`MX`, `mail`, `webmail`, the `TXT` records for SPF / DKIM / DMARC) and
+   anything else. Add any record that is missing. Set every imported record to **DNS only** (grey
+   cloud), so the website and e-mail keep working exactly as before.
+4. Cloudflare shows two **nameservers**. In Bluehost: *Domains → (domain) → DNS / Nameservers →
+   Change → Use custom nameservers*, enter the two Cloudflare nameservers and save.
+5. Wait until Cloudflare says the domain is **Active** (minutes to 24 hours). Check that the company
+   website opens and that e-mail still arrives.
+
+A Cloudflare Tunnel needs the domain's DNS at Cloudflare: a single sub-domain cannot be handed over
+on the free plan. The domain itself (registration, renewal, website hosting, mailboxes) stays at
+Bluehost.
 
 ## 3. First installation
 
@@ -113,6 +123,37 @@ Users**.
 only `/auth/v1`, `/storage/v1` and `/realtime/v1`. It refuses the Auth admin API, Studio, the REST
 API and everything else.
 
+## 4b. One fixed address on the domain (recommended): `https://rms.<domain>`
+
+The same single-address layout as quick mode (§4a: `rms-edge` serves the web app at `/`, the API at
+`/api` and only `/auth/v1`, `/storage/v1` and `/realtime/v1` of Supabase), but on a **permanent**
+address through a named Cloudflare Tunnel. Only **one** public hostname is needed, and the web app
+image is the same as in quick mode.
+
+**Cloudflare (after §2):**
+1. **Zero Trust → Networks → Tunnels → Create a tunnel** → *Cloudflared* → name `rms` → environment
+   **Docker** → copy the **token** (the long value after `--token`). Do not run the command shown.
+2. In the tunnel, **Public hostnames → Add**: subdomain `rms`, domain *your domain*, type **HTTP**,
+   URL **`rms-edge:8080`**. Save. (Cloudflare creates the `rms` DNS record itself.)
+
+**Server, moving the running quick-mode install (data, users and secrets are kept):**
+```powershell
+.\deploy\own-server\rms.ps1 backup
+.\deploy\own-server\rms.ps1 domain -Domain <your-domain> -TunnelToken <token>
+.\deploy\own-server\rms.ps1 status        # Public: https://rms.<your-domain>
+```
+`domain` saves the old file as `.env.before-domain-<time>`, rewrites only the address lines of
+`.env` (mode `edge`) plus the tunnel token, stops the Quick Tunnel and restarts the stack. Users sign
+in once more on the new address. Product-registration QR codes printed from now on carry the new
+address (in quick mode they fell back to `http://localhost:18090` unless the system setting
+`qr_public_base_url` was set).
+
+**New server:** `rms.ps1 init -Domain <your-domain> -OneAddress`, put the token in `.env`
+(`CLOUDFLARE_TUNNEL_TOKEN`), then `up` / `install` as in §3.
+
+Another sub-domain: add `-Web <name>` to `domain` / `init` and use the same name in the Cloudflare
+public hostname.
+
 ## 4a. No domain yet: quick mode (Cloudflare Quick Tunnel)
 
 Until the domain is moved to Cloudflare, RMS can run with **one address** given by a free Cloudflare
@@ -135,10 +176,7 @@ Until the domain is moved to Cloudflare, RMS can run with **one address** given 
   `same-origin` addresses and storage links are path-only (`STORAGE_LINKS_RELATIVE`).
 - **Limits:** Cloudflare offers Quick Tunnels for testing, without an uptime guarantee; 100 MB per
   upload. Users stay signed in only on the same address: after an address change they sign in again.
-- **Moving to the domain later:** `rms.ps1 backup`; change `deploy\own-server\.env` to the domain
-  values (run `init -Domain` on a scratch copy and copy the `RMS_*`, `SUPABASE_PUBLIC_URL`,
-  `API_EXTERNAL_URL` and `SITE_URL` lines over, keeping every secret); add `CLOUDFLARE_TUNNEL_TOKEN`
-  (§4); `rms.ps1 up`. The data stays.
+- **Moving to the domain later:** `rms.ps1 domain` (§4b). The data stays.
 
 ## 5. Daily operation
 
