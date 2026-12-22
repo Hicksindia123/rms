@@ -13,7 +13,9 @@ select is(
       and not exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'audit_row')),
   -- DEC-83: qr_cartons / qr_units (bulk printed codes, immutable; their batch is audited) and
   -- registration_otps / registration_sessions (hashes only, short-lived) are not audited.
-  array['audit_log','config_change_log','item_field_profile_versions','job_runs','notification_deliveries','notification_events','number_series_counters','qr_cartons','qr_units','registration_otps','registration_sessions','saved_views','system_guard_events','user_activity'],
+  -- DEC-93: invoice_finder_lines / _parties (bulk copy of the read-only invoice sheet, ~30k rows per
+  -- refresh) are not audited row by row; their import row (who, when, source, hash, counts) is.
+  array['audit_log','config_change_log','invoice_finder_lines','invoice_finder_parties','item_field_profile_versions','job_runs','notification_deliveries','notification_events','number_series_counters','qr_cartons','qr_units','registration_otps','registration_sessions','saved_views','system_guard_events','user_activity'],
   'audit_row trigger is attached to every business and config table');
 
 select is(

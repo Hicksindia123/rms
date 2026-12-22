@@ -283,6 +283,11 @@ const AcActionSheetPage = lazy(() =>
     default: m.AcActionSheetPage,
   })),
 );
+const InvoiceFinderPage = lazy(() =>
+  import('@/features/invoice-finder/InvoiceFinderPage').then((m) => ({
+    default: m.InvoiceFinderPage,
+  })),
+);
 const MercuryLedgerPage = lazy(() =>
   import('@/features/mercury-ledger/MercuryLedgerPage').then((m) => ({
     default: m.MercuryLedgerPage,
@@ -1347,6 +1352,26 @@ export function AppRoutes({
             <EmptyState
               title="Access Restricted"
               hint="You do not have permission to view the Accounts Action Sheet."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'invoice-finder' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('invoice_finder', 'view') || isSuperAdmin ? (
+            // DEC-93: party -> invoice lines -> credit-note qty x original rate (calculation only).
+            <InvoiceFinderPage
+              canImport={can('invoice_finder', 'create') || isSuperAdmin}
+              canEditGst={can('invoice_finder', 'edit') || isSuperAdmin}
+            />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to use the Party Invoice Finder."
             />
           )}
         </RequireAuth>

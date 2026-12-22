@@ -392,6 +392,33 @@ Menu → **Accounts Action Sheet** (also RI and Management) is read-only. It cov
    marks a goods slip whose Accounts entry is complete.
 4. **Open** shows one goods slip. **CSV** downloads the list (one row per item).
 
+### 8.4 Party Invoice Finder (credit-note amounts)
+Menu → **Party Invoice Finder** (Accounts and E-Commerce Accounts). It is a calculator only: nothing
+is posted, saved or sent, and the Google Sheet is never changed.
+1. The top box shows which invoice data is loaded and when. **Refresh from Google Sheet** reloads
+   the "Item wise" worksheet (about 10 seconds). **Upload CSV** loads a CSV export of the same
+   worksheet instead. **Data checks** lists the rows that need a look in the sheet, such as rows
+   without a rate or repeated rows.
+2. Type part of the party name, for example "care ghaziabad", and pick the party. Case and extra
+   spaces do not matter. Similar names stay separate parties, so check the city.
+3. Every invoice of the party is listed, newest first, with one row per product: invoice qty and
+   original rate. Use the filters to find a product, an invoice number or a date range.
+4. Type the **Credit note qty** on any product line. Only whole numbers are accepted. The
+   **Amount** is the quantity × the net rate: the original rate less any line discount on the
+   invoice. A discounted line also shows the amount at the original rate. Below the amount you
+   see the **GST** and the **Total incl. GST**. The bar at the bottom adds up every line you filled
+   in: Taxable + GST = Credit note total. Filters never clear what you typed. **Clear quantities**
+   removes them all.
+5. GST: the sheet has no GST column, so the GST % is learned from the invoices whose Bill Amount
+   includes tax, per product and per period (before and from 22 Sep 2025). Next to each GST you
+   see where the GST % came from: "shown by this bill", "learned from other bills" or "set by
+   Accounts".
+6. **GST % per product** (Accounts) lists the products whose GST % is not known yet. Type the GST %
+   and tap **Save**. Your entry also replaces a learned rate. Empty the box to go back to the
+   learned rate. Until a product has a GST %, its lines show "GST % not known" and the bar counts
+   them separately.
+7. Warnings: more than the invoice quantity; **Rate Not Available** (no amount is calculated).
+
 ---
 
 ## 9. Dispatch Team Guide

@@ -4093,6 +4093,10 @@ select rms_private.apply_offline_workflow_dec92_p4();
 select rms_private.apply_offline_workflow_dec92_p5();
 -- DEC-92 P6: Accounts Action Sheet permission + menu (Accounts, RI, Management).
 select rms_private.apply_offline_workflow_dec92_p6();
+-- DEC-93: Party Invoice Finder permission + menu (Accounts, E-Commerce Accounts).
+select rms_private.apply_invoice_finder_dec93();
+-- DEC-93 GST: invoice_finder.edit (GST % per product) for the same Accounts roles.
+select rms_private.apply_invoice_finder_gst_dec93();
 
 -- DEMO:BEGIN — local development demo data. NOT for remote/production.
 -- docs/SETUP.md (Option B) strips this block (from this line to the DEMO END line).

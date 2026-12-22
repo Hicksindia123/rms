@@ -45,6 +45,7 @@ export type NavTab =
   | 'mercury-ledger'
   | 'offline-ledgers'
   | 'ac-action-sheet'
+  | 'invoice-finder'
   | 'store-analysis'
   | 'management-approval'
   | 'ecom-returns'
@@ -110,6 +111,7 @@ export const STATIC_TABS: ReadonlySet<string> = new Set([
   'mercury-ledger',
   'offline-ledgers',
   'ac-action-sheet',
+  'invoice-finder',
   'store-analysis',
   'management-approval',
   'ecom-returns',

@@ -72,6 +72,7 @@ const SCREEN_PATHS: Record<string, string> = {
   'mercury-ledger': '/mercury-ledger', // DEC-92 P4
   'offline-ledgers': '/offline-ledgers', // DEC-92 P5
   'ac-action-sheet': '/ac-action-sheet', // DEC-92 P6
+  'invoice-finder': '/invoice-finder', // DEC-93
   'store-analysis': '/store-analysis', // DEC-69
   'management-approval': '/management-approval', // DEC-70
   'ecom-return-new': '/ecom-returns/new', // DEC-73
