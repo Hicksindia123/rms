@@ -168,7 +168,7 @@ services:
   # (rms.ps1 url prints it). No account, no uptime guarantee: for use until the domain is ready.
   cloudflared-quick:
     container_name: rms-cloudflared-quick
-    image: cloudflare/cloudflared:2025.11.1
+    image: cloudflare/cloudflared:2026.12.2
     restart: unless-stopped
     profiles: ["quick"]
     command: ["tunnel", "--no-autoupdate", "--url", "http://rms-edge:8080"]
@@ -177,7 +177,7 @@ services:
 
   cloudflared:
     container_name: rms-cloudflared
-    image: cloudflare/cloudflared:2025.11.1
+    image: cloudflare/cloudflared:2026.12.2
     restart: unless-stopped
     profiles: ["tunnel"]
     command: ["tunnel", "--no-autoupdate", "run"]
