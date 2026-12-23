@@ -1340,6 +1340,7 @@ class StoreAnalysisService:
         not_allowed_codes = list(verdicts.not_allowed.actions)
         issue_state = repo.issue_to_store_by_item(session, gs_id)  # DEC-85
         ri_verdict = verdict_service.verdict_by_item(session, gs_id)  # DEC-92
+        fixed_actions = verdict_service.fixed_actions_by_item(session, gs_id)  # DEC-96
         disposition = repo.disposition_by_item(session, gs_id)  # DEC-92 P5
         options: dict[UUID, list[FinalActionOption]] = {}
         items: dict[UUID, StoreAnalysisItemOut] = {}
@@ -1371,6 +1372,7 @@ class StoreAnalysisService:
                     if g["gs_item_id"] in ri_verdict
                     else None,
                     disposition=disposition.get(g["gs_item_id"], {}),
+                    fixed_actions=fixed_actions.get(g["gs_item_id"], {}),
                 )
             key = (g["gs_item_id"], g["condition_field_id"])
             group_lines = open_lines.get(key, [])
@@ -1678,6 +1680,30 @@ class StoreAnalysisService:
                     not_allowed=it["na"],
                     locked=it["locked"],
                     label=verdicts.not_allowed.label,
+                )
+
+        # DEC-96: per item, the pieces a system rule fixed on a final action keep it.
+        fixed = verdict_service.fixed_actions_by_item(session, gs_id)
+        if fixed:
+            per_fixed: dict[UUID, dict[str, Any]] = {}
+            for grp, code, qty in new_rows:
+                if grp["gs_item_id"] not in fixed:
+                    continue
+                it = per_fixed.setdefault(
+                    grp["gs_item_id"], {"grp": grp, "decided": 0, "na": 0, "on": {}}
+                )
+                it["decided"] += qty
+                if code in verdicts.not_allowed.actions:
+                    it["na"] += qty
+                it["on"][code] = it["on"].get(code, 0) + qty
+            for item_id, it in per_fixed.items():
+                verdict_service.check_fixed_actions(
+                    where=f"Item #{it['grp']['line_no']} {it['grp']['product_name']}",
+                    fixed=fixed[item_id],
+                    decided=it["decided"],
+                    not_allowed=it["na"],
+                    on_action=it["on"],
+                    labels=allowed[it["grp"]["product_id"]],
                 )
 
         # 3. Write: the decisions (one revision for the store's part) and the submission.

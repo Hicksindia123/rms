@@ -198,3 +198,23 @@ def verdict_states(session: Session, gs_ids: list[UUID]) -> dict[UUID, tuple[boo
         {"ids": [str(i) for i in gs_ids]},
     )
     return {r["id"]: (bool(r["verdict_required"]), bool(r["complete"])) for r in rows}
+
+
+def fixed_actions_by_item(session: Session, gs_id: UUID) -> dict[UUID, dict[str, int]]:
+    """DEC-96: gs_item_id -> {fixed action code: pieces} of the verdict lines a rule Allowed with a
+    fixed final action."""
+    rows = _rows(
+        session,
+        """
+        select v.gs_item_id, v.fixed_action_code, sum(v.allowed_qty)::int as qty
+          from public.gs_item_verdicts v
+          join public.goods_slips g on g.id = v.gs_id and g.verdict_required
+         where v.gs_id = :gs and v.fixed_action_code is not null
+         group by v.gs_item_id, v.fixed_action_code
+        """,
+        {"gs": gs_id},
+    )
+    out: dict[UUID, dict[str, int]] = {}
+    for r in rows:
+        out.setdefault(r["gs_item_id"], {})[str(r["fixed_action_code"])] = int(r["qty"])
+    return out

@@ -165,10 +165,14 @@ def test_condition_set_and_bandages(db_conn: Connection, catalogue: dict[str, st
         )
     )
     assert c.execute(text("select rms_private.apply_condition_set_dec95()")).scalar_one()
-    assert c.execute(text("select count(*) from public.verdict_rules")).scalar() == 35
+    assert (
+        c.execute(text("select count(*) from public.verdict_rules where is_active")).scalar() == 35
+    )
     assert (
         c.execute(
-            text("select count(*) from public.verdict_rules where verdict = 'ALLOWED'")
+            text(
+                "select count(*) from public.verdict_rules where verdict = 'ALLOWED' and is_active"
+            )
         ).scalar()
         == 15
     )
@@ -436,7 +440,7 @@ async def test_verdict_rules_admin(
     res = await client.get(RULES, headers=_auth(admin))
     assert res.status_code == 200, res.text
     body = res.json()
-    assert len(body["rules"]) == 35
+    assert len([r for r in body["rules"] if r["is_active"]]) == 35
     assert body["labels"] == {"allowed": "Allowed", "not_allowed": "Not Allowed"}
     assert {"COND_GOOD_PIECE", "COND_DAMAGED_DIRTY"} <= {c["code"] for c in body["conditions"]}
     wound = next(c for c in body["categories"] if c["code"] == "WOUND_CARE_DRESSINGS")

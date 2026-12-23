@@ -171,6 +171,14 @@ Administration → **Verdict Rules** (`config:view` to read, `config:configure` 
 - Short Expiry is entered as the expiry date (MM/YY) or the time left (YY/MM). After a catalogue
   reload (DEC-87 snippet) re-run `supabase/snippets/release_20261223_dec94_remove_categories.sql`
   and `supabase/snippets/release_20261223_dec95_condition_set.sql` (rules changed by an Admin are kept).
+- DEC-96: a rule may also **fix the final action** (Allowed rules only, e.g. Send New: the store's
+  Analysis must keep those pieces on it, `ACTION_RULE_LOCKED`) and **fix the department** (+ its
+  reason) the store must route the pieces to (`ROUTING_RULE_LOCKED`; the routing screen offers only
+  that department). Seeded: Diapers / Underpads (Product Damaged Not Allowed; Packaging Damaged,
+  Sellable Packaged Goods Allowed + Send New), Face Masks (Bandages set), Nebulizers, Steam
+  Inhalers & Vaporisers, BP Monitors (Current Model -> Send To Vendor, Old Model -> Technician /
+  Repair; both Allowed; Current Model Send New, Old Model Send Repaired). Re-run `supabase/snippets/release_20261223_dec96_condition_sets.sql`
+  after the DEC-95 snippet.
 
 ### 3.6 Retired menus (hidden, not deleted)
 The 12-step flow hid these journey steps (Administration → Role Journeys → Steps and tools): RM Review,

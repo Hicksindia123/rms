@@ -1528,3 +1528,27 @@ def system_head_id(session: Session, code: str) -> UUID | None:
         {"c": code},
     ).scalar()
     return UUID(str(val)) if val else None
+
+
+def routing_rule(session: Session, product_id: UUID, field_id: UUID) -> dict[str, Any] | None:
+    """DEC-96: the fixed department (field id + code) and reason a verdict rule sets for a product
+    + condition, or None."""
+    row = (
+        session.execute(
+            text(
+                """
+                select r.route_department_code as department_code,
+                       r.route_sub_reason_code as sub_reason_code,
+                       l.id as department_field_id, l.label as department_label
+                  from rms_private.verdict_rule_for(:p, :f) r
+                  left join public.item_field_library l
+                         on l.field_group = 'DEPARTMENT' and l.code = r.route_department_code
+                 where r.route_department_code is not null
+                """
+            ),
+            {"p": product_id, "f": field_id},
+        )
+        .mappings()
+        .first()
+    )
+    return dict(row) if row else None

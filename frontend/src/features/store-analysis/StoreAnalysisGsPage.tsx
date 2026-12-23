@@ -775,6 +775,21 @@ export const StoreAnalysisGsPage: React.FC<Props> = ({ gsId, onBack, onOpenGs })
                         {it.ri_not_allowed_qty} {notAllowedLabel}
                       </div>
                     ) : null}
+                    {Object.keys(it.fixed_actions ?? {}).length > 0 ? (
+                      // DEC-96: a system rule fixed the final action of these pieces.
+                      <div
+                        className="mt-1 text-xs font-medium text-ink-700"
+                        data-testid="fixed-actions"
+                      >
+                        Fixed by system rule:{' '}
+                        {Object.entries(it.fixed_actions ?? {})
+                          .map(
+                            ([code, n]) =>
+                              `${String(n)} pc ${it.options.find((o) => o.code === code)?.label ?? code}`,
+                          )
+                          .join(' · ')}
+                      </div>
+                    ) : null}
                   </div>
                   {it.store_name ? (
                     <Badge variant={it.is_mine ? 'info' : 'neutral'}>{it.store_name}</Badge>

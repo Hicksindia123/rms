@@ -106,12 +106,16 @@ def test_fourteen_sheet_categories_leave_the_catalogue(db_conn: Connection) -> N
     )
     subs = fetch_all(
         c,
-        """select c.code as cat, s.code from public.product_subcategories s
+        """select c.code as cat, s.code, s.is_active from public.product_subcategories s
              join public.product_categories c on c.id = s.category_id""",
     )
     assert not REMOVED_SUBS & {(r["cat"], r["code"]) for r in subs}
-    assert len(subs) == 41
-    cats = {r["code"] for r in fetch_all(c, "select code from public.product_categories")}
+    # Active ones: a row that history references stays, inactive (DEC-87 / DEC-94 pattern).
+    assert len([r for r in subs if r["is_active"]]) == 41
+    cats = {
+        r["code"]
+        for r in fetch_all(c, "select code from public.product_categories where is_active")
+    }
     assert not {"IV_INFUSION", "IMMOBILIZATION_CASTING"} & cats
     assert len(cats) == 15
     # PPE keeps Face Masks, Respiratory Care its nebulizers.

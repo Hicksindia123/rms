@@ -209,6 +209,15 @@ export function VerdictRulesPage({ canConfigure }: VerdictRulesPageProps) {
                           <Badge variant={VERDICT_TONE[r.verdict]}>
                             {verdictText(r.verdict, data.labels)}
                           </Badge>
+                          {r.fixed_action_label ? (
+                            <Badge variant="info">Fixed: {r.fixed_action_label}</Badge>
+                          ) : null}
+                          {r.route_department_label ? (
+                            <Badge variant="purple">
+                              Route: {r.route_department_label}
+                              {r.route_sub_reason_label ? ` · ${r.route_sub_reason_label}` : ''}
+                            </Badge>
+                          ) : null}
                           {r.is_active ? null : <Badge variant="warning">Inactive</Badge>}
                           {r.condition_is_active ? null : (
                             <Badge variant="warning">Condition inactive</Badge>
@@ -299,6 +308,10 @@ function RuleFormModal({
   const [productId, setProductId] = useState('');
   const [conditionId, setConditionId] = useState('');
   const [verdict, setVerdict] = useState<RuleVerdict | ''>(rule?.verdict ?? '');
+  // DEC-96: optional fixed final action (Allowed rules) and fixed department / reason.
+  const [action, setAction] = useState(rule?.fixed_action_code ?? '');
+  const [dept, setDept] = useState(rule?.route_department_code ?? '');
+  const [deptReason, setDeptReason] = useState(rule?.route_sub_reason_code ?? '');
   const [note, setNote] = useState(rule?.note ?? '');
   const [why, setWhy] = useState('');
   const [saving, setSaving] = useState(false);
@@ -325,7 +338,15 @@ function RuleFormModal({
     (scope === 'CATEGORY' && categoryId !== '') ||
     (scope === 'SUBCATEGORY' && subcategoryId !== '') ||
     (scope === 'PRODUCT' && productId !== '');
-  const valid = scopeOk && (rule !== null || conditionId !== '') && verdict !== '';
+  const reasons = data.departments.find((d) => d.code === dept)?.reasons ?? [];
+  const fixedAction = verdict === 'ALLOWED' && action !== '' ? action : null;
+  const reasonOk = dept === '' || reasons.length === 0 || deptReason !== '';
+  const valid = scopeOk && (rule !== null || conditionId !== '') && verdict !== '' && reasonOk;
+  const fixed = {
+    fixed_action_code: fixedAction,
+    route_department_code: dept || null,
+    route_sub_reason_code: dept && reasons.length > 0 ? deptReason || null : null,
+  };
 
   const submit = () => {
     if (verdict === '') return;
@@ -341,12 +362,18 @@ function RuleFormModal({
               ...(scope === 'PRODUCT' ? { product_id: productId } : {}),
               condition_field_id: conditionId,
               verdict,
+              ...fixed,
               note: note.trim() || null,
               reason: why.trim() || null,
             },
             idem.current,
           )
-        : updateRule(rule.id, { verdict, note: note.trim() || null, reason: why.trim() || null });
+        : updateRule(rule.id, {
+            verdict,
+            ...fixed,
+            note: note.trim() || null,
+            reason: why.trim() || null,
+          });
     call.then(
       (r) => {
         setSaving(false);
@@ -496,6 +523,56 @@ function RuleFormModal({
             }}
           />
         </div>
+        {verdict === 'ALLOWED' ? (
+          <div>
+            <label htmlFor="vrule-action" className="form-label">
+              Fixed final action (optional)
+            </label>
+            <Select
+              id="vrule-action"
+              placeholder="Store chooses in the Analysis"
+              value={action}
+              options={data.actions.map((a) => ({ value: a.code, label: a.label }))}
+              helperText="The store's Analysis must keep these pieces on this action."
+              onChange={(e) => {
+                setAction(e.target.value);
+              }}
+            />
+          </div>
+        ) : null}
+        <div>
+          <label htmlFor="vrule-dept" className="form-label">
+            Fixed department (optional)
+          </label>
+          <Select
+            id="vrule-dept"
+            placeholder="Store chooses when routing"
+            value={dept}
+            options={data.departments.map((d) => ({ value: d.code, label: d.label }))}
+            helperText="The store must route these pieces to this department."
+            onChange={(e) => {
+              setDept(e.target.value);
+              setDeptReason('');
+            }}
+          />
+        </div>
+        {dept && reasons.length > 0 ? (
+          <div>
+            <label htmlFor="vrule-dept-reason" className="form-label">
+              Department reason
+            </label>
+            <Select
+              id="vrule-dept-reason"
+              placeholder="Choose the reason"
+              value={deptReason}
+              options={reasons.map((r) => ({ value: r.code, label: r.label }))}
+              error={reasonOk ? undefined : 'This department needs a reason'}
+              onChange={(e) => {
+                setDeptReason(e.target.value);
+              }}
+            />
+          </div>
+        ) : null}
         <div>
           <label htmlFor="vrule-note" className="form-label">
             Note (optional)

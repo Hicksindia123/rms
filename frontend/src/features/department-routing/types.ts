@@ -369,6 +369,9 @@ export interface StoreRoutingCondition {
   routable_qty: number;
   /** DEC-78: suggested department (one of the allowed departments); the user may override. */
   default_department_field_id?: string | null;
+  /** DEC-96: department (+ reason) fixed by a system rule; the store cannot route elsewhere. */
+  fixed_department_field_id?: string | null;
+  fixed_sub_reason_code?: string | null;
 }
 
 export interface StoreRoutingItem {

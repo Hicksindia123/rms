@@ -120,6 +120,8 @@ export interface StoreAnalysisItem {
   ri_not_allowed_qty?: number | null;
   /** DEC-92 P5: FRESH / REPAIRED / NOT_REPAIRED / MERCURY / WASTAGE pieces of the item. */
   disposition?: Record<string, number>;
+  /** DEC-96: pieces a system rule fixed on a final action (action code -> pieces). */
+  fixed_actions?: Record<string, number>;
 }
 
 export interface ManagementApprovalRequest {

@@ -421,6 +421,9 @@ class StoreRoutingConditionOut(BaseModel):
     routable_qty: int
     # DEC-78: suggested department (one of the item's allowed departments); the user may override.
     default_department_field_id: UUID | None = None
+    # DEC-96: department (+ reason) fixed by a system rule; the store cannot route elsewhere.
+    fixed_department_field_id: UUID | None = None
+    fixed_sub_reason_code: str | None = None
 
 
 class StoreRoutingItemOut(BaseModel):

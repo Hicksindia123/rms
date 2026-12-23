@@ -97,6 +97,35 @@ def verdict_by_item(session: Session, gs_id: UUID) -> dict[UUID, tuple[int, int]
     return repo.verdict_by_item(session, gs_id)
 
 
+def fixed_actions_by_item(session: Session, gs_id: UUID) -> dict[UUID, dict[str, int]]:
+    """DEC-96: per item, the pieces a verdict rule Allowed with a fixed final action."""
+    return repo.fixed_actions_by_item(session, gs_id)
+
+
+def check_fixed_actions(
+    *,
+    where: str,
+    fixed: dict[str, int],
+    decided: int,
+    not_allowed: int,
+    on_action: dict[str, int],
+    labels: dict[str, str],
+) -> None:
+    """DEC-96: the Analysis keeps the pieces a rule fixed on their final action (e.g. Send New),
+    as far as pieces are left (wastage / mercury / Non-Working may reduce them). The deferred DB
+    check gs_store_analysis_action_rule_check repeats this."""
+    for code, qty in fixed.items():
+        need = min(qty, max(decided - not_allowed, 0))
+        if on_action.get(code, 0) < need:
+            raise ValidationFailed(
+                f"{where}: {qty} pc(s) are {labels.get(code, code)} by a system rule; the "
+                f"analysis must keep at least {need} pc(s) {labels.get(code, code)} (it has "
+                f"{on_action.get(code, 0)}). Only the Admin changes the rule.",
+                code="ACTION_RULE_LOCKED",
+                details={"action_code": code, "fixed_qty": qty, "required_qty": need},
+            )
+
+
 def check_store_not_allowed(
     *, where: str, verdict_na: int, decided: int, not_allowed: int, locked: int, label: str
 ) -> None:

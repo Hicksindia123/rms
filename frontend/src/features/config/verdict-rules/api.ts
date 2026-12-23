@@ -23,6 +23,13 @@ export interface VerdictRule {
   condition_label: string;
   condition_is_active: boolean;
   verdict: RuleVerdict;
+  /** DEC-96: fixed final action (Analysis) and fixed department / reason (routing). */
+  fixed_action_code: string | null;
+  fixed_action_label: string | null;
+  route_department_code: string | null;
+  route_department_label: string | null;
+  route_sub_reason_code: string | null;
+  route_sub_reason_label: string | null;
   is_active: boolean;
   note: string | null;
   source_ref: string | null;
@@ -49,6 +56,13 @@ export interface VerdictRules {
   conditions: ConditionOption[];
   categories: CategoryOption[];
   labels: { allowed: string; not_allowed: string };
+  /** DEC-96: Allowed final actions and work departments (with reasons) a rule may fix. */
+  actions: Array<{ code: string; label: string }>;
+  departments: Array<{
+    code: string;
+    label: string;
+    reasons: Array<{ code: string; label: string }>;
+  }>;
 }
 
 export interface ProductOption {
@@ -66,12 +80,18 @@ export interface RuleCreate {
   product_id?: string;
   condition_field_id: string;
   verdict: RuleVerdict;
+  fixed_action_code: string | null;
+  route_department_code: string | null;
+  route_sub_reason_code: string | null;
   note: string | null;
   reason: string | null;
 }
 
 export interface RuleUpdate {
   verdict?: RuleVerdict;
+  fixed_action_code?: string | null;
+  route_department_code?: string | null;
+  route_sub_reason_code?: string | null;
   is_active?: boolean;
   note?: string | null;
   reason?: string | null;

@@ -931,20 +931,28 @@ class DepartmentRoutingService:
                 else []
             )
             allowed_ids = {d.field_id for d in depts_by_product[it["product_id"]]}
-            conditions = [
-                StoreRoutingConditionOut.model_validate(
-                    {
-                        **c,
-                        "routable_qty": max(min(c["free_qty"], item_free), 0),
-                        # DEC-78: a suggestion outside the allowed departments is not offered.
-                        "default_department_field_id": c["default_department_id"]
-                        if c["default_department_id"] in allowed_ids
-                        else None,
-                    }
+            conditions = []
+            for c in repo.get_item_condition_balances(session, it["item_id"]):
+                if c["current_qty"] <= 0:
+                    continue
+                # DEC-96: a system rule fixes the department (and reason) of this condition.
+                rule = repo.routing_rule(session, it["product_id"], c["field_id"])
+                fixed_dept = rule["department_field_id"] if rule else None
+                default = fixed_dept or c["default_department_id"]
+                conditions.append(
+                    StoreRoutingConditionOut.model_validate(
+                        {
+                            **c,
+                            "routable_qty": max(min(c["free_qty"], item_free), 0),
+                            # DEC-78: a suggestion outside the allowed departments is not offered.
+                            "default_department_field_id": default
+                            if default in allowed_ids
+                            else None,
+                            "fixed_department_field_id": fixed_dept,
+                            "fixed_sub_reason_code": rule["sub_reason_code"] if rule else None,
+                        }
+                    )
                 )
-                for c in repo.get_item_condition_balances(session, it["item_id"])
-                if c["current_qty"] > 0
-            ]
             items.append(
                 StoreRoutingItemOut(
                     item_id=it["item_id"],
@@ -1172,6 +1180,29 @@ class DepartmentRoutingService:
                         f"pc(s) left to route, {line.qty} requested.",
                     )
                 cond_left[key] = left - line.qty
+                # DEC-96: a system rule fixes the department of this condition (the DB re-checks:
+                # department_routing_plan_lines_rule_guard / department_routing_lines_rule_guard).
+                rule = repo.routing_rule(session, it["product_id"], line.source_bucket_field_id)
+                if rule is not None:
+                    if rule["department_code"] != dept["code"]:
+                        raise ValidationFailed(
+                            f"{label.capitalize()} condition '{cond['field_label']}' goes to "
+                            f"{rule['department_label'] or rule['department_code']} by a system "
+                            "rule; only the Admin changes the rule",
+                            code="ROUTING_RULE_LOCKED",
+                            details={"department_code": rule["department_code"]},
+                        )
+                    if (
+                        rule["sub_reason_code"] is not None
+                        and line.sub_reason_code is not None
+                        and line.sub_reason_code != rule["sub_reason_code"]
+                    ):
+                        raise ValidationFailed(
+                            f"{label.capitalize()} condition '{cond['field_label']}' goes with "
+                            f"reason {rule['sub_reason_code']} by a system rule",
+                            code="ROUTING_RULE_LOCKED",
+                            details={"sub_reason_code": rule["sub_reason_code"]},
+                        )
             if line.qty > item_left[line.gs_item_id]:
                 raise SystemGuardViolation(
                     "G-20",

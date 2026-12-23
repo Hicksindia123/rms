@@ -17,6 +17,17 @@ select r.id, r.scope_type, r.category_id, r.subcategory_id, r.product_id,
        r.condition_field_id, l.code as condition_code, l.label as condition_label,
        l.is_active as condition_is_active,
        r.verdict, r.is_active, r.note, r.source_ref, r.updated_at,
+       r.fixed_action_code,
+       (select a.label from public.item_field_library a
+         where a.field_group = 'ACTION' and a.code = r.fixed_action_code) as fixed_action_label,
+       r.route_department_code,
+       (select d.label from public.item_field_library d
+         where d.field_group = 'DEPARTMENT' and d.code = r.route_department_code)
+         as route_department_label,
+       r.route_sub_reason_code,
+       (select sr.label from public.department_sub_reasons sr
+         where sr.department_code = r.route_department_code
+           and sr.code = r.route_sub_reason_code) as route_sub_reason_label,
        (select count(*) from public.gs_item_verdicts v where v.verdict_rule_id = r.id)::int
          as usage_count
   from public.verdict_rules r
@@ -132,6 +143,39 @@ _SCOPE_EXISTS = {
 }
 
 
+def action_labels(db: Session, codes: list[str]) -> dict[str, str]:
+    rows = db.execute(
+        text(
+            """select code, label from public.item_field_library
+                where field_group = 'ACTION' and is_active and code = any(:codes)"""
+        ),
+        {"codes": codes},
+    ).mappings()
+    return {str(r["code"]): str(r["label"]) for r in rows}
+
+
+def departments(db: Session) -> list[dict[str, Any]]:
+    """Active work departments (not "no work") with their active reasons."""
+    rows = db.execute(
+        text(
+            """
+            select l.code, l.label,
+                   coalesce(jsonb_agg(jsonb_build_object('code', r.code, 'label', r.label)
+                                      order by r.sort_order) filter (where r.code is not null),
+                            '[]'::jsonb) as reasons
+              from public.item_field_library l
+              left join public.department_sub_reasons r
+                     on r.department_code = l.code and r.is_active
+             where l.field_group = 'DEPARTMENT' and l.is_active
+               and not rms_private.department_is_no_work(l.code)
+             group by l.code, l.label, l.sort_order
+             order by l.sort_order, l.label
+            """
+        )
+    ).mappings()
+    return [dict(r) for r in rows]
+
+
 def scope_exists(db: Session, scope_type: str, scope_id: UUID) -> bool:
     return bool(db.execute(text(_SCOPE_EXISTS[scope_type]), {"id": scope_id}).scalar())
 
@@ -161,9 +205,10 @@ def insert_rule(db: Session, data: dict[str, Any]) -> UUID:
             """
             insert into public.verdict_rules
               (scope_type, category_id, subcategory_id, product_id, condition_field_id, verdict,
-               note, source_ref)
+               fixed_action_code, route_department_code, route_sub_reason_code, note, source_ref)
             values (:scope_type, :category_id, :subcategory_id, :product_id, :condition_field_id,
-                    :verdict, :note, 'ADMIN')
+                    :verdict, :fixed_action_code, :route_department_code, :route_sub_reason_code,
+                    :note, 'ADMIN')
             returning id
             """
         ),
@@ -173,14 +218,20 @@ def insert_rule(db: Session, data: dict[str, Any]) -> UUID:
 
 
 def update_rule(db: Session, rule_id: UUID, data: dict[str, Any]) -> None:
-    """Verdict, active and note (only the keys present in data change)."""
+    """Verdict, fixed action / routing, active and note (only the keys present in data change)."""
     db.execute(
         text(
             """
             update public.verdict_rules
                set verdict = case when :set_verdict then :verdict else verdict end,
                    is_active = case when :set_active then :is_active else is_active end,
-                   note = case when :set_note then :note else note end
+                   note = case when :set_note then :note else note end,
+                   fixed_action_code = case when :set_action then :fixed_action_code
+                                            else fixed_action_code end,
+                   route_department_code = case when :set_dept then :route_department_code
+                                                else route_department_code end,
+                   route_sub_reason_code = case when :set_reason then :route_sub_reason_code
+                                                else route_sub_reason_code end
              where id = :id
             """
         ),
@@ -192,6 +243,12 @@ def update_rule(db: Session, rule_id: UUID, data: dict[str, Any]) -> None:
             "is_active": data.get("is_active"),
             "set_note": "note" in data,
             "note": data.get("note"),
+            "set_action": "fixed_action_code" in data,
+            "fixed_action_code": data.get("fixed_action_code"),
+            "set_dept": "route_department_code" in data,
+            "route_department_code": data.get("route_department_code"),
+            "set_reason": "route_sub_reason_code" in data,
+            "route_sub_reason_code": data.get("route_sub_reason_code"),
         },
     )
 

@@ -45,6 +45,9 @@ interface Row {
   free: number;
   /** DEC-78: suggested department of the condition (one of the allowed departments). */
   defaultDept: string | null;
+  /** DEC-96: department (+ reason) fixed by a system rule. */
+  fixedDept: string | null;
+  fixedReason: string | null;
 }
 
 /** Rows to route: the item's current conditions, or "All pieces" for an item without a split. */
@@ -58,6 +61,8 @@ function rowsFor(it: StoreRoutingItem): Row[] {
         current: it.received_qty,
         free: it.routable_qty,
         defaultDept: null,
+        fixedDept: null,
+        fixedReason: null,
       },
     ];
   }
@@ -72,6 +77,8 @@ function rowsFor(it: StoreRoutingItem): Row[] {
       it.allowed_departments.some((d) => d.field_id === c.default_department_field_id)
         ? c.default_department_field_id
         : null,
+    fixedDept: c.fixed_department_field_id ?? null,
+    fixedReason: c.fixed_sub_reason_code ?? null,
   }));
 }
 
@@ -303,6 +310,11 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
       );
       return r.free > 0 ? { ...rest, [`${r.key}|${deptId}`]: r.free } : rest;
     });
+    // DEC-96: a fixed reason comes with its fixed department.
+    const fixedReason = r.fixedReason;
+    if (fixedReason && deptId === r.fixedDept) {
+      setReason((prev) => ({ ...prev, [`${r.key}|${deptId}`]: fixedReason }));
+    }
   };
   const suggestedRows = editItems.flatMap((it) =>
     rowsFor(it).filter((r) => r.free > 0 && r.defaultDept !== null),
@@ -318,6 +330,14 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
       }
       return next;
     });
+    const fixedReasons = suggestedRows.flatMap((r) =>
+      r.fixedReason && r.fixedDept && r.defaultDept === r.fixedDept
+        ? [[`${r.key}|${r.fixedDept}`, r.fixedReason] as const]
+        : [],
+    );
+    if (fixedReasons.length > 0) {
+      setReason((prev) => ({ ...prev, ...Object.fromEntries(fixedReasons) }));
+    }
   };
 
   const deptLabel = (deptId: string): { label: string; noWork: boolean } => {
@@ -590,7 +610,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                     if (r.defaultDept) routeRowTo(r, r.defaultDept);
                                   }}
                                 >
-                                  All {r.free} pcs → suggested:{' '}
+                                  All {r.free} pcs → {r.fixedDept ? 'fixed' : 'suggested'}:{' '}
                                   <strong>
                                     {it.allowed_departments.find(
                                       (d) => d.field_id === r.defaultDept,
@@ -599,8 +619,13 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                 </button>
                               ) : null}
                               <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                {it.allowed_departments.map((d) => {
+                                {(r.fixedDept
+                                  ? it.allowed_departments.filter((d) => d.field_id === r.fixedDept)
+                                  : it.allowed_departments
+                                ).map((d) => {
                                   const cellKey = `${r.key}|${d.field_id}`;
+                                  const lockedReason =
+                                    d.field_id === r.fixedDept ? r.fixedReason : null;
                                   const inputId = `route-${cellKey}`;
                                   return (
                                     <div
@@ -614,7 +639,9 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                         {d.label}
                                         {d.field_id === r.defaultDept ? (
                                           <span className="ml-1 inline-block rounded-full bg-brand-100 px-1.5 text-[10px] font-semibold text-brand-700">
-                                            Suggested
+                                            {d.field_id === r.fixedDept
+                                              ? 'Fixed by system rule'
+                                              : 'Suggested'}
                                           </span>
                                         ) : null}
                                         {d.is_no_work ? (
@@ -633,6 +660,12 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                         placeholder="0"
                                         onChange={(e) => {
                                           setCell(cellKey, e.target.value);
+                                          if (lockedReason) {
+                                            setReason((prev) => ({
+                                              ...prev,
+                                              [cellKey]: lockedReason,
+                                            }));
+                                          }
                                         }}
                                         className="min-h-[44px] w-20 shrink-0 rounded-control border border-border-strong bg-surface px-2 text-right text-sm font-semibold text-ink-900 focus:border-brand-500 focus:outline-none"
                                       />
@@ -641,6 +674,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                         <select
                                           aria-label={`Reason for ${d.label}`}
                                           value={reason[cellKey] ?? ''}
+                                          disabled={lockedReason !== null}
                                           onChange={(e) => {
                                             setReason((prev) => ({
                                               ...prev,
@@ -650,14 +684,18 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
                                           className="basis-full min-h-[44px] w-full rounded-control border border-border-strong bg-surface px-2 text-sm text-ink-900 focus:border-brand-500 focus:outline-none"
                                         >
                                           <option value="">Reason…</option>
-                                          {(d.sub_reasons ?? []).map((sr) => (
-                                            <option key={sr.code} value={sr.code}>
-                                              {sr.label}
-                                              {sr.books_mercury_ledger
-                                                ? ' (mercury ledger, not dispatched)'
-                                                : ''}
-                                            </option>
-                                          ))}
+                                          {(d.sub_reasons ?? [])
+                                            .filter(
+                                              (sr) => !lockedReason || sr.code === lockedReason,
+                                            )
+                                            .map((sr) => (
+                                              <option key={sr.code} value={sr.code}>
+                                                {sr.label}
+                                                {sr.books_mercury_ledger
+                                                  ? ' (mercury ledger, not dispatched)'
+                                                  : ''}
+                                              </option>
+                                            ))}
                                         </select>
                                       ) : null}
                                     </div>

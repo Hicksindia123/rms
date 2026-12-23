@@ -23,9 +23,8 @@ vi.mock('@/lib/api/client', async (importOriginal) => {
 
 const { ItemVerdictPage } = await import('@/features/item-verdicts/ItemVerdictPage');
 const { VerdictRulesPage } = await import('@/features/config/verdict-rules/VerdictRulesPage');
-const { expiryFromSaved, expiryPayload, expiryText } = await import(
-  '@/features/itemization/expiry'
-);
+const { expiryFromSaved, expiryPayload, expiryText } =
+  await import('@/features/itemization/expiry');
 
 const line = (over: Partial<VerdictLine>): VerdictLine => ({
   gs_item_id: 'it-1',
@@ -100,11 +99,12 @@ describe('DEC-95 RI verdict page with system rules', () => {
     );
     const rows = screen.getAllByTestId('verdict-line');
     expect(rows).toHaveLength(3);
+    const [first, second] = rows as [HTMLElement, HTMLElement, HTMLElement];
     // Rule lines: badge, fixed values, no stepper.
-    expect(within(rows[0]!).getByTestId('verdict-rule-badge')).toBeInTheDocument();
-    expect(within(rows[0]!).getByTestId('verdict-allowed')).toHaveTextContent('Allowed: 0');
-    expect(within(rows[1]!).getByTestId('verdict-allowed')).toHaveTextContent('Allowed: 3');
-    expect(within(rows[0]!).queryByRole('spinbutton')).toBeNull();
+    expect(within(first).getByTestId('verdict-rule-badge')).toBeInTheDocument();
+    expect(within(first).getByTestId('verdict-allowed')).toHaveTextContent('Allowed: 0');
+    expect(within(second).getByTestId('verdict-allowed')).toHaveTextContent('Allowed: 3');
+    expect(within(first).queryByRole('spinbutton')).toBeNull();
     // "All Not Allowed" changes only RI's line; the totals include the rule lines.
     fireEvent.click(screen.getByRole('button', { name: 'All Not Allowed' }));
     expect(screen.getByTestId('verdict-totals')).toHaveTextContent('3 Allowed · 6 Not Allowed');
@@ -125,6 +125,21 @@ describe('DEC-95 RI verdict page with system rules', () => {
 
 const RULES: VerdictRules = {
   labels: { allowed: 'Allowed', not_allowed: 'Not Allowed' },
+  actions: [
+    { code: 'SEND_NEW', label: 'Send New Pieces to Party' },
+    { code: 'SEND_REPAIRED', label: 'Send Repaired Pieces to Party' },
+  ],
+  departments: [
+    {
+      code: 'REPAIR',
+      label: 'Technician',
+      reasons: [
+        { code: 'REPAIR', label: 'Repair' },
+        { code: 'INSPECTION', label: 'Inspection' },
+      ],
+    },
+    { code: 'SEND_TO_VENDOR', label: 'Send To Vendor', reasons: [] },
+  ],
   conditions: [
     { id: 'c-short', code: 'COND_SHORT_EXPIRY', label: 'Short Expiry', is_active: true },
     { id: 'c-good', code: 'COND_GOOD_PIECE', label: 'Good Piece', is_active: true },
@@ -153,6 +168,12 @@ const RULES: VerdictRules = {
       condition_label: 'Short Expiry',
       condition_is_active: true,
       verdict: 'NOT_ALLOWED',
+      fixed_action_code: null,
+      fixed_action_label: null,
+      route_department_code: null,
+      route_department_label: null,
+      route_sub_reason_code: null,
+      route_sub_reason_label: null,
       is_active: true,
       note: null,
       source_ref: 'DEC-95',
@@ -211,6 +232,9 @@ describe('DEC-95 Verdict Rules admin', () => {
       subcategory_id: 'sub-b',
       condition_field_id: 'c-good',
       verdict: 'ALLOWED',
+      fixed_action_code: null,
+      route_department_code: null,
+      route_sub_reason_code: null,
       note: null,
       reason: null,
     });
@@ -226,9 +250,7 @@ describe('DEC-95 Verdict Rules admin', () => {
     unmount();
 
     const { ApiError } = await import('@/lib/api/client');
-    apiRequestFn.mockRejectedValueOnce(
-      new ApiError(500, 'INTERNAL', 'boom', null, 'req-95'),
-    );
+    apiRequestFn.mockRejectedValueOnce(new ApiError(500, 'INTERNAL', 'boom', null, 'req-95'));
     render(<VerdictRulesPage canConfigure />);
     expect(await screen.findByText('Could not load the verdict rules')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();

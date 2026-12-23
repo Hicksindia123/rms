@@ -243,8 +243,8 @@ function Command-Install {
         Invoke-SqlFile (Join-Path $Repo "supabase\$f") $f
     }
 
-    Step 'Loading the business catalogue (DEC-87, DEC-89, DEC-92, DEC-94, DEC-95)'
-    foreach ($f in @('release_20261212_dec87_catalogue.sql', 'release_20261214_dec89_thermometer_masters.sql', 'release_20261218_dec92_live_catalogue.sql', 'release_20261223_dec94_remove_categories.sql', 'release_20261223_dec95_condition_set.sql')) {
+    Step 'Loading the business catalogue (DEC-87, DEC-89, DEC-92, DEC-94, DEC-95, DEC-96)'
+    foreach ($f in @('release_20261212_dec87_catalogue.sql', 'release_20261214_dec89_thermometer_masters.sql', 'release_20261218_dec92_live_catalogue.sql', 'release_20261223_dec94_remove_categories.sql', 'release_20261223_dec95_condition_set.sql', 'release_20261223_dec96_condition_sets.sql')) {
         Info $f
         Invoke-SqlFile (Join-Path $Repo "supabase\snippets\$f") $f
     }
