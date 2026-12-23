@@ -345,7 +345,7 @@ describe('Itemisation (P2-04)', () => {
     );
   });
 
-  it('DEC-87: Short Expiry pieces need the months until expiry before the line saves', async () => {
+  it('DEC-87 / DEC-95: Short Expiry pieces need the expiry date or time left before the line saves', async () => {
     extraBuckets = [
       {
         field_id: 'f-9',
@@ -359,14 +359,16 @@ describe('Itemisation (P2-04)', () => {
     const onSaved = vi.fn();
     render(<LineEditor gsId="gs-1" initial={firstLine()} onSaved={onSaved} />);
     fireEvent.change(await screen.findByLabelText('OK Packed'), { target: { value: '5' } });
-    // No months field until Short Expiry has pieces.
-    expect(screen.queryByLabelText('Expires in (months)')).not.toBeInTheDocument();
+    // No expiry entry until Short Expiry has pieces.
+    expect(screen.queryByLabelText('Month (MM)')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Short Expiry'), { target: { value: '3' } });
     const save = screen.getByRole('button', { name: 'Save line' });
     expect(screen.getByTestId('split-total')).toHaveTextContent('Split 8 / Physical 8');
     expect(save).toBeDisabled();
-    expect(screen.getByText('Enter 1 to 120 months')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Expires in (months)'), { target: { value: '6' } });
+    expect(screen.getByText('Required for Short Expiry pieces.')).toBeInTheDocument();
+    // DEC-95: the time left (YY/MM) instead of the expiry date: 0 years 6 months.
+    fireEvent.click(screen.getByRole('radio', { name: 'Expires in (YY/MM)' }));
+    fireEvent.change(screen.getByLabelText('Months'), { target: { value: '6' } });
     expect(save).toBeEnabled();
     fireEvent.click(save);
     await waitFor(() => {

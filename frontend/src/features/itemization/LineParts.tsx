@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileText, Minus, Plus, X } from 'lucide-react';
 
-import { AsyncCombobox, Badge, Button, Input, Select, Textarea } from '@/components/ui';
+import { AsyncCombobox, Badge, Button, Select, Textarea } from '@/components/ui';
 import type { ComboboxOption } from '@/components/ui';
 import type { Attachment } from '@/features/unboxing/api';
 import { DocumentImage } from '@/features/unboxing/SignedMedia';
@@ -15,6 +15,15 @@ import {
   type ProductFields,
   type ProductLookup,
 } from './api';
+import { ExpiryField } from './ExpiryField';
+import {
+  emptyExpiry,
+  expiryFromSaved,
+  expiryPayload,
+  expiryText,
+  type ExpiryPayload,
+  type ExpiryValue,
+} from './expiry';
 
 const STEP_BTN =
   'inline-flex min-h-14 cursor-pointer items-center justify-center rounded-control border border-border-strong bg-surface text-ink-800 shadow-xs transition-colors hover:bg-raised active:bg-sunken focus-visible:shadow-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40';
@@ -180,7 +189,7 @@ export function LineSplit({ item, noSplit = false }: { item: ItemLine; noSplit?:
       {buckets.map((b) => (
         <Badge key={b.id} variant="neutral">
           {b.field_label ?? b.field_code}: {b.qty}
-          {b.expiry_months ? ` (expires in ${String(b.expiry_months)} mo)` : ''}
+          {expiryText(b)}
         </Badge>
       ))}
       {counts.map((c) => (
@@ -241,8 +250,8 @@ export function LineEditor({
   } | null>(null);
   const [fieldsReload, setFieldsReload] = useState(0);
   const [split, setSplit] = useState<QtyMap>({});
-  // DEC-87: months until expiry per condition that asks for it (0 = not entered yet).
-  const [months, setMonths] = useState<QtyMap>({});
+  // DEC-87 / DEC-95: expiry date or time left per condition that asks for it (Short Expiry).
+  const [expiry, setExpiry] = useState<Record<string, ExpiryValue>>({});
   const [counts, setCounts] = useState<QtyMap>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -282,11 +291,11 @@ export function LineEditor({
         if (!live) return;
         const same = seed?.product_id === productId;
         const nextSplit: QtyMap = {};
-        const nextMonths: QtyMap = {};
+        const nextExpiry: Record<string, ExpiryValue> = {};
         for (const b of res.allowed_buckets) {
           const saved = same ? seed.buckets?.find((x) => x.field_code === b.field_code) : undefined;
           nextSplit[b.field_code] = saved?.qty ?? 0;
-          if (b.requires_expiry_months) nextMonths[b.field_code] = saved?.expiry_months ?? 0;
+          if (b.requires_expiry_months) nextExpiry[b.field_code] = expiryFromSaved(saved);
         }
         const nextCounts: QtyMap = {};
         for (const c of res.allowed_counts) {
@@ -295,7 +304,7 @@ export function LineEditor({
             : 0;
         }
         setSplit(nextSplit);
-        setMonths(nextMonths);
+        setExpiry(nextExpiry);
         setCounts(nextCounts);
         setFieldsState({ productId, reload: fieldsReload, data: res, error: null });
       })
@@ -320,12 +329,17 @@ export function LineEditor({
   const splitTotal = sumOf(split);
   const needsSplit = received > 0;
   const noBuckets = fields !== null && fields.allowed_buckets.length === 0;
-  // DEC-87: a condition that asks for it needs its months until expiry (1-120) once it has pieces.
+  // DEC-87 / DEC-95: a condition that asks for it needs its expiry date or time left once it has
+  // pieces.
   const asksMonths = (code: string) =>
     fields?.allowed_buckets.some((b) => b.field_code === code && b.requires_expiry_months) ?? false;
+  const expiryOf = (code: string): ExpiryPayload | Record<string, never> => {
+    const r = expiryPayload(expiry[code] ?? emptyExpiry());
+    return 'payload' in r ? r.payload : {};
+  };
   const monthsMissing = Object.entries(split).some(
     ([code, qty]) =>
-      qty > 0 && asksMonths(code) && !((months[code] ?? 0) >= 1 && (months[code] ?? 0) <= 120),
+      qty > 0 && asksMonths(code) && 'error' in expiryPayload(expiry[code] ?? emptyExpiry()),
   );
   const splitOk =
     !withSplit ||
@@ -359,9 +373,7 @@ export function LineEditor({
             buckets: Object.entries(split).map(([field_code, qty]) => ({
               field_code,
               qty,
-              ...(qty > 0 && asksMonths(field_code)
-                ? { expiry_months: months[field_code] ?? 0 }
-                : {}),
+              ...(qty > 0 && asksMonths(field_code) ? expiryOf(field_code) : {}),
             })),
             counts: Object.entries(counts).map(([count_type, count_value]) => ({
               count_type,
@@ -500,35 +512,13 @@ export function LineEditor({
                       }}
                     />
                     {b.requires_expiry_months && (split[b.field_code] ?? 0) > 0 ? (
-                      <div className="mt-2">
-                        <label
-                          className="form-label"
-                          htmlFor={`${idPrefix}-months-${b.field_code}`}
-                        >
-                          Expires in (months)
-                        </label>
-                        <Input
-                          id={`${idPrefix}-months-${b.field_code}`}
-                          type="number"
-                          inputMode="numeric"
-                          min={1}
-                          max={120}
-                          className="min-h-11"
-                          value={months[b.field_code] ? String(months[b.field_code]) : ''}
-                          error={
-                            (months[b.field_code] ?? 0) >= 1 && (months[b.field_code] ?? 0) <= 120
-                              ? undefined
-                              : 'Enter 1 to 120 months'
-                          }
-                          onChange={(e) => {
-                            const n = Number.parseInt(e.target.value, 10);
-                            setMonths((m) => ({
-                              ...m,
-                              [b.field_code]: Number.isFinite(n) && n > 0 ? n : 0,
-                            }));
-                          }}
-                        />
-                      </div>
+                      <ExpiryField
+                        id={`${idPrefix}-expiry-${b.field_code}`}
+                        value={expiry[b.field_code] ?? emptyExpiry()}
+                        onChange={(v) => {
+                          setExpiry((m) => ({ ...m, [b.field_code]: v }));
+                        }}
+                      />
                     ) : null}
                   </div>
                 ))}

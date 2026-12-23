@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.modules.attachments.schemas import AttachmentOut
 
@@ -41,8 +41,19 @@ class CategoryLookup(BaseModel):
 class ItemBucketIn(BaseModel):
     field_code: str
     qty: int = Field(default=0, ge=0)
-    # DEC-87: months until the pieces expire, for a condition that asks for it (Short Expiry).
-    expiry_months: int | None = Field(default=None, ge=1, le=120)
+    # DEC-87 / DEC-95: for a condition that asks for it (Short Expiry) EITHER the time left until
+    # the pieces expire in months (0 = this month) OR the expiry month (expiry_on, first day of
+    # the month; the months are then computed from it, by the service and the DB).
+    expiry_months: int | None = Field(default=None, ge=0, le=120)
+    expiry_on: date | None = None
+
+    @model_validator(mode="after")
+    def _one_expiry(self) -> ItemBucketIn:
+        if self.expiry_months is not None and self.expiry_on is not None:
+            raise ValueError("give either expiry_months or expiry_on, not both")
+        if self.expiry_on is not None and self.expiry_on.day != 1:
+            raise ValueError("expiry_on is the expiry month: use the first day of the month")
+        return self
 
 
 class ItemBucketOut(BaseModel):
@@ -52,6 +63,7 @@ class ItemBucketOut(BaseModel):
     field_label: str | None = None
     qty: int
     expiry_months: int | None = None  # DEC-87
+    expiry_on: date | None = None  # DEC-95: set when the expiry month was entered
 
 
 class ItemCountIn(BaseModel):

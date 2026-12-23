@@ -196,6 +196,9 @@ export function Shell() {
       ? [{ id: 'department-reasons' as const, label: 'Department Reasons', icon: ListChecks }]
       : []),
     ...(signedIn && (can('config', 'view') || isSuperAdmin)
+      ? [{ id: 'verdict-rules' as const, label: 'Verdict Rules', icon: ShieldCheck }]
+      : []),
+    ...(signedIn && (can('config', 'view') || isSuperAdmin)
       ? [{ id: 'numbering' as const, label: 'Number Series', icon: Hash }]
       : []),
     ...(signedIn && (can('config', 'view') || isSuperAdmin)

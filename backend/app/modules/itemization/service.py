@@ -34,6 +34,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -189,25 +190,45 @@ def _to_fields(rows: list[dict[str, Any]]) -> list[ResolvedBucketField]:
     ]
 
 
-def check_expiry_months(fields: ResolvedItemFields, buckets: list[ItemBucketIn]) -> None:
-    """DEC-87: a condition that asks for it (Short Expiry) is booked with the months until the
-    pieces expire (1..120); no other condition takes months. The DB trigger
-    gs_item_buckets_zz_expiry_months enforces the same."""
+def check_expiry_months(
+    fields: ResolvedItemFields, buckets: list[ItemBucketIn], today: date | None = None
+) -> None:
+    """DEC-87 / DEC-95: a condition that asks for it (Short Expiry) is booked with the time left
+    until the pieces expire: the months (0..120) or the expiry month (expiry_on, not before the
+    current month, at most 120 months ahead); no other condition takes either. The DB triggers
+    gs_item_buckets_zy_expiry_on / gs_item_buckets_zz_expiry_months enforce the same."""
     asks = {f.field_code for f in fields.buckets if f.requires_expiry_months}
     label = {f.field_code: f.field_label for f in fields.buckets}
     for b in buckets:
-        if b.field_code in asks and b.qty > 0 and b.expiry_months is None:
+        name = label.get(b.field_code, b.field_code)
+        given = b.expiry_months is not None or b.expiry_on is not None
+        if b.field_code in asks and b.qty > 0 and not given:
             raise ValidationFailed(
-                f"Enter the months until expiry for {label.get(b.field_code, b.field_code)}",
+                f"Enter the expiry date or the time left until expiry for {name}",
                 code="EXPIRY_MONTHS_REQUIRED",
                 details={"buckets": [f"{b.field_code}: months until expiry are required"]},
             )
-        if b.expiry_months is not None and (b.field_code not in asks or b.qty == 0):
+        if given and (b.field_code not in asks or b.qty == 0):
             raise ValidationFailed(
-                f"{label.get(b.field_code, b.field_code)} takes no months until expiry",
+                f"{name} takes no months until expiry",
                 code="EXPIRY_MONTHS_NOT_APPLICABLE",
                 details={"buckets": [f"{b.field_code}: months until expiry do not apply"]},
             )
+        if b.expiry_on is not None and today is not None:
+            months = (b.expiry_on.year * 12 + b.expiry_on.month) - (today.year * 12 + today.month)
+            if months < 0:
+                raise ValidationFailed(
+                    f"{name}: expiry {b.expiry_on:%m/%Y} is before the current month; book the "
+                    "pieces as Expired",
+                    code="EXPIRY_DATE_PAST",
+                    details={"buckets": [f"{b.field_code}: expiry date is in the past"]},
+                )
+            if months > 120:
+                raise ValidationFailed(
+                    f"{name}: expiry {b.expiry_on:%m/%Y} is more than 120 months away",
+                    code="EXPIRY_DATE_TOO_FAR",
+                    details={"buckets": [f"{b.field_code}: expiry date is too far away"]},
+                )
 
 
 def resolve_item_fields(
@@ -499,12 +520,18 @@ class ItemizationService:
                         "bucket_total": total,
                     },
                 )
-            check_expiry_months(fields, buckets)
+            check_expiry_months(fields, buckets, repo.business_today(session))
             repo.delete_item_buckets(session, item["id"])
             for b in buckets:
                 if b.qty > 0:
                     repo.upsert_item_bucket(
-                        session, item["id"], cat_map[b.field_code], b.qty, by, b.expiry_months
+                        session,
+                        item["id"],
+                        cat_map[b.field_code],
+                        b.qty,
+                        by,
+                        b.expiry_months,
+                        b.expiry_on,
                     )
         if counts is not None:
             count_map = fields.count_ids()
@@ -1039,6 +1066,7 @@ class ItemizationService:
                         field_label=b.get("label_snapshot") or b["field_code"],
                         qty=b["qty"],
                         expiry_months=b.get("expiry_months"),
+                        expiry_on=b.get("expiry_on"),
                     )
                 )
 
@@ -1160,10 +1188,16 @@ class ItemizationService:
                     f"Bucket {b.field_code} is not enabled in this product's item field profile",
                     code="INVALID_FIELD",
                 )
-        check_expiry_months(fields, payload.buckets)
+        check_expiry_months(fields, payload.buckets, repo.business_today(session))
         for b in payload.buckets:
             repo.upsert_item_bucket(
-                session, item_id, cat_map[b.field_code], b.qty, user.id, b.expiry_months
+                session,
+                item_id,
+                cat_map[b.field_code],
+                b.qty,
+                user.id,
+                b.expiry_months,
+                b.expiry_on,
             )
 
         for c in payload.counts:
@@ -2268,6 +2302,7 @@ def _splits(session: Session, item_ids: list[UUID]) -> Splits:
                 field_label=b.get("label_snapshot") or b["field_code"],
                 qty=b["qty"],
                 expiry_months=b.get("expiry_months"),
+                expiry_on=b.get("expiry_on"),
             )
         )
     counts: dict[UUID, list[ItemCountOut]] = {}

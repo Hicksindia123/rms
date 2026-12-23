@@ -25,6 +25,8 @@ export interface VerdictLine {
   /** null = not decided yet (or stale after a Management edit of the split). */
   allowed_qty: number | null;
   not_allowed_qty: number | null;
+  /** DEC-95: decided by a system verdict rule (locked for RI); null = RI decides this line. */
+  rule_verdict?: 'ALLOWED' | 'NOT_ALLOWED' | null;
 }
 
 export interface GsVerdict {
@@ -67,6 +69,13 @@ export const itemVerdictsApi = {
       idempotencyKey,
     }),
 };
+
+/** DEC-95: the Not Allowed pieces a system rule fixes for a line; null = RI decides. */
+export function ruleNotAllowed(l: VerdictLine): number | null {
+  if (l.rule_verdict === 'NOT_ALLOWED') return l.qty;
+  if (l.rule_verdict === 'ALLOWED') return 0;
+  return null;
+}
 
 /** Key of a verdict line (item + condition split). */
 export const lineKey = (l: { gs_item_id: string; condition_field_id: string | null }): string =>

@@ -8,6 +8,12 @@ transfer slip service (and the DB trigger transfer_slip_gs_verdict_gate) refuse 
 without a complete verdict. A Management post-lock edit that changes a split makes the verdict
 stale (gs_verdict_complete is false again) until RI finalises again. The labels come from the
 setting store_analysis.verdicts (rule e). DB guards repeat every check (CLAUDE.md c).
+
+DEC-95 (user request 2026-12-23): a line whose product + condition has a verdict rule
+(public.verdict_rules, Admin Panel; narrowest scope wins) is decided by the system and LOCKED for
+RI: NOT_ALLOWED = every piece Not Allowed, ALLOWED = every piece Allowed. RI may leave such lines
+out (they are filled in here) and a different value is refused (422 VERDICT_RULE_LOCKED; DB
+trigger gs_item_verdicts_rule_guard). RI decides only the lines without a rule.
 """
 
 from __future__ import annotations
@@ -52,6 +58,15 @@ def _labels(session: Session) -> VerdictLabelsOut:
             code="SETTING_INVALID",
             details={"key": VERDICTS_SETTING},
         ) from None
+
+
+def _rule_not_allowed(row: dict[str, Any]) -> int | None:
+    """DEC-95: the Not Allowed pieces a verdict rule fixes for a line; None = RI decides."""
+    if row.get("rule_verdict") == "NOT_ALLOWED":
+        return int(row["qty"])
+    if row.get("rule_verdict") == "ALLOWED":
+        return 0
+    return None
 
 
 def may_decide(user: CurrentUser, perms: EffectivePermissions) -> bool:
@@ -194,7 +209,10 @@ class ItemVerdictService:
             (r["gs_item_id"], r["condition_field_id"]): r
             for r in repo.verdict_lines(session, gs_id)
         }
+        labels = _labels(session)
+        rule_text = {"ALLOWED": labels.allowed, "NOT_ALLOWED": labels.not_allowed}
         seen: set[tuple[UUID, UUID | None]] = set()
+        decided: dict[tuple[UUID, UUID | None], int] = {}
         for line in payload.lines:
             key = (line.gs_item_id, line.condition_field_id)
             row = todo.get(key)
@@ -222,6 +240,27 @@ class ItemVerdictService:
                     code="VERDICT_QTY_TOO_HIGH",
                     details={"line_no": row["line_no"], "qty": row["qty"]},
                 )
+            ruled = _rule_not_allowed(row)
+            if ruled is not None and line.not_allowed_qty != ruled:
+                raise ValidationFailed(
+                    f"Item #{row['line_no']} {row['product_name']} "
+                    f"({row['condition_label'] or 'no condition'}) is decided by a system rule "
+                    f"(all pieces {rule_text[str(row['rule_verdict'])]}); only the Admin changes "
+                    "the rule",
+                    code="VERDICT_RULE_LOCKED",
+                    details={
+                        "line_no": row["line_no"],
+                        "rule_verdict": row["rule_verdict"],
+                        "not_allowed_qty": ruled,
+                    },
+                )
+            decided[key] = line.not_allowed_qty
+        # DEC-95: lines decided by a rule and left out are filled in by the system.
+        for key, row in todo.items():
+            ruled = _rule_not_allowed(row)
+            if key not in seen and ruled is not None:
+                seen.add(key)
+                decided[key] = ruled
         missing = sorted({r["line_no"] for k, r in todo.items() if k not in seen})
         if missing:
             raise ValidationFailed(
@@ -232,24 +271,25 @@ class ItemVerdictService:
             )
 
         repo.delete_verdicts(session, gs_id)
-        for line in payload.lines:
-            row = todo[(line.gs_item_id, line.condition_field_id)]
+        for (gs_item_id, condition_field_id), not_allowed_qty in decided.items():
+            row = todo[(gs_item_id, condition_field_id)]
             repo.insert_verdict(
                 session,
                 gs_id=gs_id,
-                gs_item_id=line.gs_item_id,
-                condition_field_id=line.condition_field_id,
+                gs_item_id=gs_item_id,
+                condition_field_id=condition_field_id,
                 condition_code=row["condition_code"],
                 condition_label=row["condition_label"],
                 qty=int(row["qty"]),
-                not_allowed_qty=line.not_allowed_qty,
+                not_allowed_qty=not_allowed_qty,
             )
         repo.stamp_finalised(session, gs_id, user.id)
         log.info(
             "item_verdict_finalised",
             gs_id=str(gs_id),
             gs_no=head["gs_no"],
-            lines=len(payload.lines),
-            not_allowed=sum(ln.not_allowed_qty for ln in payload.lines),
+            lines=len(decided),
+            by_rule=sum(1 for r in todo.values() if _rule_not_allowed(r) is not None),
+            not_allowed=sum(decided.values()),
         )
         return self._view(session, user, perms, gs_id).model_dump(mode="json")

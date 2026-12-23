@@ -27,6 +27,9 @@ from app.modules.config.options.router import router as options_router
 from app.modules.config.outcome_heads.router import router as outcome_heads_router
 from app.modules.config.settings.router import router as settings_router
 from app.modules.config.templates.router import router as templates_router
+from app.modules.config.verdict_rules.router import (
+    router as verdict_rules_router,
+)
 from app.modules.config.workflow.router import router as workflow_router
 from app.modules.container_audit.router import router as container_audit_router
 from app.modules.credit_notes.router import router as credit_notes_router
@@ -122,6 +125,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(field_profiles_router, prefix=API_PREFIX)
     app.include_router(outcome_heads_router, prefix=API_PREFIX)
     app.include_router(department_reasons_router, prefix=API_PREFIX)  # DEC-92
+    app.include_router(verdict_rules_router, prefix=API_PREFIX)  # DEC-95
     app.include_router(goods_slips_router, prefix=API_PREFIX)
     app.include_router(tasks_router, prefix=API_PREFIX)
     app.include_router(unboxing_router, prefix=API_PREFIX)

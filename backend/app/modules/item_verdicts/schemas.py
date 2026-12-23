@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -34,6 +35,8 @@ class VerdictLineOut(_Out):
     # None = not decided yet (or stale after a Management edit of the split).
     allowed_qty: int | None = None
     not_allowed_qty: int | None = None
+    # DEC-95: decided by a system verdict rule (locked for RI); None = RI decides this line.
+    rule_verdict: Literal["ALLOWED", "NOT_ALLOWED"] | None = None
 
 
 class GsVerdictOut(_Out):
@@ -64,4 +67,6 @@ class VerdictLineIn(BaseModel):
 class FinaliseIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    lines: list[VerdictLineIn] = Field(min_length=1, max_length=2000)
+    # DEC-95: lines decided by a verdict rule may be left out (the system fills them); a goods slip
+    # whose every line has a rule is finalised with an empty list.
+    lines: list[VerdictLineIn] = Field(default_factory=list, max_length=2000)

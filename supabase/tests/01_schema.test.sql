@@ -104,7 +104,9 @@ select tables_are('public', array[
   -- DEC-92 P4: mercury extraction ledger
   'mercury_batches','mercury_ledger_pieces',
   -- DEC-93: Party Invoice Finder (read-only copy of the invoice sheet)
-  'invoice_finder_imports','invoice_finder_lines','invoice_finder_parties','invoice_finder_gst_rates'
+  'invoice_finder_imports','invoice_finder_lines','invoice_finder_parties','invoice_finder_gst_rates',
+  -- DEC-95: automatic Allowed / Not Allowed rules
+  'verdict_rules'
 ],'public schema holds foundation, inward and inventory ledger tables');
 
 select has_schema('rms_private');

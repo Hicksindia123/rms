@@ -42,8 +42,9 @@ def gs_header(session: Session, gs_id: UUID) -> dict[str, Any] | None:
 
 
 def verdict_lines(session: Session, gs_id: UUID) -> list[dict[str, Any]]:
-    """What must be decided (rms_private.gs_verdict_lines) + the item / store labels and the
-    current verdict row of the line (only when its qty still matches)."""
+    """What must be decided (rms_private.gs_verdict_lines) + the item / store labels, the system
+    verdict rule of the line (DEC-95; RI_DECIDES = none) and the current verdict row of the line
+    (only when its qty still matches)."""
     return _rows(
         session,
         """
@@ -53,10 +54,16 @@ def verdict_lines(session: Session, gs_id: UUID) -> list[dict[str, Any]]:
                s.code as store_code, s.name as store_name,
                l.condition_field_id, l.condition_code, l.condition_label, l.qty,
                v.allowed_qty, v.not_allowed_qty,
+               case when vr.verdict in ('ALLOWED', 'NOT_ALLOWED') then vr.verdict end
+                 as rule_verdict,
+               case when vr.verdict in ('ALLOWED', 'NOT_ALLOWED') then vr.rule_id end
+                 as rule_id,
                coalesce(f.sort_order, 0) as condition_sort
           from rms_private.gs_verdict_lines(:gs) l
           join public.gs_items gi on gi.id = l.gs_item_id
           join public.products p on p.id = gi.product_id
+          left join lateral rms_private.verdict_rule_for(gi.product_id, l.condition_field_id) vr
+                 on true
           left join public.intermediate_stores s
                  on s.id = rms_private.store_for_product(gi.product_id)
           left join public.item_field_library f on f.id = l.condition_field_id

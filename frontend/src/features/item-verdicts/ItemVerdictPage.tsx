@@ -3,9 +3,11 @@
  * item line and condition split right after the categorisation lock. Finalising opens the
  * transfer slips (hard gate: service + DB). Labels come from the setting store_analysis.verdicts
  * (rule e). Loading / empty / error (retry + request id) / success states; 360 px friendly.
+ * DEC-95: a line with a system verdict rule (Admin -> Verdict Rules) is decided and locked; RI
+ * decides only the other lines (service 422 VERDICT_RULE_LOCKED + DB trigger).
  */
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 
 import {
   Badge,
@@ -29,6 +31,7 @@ import {
   type VerdictLine,
   itemVerdictsApi,
   lineKey,
+  ruleNotAllowed,
   verdictErrorMessage,
 } from './api';
 
@@ -49,7 +52,7 @@ export function ItemVerdictPage({ gsId, onBack }: Props): React.ReactElement {
   const idem = useRef<string>(newIdempotencyKey());
 
   const valueOf = useCallback(
-    (l: VerdictLine): number => edits[lineKey(l)] ?? l.not_allowed_qty ?? 0,
+    (l: VerdictLine): number => ruleNotAllowed(l) ?? edits[lineKey(l)] ?? l.not_allowed_qty ?? 0,
     [edits],
   );
   const d = query.data;
@@ -72,9 +75,12 @@ export function ItemVerdictPage({ gsId, onBack }: Props): React.ReactElement {
   const { allowed: allowedLabel, not_allowed: notAllowedLabel } = d.labels;
   const title = `${allowedLabel} / ${notAllowedLabel}`;
   const editable = d.can_edit && !saved;
+  // DEC-95: lines without a system rule are RI's to decide.
+  const open = d.lines.filter((l) => ruleNotAllowed(l) === null);
+  const ruled = d.lines.length - open.length;
 
   const setAll = (toNotAllowed: boolean) => {
-    setEdits(Object.fromEntries(d.lines.map((l) => [lineKey(l), toNotAllowed ? l.qty : 0])));
+    setEdits(Object.fromEntries(open.map((l) => [lineKey(l), toNotAllowed ? l.qty : 0])));
   };
 
   const finalise = async () => {
@@ -83,7 +89,7 @@ export function ItemVerdictPage({ gsId, onBack }: Props): React.ReactElement {
     try {
       const out = await itemVerdictsApi.finalise(
         d.gs_id,
-        d.lines.map((l) => ({
+        open.map((l) => ({
           gs_item_id: l.gs_item_id,
           condition_field_id: l.condition_field_id,
           not_allowed_qty: valueOf(l),
@@ -143,8 +149,21 @@ export function ItemVerdictPage({ gsId, onBack }: Props): React.ReactElement {
         </Callout>
       ) : d.verdict_required ? (
         <Callout tone="info" role="status">
-          Decide for every item how many pieces are {allowedLabel} and how many {notAllowedLabel}.
+          {open.length > 0
+            ? `Decide for every item how many pieces are ${allowedLabel} and how many ${notAllowedLabel}.`
+            : 'Every item is decided by a system rule.'}{' '}
           The transfer slip can be generated only after you finalise.
+        </Callout>
+      ) : null}
+      {d.verdict_required && ruled > 0 && !saved ? (
+        <Callout tone="neutral" role="status" data-testid="verdict-rule-note">
+          <span className="inline-flex items-start gap-2">
+            <Lock size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+            <span>
+              {ruled} line{ruled === 1 ? ' is' : 's are'} decided by a system rule and locked. Only
+              the Admin changes the rules (Admin Panel, Verdict Rules).
+            </span>
+          </span>
         </Callout>
       ) : null}
 
@@ -158,7 +177,7 @@ export function ItemVerdictPage({ gsId, onBack }: Props): React.ReactElement {
         <EmptyState title="No items to decide" hint="This goods slip has no pieces left." />
       ) : (
         <>
-          {editable ? (
+          {editable && open.length > 0 ? (
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
@@ -187,8 +206,8 @@ export function ItemVerdictPage({ gsId, onBack }: Props): React.ReactElement {
               <VerdictRow
                 key={lineKey(l)}
                 line={l}
-                notAllowed={editable ? valueOf(l) : (l.not_allowed_qty ?? 0)}
-                editable={editable}
+                notAllowed={editable ? valueOf(l) : (l.not_allowed_qty ?? ruleNotAllowed(l) ?? 0)}
+                editable={editable && ruleNotAllowed(l) === null}
                 allowedLabel={allowedLabel}
                 notAllowedLabel={notAllowedLabel}
                 onChange={(v) => {
@@ -278,6 +297,14 @@ function VerdictRow({
                 <Badge variant="neutral">{line.condition_label}</Badge>
               ) : null}
               {line.store_name ? <Badge variant="info">{line.store_name}</Badge> : null}
+              {line.rule_verdict ? (
+                <Badge variant="warning" data-testid="verdict-rule-badge">
+                  <span className="inline-flex items-center gap-1">
+                    <Lock size={12} aria-hidden="true" />
+                    System rule
+                  </span>
+                </Badge>
+              ) : null}
               <span className="text-xs text-foreground-muted">{line.qty} pc</span>
             </div>
           </div>

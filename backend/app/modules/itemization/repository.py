@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -645,7 +646,7 @@ def get_item_buckets(session: Session, item_id: UUID) -> list[dict[str, Any]]:
         text(
             """
             select b.id, b.gs_item_id, b.field_id, b.field_code, b.label_snapshot,
-                   b.qty, b.expiry_months, b.created_at, b.updated_at
+                   b.qty, b.expiry_months, b.expiry_on, b.created_at, b.updated_at
               from public.gs_item_buckets b
              where b.gs_item_id = :item_id
              order by b.created_at
@@ -663,7 +664,7 @@ def get_buckets_for_items(session: Session, item_ids: list[UUID]) -> list[dict[s
         text(
             """
             select b.id, b.gs_item_id, b.field_id, b.field_code, b.label_snapshot,
-                   b.qty, b.expiry_months, b.created_at, b.updated_at
+                   b.qty, b.expiry_months, b.expiry_on, b.created_at, b.updated_at
               from public.gs_item_buckets b
              where b.gs_item_id = any(:ids)
              order by b.gs_item_id, b.created_at
@@ -681,15 +682,18 @@ def upsert_item_bucket(
     qty: int,
     by: UUID,
     expiry_months: int | None = None,
+    expiry_on: date | None = None,
 ) -> UUID:
+    # DEC-95: with expiry_on the DB trigger gs_item_buckets_zy_expiry_on computes expiry_months.
     res = session.execute(
         text(
             """
             insert into public.gs_item_buckets
-              (gs_item_id, field_id, qty, expiry_months, created_by)
-            values (:item_id, :field_id, :qty, :expiry_months, :by)
+              (gs_item_id, field_id, qty, expiry_months, expiry_on, created_by)
+            values (:item_id, :field_id, :qty, :expiry_months, :expiry_on, :by)
             on conflict (gs_item_id, field_id) do update
-               set qty = excluded.qty, expiry_months = excluded.expiry_months, updated_at = now()
+               set qty = excluded.qty, expiry_months = excluded.expiry_months,
+                   expiry_on = excluded.expiry_on, updated_at = now()
             returning id
             """
         ),
@@ -698,10 +702,17 @@ def upsert_item_bucket(
             "field_id": field_id,
             "qty": qty,
             "expiry_months": expiry_months,
+            "expiry_on": expiry_on,
             "by": by,
         },
     ).scalar_one()
     return UUID(str(res))
+
+
+def business_today(session: Session) -> date:
+    """The business date (setting timezone, default Asia/Kolkata) - same as the DB triggers."""
+    value = session.execute(text("select rms_private.business_today()")).scalar_one()
+    return value if isinstance(value, date) else date.fromisoformat(str(value))
 
 
 def delete_item_buckets(session: Session, item_id: UUID) -> None:

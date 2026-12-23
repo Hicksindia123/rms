@@ -70,6 +70,11 @@ const DepartmentReasonsPage = lazy(() =>
     default: m.DepartmentReasonsPage,
   })),
 );
+const VerdictRulesPage = lazy(() =>
+  import('@/features/config/verdict-rules/VerdictRulesPage').then((m) => ({
+    default: m.VerdictRulesPage,
+  })),
+);
 const OutcomeHeadsPage = lazy(() =>
   import('@/features/config/outcome-heads/OutcomeHeadsPage').then((m) => ({
     default: m.OutcomeHeadsPage,
@@ -2064,6 +2069,23 @@ export function AppRoutes({
             <EmptyState
               title="Access Restricted"
               hint="You do not have permission to view the Department Reasons."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'verdict-rules' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('config', 'view') || isSuperAdmin ? (
+            // DEC-95: automatic Allowed / Not Allowed for the Intermediate Store RI.
+            <VerdictRulesPage canConfigure={can('config', 'configure') || isSuperAdmin} />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the Verdict Rules."
             />
           )}
         </RequireAuth>

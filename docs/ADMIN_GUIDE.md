@@ -149,6 +149,28 @@ deactivated when idle. The local test seed keeps the three stores.
 - **Live catalogue:** after a catalogue reload (DEC-87 / DEC-89 snippets) re-run
   `supabase/snippets/release_20261218_dec92_live_catalogue.sql` (store merge, Grading / Mercury
   Extraction -> Production, mercury-bearing types, head dispositions). It is idempotent.
+  Then re-run `supabase/snippets/release_20261223_dec94_remove_categories.sql` (DEC-94: the 14
+  removed Decision Sheet categories, 28 products); without it the DEC-87 snippet brings them back.
+
+### 3.5b Verdict Rules (DEC-95)
+Administration → **Verdict Rules** (`config:view` to read, `config:configure` to change).
+
+- A rule says, for a **category, sub-category or product** and a **condition**, whether the pieces
+  are **Allowed**, **Not Allowed** or **RI decides**. The narrowest active rule wins (product, then
+  sub-category, then category). "RI decides" is an exception: it hands one product or sub-category
+  back to the Intermediate Store RI although a wider rule exists.
+- On RI's Allowed / Not Allowed screen a line with a rule is decided by the system and **locked**
+  (badge *System rule*); RI decides only the other lines. The database refuses a verdict against
+  its rule (`VERDICT_RULE_LOCKED`), whatever the client.
+- A change applies to verdicts finalised after it; a finalised verdict keeps the rule it used.
+  Rules are never deleted (deactivate them) and their scope and condition never change (add a
+  new rule). Every change is in the config history.
+- Seeded (user request 2026-12-23): Bandages, Gauze Swabs & Dressing Pads, Cotton Swabs, Skin
+  Prep & Blades, Antiseptic Solutions, Pregnancy Test Kits, Lancets: Short Expiry, Expired,
+  Damaged/Dirty = Not Allowed; Good Piece, Packaging Damaged = Allowed.
+- Short Expiry is entered as the expiry date (MM/YY) or the time left (YY/MM). After a catalogue
+  reload (DEC-87 snippet) re-run `supabase/snippets/release_20261223_dec94_remove_categories.sql`
+  and `supabase/snippets/release_20261223_dec95_condition_set.sql` (rules changed by an Admin are kept).
 
 ### 3.6 Retired menus (hidden, not deleted)
 The 12-step flow hid these journey steps (Administration → Role Journeys → Steps and tools): RM Review,

@@ -32,6 +32,7 @@ import { cn } from '@/lib/utils';
 
 import { rmReviewApi } from './api';
 import type { RmApproveResult, RmReviewData } from './types';
+import { expiryText } from '@/features/itemization/expiry';
 
 // External evidence link: 44 px tall touch target.
 const LINK =
@@ -354,10 +355,8 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
                   >
                     <span className="text-foreground-muted">{b.field_label || b.field_code}:</span>
                     <strong className="text-ink-900">{b.qty}</strong>
-                    {b.expiry_months ? (
-                      <span className="text-foreground-muted">
-                        (expires in {b.expiry_months} mo)
-                      </span>
+                    {expiryText(b) ? (
+                      <span className="text-foreground-muted">{expiryText(b).trim()}</span>
                     ) : null}
                   </div>
                 ))}
