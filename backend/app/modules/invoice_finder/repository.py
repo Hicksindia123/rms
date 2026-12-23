@@ -348,3 +348,210 @@ def delete_manual_gst(session: Session, key: str, period: date | None) -> None:
         ),
         {"key": key, "period": period},
     )
+
+
+# ------------------------------------------------------------------ DEC-97 calculation sheets
+
+
+def lines_by_keys(
+    session: Session, import_id: UUID, key: str, line_keys: list[str]
+) -> dict[str, dict[str, Any]]:
+    """The party's invoice lines of the active dataset, by line key."""
+    rows = session.execute(
+        text(
+            """
+            select line_key, bill_no, bill_date, product_name, product_key, quantity, rate,
+                   discount_pct, flags, gst_period_start, gst_pct, gst_basis
+              from public.invoice_finder_lines
+             where import_id = :import_id and party_key = :key
+               and line_key = any(cast(:keys as text[]))
+            """
+        ),
+        {"import_id": import_id, "key": key, "keys": line_keys},
+    ).mappings()
+    return {str(r["line_key"]): dict(r) for r in rows}
+
+
+def next_sheet_no(session: Session) -> str:
+    return str(
+        session.execute(text("select rms_private.next_number('INVOICE_CALC_SHEET')")).scalar_one()
+    )
+
+
+def insert_sheet(session: Session, values: dict[str, Any]) -> UUID:
+    res = session.execute(
+        text(
+            """
+            insert into public.invoice_calc_sheets
+              (sheet_no, party_key, party_name, import_id, line_count, total_qty,
+               taxable_amount, gst_amount, total_amount, gst_missing_lines, remarks)
+            values (:sheet_no, :party_key, :party_name, :import_id, :line_count, :total_qty,
+                    :taxable_amount, :gst_amount, :total_amount, :gst_missing_lines, :remarks)
+            returning id
+            """
+        ),
+        values,
+    ).scalar_one()
+    return UUID(str(res))
+
+
+def insert_sheet_lines(session: Session, sheet_id: UUID, lines: list[dict[str, Any]]) -> None:
+    session.execute(
+        text(
+            """
+            insert into public.invoice_calc_sheet_lines
+              (sheet_id, line_no, line_key, bill_no, bill_date, product_name, invoice_qty,
+               cn_qty, rate, discount_pct, net_rate, taxable_amount, gst_pct, gst_basis,
+               gst_amount, total_amount, qty_above_invoice)
+            values (:sheet_id, :line_no, :line_key, :bill_no, :bill_date, :product_name,
+                    :invoice_qty, :cn_qty, :rate, :discount_pct, :net_rate, :taxable_amount,
+                    :gst_pct, :gst_basis, :gst_amount, :total_amount, :qty_above_invoice)
+            """
+        ),
+        [{**ln, "sheet_id": sheet_id} for ln in lines],
+    )
+
+
+_SHEET_SELECT = """
+select s.id, s.sheet_no, s.party_key, s.party_name, s.line_count, s.total_qty,
+       s.taxable_amount, s.gst_amount, s.total_amount, s.gst_missing_lines, s.remarks,
+       s.created_at, p.full_name as created_by_name, i.imported_at as dataset_imported_at
+  from public.invoice_calc_sheets s
+  join public.invoice_finder_imports i on i.id = s.import_id
+  left join public.profiles p on p.id = s.created_by
+"""
+
+
+def get_sheet(session: Session, sheet_id: UUID) -> dict[str, Any] | None:
+    row = session.execute(text(f"{_SHEET_SELECT} where s.id = :id"), {"id": sheet_id}).mappings()
+    first = row.first()
+    return dict(first) if first else None
+
+
+def lock_sheet(session: Session, sheet_id: UUID) -> bool:
+    return (
+        session.execute(
+            text("select 1 from public.invoice_calc_sheets where id = :id for update"),
+            {"id": sheet_id},
+        ).first()
+        is not None
+    )
+
+
+def party_sheets(session: Session, key: str, limit: int) -> list[dict[str, Any]]:
+    rows = session.execute(
+        text(f"{_SHEET_SELECT} where s.party_key = :key order by s.created_at desc limit :limit"),
+        {"key": key, "limit": limit},
+    ).mappings()
+    return [dict(r) for r in rows]
+
+
+def sheet_lines(session: Session, sheet_id: UUID) -> list[dict[str, Any]]:
+    rows = session.execute(
+        text(
+            """
+            select line_no, line_key, bill_no, bill_date, product_name, invoice_qty, cn_qty,
+                   rate, discount_pct, net_rate, taxable_amount, gst_pct, gst_basis, gst_amount,
+                   total_amount, qty_above_invoice
+              from public.invoice_calc_sheet_lines
+             where sheet_id = :id
+             order by line_no
+            """
+        ),
+        {"id": sheet_id},
+    ).mappings()
+    return [dict(r) for r in rows]
+
+
+_CN_SELECT = """
+select c.id, c.sheet_id, s.sheet_no, s.party_name, c.cn_no, c.cn_date, c.sheet_value,
+       c.cn_value, c.is_value_modified, c.value_difference, c.override_reason, c.created_at,
+       p.full_name as created_by_name
+  from public.invoice_finder_credit_notes c
+  join public.invoice_calc_sheets s on s.id = c.sheet_id
+  left join public.profiles p on p.id = c.created_by
+"""
+
+
+def credit_notes_of_sheets(session: Session, sheet_ids: list[UUID]) -> dict[UUID, dict[str, Any]]:
+    if not sheet_ids:
+        return {}
+    rows = session.execute(
+        text(f"{_CN_SELECT} where c.sheet_id = any(cast(:ids as uuid[]))"),
+        {"ids": [str(i) for i in sheet_ids]},
+    ).mappings()
+    return {r["sheet_id"]: dict(r) for r in rows}
+
+
+def cn_no_exists(session: Session, cn_no: str) -> bool:
+    return (
+        session.execute(
+            text(
+                """select 1 from public.invoice_finder_credit_notes
+                    where upper(btrim(cn_no)) = upper(btrim(:n))"""
+            ),
+            {"n": cn_no},
+        ).first()
+        is not None
+    )
+
+
+def insert_credit_note(session: Session, values: dict[str, Any]) -> UUID:
+    res = session.execute(
+        text(
+            """
+            insert into public.invoice_finder_credit_notes
+              (sheet_id, cn_no, cn_date, sheet_value, cn_value, override_reason)
+            values (:sheet_id, :cn_no, :cn_date, :sheet_value, :cn_value, :override_reason)
+            returning id
+            """
+        ),
+        values,
+    ).scalar_one()
+    return UUID(str(res))
+
+
+def list_credit_notes(session: Session, modified_only: bool, limit: int) -> list[dict[str, Any]]:
+    rows = session.execute(
+        text(
+            f"""{_CN_SELECT}
+             where (not :mod or c.is_value_modified)
+             order by c.created_at desc
+             limit :limit"""
+        ),
+        {"mod": modified_only, "limit": limit},
+    ).mappings()
+    return [dict(r) for r in rows]
+
+
+def modified_count(session: Session) -> int:
+    return int(
+        session.execute(
+            text("select count(*) from public.invoice_finder_credit_notes where is_value_modified")
+        ).scalar_one()
+    )
+
+
+def published_template(session: Session, code: str) -> dict[str, Any] | None:
+    row = (
+        session.execute(
+            text(
+                """
+                select code, name, version_no, coalesce(snapshot, layout) as layout
+                  from public.print_templates
+                 where code = :code and status = 'PUBLISHED'
+                 order by version_no desc
+                 limit 1
+                """
+            ),
+            {"code": code},
+        )
+        .mappings()
+        .first()
+    )
+    return dict(row) if row else None
+
+
+def business_today(session: Session) -> date:
+    value = session.execute(text("select rms_private.business_today()")).scalar_one()
+    return value if isinstance(value, date) else date.fromisoformat(str(value))

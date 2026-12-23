@@ -4,15 +4,22 @@ Every endpoint needs a signed-in user with the permission (no public invoice API
 from __future__ import annotations
 
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import JSONResponse
 
 from app.core.db import UowDep
 from app.core.idempotency import IdempotencyKeyDep
 from app.core.permissions import require
 from app.core.security import CurrentUser
+from app.modules.invoice_finder.calc_sheet_service import CalcSheetService
 from app.modules.invoice_finder.schemas import (
+    CalcSheetCreate,
+    CalcSheetListOut,
+    CalcSheetOut,
+    CreditNoteCreate,
+    CreditNoteListOut,
     CsvImportIn,
     GstRatesIn,
     GstRatesOut,
@@ -34,6 +41,17 @@ ServiceDep = Annotated[InvoiceFinderService, Depends(get_service)]
 ViewUser = Annotated[CurrentUser, Depends(require("invoice_finder", "view"))]
 ImportUser = Annotated[CurrentUser, Depends(require("invoice_finder", "create"))]
 GstEditUser = Annotated[CurrentUser, Depends(require("invoice_finder", "edit"))]
+
+
+def get_sheet_service(uow: UowDep) -> CalcSheetService:
+    return CalcSheetService(uow)
+
+
+SheetServiceDep = Annotated[CalcSheetService, Depends(get_sheet_service)]
+# DEC-97: generating a sheet and issuing its CN = invoice_finder.edit (Accounts); the Admin
+# Panel's credit-note list = config.view.
+SheetUser = Annotated[CurrentUser, Depends(require("invoice_finder", "edit"))]
+AdminViewUser = Annotated[CurrentUser, Depends(require("config", "view"))]
 
 
 @router.get("/status", response_model=StatusOut)
@@ -94,3 +112,66 @@ def save_gst_rates(
     """Set (or with an empty value remove) the GST % of products per GST period, in one
     transaction (`Idempotency-Key` required)."""
     return service.save_gst_rates(user, idem, payload.rates).to_response()
+
+
+# ------------------------------------------------------------------ DEC-97 calculation sheets
+
+
+@router.get("/calc-sheets", response_model=CalcSheetListOut)
+def party_calc_sheets(
+    user: ViewUser,
+    service: SheetServiceDep,
+    party_key: Annotated[str, Query(min_length=1, max_length=300)],
+) -> CalcSheetListOut:
+    """The party's calculation sheets (newest first, without lines) with their credit notes."""
+    return service.party_sheets(user, party_key)
+
+
+@router.post("/calc-sheets", response_model=CalcSheetOut, status_code=201)
+def create_calc_sheet(
+    payload: CalcSheetCreate, user: SheetUser, idem: IdempotencyKeyDep, service: SheetServiceDep
+) -> JSONResponse:
+    """Generate a calculation sheet from ticked invoice lines + CN qty; the server recomputes
+    every amount (`Idempotency-Key` required)."""
+    return service.create(user, payload, idem).to_response()
+
+
+@router.get("/calc-sheets/{sheet_id}", response_model=CalcSheetOut)
+def get_calc_sheet(sheet_id: UUID, user: ViewUser, service: SheetServiceDep) -> CalcSheetOut:
+    return service.get(user, sheet_id)
+
+
+@router.get("/calc-sheets/{sheet_id}/pdf", response_class=Response)
+def calc_sheet_pdf(sheet_id: UUID, user: ViewUser, service: SheetServiceDep) -> Response:
+    """The calculation sheet as PDF (print template INVOICE_CALC_SHEET)."""
+    body, name = service.pdf(user, sheet_id)
+    return Response(
+        content=body,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+@router.post("/calc-sheets/{sheet_id}/credit-note", response_model=CalcSheetOut, status_code=201)
+def issue_credit_note(
+    sheet_id: UUID,
+    payload: CreditNoteCreate,
+    user: SheetUser,
+    idem: IdempotencyKeyDep,
+    service: SheetServiceDep,
+) -> JSONResponse:
+    """Issue the sheet's credit note: CN No., CN Date, value (another value than the sheet's
+    taxable total needs a reason). One per sheet (`Idempotency-Key` required)."""
+    return service.issue_credit_note(user, sheet_id, payload, idem).to_response()
+
+
+@router.get("/credit-notes", response_model=CreditNoteListOut)
+def list_credit_notes(
+    user: AdminViewUser,
+    service: SheetServiceDep,
+    modified_only: bool = False,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+) -> CreditNoteListOut:
+    """Admin Panel: credit notes issued from calculation sheets, newest first; value changes by
+    Accounts flagged (sheet value, CN value, difference, reason, who, when)."""
+    return service.credit_notes(user, modified_only, limit)

@@ -106,7 +106,9 @@ select tables_are('public', array[
   -- DEC-93: Party Invoice Finder (read-only copy of the invoice sheet)
   'invoice_finder_imports','invoice_finder_lines','invoice_finder_parties','invoice_finder_gst_rates',
   -- DEC-95: automatic Allowed / Not Allowed rules
-  'verdict_rules'
+  'verdict_rules',
+  -- DEC-97: calculation sheets + credit notes from the Party Invoice Finder
+  'invoice_calc_sheets','invoice_calc_sheet_lines','invoice_finder_credit_notes'
 ],'public schema holds foundation, inward and inventory ledger tables');
 
 select has_schema('rms_private');

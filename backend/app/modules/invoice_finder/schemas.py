@@ -133,3 +133,98 @@ class GstRatesIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rates: list[GstRateIn] = Field(min_length=1, max_length=1000)
+
+
+# ------------------------------------------------------------------ DEC-97 calculation sheets
+
+
+class CalcSheetLineIn(BaseModel):
+    """One ticked invoice line with its credit-note qty (whole pieces, DEC-93 (c))."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    line_key: str = Field(pattern=r"^[0-9a-f]{24}-[0-9]+$")
+    cn_qty: int = Field(ge=1, le=999_999_999)
+
+
+class CalcSheetCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    party_key: str = Field(min_length=1, max_length=300)
+    lines: list[CalcSheetLineIn] = Field(min_length=1, max_length=500)
+    remarks: str | None = Field(default=None, max_length=500)
+
+
+class CalcSheetLineOut(BaseModel):
+    line_no: int
+    line_key: str
+    bill_no: str
+    bill_date: date
+    product_name: str
+    invoice_qty: str
+    cn_qty: int
+    rate: str
+    discount_pct: str | None = None
+    net_rate: str
+    taxable_amount: str
+    gst_pct: str | None = None
+    gst_basis: Literal["BILL", "LEARNED", "MANUAL"] | None = None
+    gst_amount: str | None = None
+    total_amount: str
+    qty_above_invoice: bool
+
+
+class CreditNoteOut(BaseModel):
+    id: str
+    sheet_id: str
+    sheet_no: str
+    party_name: str
+    cn_no: str
+    cn_date: date
+    sheet_value: str
+    cn_value: str
+    is_value_modified: bool
+    value_difference: str
+    override_reason: str | None = None
+    created_at: datetime
+    created_by_name: str | None = None
+
+
+class CalcSheetOut(BaseModel):
+    id: str
+    sheet_no: str
+    party_key: str
+    party_name: str
+    line_count: int
+    total_qty: int
+    taxable_amount: str
+    gst_amount: str
+    total_amount: str
+    gst_missing_lines: int
+    remarks: str | None = None
+    created_at: datetime
+    created_by_name: str | None = None
+    dataset_imported_at: datetime
+    lines: list[CalcSheetLineOut] = Field(default_factory=list)
+    credit_note: CreditNoteOut | None = None
+
+
+class CalcSheetListOut(BaseModel):
+    sheets: list[CalcSheetOut]
+
+
+class CreditNoteCreate(BaseModel):
+    """CN No., CN Date and value (pre-filled with the sheet's taxable total; another value needs a
+    reason, user answer 2026-12-23)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cn_no: str = Field(min_length=1, max_length=60)
+    cn_date: date
+    cn_value: str = Field(min_length=1, max_length=20)
+    reason: str | None = Field(default=None, max_length=500)
+
+
+class CreditNoteListOut(BaseModel):
+    credit_notes: list[CreditNoteOut]
+    modified_count: int

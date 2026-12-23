@@ -27,6 +27,7 @@ export type NavTab =
   | 'outcome-heads'
   | 'department-reasons'
   | 'verdict-rules'
+  | 'invoice-credit-notes'
   | 'numbering'
   | 'settings'
   | 'templates'
@@ -94,6 +95,7 @@ export const STATIC_TABS: ReadonlySet<string> = new Set([
   'outcome-heads',
   'department-reasons',
   'verdict-rules',
+  'invoice-credit-notes',
   'numbering',
   'settings',
   'templates',
@@ -150,6 +152,7 @@ export const ADMIN_TABS: ReadonlySet<string> = new Set([
   'outcome-heads',
   'department-reasons',
   'verdict-rules',
+  'invoice-credit-notes',
   'numbering',
   'settings',
   'templates',

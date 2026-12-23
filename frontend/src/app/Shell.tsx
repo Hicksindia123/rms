@@ -13,6 +13,7 @@ import {
   Settings,
   Printer,
   FileClock,
+  Receipt,
   ShieldCheck,
   LayoutTemplate,
   BellRing,
@@ -197,6 +198,9 @@ export function Shell() {
       : []),
     ...(signedIn && (can('config', 'view') || isSuperAdmin)
       ? [{ id: 'verdict-rules' as const, label: 'Verdict Rules', icon: ShieldCheck }]
+      : []),
+    ...(signedIn && (can('config', 'view') || isSuperAdmin)
+      ? [{ id: 'invoice-credit-notes' as const, label: 'Calculation Sheet CNs', icon: Receipt }]
       : []),
     ...(signedIn && (can('config', 'view') || isSuperAdmin)
       ? [{ id: 'numbering' as const, label: 'Number Series', icon: Hash }]

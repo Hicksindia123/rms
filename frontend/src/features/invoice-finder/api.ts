@@ -2,7 +2,7 @@
  * DEC-93 Party Invoice Finder. Shapes mirror backend/app/modules/invoice_finder/schemas.py.
  * Rates, quantities and amounts are decimal strings (exact); see ./money.ts.
  */
-import { apiRequest } from '@/lib/api/client';
+import { apiDownload, apiRequest } from '@/lib/api/client';
 
 export interface RejectedRow {
   row: number;
@@ -106,6 +106,70 @@ export interface GstRateInput {
   gst_pct: string;
 }
 
+// --- DEC-97 calculation sheets + credit notes ----------------------------------------------------
+
+export interface CalcSheetLine {
+  line_no: number;
+  line_key: string;
+  bill_no: string;
+  bill_date: string;
+  product_name: string;
+  invoice_qty: string;
+  cn_qty: number;
+  rate: string;
+  discount_pct: string | null;
+  net_rate: string;
+  taxable_amount: string;
+  gst_pct: string | null;
+  gst_basis: 'BILL' | 'LEARNED' | 'MANUAL' | null;
+  gst_amount: string | null;
+  total_amount: string;
+  qty_above_invoice: boolean;
+}
+
+export interface CreditNote {
+  id: string;
+  sheet_id: string;
+  sheet_no: string;
+  party_name: string;
+  cn_no: string;
+  cn_date: string;
+  sheet_value: string;
+  cn_value: string;
+  is_value_modified: boolean;
+  value_difference: string;
+  override_reason: string | null;
+  created_at: string;
+  created_by_name: string | null;
+}
+
+export interface CalcSheet {
+  id: string;
+  sheet_no: string;
+  party_key: string;
+  party_name: string;
+  line_count: number;
+  total_qty: number;
+  taxable_amount: string;
+  gst_amount: string;
+  total_amount: string;
+  gst_missing_lines: number;
+  remarks: string | null;
+  created_at: string;
+  created_by_name: string | null;
+  dataset_imported_at: string;
+  /** Empty in the party's list; filled when one sheet is read. */
+  lines: CalcSheetLine[];
+  credit_note: CreditNote | null;
+}
+
+export interface CreditNoteInput {
+  cn_no: string;
+  cn_date: string;
+  cn_value: string;
+  reason: string | null;
+}
+
 export const invoiceFinderApi = {
   status: () => apiRequest<FinderStatus>('/invoice-finder/status'),
   parties: (q: string) =>
@@ -123,6 +187,42 @@ export const invoiceFinderApi = {
       body: { rates },
       idempotencyKey,
     }),
+  /** DEC-97: the party's calculation sheets (newest first, without lines). */
+  partySheets: (partyKey: string) =>
+    apiRequest<{ sheets: CalcSheet[] }>('/invoice-finder/calc-sheets', {
+      query: { party_key: partyKey },
+    }),
+  sheet: (id: string) =>
+    apiRequest<CalcSheet>(`/invoice-finder/calc-sheets/${encodeURIComponent(id)}`),
+  /** The server recomputes every amount from the invoice data (Idempotency-Key). */
+  createSheet: (
+    partyKey: string,
+    lines: Array<{ line_key: string; cn_qty: number }>,
+    remarks: string | null,
+    idempotencyKey: string,
+  ) =>
+    apiRequest<CalcSheet>('/invoice-finder/calc-sheets', {
+      method: 'POST',
+      body: { party_key: partyKey, lines, remarks },
+      idempotencyKey,
+    }),
+  sheetPdf: (sheet: Pick<CalcSheet, 'id' | 'sheet_no'>) =>
+    apiDownload(
+      `/invoice-finder/calc-sheets/${encodeURIComponent(sheet.id)}/pdf`,
+      undefined,
+      `${sheet.sheet_no.replace(/\//g, '-')}.pdf`,
+    ),
+  issueCreditNote: (sheetId: string, body: CreditNoteInput, idempotencyKey: string) =>
+    apiRequest<CalcSheet>(
+      `/invoice-finder/calc-sheets/${encodeURIComponent(sheetId)}/credit-note`,
+      { method: 'POST', body, idempotencyKey },
+    ),
+  /** Admin Panel (config.view): credit notes from calculation sheets. */
+  creditNotes: (modifiedOnly: boolean) =>
+    apiRequest<{ credit_notes: CreditNote[]; modified_count: number }>(
+      '/invoice-finder/credit-notes',
+      { query: { modified_only: modifiedOnly, limit: 500 } },
+    ),
   importCsv: (fileName: string, csvText: string, idempotencyKey: string) =>
     apiRequest<ImportResult>('/invoice-finder/import', {
       method: 'POST',

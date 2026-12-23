@@ -75,6 +75,11 @@ const VerdictRulesPage = lazy(() =>
     default: m.VerdictRulesPage,
   })),
 );
+const InvoiceCreditNotesPage = lazy(() =>
+  import('@/features/config/invoice-credit-notes/InvoiceCreditNotesPage').then((m) => ({
+    default: m.InvoiceCreditNotesPage,
+  })),
+);
 const OutcomeHeadsPage = lazy(() =>
   import('@/features/config/outcome-heads/OutcomeHeadsPage').then((m) => ({
     default: m.OutcomeHeadsPage,
@@ -1372,6 +1377,7 @@ export function AppRoutes({
             <InvoiceFinderPage
               canImport={can('invoice_finder', 'create') || isSuperAdmin}
               canEditGst={can('invoice_finder', 'edit') || isSuperAdmin}
+              canSheet={can('invoice_finder', 'edit') || isSuperAdmin}
             />
           ) : (
             <EmptyState
@@ -2086,6 +2092,23 @@ export function AppRoutes({
             <EmptyState
               title="Access Restricted"
               hint="You do not have permission to view the Verdict Rules."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'invoice-credit-notes' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('config', 'view') || isSuperAdmin ? (
+            // DEC-97: credit notes from Party Invoice Finder calculation sheets (value changes).
+            <InvoiceCreditNotesPage />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the Calculation Sheet CNs."
             />
           )}
         </RequireAuth>

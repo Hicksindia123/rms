@@ -90,3 +90,15 @@ export function formatQty(qty: string): string {
   if (!m) return qty;
   return INR_INT.format(BigInt(m[1] ?? '0')) + (m[2] ? `.${m[2]}` : '');
 }
+
+/** DEC-97: a server decimal amount ("686.66", "-13.34") as ₹ with Indian grouping, exact. */
+export function rupees(value: string): string {
+  const negative = value.trim().startsWith('-');
+  const d = parseDecimal(value.trim().replace(/^-/, ''));
+  if (!d) return value;
+  const paise =
+    d.scale >= 2
+      ? (d.units * 2n + pow10(d.scale - 2)) / (2n * pow10(d.scale - 2))
+      : d.units * pow10(2 - d.scale);
+  return `${negative ? '-' : ''}${formatPaise(paise)}`;
+}

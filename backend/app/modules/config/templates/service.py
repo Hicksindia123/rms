@@ -195,6 +195,43 @@ SAMPLE_DATA_REGISTRY: dict[str, dict[str, Any]] = {
             {"field": "transporter", "description": "Courier or transporter info"},
         ],
     },
+    # DEC-97: server-side PDF of the Party Invoice Finder credit-note calculation sheet.
+    "INVOICE_CALC_SHEET": {
+        "sample_data": {
+            "is_sample_preview": True,
+            "sheet_no": "CS/2026-27/00001",
+            "party_name": "Acme Healthcare Diagnostics (SAMPLE PREVIEW)",
+            "prepared": "23-12-2026 10:00 by Accounts (SAMPLE PREVIEW)",
+            "credit_note": {
+                "cn_no": "CN/2026-27/0101",
+                "cn_date": "23-12-2026",
+                "cn_value": "Rs 686.66",
+            },
+            "lines": [
+                {
+                    "line_no": 1,
+                    "product_name": "Digital Thermometer",
+                    "bill_no": "SI-000937",
+                    "bill_date": "02-06-2025",
+                    "qty": 3,
+                    "rate": "Rs 87.22",
+                    "net_rate": "Rs 87.22",
+                    "amount": "Rs 261.66",
+                    "gst_pct": "18%",
+                    "gst": "Rs 47.10",
+                    "total": "Rs 308.76",
+                }
+            ],
+            "totals": {"taxable": "Rs 261.66", "gst": "Rs 47.10", "total": "Rs 308.76"},
+        },
+        "data_dictionary": [
+            {"field": "sheet_no", "description": "Calculation sheet number (CS/<FY>/nnnnn)"},
+            {"field": "party_name", "description": "Party of the invoice data"},
+            {"field": "credit_note", "description": "CN No., CN Date, CN Value once issued"},
+            {"field": "lines", "description": "Item, bill, CN qty, rate, net rate, amount, GST"},
+            {"field": "totals", "description": "Taxable, GST (shown separately), total"},
+        ],
+    },
     # Phase P5 (DEC-65): server-side PDF of the Intermediate Store transfer slip.
     "TRANSFER_SLIP": {
         "sample_data": {

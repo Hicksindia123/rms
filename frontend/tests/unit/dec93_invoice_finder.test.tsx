@@ -137,14 +137,15 @@ function mockApi(overrides: Record<string, () => Promise<unknown>> = {}) {
     if (path === '/invoice-finder/parties') return Promise.resolve({ parties: [PARTY] });
     if (path === '/invoice-finder/party-invoices') return Promise.resolve(INVOICES);
     if (path === '/invoice-finder/gst-rates') return Promise.resolve(GST_RATES);
+    if (path === '/invoice-finder/calc-sheets') return Promise.resolve({ sheets: [] });
     return Promise.reject(new Error(`unexpected ${path}`));
   });
 }
 
-const renderPage = (canImport = true, canEditGst = true) =>
+const renderPage = (canImport = true, canEditGst = true, canSheet = true) =>
   render(
     <DialogProvider>
-      <InvoiceFinderPage canImport={canImport} canEditGst={canEditGst} />
+      <InvoiceFinderPage canImport={canImport} canEditGst={canEditGst} canSheet={canSheet} />
     </DialogProvider>,
   );
 
@@ -168,6 +169,7 @@ const lineOf = (product: string) =>
 describe('Party Invoice Finder (DEC-93)', () => {
   beforeEach(() => {
     apiRequestFn.mockReset();
+    window.localStorage.clear(); // DEC-97: quantities / ticks are kept in localStorage
     mockApi();
   });
 
@@ -359,5 +361,174 @@ describe('Party Invoice Finder (DEC-93)', () => {
     const box = await within(panel).findByLabelText(/GST % for NEBULIZER MASK ADULT/);
     expect(box).toBeDisabled();
     expect(within(panel).queryByRole('button', { name: /Save/ })).toBeNull();
+  });
+});
+
+// --- DEC-97: tick lines -> calculation sheet -> credit note ------------------------------------
+const SHEET = {
+  id: 'sheet-1',
+  sheet_no: 'CS/2026-27/00001',
+  party_key: PARTY.party_key,
+  party_name: PARTY.party_name,
+  line_count: 2,
+  total_qty: 26,
+  taxable_amount: '2605.50',
+  gst_amount: '443.49',
+  total_amount: '3048.99',
+  gst_missing_lines: 0,
+  remarks: null,
+  created_at: '2026-12-23T10:00:00Z',
+  created_by_name: 'Deepak Ji',
+  dataset_imported_at: '2026-12-22T11:13:17Z',
+  lines: [
+    {
+      line_no: 1,
+      line_key: 'k-dmt',
+      bill_no: 'SI-000937',
+      bill_date: '2025-06-02',
+      product_name: 'DMT 401R DIGITAL THERMOMETER',
+      invoice_qty: '500',
+      cn_qty: 25,
+      rate: '87.22',
+      discount_pct: null,
+      net_rate: '87.22',
+      taxable_amount: '2180.50',
+      gst_pct: '18',
+      gst_basis: 'BILL',
+      gst_amount: '392.49',
+      total_amount: '2572.99',
+      qty_above_invoice: false,
+    },
+    {
+      line_no: 2,
+      line_key: 'k-bp',
+      bill_no: 'SI-001500',
+      bill_date: '2026-01-15',
+      product_name: 'N-820 DIGITAL BP MONITOR',
+      invoice_qty: '2',
+      cn_qty: 1,
+      rate: '500',
+      discount_pct: '15',
+      net_rate: '425',
+      taxable_amount: '425.00',
+      gst_pct: '12',
+      gst_basis: 'MANUAL',
+      gst_amount: '51.00',
+      total_amount: '476.00',
+      qty_above_invoice: false,
+    },
+  ],
+  credit_note: null,
+};
+
+describe('Party Invoice Finder calculation sheet (DEC-97)', () => {
+  beforeEach(() => {
+    apiRequestFn.mockReset();
+    window.localStorage.clear();
+  });
+
+  it('ticks entered lines, generates the sheet and issues the CN (changed value needs a reason)', async () => {
+    let issued: unknown = null;
+    apiRequestFn.mockImplementation((path: string, options?: ApiRequestOptions) => {
+      if (path === '/invoice-finder/status') return Promise.resolve(STATUS);
+      if (path === '/invoice-finder/parties') return Promise.resolve({ parties: [PARTY] });
+      if (path === '/invoice-finder/party-invoices') return Promise.resolve(INVOICES);
+      if (path === '/invoice-finder/gst-rates') return Promise.resolve(GST_RATES);
+      if (path === '/invoice-finder/calc-sheets' && options?.method === 'POST')
+        return Promise.resolve(SHEET);
+      if (path === '/invoice-finder/calc-sheets') return Promise.resolve({ sheets: [] });
+      if (path === '/invoice-finder/calc-sheets/sheet-1') return Promise.resolve(SHEET);
+      if (path === '/invoice-finder/calc-sheets/sheet-1/credit-note') {
+        issued = options?.body;
+        return Promise.resolve({
+          ...SHEET,
+          credit_note: {
+            id: 'cn-1',
+            sheet_id: 'sheet-1',
+            sheet_no: SHEET.sheet_no,
+            party_name: SHEET.party_name,
+            cn_no: 'CN/55',
+            cn_date: '2026-12-23',
+            sheet_value: '2605.50',
+            cn_value: '2600.00',
+            is_value_modified: true,
+            value_difference: '-5.50',
+            override_reason: 'Round off agreed',
+            created_at: '2026-12-23T10:05:00Z',
+            created_by_name: 'Deepak Ji',
+          },
+        });
+      }
+      return Promise.reject(new Error(`unexpected ${path}`));
+    });
+    await choose();
+    const generate = screen.getByRole('button', { name: 'Generate Calculation Sheet' });
+    expect(generate).toBeDisabled();
+    // A line can be ticked once it has a qty; a line without a rate never.
+    expect(screen.queryByLabelText(/Select DMT 401R/)).toBeNull();
+    fireEvent.change(qtyInput('DMT 401R DIGITAL THERMOMETER'), { target: { value: '25' } });
+    fireEvent.change(qtyInput('N-820 DIGITAL BP MONITOR'), { target: { value: '1' } });
+    fireEvent.click(screen.getByLabelText(/Select DMT 401R/));
+    fireEvent.click(screen.getByLabelText(/Select N-820/));
+    expect(screen.getByTestId('ticked-summary')).toHaveTextContent(
+      'Ticked for the calculation sheet: 2 lines · Taxable ₹2,605.50',
+    );
+    // Kept in the browser.
+    expect(window.localStorage.getItem('rms.invoiceFinder.selection.v1')).toContain('k-dmt');
+    // Clearing a qty un-ticks its line.
+    fireEvent.change(qtyInput('N-820 DIGITAL BP MONITOR'), { target: { value: '' } });
+    expect(screen.getByTestId('ticked-summary')).toHaveTextContent('1 line');
+    fireEvent.change(qtyInput('N-820 DIGITAL BP MONITOR'), { target: { value: '1' } });
+    fireEvent.click(screen.getByLabelText(/Select N-820/));
+
+    fireEvent.click(generate);
+    const sheet = await screen.findByTestId('calc-sheet');
+    const post = apiRequestFn.mock.calls.find(
+      ([p, o]) => p === '/invoice-finder/calc-sheets' && o?.method === 'POST',
+    );
+    expect(post?.[1]?.body).toEqual({
+      party_key: PARTY.party_key,
+      lines: [
+        { line_key: 'k-bp', cn_qty: 1 },
+        { line_key: 'k-dmt', cn_qty: 25 },
+      ],
+      remarks: null,
+    });
+    expect(post?.[1]?.idempotencyKey).toBeTruthy();
+    expect(within(sheet).getByTestId('sheet-taxable')).toHaveTextContent('₹2,605.50');
+    // The sheet's lines are cleared from the selection.
+    expect(qtyInput('DMT 401R DIGITAL THERMOMETER').value).toBe('');
+
+    const issue = within(sheet).getByTestId('issue-cn');
+    const issueBtn = within(issue).getByRole('button', { name: 'Issue CN' });
+    fireEvent.change(within(issue).getByLabelText('CN No.'), { target: { value: 'CN/55' } });
+    expect(within(issue).getByLabelText('CN Value (₹)')).toHaveValue('2605.50');
+    expect(issueBtn).toBeEnabled();
+    fireEvent.change(within(issue).getByLabelText('CN Value (₹)'), {
+      target: { value: '2600' },
+    });
+    expect(issueBtn).toBeDisabled(); // a changed value needs a reason
+    fireEvent.change(within(issue).getByLabelText(/Reason for the changed value/), {
+      target: { value: 'Round off agreed' },
+    });
+    fireEvent.click(issueBtn);
+    expect(await within(sheet).findByTestId('sheet-cn')).toHaveTextContent('Value changed');
+    expect(issued).toMatchObject({ cn_no: 'CN/55', cn_value: '2600', reason: 'Round off agreed' });
+  });
+
+  it('without invoice_finder.edit there is no tick and no Generate button', async () => {
+    mockApi();
+    renderPage(false, false, false);
+    const box = await screen.findByLabelText('Party name');
+    fireEvent.focus(box);
+    fireEvent.change(box, { target: { value: 'care' } });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    fireEvent.click(await screen.findByRole('option', { name: /CARE MEDICAL SUPPLIES/ }));
+    await screen.findByText('SI-000937');
+    fireEvent.change(qtyInput('DMT 401R DIGITAL THERMOMETER'), { target: { value: '2' } });
+    expect(screen.queryByLabelText(/Select DMT 401R/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Generate Calculation Sheet' })).toBeNull();
   });
 });

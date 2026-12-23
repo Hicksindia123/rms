@@ -12,12 +12,13 @@
  * them). Money is exact (BigInt paise, ./money.ts). Loading / empty / error (retry + request id)
  * states; 360 px: each line is a labelled card, no horizontal scroll; >= 768 px: aligned columns.
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CloudDownload,
   Eraser,
   FileSearch,
+  FileSpreadsheet,
   FilterX,
   RefreshCw,
   Upload,
@@ -45,13 +46,16 @@ import { formatDate, formatDateTime } from '@/features/goods-slips/format';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 
+import { CalcSheetModal } from './CalcSheetModal';
 import { GstRatesPanel } from './GstRatesPanel';
+import { loadSelection, saveSelection, type QtyMap } from './selection';
 import {
   invoiceFinderApi,
   type Dataset,
   type FinderStatus,
   type Invoice,
   type InvoiceLine,
+  type CalcSheet,
   type PartyInvoices,
 } from './api';
 import {
@@ -63,6 +67,7 @@ import {
   formatQty,
   formatRate,
   parseQty,
+  rupees,
 } from './money';
 
 interface Props {
@@ -70,6 +75,8 @@ interface Props {
   canImport: boolean;
   /** invoice_finder.edit: set the GST % per product (DEC-93). */
   canEditGst: boolean;
+  /** DEC-97 invoice_finder.edit: tick lines, generate calculation sheets, issue their CN. */
+  canSheet: boolean;
 }
 
 const PAGE_SIZE = 20;
@@ -103,8 +110,6 @@ interface Filters {
   onlyEntered: boolean;
 }
 const NO_FILTERS: Filters = { product: '', invoice: '', from: '', to: '', onlyEntered: false };
-
-type QtyMap = Record<string, string>;
 
 interface LineCalc {
   qty: bigint | null;
@@ -288,13 +293,21 @@ function LineRow({
   line,
   value,
   onChange,
+  ticked,
+  onTick,
+  canTick,
 }: {
   line: InvoiceLine;
   value: string;
   onChange: (v: string) => void;
+  /** DEC-97: ticked for the calculation sheet. */
+  ticked: boolean;
+  onTick: (on: boolean) => void;
+  canTick: boolean;
 }): React.ReactElement {
   const calc = calcLine(line, value);
   const entered = calc.qty !== null && calc.qty > 0n;
+  const tickable = canTick && entered && calc.amount !== null;
   const zero = line.flags.includes('RATE_ZERO');
   const noRate = line.rate === null;
   const inputId = `cn-qty-${line.line_key}`;
@@ -315,9 +328,11 @@ function LineRow({
       className={cn(
         'grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg border p-2 md:grid-cols-[minmax(0,2.4fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.2fr)] md:items-center',
         entered ? 'border-brand-400 bg-brand-50/60' : 'border-border',
+        ticked && tickable && 'ring-2 ring-brand-500',
       )}
       data-testid="invoice-line"
       data-entered={entered ? 'true' : 'false'}
+      data-ticked={ticked && tickable ? 'true' : 'false'}
     >
       <div className="col-span-2 min-w-0 md:col-span-1">
         <p className="m-0 break-words text-sm font-medium text-ink-900">{line.product_name}</p>
@@ -399,6 +414,19 @@ function LineRow({
           )}
         </p>
       ) : null}
+      {tickable ? (
+        <div className="col-span-2 md:col-span-5">
+          <Checkbox
+            id={`cn-tick-${line.line_key}`}
+            label="Select for the calculation sheet"
+            aria-label={`Select ${line.product_name} for the calculation sheet`}
+            checked={ticked}
+            onChange={(e) => {
+              onTick(e.target.checked);
+            }}
+          />
+        </div>
+      ) : null}
       {calc.over ? (
         <p
           className="col-span-2 m-0 flex items-start gap-1 text-xs font-medium text-warning-fg md:col-span-5"
@@ -427,11 +455,17 @@ function InvoiceCard({
   lines,
   qty,
   onQty,
+  ticked,
+  onTick,
+  canTick,
 }: {
   invoice: Invoice;
   lines: InvoiceLine[];
   qty: QtyMap;
   onQty: (lineKey: string, v: string) => void;
+  ticked: ReadonlySet<string>;
+  onTick: (lineKey: string, on: boolean) => void;
+  canTick: boolean;
 }): React.ReactElement {
   const hidden = invoice.lines.length - lines.length;
   return (
@@ -498,6 +532,11 @@ function InvoiceCard({
             onChange={(v) => {
               onQty(ln.line_key, v);
             }}
+            ticked={ticked.has(ln.line_key)}
+            onTick={(on) => {
+              onTick(ln.line_key, on);
+            }}
+            canTick={canTick}
           />
         ))}
       </ul>
@@ -517,14 +556,97 @@ function PartyView({
   qty,
   onQty,
   onClear,
+  ticked,
+  onTick,
+  canSheet,
+  onSheetGenerated,
 }: {
   data: PartyInvoices;
   qty: QtyMap;
   onQty: (lineKey: string, v: string) => void;
   onClear: () => void;
+  /** DEC-97: lines ticked for the calculation sheet (kept in the browser). */
+  ticked: ReadonlySet<string>;
+  onTick: (lineKey: string, on: boolean) => void;
+  /** invoice_finder.edit: generate calculation sheets and issue their credit notes. */
+  canSheet: boolean;
+  /** The sheet was generated from these lines (their ticks and quantities are cleared). */
+  onSheetGenerated: (lineKeys: string[]) => void;
 }): React.ReactElement {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [shown, setShown] = useState(PAGE_SIZE);
+  const [openSheet, setOpenSheet] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [genError, setGenError] = useState<ApiError | null>(null);
+  // G-16: one key per selection; a retry after an error reuses it.
+  const genKey = useRef(newIdempotencyKey());
+  const sheetsFetcher = useCallback(
+    () => invoiceFinderApi.partySheets(data.party.party_key),
+    [data.party.party_key],
+  );
+  const sheets = useApiQuery<{ sheets: CalcSheet[] }>(sheetsFetcher);
+
+  // DEC-97: ticked lines that still have a qty and an amount go on the sheet.
+  const tickedLines = useMemo(() => {
+    const out: { line: InvoiceLine; qty: bigint; amount: bigint }[] = [];
+    for (const inv of data.invoices) {
+      for (const ln of inv.lines) {
+        if (!ticked.has(ln.line_key)) continue;
+        const c = calcLine(ln, qty[ln.line_key]);
+        if (c.qty !== null && c.qty > 0n && c.amount !== null) {
+          out.push({ line: ln, qty: c.qty, amount: c.amount });
+        }
+      }
+    }
+    return out;
+  }, [data.invoices, ticked, qty]);
+  const tickedAmount = tickedLines.reduce((a, t) => a + t.amount, 0n);
+  const tickableCount = useMemo(
+    () =>
+      data.invoices.reduce(
+        (n, inv) =>
+          n +
+          inv.lines.filter((ln) => {
+            const c = calcLine(ln, qty[ln.line_key]);
+            return c.qty !== null && c.qty > 0n && c.amount !== null;
+          }).length,
+        0,
+      ),
+    [data.invoices, qty],
+  );
+
+  const generate = () => {
+    setGenerating(true);
+    setGenError(null);
+    invoiceFinderApi
+      .createSheet(
+        data.party.party_key,
+        tickedLines.map((t) => ({ line_key: t.line.line_key, cn_qty: Number(t.qty) })),
+        null,
+        genKey.current,
+      )
+      .then(
+        (sheet) => {
+          setGenerating(false);
+          genKey.current = newIdempotencyKey();
+          onSheetGenerated(tickedLines.map((t) => t.line.line_key));
+          setOpenSheet(sheet.id);
+          sheets.reload();
+        },
+        (err: unknown) => {
+          setGenerating(false);
+          setGenError(toApiError(err));
+        },
+      );
+  };
+  const tickAll = () => {
+    for (const inv of data.invoices) {
+      for (const ln of inv.lines) {
+        const c = calcLine(ln, qty[ln.line_key]);
+        if (c.qty !== null && c.qty > 0n && c.amount !== null) onTick(ln.line_key, true);
+      }
+    }
+  };
 
   const visible = useMemo(() => {
     const product = norm(filters.product);
@@ -697,6 +819,9 @@ function PartyView({
               lines={lines}
               qty={qty}
               onQty={onQty}
+              ticked={ticked}
+              onTick={onTick}
+              canTick={canSheet}
             />
           ))}
           {visible.length > shown ? (
@@ -714,6 +839,28 @@ function PartyView({
           ) : null}
         </div>
       )}
+
+      <PartySheets
+        sheets={sheets}
+        onOpen={(id) => {
+          setOpenSheet(id);
+        }}
+      />
+      {genError ? (
+        <ErrorState title="The calculation sheet was not generated" error={genError} />
+      ) : null}
+      {openSheet ? (
+        <CalcSheetModal
+          sheetId={openSheet}
+          canIssue={canSheet}
+          onClose={() => {
+            setOpenSheet(null);
+          }}
+          onChanged={() => {
+            sheets.reload();
+          }}
+        />
+      ) : null}
 
       <StickyActionBar
         label="Credit note calculation"
@@ -766,9 +913,38 @@ function PartyView({
                 the amount)
               </p>
             ) : null}
+            {canSheet ? (
+              <p className="m-0 text-xs font-medium text-ink-900" data-testid="ticked-summary">
+                Ticked for the calculation sheet: {tickedLines.length} line
+                {tickedLines.length === 1 ? '' : 's'} · Taxable {formatPaise(tickedAmount)}
+              </p>
+            ) : null}
           </div>
         }
       >
+        {canSheet ? (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-[44px]"
+              disabled={tickableCount === 0 || tickedLines.length === tickableCount}
+              onClick={tickAll}
+            >
+              Tick all entered
+            </Button>
+            <Button
+              type="button"
+              className="min-h-[44px]"
+              leftIcon={<FileSpreadsheet size={16} aria-hidden="true" />}
+              disabled={tickedLines.length === 0 || generating}
+              isLoading={generating}
+              onClick={generate}
+            >
+              Generate Calculation Sheet
+            </Button>
+          </>
+        ) : null}
         <Button
           type="button"
           variant="outline"
@@ -784,16 +960,90 @@ function PartyView({
   );
 }
 
+// ------------------------------------------------------------------ DEC-97 the party's sheets
+
+function PartySheets({
+  sheets,
+  onOpen,
+}: {
+  sheets: ReturnType<typeof useApiQuery<{ sheets: CalcSheet[] }>>;
+  onOpen: (id: string) => void;
+}): React.ReactElement | null {
+  if (sheets.error) {
+    return (
+      <ErrorState
+        title="The party's calculation sheets could not be loaded"
+        error={sheets.error}
+        onRetry={sheets.reload}
+      />
+    );
+  }
+  if (sheets.loading || !sheets.data) return <LoadingState label="Loading calculation sheets…" />;
+  const list = sheets.data.sheets;
+  if (list.length === 0) return null;
+  return (
+    <Card as="section" className="space-y-2 p-3" aria-label="Calculation sheets of this party">
+      <h2 className="m-0 text-sm font-semibold text-ink-900">
+        Calculation sheets of this party ({list.length})
+      </h2>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0" data-testid="party-sheets">
+        {list.map((sh) => (
+          <li
+            key={sh.id}
+            className="flex flex-col gap-2 rounded-lg border border-border p-2 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="min-w-0 text-sm">
+              <p className="m-0 font-mono font-semibold text-ink-900">{sh.sheet_no}</p>
+              <p className="m-0 text-xs text-foreground-muted">
+                {formatDateTime(sh.created_at)} · {sh.line_count} line
+                {sh.line_count === 1 ? '' : 's'} · Taxable {rupees(sh.taxable_amount)}
+              </p>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {sh.credit_note ? (
+                  <Badge variant="success">
+                    CN {sh.credit_note.cn_no} · {rupees(sh.credit_note.cn_value)}
+                  </Badge>
+                ) : (
+                  <Badge variant="warning">No credit note yet</Badge>
+                )}
+                {sh.credit_note?.is_value_modified ? (
+                  <Badge variant="warning">Value changed</Badge>
+                ) : null}
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              className="min-h-[44px] shrink-0"
+              onClick={() => {
+                onOpen(sh.id);
+              }}
+            >
+              Open
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 // ------------------------------------------------------------------ page
 
-export function InvoiceFinderPage({ canImport, canEditGst }: Props): React.ReactElement {
+export function InvoiceFinderPage({ canImport, canEditGst, canSheet }: Props): React.ReactElement {
   const confirm = useConfirm();
   const statusFetcher = useCallback(() => invoiceFinderApi.status(), []);
   const status = useApiQuery<FinderStatus>(statusFetcher);
   const [partyKey, setPartyKey] = useState('');
   const [searchError, setSearchError] = useState<ApiError | null>(null);
-  // Entered quantities per party, then per line: kept while the page is open.
-  const [qtyByParty, setQtyByParty] = useState<Record<string, QtyMap>>({});
+  // Entered quantities and DEC-97 ticks per party, then per line: kept in this browser
+  // (localStorage) until a calculation sheet is generated or the user clears them.
+  const [initial] = useState(loadSelection);
+  const [qtyByParty, setQtyByParty] = useState<Record<string, QtyMap>>(initial.qty);
+  const [tickedByParty, setTickedByParty] = useState<Record<string, string[]>>(initial.ticked);
+  useEffect(() => {
+    saveSelection({ qty: qtyByParty, ticked: tickedByParty });
+  }, [qtyByParty, tickedByParty]);
 
   const invoicesFetcher = useCallback(
     () =>
@@ -821,6 +1071,14 @@ export function InvoiceFinderPage({ canImport, canEditGst }: Props): React.React
   }, []);
 
   const qty = qtyByParty[partyKey] ?? {};
+  const tickedKeys = tickedByParty[partyKey];
+  const ticked = useMemo(() => new Set(tickedKeys ?? []), [tickedKeys]);
+  const setTick = (lineKey: string, on: boolean) => {
+    setTickedByParty((all) => {
+      const rest = (all[partyKey] ?? []).filter((k) => k !== lineKey);
+      return { ...all, [partyKey]: on ? [...rest, lineKey] : rest };
+    });
+  };
   const setQty = (lineKey: string, v: string) => {
     setQtyByParty((all) => {
       const mine = Object.fromEntries(
@@ -829,6 +1087,21 @@ export function InvoiceFinderPage({ canImport, canEditGst }: Props): React.React
       if (v !== '') mine[lineKey] = v;
       return { ...all, [partyKey]: mine };
     });
+    // A line without a qty cannot stay ticked.
+    if (!hasQty(v)) setTick(lineKey, false);
+  };
+  const forgetLines = (lineKeys: string[]) => {
+    const gone = new Set(lineKeys);
+    setQtyByParty((all) => ({
+      ...all,
+      [partyKey]: Object.fromEntries(
+        Object.entries(all[partyKey] ?? {}).filter(([k]) => !gone.has(k)),
+      ),
+    }));
+    setTickedByParty((all) => ({
+      ...all,
+      [partyKey]: (all[partyKey] ?? []).filter((k) => !gone.has(k)),
+    }));
   };
   const clearQty = () => {
     void confirm({
@@ -837,10 +1110,14 @@ export function InvoiceFinderPage({ canImport, canEditGst }: Props): React.React
       confirmLabel: 'Clear',
       danger: true,
     }).then((ok) => {
-      if (ok)
+      if (ok) {
         setQtyByParty((all) => {
           return Object.fromEntries(Object.entries(all).filter(([k]) => k !== partyKey));
         });
+        setTickedByParty((all) => {
+          return Object.fromEntries(Object.entries(all).filter(([k]) => k !== partyKey));
+        });
+      }
     });
   };
 
@@ -984,6 +1261,10 @@ export function InvoiceFinderPage({ canImport, canEditGst }: Props): React.React
                 qty={qty}
                 onQty={setQty}
                 onClear={clearQty}
+                ticked={ticked}
+                onTick={setTick}
+                canSheet={canSheet}
+                onSheetGenerated={forgetLines}
               />
             )}
           </>

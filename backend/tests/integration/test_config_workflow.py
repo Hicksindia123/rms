@@ -249,7 +249,8 @@ async def test_print_templates_and_sample_preview(
     res = await client.get("/api/v1/config/templates", headers=_auth(token))
     assert res.status_code == 200
     tpls = res.json()
-    assert len(tpls) == 8  # + DISPATCH_SLIP (Phase 8, AMD-19), TRANSFER_SLIP (P5, DEC-65)
+    # + DISPATCH_SLIP (Phase 8, AMD-19), TRANSFER_SLIP (P5, DEC-65), INVOICE_CALC_SHEET (DEC-97)
+    assert len(tpls) == 9
     codes = {t["code"] for t in tpls}
     assert codes == {
         "REPLACEMENT_SLIP",
@@ -260,11 +261,16 @@ async def test_print_templates_and_sample_preview(
         "AC_ACTIONS_SLIP",
         "DISPATCH_SLIP",
         "TRANSFER_SLIP",
+        "INVOICE_CALC_SHEET",
     }
     # DEC-65 / Q26: the slip PDFs print the logo.
     by_code = {t["code"]: t for t in tpls}
-    for code in ("TRANSFER_SLIP", "AC_ACTIONS_SLIP", "DISPATCH_SLIP"):
+    for code in ("TRANSFER_SLIP", "AC_ACTIONS_SLIP", "DISPATCH_SLIP", "INVOICE_CALC_SHEET"):
         assert by_code[code]["layout"]["show_logo"] is True, code
+    cs = await client.get(
+        "/api/v1/config/templates/INVOICE_CALC_SHEET/sample-data", headers=_auth(token)
+    )
+    assert cs.status_code == 200 and cs.json()["sample_data"]["is_sample_preview"] is True
     ts = await client.get(
         "/api/v1/config/templates/TRANSFER_SLIP/sample-data", headers=_auth(token)
     )
