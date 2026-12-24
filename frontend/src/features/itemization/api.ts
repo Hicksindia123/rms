@@ -65,6 +65,8 @@ export interface LineBucket {
   expiry_months?: number | null;
   /** DEC-95: the expiry month (YYYY-MM-01) when it was entered as a date. */
   expiry_on?: string | null;
+  /** DEC-98: the Model No. typed for the pieces (Old Model of a digital thermometer). */
+  model_no?: string | null;
 }
 
 export interface LineCount {
@@ -83,6 +85,8 @@ export interface ProductField {
   sort_order: number;
   /** DEC-87: pieces of this condition are booked with their months until expiry. */
   requires_expiry_months?: boolean;
+  /** DEC-98: pieces of this condition are booked with the Model No. (typed). */
+  requires_model_no?: boolean;
 }
 
 /** DEC-53: GET /itemization/lookups/products/{id}/fields. */
@@ -279,7 +283,7 @@ export interface LineInput {
   remarks?: string | null;
   /** DEC-53: condition split of the physical qty (total must equal received_qty, G-19). */
   buckets?: Array<{ field_code: string; qty: number; expiry_months?: number | null;
-    expiry_on?: string | null;
+    expiry_on?: string | null; model_no?: string | null;
   }>;
   counts?: Array<{ count_type: string; count_value: number }>;
 }
@@ -420,7 +424,7 @@ export const itemizationApi = {
     itemId: string,
     body: {
       buckets: Array<{ field_code: string; qty: number; expiry_months?: number | null;
-    expiry_on?: string | null;
+    expiry_on?: string | null; model_no?: string | null;
   }>;
       counts: Array<{ count_type: string; count_value: number }>;
     },
@@ -444,6 +448,7 @@ const resolvedFieldSchema = z.object({
   field_label: z.string(),
   sort_order: z.number(),
   requires_expiry_months: z.boolean().optional(),
+  requires_model_no: z.boolean().optional(),
 });
 
 const itemBucketSchema = z.object({
@@ -454,6 +459,7 @@ const itemBucketSchema = z.object({
   qty: z.number().int(),
   expiry_months: z.number().int().nullish(),
   expiry_on: z.string().nullish(),
+  model_no: z.string().nullish(),
 });
 
 const itemCountSchema = z.object({

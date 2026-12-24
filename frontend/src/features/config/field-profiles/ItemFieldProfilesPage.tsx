@@ -278,7 +278,10 @@ function flagBadges(
   f: Pick<
     ResolvedField,
     'is_wastage' | 'returns_to_routing' | 'requires_cn' | 'requires_challan' | 'system_behavior'
-  > & { requires_expiry_months?: boolean | undefined },
+  > & {
+      requires_expiry_months?: boolean | undefined;
+      requires_model_no?: boolean | undefined;
+    },
 ) {
   return (
     <>
@@ -287,6 +290,7 @@ function flagBadges(
       {f.requires_cn && <Badge variant="info">Needs CN</Badge>}
       {f.requires_challan && <Badge variant="info">Needs challan</Badge>}
       {f.requires_expiry_months && <Badge variant="info">Months to expiry</Badge>}
+      {f.requires_model_no && <Badge variant="info">Model No.</Badge>}
       {f.system_behavior === 'HAZARD' && <Badge variant="danger">Hazard (locked)</Badge>}
     </>
   );
@@ -682,6 +686,7 @@ function NewFieldForm({
     requires_cn: false,
     requires_challan: false,
     requires_expiry_months: false,
+    requires_model_no: false,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -699,6 +704,7 @@ function NewFieldForm({
             { key: 'is_wastage', label: 'Wastage' },
             { key: 'returns_to_routing', label: 'Goes to RM routing' },
             { key: 'requires_expiry_months', label: 'Asks months to expiry' },
+            { key: 'requires_model_no', label: 'Asks Model No.' },
           ]
         : group === 'DEPARTMENT'
           ? [
@@ -723,6 +729,7 @@ function NewFieldForm({
         requires_cn: false,
         requires_challan: false,
         requires_expiry_months: false,
+        requires_model_no: false,
       });
       setIdemKey(newIdempotencyKey());
     } catch (err) {

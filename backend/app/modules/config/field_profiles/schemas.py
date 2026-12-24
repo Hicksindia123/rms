@@ -33,6 +33,8 @@ class FieldOut(BaseModel):
     requires_challan: bool
     # DEC-87: CATEGORISATION only — pieces are booked with their months until expiry.
     requires_expiry_months: bool = False
+    # DEC-98: CATEGORISATION only — pieces are booked with the Model No. (typed).
+    requires_model_no: bool = False
     system_behavior: str | None
     source_ref: str | None
     # DEC-78: CATEGORISATION only — department suggested at store routing (overridable).
@@ -49,6 +51,7 @@ class FieldFlags(BaseModel):
     requires_cn: bool | None = None
     requires_challan: bool | None = None
     requires_expiry_months: bool | None = None  # DEC-87
+    requires_model_no: bool | None = None  # DEC-98
 
 
 class FieldCreate(FieldFlags):

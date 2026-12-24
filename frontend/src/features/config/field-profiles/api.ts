@@ -21,6 +21,8 @@ export interface ItemField {
   requires_challan: boolean;
   /** DEC-87: CATEGORISATION only — pieces are booked with their months until expiry. */
   requires_expiry_months?: boolean;
+  /** DEC-98: CATEGORISATION only — pieces are booked with the Model No. (typed). */
+  requires_model_no?: boolean;
   system_behavior: string | null;
   source_ref: string | null;
   /** DEC-78: CATEGORISATION only — department suggested at store routing (overridable). */
@@ -96,6 +98,7 @@ export interface FieldCreateInput {
   requires_cn?: boolean;
   requires_challan?: boolean;
   requires_expiry_months?: boolean;
+  requires_model_no?: boolean;
 }
 
 export interface SystemGuard {

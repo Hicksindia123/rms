@@ -358,6 +358,9 @@ export function RmReviewPage({ gsId, onBack, onOpenTransfer }: Props) {
                     {expiryText(b) ? (
                       <span className="text-foreground-muted">{expiryText(b).trim()}</span>
                     ) : null}
+                    {b.model_no ? (
+                      <span className="text-foreground-muted">(Model No. {b.model_no})</span>
+                    ) : null}
                   </div>
                 ))}
               </div>

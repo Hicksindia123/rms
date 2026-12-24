@@ -104,6 +104,7 @@ class RmReviewService:
                         qty=b["qty"],
                         expiry_months=b.get("expiry_months"),
                         expiry_on=b.get("expiry_on"),
+                        model_no=b.get("model_no"),
                     )
                 )
 

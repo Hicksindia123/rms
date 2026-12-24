@@ -326,6 +326,7 @@ RESOLVED_FIELD_KEYS = {
     "field_label",
     "sort_order",
     "requires_expiry_months",
+    "requires_model_no",  # DEC-98
 }
 
 

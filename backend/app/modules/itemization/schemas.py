@@ -6,7 +6,7 @@ from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.modules.attachments.schemas import AttachmentOut
 
@@ -46,6 +46,15 @@ class ItemBucketIn(BaseModel):
     # the month; the months are then computed from it, by the service and the DB).
     expiry_months: int | None = Field(default=None, ge=0, le=120)
     expiry_on: date | None = None
+    # DEC-98: for a condition that asks for it (Old Model of a digital thermometer) the Model No.
+    # the Executive types.
+    model_no: str | None = Field(default=None, max_length=60)
+
+    @field_validator("model_no")
+    @classmethod
+    def _trim_model_no(cls, v: str | None) -> str | None:
+        v = v.strip() if v is not None else None
+        return v or None
 
     @model_validator(mode="after")
     def _one_expiry(self) -> ItemBucketIn:
@@ -64,6 +73,7 @@ class ItemBucketOut(BaseModel):
     qty: int
     expiry_months: int | None = None  # DEC-87
     expiry_on: date | None = None  # DEC-95: set when the expiry month was entered
+    model_no: str | None = None  # DEC-98
 
 
 class ItemCountIn(BaseModel):
@@ -89,6 +99,8 @@ class ResolvedBucketField(BaseModel):
     sort_order: int
     # DEC-87: the pieces of this condition are booked with their months until expiry.
     requires_expiry_months: bool = False
+    # DEC-98: the pieces of this condition are booked with the Model No. (typed).
+    requires_model_no: bool = False
 
 
 class ItemFieldsOut(BaseModel):

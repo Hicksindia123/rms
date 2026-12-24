@@ -387,6 +387,46 @@ describe('Itemisation (P2-04)', () => {
     );
   });
 
+  it('DEC-98: Old Model pieces need the typed Model No. before the line saves', async () => {
+    extraBuckets = [
+      {
+        field_id: 'f-10',
+        field_code: 'COND_OLD_MODEL_WITH_MODEL_NO',
+        field_label: 'Old Model',
+        sort_order: 50,
+        requires_model_no: true,
+      },
+    ];
+    updateItemFn.mockResolvedValue({});
+    const onSaved = vi.fn();
+    render(<LineEditor gsId="gs-1" initial={firstLine()} onSaved={onSaved} />);
+    fireEvent.change(await screen.findByLabelText('OK Packed'), { target: { value: '6' } });
+    // No Model No. box until Old Model has pieces.
+    expect(screen.queryByLabelText('Model No.')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Old Model'), { target: { value: '2' } });
+    const save = screen.getByRole('button', { name: 'Save line' });
+    expect(screen.getByTestId('split-total')).toHaveTextContent('Split 8 / Physical 8');
+    expect(save).toBeDisabled();
+    expect(screen.getByText('Enter the Model No.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Model No.'), { target: { value: ' DMT-99 ' } });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalled();
+    });
+    expect(updateItemFn).toHaveBeenCalledWith(
+      'gs-1',
+      'it-1',
+      expect.objectContaining({
+        buckets: [
+          { field_code: 'DMT_OK_PACKED', qty: 6 },
+          { field_code: 'DMT_BROKEN_BODY', qty: 0 },
+          { field_code: 'COND_OLD_MODEL_WITH_MODEL_NO', qty: 2, model_no: 'DMT-99' },
+        ],
+      }),
+    );
+  });
+
   it('DEC-64: Lock Categorisation asks for confirmation, then locks once', async () => {
     const balanced = state({
       goods_slip: { ...state().goods_slip, status: 'CATEGORISATION', category_code: 'RO' },

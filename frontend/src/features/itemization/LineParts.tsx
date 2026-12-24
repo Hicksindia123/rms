@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileText, Minus, Plus, X } from 'lucide-react';
 
-import { AsyncCombobox, Badge, Button, Select, Textarea } from '@/components/ui';
+import { AsyncCombobox, Badge, Button, Input, Select, Textarea } from '@/components/ui';
 import type { ComboboxOption } from '@/components/ui';
 import type { Attachment } from '@/features/unboxing/api';
 import { DocumentImage } from '@/features/unboxing/SignedMedia';
@@ -190,6 +190,7 @@ export function LineSplit({ item, noSplit = false }: { item: ItemLine; noSplit?:
         <Badge key={b.id} variant="neutral">
           {b.field_label ?? b.field_code}: {b.qty}
           {expiryText(b)}
+          {b.model_no ? ` (Model No. ${b.model_no})` : ''}
         </Badge>
       ))}
       {counts.map((c) => (
@@ -252,6 +253,8 @@ export function LineEditor({
   const [split, setSplit] = useState<QtyMap>({});
   // DEC-87 / DEC-95: expiry date or time left per condition that asks for it (Short Expiry).
   const [expiry, setExpiry] = useState<Record<string, ExpiryValue>>({});
+  // DEC-98: the Model No. typed per condition that asks for it (Old Model of a digital thermometer).
+  const [modelNo, setModelNo] = useState<Record<string, string>>({});
   const [counts, setCounts] = useState<QtyMap>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -292,10 +295,12 @@ export function LineEditor({
         const same = seed?.product_id === productId;
         const nextSplit: QtyMap = {};
         const nextExpiry: Record<string, ExpiryValue> = {};
+        const nextModelNo: Record<string, string> = {};
         for (const b of res.allowed_buckets) {
           const saved = same ? seed.buckets?.find((x) => x.field_code === b.field_code) : undefined;
           nextSplit[b.field_code] = saved?.qty ?? 0;
           if (b.requires_expiry_months) nextExpiry[b.field_code] = expiryFromSaved(saved);
+          if (b.requires_model_no) nextModelNo[b.field_code] = saved?.model_no ?? '';
         }
         const nextCounts: QtyMap = {};
         for (const c of res.allowed_counts) {
@@ -305,6 +310,7 @@ export function LineEditor({
         }
         setSplit(nextSplit);
         setExpiry(nextExpiry);
+        setModelNo(nextModelNo);
         setCounts(nextCounts);
         setFieldsState({ productId, reload: fieldsReload, data: res, error: null });
       })
@@ -341,10 +347,20 @@ export function LineEditor({
     ([code, qty]) =>
       qty > 0 && asksMonths(code) && 'error' in expiryPayload(expiry[code] ?? emptyExpiry()),
   );
+  // DEC-98: a condition that asks for it needs its Model No. once it has pieces.
+  const asksModelNo = (code: string) =>
+    fields?.allowed_buckets.some((b) => b.field_code === code && b.requires_model_no) ?? false;
+  const modelNoMissing = Object.entries(split).some(
+    ([code, qty]) => qty > 0 && asksModelNo(code) && (modelNo[code] ?? '').trim() === '',
+  );
   const splitOk =
     !withSplit ||
     !needsSplit ||
-    (fields !== null && !noBuckets && splitTotal === received && !monthsMissing);
+    (fields !== null &&
+      !noBuckets &&
+      splitTotal === received &&
+      !monthsMissing &&
+      !modelNoMissing);
   const reasonOk = !locked || reason.trim().length >= 3;
 
   const loadOptions = useCallback(
@@ -374,6 +390,9 @@ export function LineEditor({
               field_code,
               qty,
               ...(qty > 0 && asksMonths(field_code) ? expiryOf(field_code) : {}),
+              ...(qty > 0 && asksModelNo(field_code)
+                ? { model_no: (modelNo[field_code] ?? '').trim() }
+                : {}),
             })),
             counts: Object.entries(counts).map(([count_type, count_value]) => ({
               count_type,
@@ -393,6 +412,7 @@ export function LineEditor({
         setReceived(0);
         setRemarks('');
         setSplit({});
+        setModelNo({});
         setCounts({});
         setReason('');
       }
@@ -519,6 +539,31 @@ export function LineEditor({
                           setExpiry((m) => ({ ...m, [b.field_code]: v }));
                         }}
                       />
+                    ) : null}
+                    {b.requires_model_no && (split[b.field_code] ?? 0) > 0 ? (
+                      <div className="mt-2 min-w-0">
+                        <label
+                          className="form-label"
+                          htmlFor={`${idPrefix}-model-${b.field_code}`}
+                        >
+                          Model No.
+                        </label>
+                        <Input
+                          id={`${idPrefix}-model-${b.field_code}`}
+                          maxLength={60}
+                          placeholder="Type the model number"
+                          className="min-h-11"
+                          value={modelNo[b.field_code] ?? ''}
+                          aria-invalid={(modelNo[b.field_code] ?? '').trim() === ''}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setModelNo((m) => ({ ...m, [b.field_code]: v }));
+                          }}
+                        />
+                        {(modelNo[b.field_code] ?? '').trim() === '' ? (
+                          <p className="form-control__error">Enter the Model No.</p>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
                 ))}

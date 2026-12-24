@@ -620,7 +620,8 @@ def resolve_profile_for_product(
                    r.is_wastage, r.returns_to_routing, r.requires_cn, r.requires_challan,
                    r.system_behavior,
                    -- DEC-87: read from the library (the DB guard on gs_item_buckets does the same)
-                   coalesce(l.requires_expiry_months, false) as requires_expiry_months
+                   coalesce(l.requires_expiry_months, false) as requires_expiry_months,
+                   coalesce(l.requires_model_no, false) as requires_model_no  -- DEC-98
               from rms_private.resolve_item_field_profile(
                      cast(:pid as uuid), cast(:vid as uuid)
                    ) r
@@ -646,7 +647,7 @@ def get_item_buckets(session: Session, item_id: UUID) -> list[dict[str, Any]]:
         text(
             """
             select b.id, b.gs_item_id, b.field_id, b.field_code, b.label_snapshot,
-                   b.qty, b.expiry_months, b.expiry_on, b.created_at, b.updated_at
+                   b.qty, b.expiry_months, b.expiry_on, b.model_no, b.created_at, b.updated_at
               from public.gs_item_buckets b
              where b.gs_item_id = :item_id
              order by b.created_at
@@ -664,7 +665,7 @@ def get_buckets_for_items(session: Session, item_ids: list[UUID]) -> list[dict[s
         text(
             """
             select b.id, b.gs_item_id, b.field_id, b.field_code, b.label_snapshot,
-                   b.qty, b.expiry_months, b.expiry_on, b.created_at, b.updated_at
+                   b.qty, b.expiry_months, b.expiry_on, b.model_no, b.created_at, b.updated_at
               from public.gs_item_buckets b
              where b.gs_item_id = any(:ids)
              order by b.gs_item_id, b.created_at
@@ -683,17 +684,19 @@ def upsert_item_bucket(
     by: UUID,
     expiry_months: int | None = None,
     expiry_on: date | None = None,
+    model_no: str | None = None,
 ) -> UUID:
     # DEC-95: with expiry_on the DB trigger gs_item_buckets_zy_expiry_on computes expiry_months.
     res = session.execute(
         text(
             """
             insert into public.gs_item_buckets
-              (gs_item_id, field_id, qty, expiry_months, expiry_on, created_by)
-            values (:item_id, :field_id, :qty, :expiry_months, :expiry_on, :by)
+              (gs_item_id, field_id, qty, expiry_months, expiry_on, model_no, created_by)
+            values (:item_id, :field_id, :qty, :expiry_months, :expiry_on, :model_no, :by)
             on conflict (gs_item_id, field_id) do update
                set qty = excluded.qty, expiry_months = excluded.expiry_months,
-                   expiry_on = excluded.expiry_on, updated_at = now()
+                   expiry_on = excluded.expiry_on, model_no = excluded.model_no,
+                   updated_at = now()
             returning id
             """
         ),
@@ -703,6 +706,7 @@ def upsert_item_bucket(
             "qty": qty,
             "expiry_months": expiry_months,
             "expiry_on": expiry_on,
+            "model_no": model_no,
             "by": by,
         },
     ).scalar_one()
