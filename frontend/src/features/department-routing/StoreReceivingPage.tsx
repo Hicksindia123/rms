@@ -4,9 +4,21 @@
  * sent / received / pending qty. "Receive" opens the receipt (outcome + condition after work per
  * line, partial receipts allowed); the pieces go back to the store's location, or where the
  * outcome sends them. A store user sees only its own stores; `gsId` narrows the page to one GS.
+ *
+ * DEC-100: when the Technician's count does not match a note, the store sees the difference and
+ * either corrects the note (pieces not received come back to the store to route again; extra
+ * pieces go on a new note) or says the counts stand (with a note); the Technician then recounts.
  */
 import React, { useEffect, useState } from 'react';
-import { Building2, CheckCircle2, PackageOpen, Printer, RefreshCw, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  PackageOpen,
+  Printer,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 
 import {
   Button,
@@ -16,6 +28,7 @@ import {
   ErrorState,
   IconButton,
   LoadingState,
+  Textarea,
 } from '@/components/ui';
 import { PageHeader, QueueLayout } from '@/components/erp';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
@@ -49,6 +62,40 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmError, setConfirmError] = useState<ApiError | null>(null);
   const confirmKey = React.useRef<string>(newIdempotencyKey());
+  // DEC-100: resolving a count difference.
+  const [resolving, setResolving] = useState<{
+    din: StoreReceivingDin;
+    mode: 'CORRECT' | 'COUNTS_STAND';
+  } | null>(null);
+  const [resolveNote, setResolveNote] = useState('');
+  const [resolveBusy, setResolveBusy] = useState(false);
+  const [resolveError, setResolveError] = useState<ApiError | null>(null);
+  const resolveKey = React.useRef<string>(newIdempotencyKey());
+
+  const resolveDispute = async () => {
+    if (!resolving) return;
+    setResolveBusy(true);
+    setResolveError(null);
+    try {
+      await departmentRoutingApi.resolveCountDispute(
+        resolving.din.id,
+        { resolution: resolving.mode, note: resolveNote.trim() || null },
+        resolveKey.current,
+      );
+      resolveKey.current = newIdempotencyKey();
+      setDone(
+        resolving.mode === 'CORRECT'
+          ? `${resolving.din.routing_no} corrected. The department counts the pieces again.`
+          : `${resolving.din.routing_no}: the counts stand. The department counts the pieces again.`,
+      );
+      setResolving(null);
+      load();
+    } catch (err) {
+      setResolveError(toApiError(err));
+    } finally {
+      setResolveBusy(false);
+    }
+  };
 
   const confirmReport = async () => {
     if (!confirming) return;
@@ -233,7 +280,26 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
                       {d.handshake_role_code ? (
                         // DEC-92: the department acknowledges and reports; the store confirms.
                         <div className="text-xs text-ink-700" data-testid="din-handshake">
-                          {d.open_report ? (
+                          {d.open_count_dispute ? (
+                            <span className="block" data-testid="din-count-dispute">
+                              <span className="inline-flex items-center gap-1 font-semibold text-danger">
+                                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                                Count does not match
+                              </span>
+                              {d.open_count_dispute.reported_by_name
+                                ? ` (${d.open_count_dispute.reported_by_name})`
+                                : ''}
+                              :{' '}
+                              {d.open_count_dispute.lines
+                                .map(
+                                  (l) =>
+                                    `#${String(l.line_no)} ${l.item_name}${
+                                      l.source_bucket_label ? ` · ${l.source_bucket_label}` : ''
+                                    }: sent ${String(l.sent_qty)}, counted ${String(l.counted_qty)}`,
+                                )
+                                .join(' · ')}
+                            </span>
+                          ) : d.open_report ? (
                             <>
                               <span className="font-semibold text-success-fg">Report ready</span>
                               {d.open_report.reported_by_name
@@ -267,6 +333,34 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
                       >
                         DIN
                       </Button>
+                      {d.is_mine && d.open_count_dispute ? (
+                        <>
+                          <Button
+                            type="button"
+                            variant="primary"
+                            className="flex-1 sm:flex-none"
+                            onClick={() => {
+                              setResolveError(null);
+                              setResolveNote('');
+                              setResolving({ din: d, mode: 'CORRECT' });
+                            }}
+                          >
+                            Correct the note
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="flex-1 sm:flex-none"
+                            onClick={() => {
+                              setResolveError(null);
+                              setResolveNote('');
+                              setResolving({ din: d, mode: 'COUNTS_STAND' });
+                            }}
+                          >
+                            Counts stand
+                          </Button>
+                        </>
+                      ) : null}
                       {d.is_mine && d.handshake_role_code && d.open_report ? (
                         <Button
                           type="button"
@@ -326,6 +420,60 @@ export const StoreReceivingPage: React.FC<Props> = ({ gsId, onShowAll, onOpenGs,
         }
       >
         {confirmError ? <ErrorState error={confirmError} title="Nothing was booked" /> : null}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        isOpen={resolving !== null}
+        onClose={() => {
+          setResolving(null);
+        }}
+        onConfirm={resolveDispute}
+        isLoading={resolveBusy}
+        confirmDisabled={resolving?.mode === 'COUNTS_STAND' && resolveNote.trim().length < 3}
+        title={
+          resolving?.mode === 'CORRECT'
+            ? `Correct ${resolving.din.routing_no}?`
+            : `Counts stand for ${resolving?.din.routing_no ?? ''}?`
+        }
+        confirmLabel={resolving?.mode === 'CORRECT' ? 'Correct the note' : 'Counts stand'}
+        description={
+          resolving ? (
+            <span className="block space-y-1">
+              {resolving.din.open_count_dispute?.lines.map((l) => (
+                <span key={l.routing_line_id} className="block">
+                  #{l.line_no} {l.item_name}
+                  {l.source_bucket_label ? ` · ${l.source_bucket_label}` : ''}: sent {l.sent_qty},
+                  counted {l.counted_qty}
+                  {resolving.mode === 'CORRECT' && l.counted_qty < l.sent_qty
+                    ? ` → ${String(l.sent_qty - l.counted_qty)} back to the store (route again)`
+                    : ''}
+                  {resolving.mode === 'CORRECT' && l.counted_qty > l.sent_qty
+                    ? ` → ${String(l.counted_qty - l.sent_qty)} issued on a new note`
+                    : ''}
+                </span>
+              ))}
+              <span className="block">
+                {resolving.mode === 'CORRECT'
+                  ? 'The note is corrected to what the department counted.'
+                  : 'You sent what the note says; the department counts again.'}
+              </span>
+            </span>
+          ) : undefined
+        }
+      >
+        <label className="form-label" htmlFor="count-dispute-note">
+          {resolving?.mode === 'COUNTS_STAND' ? 'Note to the department' : 'Note (optional)'}
+        </label>
+        <Textarea
+          id="count-dispute-note"
+          rows={2}
+          maxLength={500}
+          value={resolveNote}
+          onChange={(e) => {
+            setResolveNote(e.target.value);
+          }}
+        />
+        {resolveError ? <ErrorState error={resolveError} title="Not resolved" /> : null}
       </ConfirmDialog>
 
       {active ? (

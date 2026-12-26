@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -504,6 +505,36 @@ class StoreReceiptIn(BaseModel):
     remarks: str | None = Field(default=None, max_length=500)
 
 
+class CountDisputeLineOut(BaseModel):
+    routing_line_id: UUID
+    line_no: int
+    item_name: str
+    source_bucket_label: str | None = None
+    sent_qty: int
+    counted_qty: int
+
+
+class CountDisputeOut(BaseModel):
+    """DEC-100: the Technician's count did not match the note; the store resolves it."""
+
+    id: UUID
+    status: str
+    reported_at: datetime
+    reported_by_name: str | None = None
+    resolved_at: datetime | None = None
+    resolved_by_name: str | None = None
+    resolution_note: str | None = None
+    lines: list[CountDisputeLineOut] = Field(default_factory=list)
+
+
+class CountDisputeResolveIn(BaseModel):
+    """DEC-100: CORRECT = book the pieces not sent back to the store and issue the extra pieces on
+    a new note; COUNTS_STAND = the store sent what is recorded (note required)."""
+
+    resolution: Literal["CORRECT", "COUNTS_STAND"]
+    note: str | None = Field(default=None, max_length=500)
+
+
 class StoreReceivingDinOut(BaseModel):
     """An open DIN of a store: what is still at the department."""
 
@@ -530,6 +561,8 @@ class StoreReceivingDinOut(BaseModel):
     dept_acknowledged_at: datetime | None = None
     dept_acknowledged_by_name: str | None = None
     open_report: CompletionReportOut | None = None
+    # DEC-100: the department's count difference waiting for the store.
+    open_count_dispute: CountDisputeOut | None = None
 
 
 class StoreReceivingGsOut(BaseModel):
@@ -682,6 +715,9 @@ class DepartmentWorkItemOut(BaseModel):
     check_sheet_line_ids: list[UUID] = Field(default_factory=list)
     check_sheets: list[CheckSheetOut] = Field(default_factory=list)
     can_fill_check_sheet: bool = False
+    # DEC-100: the count difference reported to the store (open), or its latest resolution.
+    open_count_dispute: CountDisputeOut | None = None
+    last_count_dispute: CountDisputeOut | None = None
 
 
 StoreReceivingDinOut.model_rebuild()

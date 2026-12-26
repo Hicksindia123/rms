@@ -34,6 +34,8 @@ from app.modules.department_routing.schemas import (
     CheckSheetIn,
     CompletionReportIn,
     ConfirmReportIn,
+    CountDisputeOut,
+    CountDisputeResolveIn,
     CreateDepartmentReceiptIn,
     CreateRoutingPlanIn,
     DepartmentLegOut,
@@ -166,6 +168,36 @@ def confirm_store_report(
     """DEC-92: the store confirms the department's completion report as its receipt (stock
     department -> store / outcome). One transaction, `Idempotency-Key` (G-16)."""
     return department_routing_service.confirm_store_report(
+        uow, actor=user, routing_id=routing_id, payload=payload, idem=idem
+    ).to_response()
+
+
+@router.post("/store/routings/{routing_id}/count-dispute/resolve", response_model=CountDisputeOut)
+def resolve_count_dispute(
+    routing_id: UUID,
+    payload: CountDisputeResolveIn,
+    user: StoreReceiveUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+) -> JSONResponse:
+    """DEC-100: the store resolves the Technician's count difference: CORRECT (pieces not sent
+    go back to the store, extra pieces on a new note) or COUNTS_STAND (note). `Idempotency-Key`."""
+    return department_routing_service.resolve_count_dispute(
+        uow, actor=user, routing_id=routing_id, payload=payload, idem=idem
+    ).to_response()
+
+
+@router.post("/work/{routing_id}/count-dispute", response_model=DepartmentWorkItemOut)
+def report_count_dispute(
+    routing_id: UUID,
+    payload: AcknowledgeWorkIn,
+    user: WorkUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+) -> JSONResponse:
+    """DEC-100: the Technician reports to the store a count that does not match the note (the
+    count of every line). `Idempotency-Key`."""
+    return department_routing_service.report_count_dispute(
         uow, actor=user, routing_id=routing_id, payload=payload, idem=idem
     ).to_response()
 

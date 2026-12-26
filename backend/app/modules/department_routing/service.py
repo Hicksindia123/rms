@@ -45,6 +45,8 @@ from app.modules.department_routing.schemas import (
     CompletionReportIn,
     CompletionReportOut,
     ConfirmReportIn,
+    CountDisputeOut,
+    CountDisputeResolveIn,
     CreateDepartmentReceiptIn,
     CreateRoutingPlanIn,
     DepartmentLegOut,
@@ -73,6 +75,7 @@ from app.modules.department_routing.schemas import (
     StoreRoutingGsOut,
     StoreRoutingIn,
     StoreRoutingItemOut,
+    StoreRoutingLineIn,
     StoreRoutingQueueRowOut,
     StoreRoutingResultOut,
 )
@@ -628,6 +631,7 @@ class DepartmentRoutingService:
         header: dict[str, Any],
         routing: dict[str, Any],
         payload_lines: list[DepartmentReceiptLineIn],
+        system_head: str | None = None,
     ) -> list[dict[str, Any]]:
         """DEC-56 / DEC-77 / DEC-81 rules of a receipt's lines (shared by the store receipt and,
         DEC-92, the department's completion report): the line belongs to the routing, qty <=
@@ -662,8 +666,15 @@ class DepartmentRoutingService:
                 raise ValidationFailed(
                     f"Outcome head {head['label']} is inactive", code="OUTCOME_HEAD_INACTIVE"
                 )
+            # DEC-100: a count correction books only its system head (DB re-checks).
+            if system_head is not None or head["code"] == "COUNT_NOT_SENT":
+                if head["code"] != system_head:
+                    raise ValidationFailed(
+                        f"Outcome {head['label']} is booked by the system only",
+                        code="OUTCOME_HEAD_NOT_FOR_CATEGORY",
+                    )
             # DEC-92 P4: the system head Mercury Pending only on a mercury booking (DB re-checks).
-            if head.get("is_system") or header.get("is_mercury_booking"):
+            elif head.get("is_system") or header.get("is_mercury_booking"):
                 if not (head.get("is_system") and header.get("is_mercury_booking")):
                     raise ValidationFailed(
                         f"Outcome {head['label']} is booked by the system only",
@@ -723,6 +734,7 @@ class DepartmentRoutingService:
         payload_lines: list[DepartmentReceiptLineIn],
         remarks: str | None,
         completion_report_id: UUID | None = None,
+        count_dispute_id: UUID | None = None,
     ) -> tuple[DepartmentReceiptOut, dict[str, Any]]:
         """DEC-56 receipt of one routing (the caller checked the actor and locked routing + GS):
         validate the lines, write the receipt (the DB guards snapshot the outcome, move the
@@ -741,7 +753,13 @@ class DepartmentRoutingService:
         locs = self._locations(session, TECHNICIAN_LOCATION)
         # DEC-55: stock comes back from the location the Store issued it to (legacy: bench).
         from_location = header["location_id"] or locs[TECHNICIAN_LOCATION]
-        lines_to_create = self.validate_receipt_lines(session, header, routing, payload_lines)
+        lines_to_create = self.validate_receipt_lines(
+            session,
+            header,
+            routing,
+            payload_lines,
+            system_head="COUNT_NOT_SENT" if count_dispute_id is not None else None,
+        )
 
         # 4. Receipt document first (DB triggers update qty_received / status, move the pieces to
         #    their condition after work, snapshot the destination and check G-20).
@@ -754,6 +772,7 @@ class DepartmentRoutingService:
             remarks=remarks,
             lines=lines_to_create,
             completion_report_id=completion_report_id,
+            count_dispute_id=count_dispute_id,
         )
 
         # 5. Stock per line to the destination the DB snapshotted (DEC-56): wastage ->
@@ -1448,11 +1467,18 @@ class DepartmentRoutingService:
             session,
             [d.id for row in by_gs.values() for d in row["dins"] if d.handshake_role_code],
         )
+        disputes = repo.count_disputes(
+            session,
+            [d.id for row in by_gs.values() for d in row["dins"] if d.handshake_role_code],
+            open_only=True,
+        )
         for row in by_gs.values():
             for d in row["dins"]:
                 rep_row = reports.get(d.id)
                 if rep_row:
                     d.open_report = CompletionReportOut.model_validate(rep_row)
+                if d.id in disputes:  # DEC-100
+                    d.open_count_dispute = CountDisputeOut.model_validate(disputes[d.id])
         out: list[StoreReceivingGsOut] = []
         for row in by_gs.values():
             stores = [
@@ -1587,6 +1613,9 @@ class DepartmentRoutingService:
         counted = repo.count_routings(session, ids)
         sheet_lines = repo.sheet_line_ids(session, ids)
         sheets = repo.check_sheets(session, ids)
+        # DEC-100: count differences reported to the store.
+        open_disputes = repo.count_disputes(session, ids, open_only=True)
+        last_disputes = repo.count_disputes(session, ids, open_only=False)
         out: list[DepartmentWorkItemOut] = []
         for r in rows:
             routing = repo.get_routing(session, r["id"])
@@ -1611,7 +1640,7 @@ class DepartmentRoutingService:
                     dept_acknowledged_at=r["dept_acknowledged_at"],
                     dept_acknowledged_by_name=r["dept_acknowledged_by_name"],
                     open_report=CompletionReportOut.model_validate(report) if report else None,
-                    can_acknowledge=not acked,
+                    can_acknowledge=not acked and r["id"] not in open_disputes,
                     can_report=acked and report is None and sheets_done,
                     count_required=r["id"] in counted,
                     check_sheet_line_ids=open_sheet_lines,
@@ -1621,6 +1650,16 @@ class DepartmentRoutingService:
                         if sh["routing_id"] == r["id"] and line_id in sheet_lines
                     ],
                     can_fill_check_sheet=acked and report is None and bool(open_sheet_lines),
+                    open_count_dispute=(
+                        CountDisputeOut.model_validate(open_disputes[r["id"]])
+                        if r["id"] in open_disputes
+                        else None
+                    ),
+                    last_count_dispute=(
+                        CountDisputeOut.model_validate(last_disputes[r["id"]])
+                        if r["id"] in last_disputes
+                        else None
+                    ),
                 )
             )
         return out
@@ -1702,6 +1741,11 @@ class DepartmentRoutingService:
         if header["dept_acknowledged_at"] is not None:
             raise Conflict(
                 f"{header['routing_no']} is already acknowledged", code="ALREADY_ACKNOWLEDGED"
+            )
+        if repo.count_disputes(session, [routing_id], open_only=True):
+            raise Conflict(
+                f"The store has not resolved the count difference of {header['routing_no']} yet",
+                code="ACK_COUNT_DISPUTE_OPEN",
             )
         if repo.routing_needs_count(session, routing_id):
             self._record_ack_counts(session, header, payload or AcknowledgeWorkIn())
@@ -2055,6 +2099,244 @@ class DepartmentRoutingService:
         )
         repo.confirm_completion_report(session, report["id"], result.receipt.id)
         return result
+
+    # --- DEC-100: count difference -> store correction ----------------------------------------
+    def report_count_dispute(
+        self,
+        uow: UnitOfWork,
+        *,
+        actor: CurrentUser,
+        routing_id: UUID,
+        payload: AcknowledgeWorkIn,
+        idem: IdempotencyKey,
+    ) -> IdempotentResult:
+        """DEC-100: the Technician reports a count that does not match to the store (one
+        transaction, Idempotency-Key)."""
+        with uow.transaction(actor.id) as session:
+            return run_idempotent(
+                session,
+                idem,
+                actor.id,
+                lambda: (
+                    200,
+                    self._report_count_dispute(session, actor, routing_id, payload).model_dump(
+                        mode="json"
+                    ),
+                ),
+            )
+
+    def _report_count_dispute(
+        self, session: Session, actor: CurrentUser, routing_id: UUID, payload: AcknowledgeWorkIn
+    ) -> DepartmentWorkItemOut:
+        header = self._work_header(session, actor, routing_id)
+        if header["dept_acknowledged_at"] is not None:
+            raise Conflict(
+                f"{header['routing_no']} is already acknowledged", code="ALREADY_ACKNOWLEDGED"
+            )
+        if repo.count_disputes(session, [routing_id], open_only=True):
+            raise Conflict(
+                f"The count difference of {header['routing_no']} is already with the store",
+                code="COUNT_DISPUTE_OPEN",
+            )
+        routing = repo.get_routing(session, routing_id)
+        if not routing:  # pragma: no cover - locked above
+            raise NotFound(f"Routing {routing_id} not found", code="ROUTING_NOT_FOUND")
+        lines = {ln["id"]: ln for ln in routing["lines"] if int(ln["qty_pending"]) > 0}
+        given = {c.routing_line_id: c.counted_qty for c in payload.counts}
+        if len(given) != len(payload.counts):
+            raise ValidationFailed("A line is counted twice", code="DUPLICATE_LINE")
+        if set(given) != set(lines):
+            raise ValidationFailed(
+                f"Count every line of {header['routing_no']} (DEC-100)",
+                code="ACK_COUNT_REQUIRED",
+            )
+        if all(given[i] == int(ln["qty_pending"]) for i, ln in lines.items()):
+            raise ValidationFailed(
+                "Every count matches what was sent: acknowledge the goods instead",
+                code="COUNTS_MATCH",
+            )
+        dispute_id = repo.insert_count_dispute(session, routing_id)
+        for i, ln in lines.items():
+            repo.insert_count_dispute_line(session, dispute_id, i, int(ln["qty_pending"]), given[i])
+        store = repo.get_store(session, header["store_id"]) if header["store_id"] else None
+        notifications.publish(
+            session,
+            "DEPT_COUNT_DISPUTE",
+            role_codes=[store["role_code"]] if store and store["role_code"] else [],
+            title=f"{header['routing_no']}: the count does not match",
+            body=f"{routing['department_label']} counted a different number of pieces; "
+            "correct the note or confirm the counts stand.",
+            entity_type="department_routings",
+            entity_id=routing_id,
+            gs_id=header["gs_id"],
+        )
+        log.info("department_count_dispute_reported", routing_no=header["routing_no"])
+        return self._work_item(session, actor, routing_id)
+
+    def resolve_count_dispute(
+        self,
+        uow: UnitOfWork,
+        *,
+        actor: CurrentUser,
+        routing_id: UUID,
+        payload: CountDisputeResolveIn,
+        idem: IdempotencyKey,
+    ) -> IdempotentResult:
+        """DEC-100: the store corrects the note (pieces not sent back to the store, extra pieces
+        on a new note) or confirms the counts stand. One transaction, Idempotency-Key."""
+        with uow.transaction(actor.id) as session:
+            return run_idempotent(
+                session,
+                idem,
+                actor.id,
+                lambda: (
+                    200,
+                    self._resolve_count_dispute(session, actor, routing_id, payload).model_dump(
+                        mode="json"
+                    ),
+                ),
+            )
+
+    def _resolve_count_dispute(
+        self,
+        session: Session,
+        actor: CurrentUser,
+        routing_id: UUID,
+        payload: CountDisputeResolveIn,
+    ) -> CountDisputeOut:
+        header = repo.lock_routing_header(session, routing_id)
+        if not header:
+            raise NotFound(f"Routing {routing_id} not found", code="ROUTING_NOT_FOUND")
+        store = repo.get_store(session, header["store_id"]) if header["store_id"] else None
+        if not store or not repo.user_acts_for_store(session, actor.id, store["id"]):
+            raise PermissionDenied(
+                "Only a user of the Intermediate Store that issued the note resolves its count",
+                code="NOT_STORE_USER",
+            )
+        dispute = repo.count_disputes(session, [routing_id], open_only=True).get(routing_id)
+        if dispute is None:
+            raise Conflict(
+                f"{header['routing_no']} has no open count difference", code="NO_OPEN_COUNT_DISPUTE"
+            )
+        if header["dept_acknowledged_at"] is not None:  # pragma: no cover - DB forbids it
+            raise Conflict(f"{header['routing_no']} is acknowledged", code="ALREADY_ACKNOWLEDGED")
+        note = (payload.note or "").strip() or None
+        if payload.resolution == "COUNTS_STAND":
+            if not note or len(note) < 3:
+                raise ValidationFailed(
+                    "Say why the counts stand (at least 3 characters)", code="NOTE_REQUIRED"
+                )
+            repo.resolve_count_dispute(
+                session, dispute["id"], status="COUNTS_STAND", note=note, by=actor.id
+            )
+        else:
+            gs_service.lock_goods_slip(session, header["gs_id"])
+            gs = repo.get_routing_gs(session, header["gs_id"])
+            if not gs or gs["status"] != PROCESSING_STATUS:
+                raise Conflict(
+                    "The goods slip is not in store processing "
+                    f"(status {gs['status'] if gs else 'missing'})",
+                    code="INVALID_GS_STATUS",
+                )
+            routing = repo.get_routing(session, routing_id)
+            if not routing:  # pragma: no cover - locked above
+                raise NotFound(f"Routing {routing_id} not found", code="ROUTING_NOT_FOUND")
+            r_lines = {ln["id"]: ln for ln in routing["lines"]}
+            head = repo.head_by_code(session, "COUNT_NOT_SENT")
+            if head is None:
+                raise Conflict(
+                    "The system head Not sent (count correction) is missing "
+                    "(rms_private.ensure_system_outcome_heads)",
+                    code="SETTING_INVALID",
+                )
+            short = [ln for ln in dispute["lines"] if ln["counted_qty"] < ln["sent_qty"]]
+            extra = [ln for ln in dispute["lines"] if ln["counted_qty"] > ln["sent_qty"]]
+            receipt_id: UUID | None = None
+            extra_routing_id: UUID | None = None
+            if short:
+                receipt, _ = self._book_receipt(
+                    session,
+                    actor,
+                    header,
+                    [
+                        DepartmentReceiptLineIn(
+                            routing_line_id=ln["routing_line_id"],
+                            outcome_head_id=head["id"],
+                            quantity=ln["sent_qty"] - ln["counted_qty"],
+                            condition_field_id=r_lines[ln["routing_line_id"]][
+                                "source_bucket_field_id"
+                            ],
+                        )
+                        for ln in short
+                    ],
+                    f"Count correction: not received by {header['routing_no']}'s department"
+                    + (f" - {note}" if note else ""),
+                    count_dispute_id=dispute["id"],
+                )
+                receipt_id = receipt.id
+            if extra:
+                result = self._route_store(
+                    session,
+                    actor,
+                    header["gs_id"],
+                    StoreRoutingIn(
+                        store_id=store["id"],
+                        lines=[
+                            StoreRoutingLineIn(
+                                gs_item_id=r_lines[ln["routing_line_id"]]["gs_item_id"],
+                                source_bucket_field_id=r_lines[ln["routing_line_id"]][
+                                    "source_bucket_field_id"
+                                ],
+                                department_field_id=routing["department_field_id"],
+                                qty=ln["counted_qty"] - ln["sent_qty"],
+                                sub_reason_code=r_lines[ln["routing_line_id"]]["sub_reason_code"],
+                            )
+                            for ln in extra
+                        ],
+                        remarks=f"Count correction of {header['routing_no']}: extra pieces"
+                        + (f" - {note}" if note else ""),
+                    ),
+                )
+                extra_routing_id = result.dins[0].id if result.dins else None
+            repo.resolve_count_dispute(
+                session,
+                dispute["id"],
+                status="CORRECTED",
+                note=note,
+                by=actor.id,
+                receipt_id=receipt_id,
+                extra_routing_id=extra_routing_id,
+            )
+            cache: dict[UUID, bool] = {}
+            progress = next(
+                p
+                for p in self._progress(session, actor, header["gs_id"], cache)
+                if p.store_id == store["id"]
+            )
+            self._sync_store_tasks(
+                session, gs_id=header["gs_id"], role_id=store["role_id"], status=progress.status
+            )
+        notifications.publish(
+            session,
+            "DEPT_COUNT_DISPUTE_RESOLVED",
+            role_codes=[header["handshake_role_code"]] if header["handshake_role_code"] else [],
+            title=f"{header['routing_no']}: the store "
+            + (
+                "corrected the note" if payload.resolution == "CORRECT" else "says the counts stand"
+            ),
+            body="Count the pieces again and acknowledge the goods."
+            + (f" Store: {note}" if note else ""),
+            entity_type="department_routings",
+            entity_id=routing_id,
+            gs_id=header["gs_id"],
+        )
+        log.info(
+            "department_count_dispute_resolved",
+            routing_no=header["routing_no"],
+            resolution=payload.resolution,
+        )
+        resolved = repo.count_disputes(session, [routing_id], open_only=False)[routing_id]
+        return CountDisputeOut.model_validate(resolved)
 
 
 department_routing_service = DepartmentRoutingService()

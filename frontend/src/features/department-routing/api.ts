@@ -1,6 +1,7 @@
 import { apiRequest, toApiError } from '@/lib/api/client';
 import type {
   CheckSheetIn,
+  CountDispute,
   DepartmentWorkItem,
   RepairFix,
   CreateDepartmentReceiptIn,
@@ -148,6 +149,28 @@ export const departmentRoutingApi = {
     apiRequest<DepartmentWorkItem>(
       `/department-routing/work/${encodeURIComponent(routingId)}/acknowledge`,
       { method: 'POST', idempotencyKey, ...(counts ? { body: { counts } } : {}) },
+    ),
+
+  /** DEC-100: the Technician reports a count that does not match to the store. */
+  reportCountDispute: (
+    routingId: string,
+    counts: Array<{ routing_line_id: string; counted_qty: number }>,
+    idempotencyKey: string,
+  ) =>
+    apiRequest<DepartmentWorkItem>(
+      `/department-routing/work/${encodeURIComponent(routingId)}/count-dispute`,
+      { method: 'POST', body: { counts }, idempotencyKey },
+    ),
+
+  /** DEC-100: the store corrects the note or confirms the counts stand. */
+  resolveCountDispute: (
+    routingId: string,
+    body: { resolution: 'CORRECT' | 'COUNTS_STAND'; note?: string | null },
+    idempotencyKey: string,
+  ) =>
+    apiRequest<CountDispute>(
+      `/department-routing/store/routings/${encodeURIComponent(routingId)}/count-dispute/resolve`,
+      { method: 'POST', body, idempotencyKey },
     ),
 
   /** DEC-99: the fixes of the Technician check sheet. */

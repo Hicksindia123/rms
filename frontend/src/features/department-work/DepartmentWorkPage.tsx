@@ -10,6 +10,9 @@
  * before acknowledging (each count must equal the pieces sent) and works the Visually Ok lines
  * with a step-by-step check sheet (On-Off, screen test / battery, repairs); those lines are
  * reported from the sheet (sellable / not repaired), the others by hand as before.
+ *
+ * DEC-100: a count that does not match is sent to the store, which corrects the note or says the
+ * counts stand; until then the goods cannot be acknowledged.
  */
 import React, { useCallback, useRef, useState } from 'react';
 import { ClipboardCheck, ClipboardList, PackageCheck, RefreshCw, Wrench } from 'lucide-react';
@@ -68,6 +71,35 @@ export function DepartmentWorkPage(): React.ReactElement {
   const [sheetReportBusy, setSheetReportBusy] = useState(false);
   const [sheetReportError, setSheetReportError] = useState<ApiError | null>(null);
   const reportKey = useRef<string>(newIdempotencyKey());
+  // DEC-100: sending a count difference to the store.
+  const [disputeBusy, setDisputeBusy] = useState(false);
+  const disputeKey = useRef<string>(newIdempotencyKey());
+
+  const sendDifference = async () => {
+    if (!acking) return;
+    setDisputeBusy(true);
+    setAckError(null);
+    try {
+      await departmentRoutingApi.reportCountDispute(
+        acking.routing.id,
+        acking.routing.lines.map((l) => ({
+          routing_line_id: l.id,
+          counted_qty: counts[l.id] ?? 0,
+        })),
+        disputeKey.current,
+      );
+      disputeKey.current = newIdempotencyKey();
+      setDone(
+        `${acking.routing.routing_no}: the difference was sent to ${acking.store_name ?? 'the store'}. Count again when it answers.`,
+      );
+      setAcking(null);
+      query.reload();
+    } catch (err) {
+      setAckError(toApiError(err));
+    } finally {
+      setDisputeBusy(false);
+    }
+  };
 
   const startReport = (w: DepartmentWorkItem) => {
     const onSheet = sheetLines(w);
@@ -185,7 +217,11 @@ export function DepartmentWorkPage(): React.ReactElement {
                     {w.routing.routing_no}
                   </span>
                   <Badge variant="info">{w.routing.department_label}</Badge>
-                  {w.open_report ? (
+                  {w.open_count_dispute ? (
+                    <Badge variant="danger" data-testid="count-dispute-open">
+                      Count difference · waiting for the store
+                    </Badge>
+                  ) : w.open_report ? (
                     <Badge variant="success">Report sent · waiting for the store</Badge>
                   ) : w.dept_acknowledged_at ? (
                     <Badge variant="neutral">In work</Badge>
@@ -220,6 +256,19 @@ export function DepartmentWorkPage(): React.ReactElement {
                     </li>
                   ))}
                 </ul>
+                {!w.dept_acknowledged_at &&
+                !w.open_count_dispute &&
+                w.last_count_dispute &&
+                w.last_count_dispute.status !== 'OPEN' ? (
+                  <Callout tone="info" data-testid="count-dispute-resolved">
+                    {w.last_count_dispute.status === 'CORRECTED'
+                      ? 'The store corrected the note. Count the pieces again.'
+                      : 'The store says the counts stand. Count the pieces again.'}
+                    {w.last_count_dispute.resolution_note
+                      ? ` Store: ${w.last_count_dispute.resolution_note}`
+                      : ''}
+                  </Callout>
+                ) : null}
                 {w.dept_acknowledged_at ? (
                   <p className="m-0 text-xs text-foreground-muted">
                     Acknowledged {formatDateTime(w.dept_acknowledged_at)}
@@ -324,6 +373,26 @@ export function DepartmentWorkPage(): React.ReactElement {
               </div>
             ))}
           </div>
+        ) : null}
+        {acking?.count_required &&
+        acking.routing.lines.every((l) => counts[l.id] !== undefined) &&
+        acking.routing.lines.some((l) => counts[l.id] !== l.qty_pending) ? (
+          <Callout tone="warning" className="mt-3" data-testid="count-difference">
+            <span className="block">
+              The count does not match. Do not receive: send the difference to the store.
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-2"
+              isLoading={disputeBusy}
+              onClick={() => {
+                void sendDifference();
+              }}
+            >
+              Send the difference to the store
+            </Button>
+          </Callout>
         ) : null}
         {ackError ? (
           <>

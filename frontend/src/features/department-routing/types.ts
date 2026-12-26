@@ -476,6 +476,27 @@ export interface StoreReceivingDin {
   dept_acknowledged_at?: string | null;
   dept_acknowledged_by_name?: string | null;
   open_report?: CompletionReport | null;
+  /** DEC-100: the department's count difference waiting for the store. */
+  open_count_dispute?: CountDispute | null;
+}
+
+/** DEC-100: the Technician's count did not match the note (CountDisputeOut). */
+export interface CountDispute {
+  id: string;
+  status: 'OPEN' | 'CORRECTED' | 'COUNTS_STAND';
+  reported_at: string;
+  reported_by_name: string | null;
+  resolved_at: string | null;
+  resolved_by_name: string | null;
+  resolution_note: string | null;
+  lines: Array<{
+    routing_line_id: string;
+    line_no: number;
+    item_name: string;
+    source_bucket_label: string | null;
+    sent_qty: number;
+    counted_qty: number;
+  }>;
 }
 
 /** DEC-92: what the department reports for a note (return heads + qty). */
@@ -519,6 +540,9 @@ export interface DepartmentWorkItem {
   check_sheet_line_ids?: string[];
   check_sheets?: CheckSheet[];
   can_fill_check_sheet?: boolean;
+  /** DEC-100: the count difference with the store (open) and the latest one. */
+  open_count_dispute?: CountDispute | null;
+  last_count_dispute?: CountDispute | null;
 }
 
 /** DEC-99: Technician check sheet of one routing line (CheckSheetOut). */

@@ -930,15 +930,17 @@ def create_department_receipt(
     remarks: str | None = None,
     lines: list[dict[str, Any]],
     completion_report_id: UUID | None = None,
+    count_dispute_id: UUID | None = None,
 ) -> dict[str, Any]:
     """Insert a receipt header and receipt outcome breakdown lines (DEC-92: a handshake note's
-    receipt names the completion report it confirms)."""
+    receipt names the completion report it confirms; DEC-100: or the count difference it
+    corrects)."""
     stmt_ins = text(
         """
         insert into public.department_receipts (
-          receipt_no, routing_id, received_by, remarks, completion_report_id
+          receipt_no, routing_id, received_by, remarks, completion_report_id, count_dispute_id
         ) values (
-          :receipt_no, :routing_id, :received_by, :remarks, :report_id
+          :receipt_no, :routing_id, :received_by, :remarks, :report_id, :dispute_id
         )
         returning id, receipt_no, routing_id, received_by, received_at, remarks
         """
@@ -952,6 +954,7 @@ def create_department_receipt(
                 "received_by": received_by,
                 "remarks": remarks,
                 "report_id": completion_report_id,
+                "dispute_id": count_dispute_id,
             },
         )
         .mappings()
@@ -1719,3 +1722,108 @@ def head_by_code(session: Session, code: str) -> dict[str, Any] | None:
         .first()
     )
     return dict(row) if row else None
+
+
+# --- DEC-100: count difference reports -------------------------------------------------------
+def insert_count_dispute(session: Session, routing_id: UUID) -> UUID:
+    return UUID(
+        str(
+            session.execute(
+                text(
+                    "insert into public.department_count_disputes (routing_id) "
+                    "values (:r) returning id"
+                ),
+                {"r": routing_id},
+            ).scalar_one()
+        )
+    )
+
+
+def insert_count_dispute_line(
+    session: Session, dispute_id: UUID, routing_line_id: UUID, sent_qty: int, counted_qty: int
+) -> None:
+    session.execute(
+        text(
+            """insert into public.department_count_dispute_lines
+                 (dispute_id, routing_line_id, sent_qty, counted_qty)
+               values (:d, :l, :s, :c)"""
+        ),
+        {"d": dispute_id, "l": routing_line_id, "s": sent_qty, "c": counted_qty},
+    )
+
+
+def count_disputes(
+    session: Session, routing_ids: list[UUID], *, open_only: bool
+) -> dict[UUID, dict[str, Any]]:
+    """routing_id -> its OPEN count difference (open_only) or its latest one, with lines."""
+    if not routing_ids:
+        return {}
+    rows = session.execute(
+        text(
+            """
+            select distinct on (d.routing_id)
+                   d.id, d.routing_id, d.status, d.reported_at, d.resolved_at,
+                   d.resolution_note, pr.full_name as reported_by_name,
+                   ps.full_name as resolved_by_name
+              from public.department_count_disputes d
+              left join public.profiles pr on pr.id = d.reported_by
+              left join public.profiles ps on ps.id = d.resolved_by
+             where d.routing_id = any(cast(:ids as uuid[]))
+               and (not :open_only or d.status = 'OPEN')
+             order by d.routing_id, d.reported_at desc
+            """
+        ),
+        {"ids": [str(i) for i in routing_ids], "open_only": open_only},
+    ).mappings()
+    out = {r["routing_id"]: {**dict(r), "lines": []} for r in rows}
+    if not out:
+        return out
+    by_id = {v["id"]: v for v in out.values()}
+    lines = session.execute(
+        text(
+            """
+            select dl.dispute_id, dl.routing_line_id, gi.line_no, dl.sent_qty, dl.counted_qty,
+                   coalesce(gi.product_name_snapshot, p.name) as item_name,
+                   f.label as source_bucket_label
+              from public.department_count_dispute_lines dl
+              join public.department_routing_lines rl on rl.id = dl.routing_line_id
+              join public.gs_items gi on gi.id = rl.gs_item_id
+              join public.products p on p.id = gi.product_id
+              left join public.item_field_library f on f.id = rl.source_bucket_field_id
+             where dl.dispute_id = any(cast(:ids as uuid[]))
+             order by gi.line_no, f.label
+            """
+        ),
+        {"ids": [str(i) for i in by_id]},
+    ).mappings()
+    for ln in lines:
+        by_id[ln["dispute_id"]]["lines"].append(dict(ln))
+    return out
+
+
+def resolve_count_dispute(
+    session: Session,
+    dispute_id: UUID,
+    *,
+    status: str,
+    note: str | None,
+    by: UUID,
+    receipt_id: UUID | None = None,
+    extra_routing_id: UUID | None = None,
+) -> None:
+    session.execute(
+        text(
+            """update public.department_count_disputes
+                  set status = :st, resolution_note = :note, resolved_by = :by,
+                      resolved_at = now(), receipt_id = :rec, extra_routing_id = :extra
+                where id = :id"""
+        ),
+        {
+            "id": dispute_id,
+            "st": status,
+            "note": note,
+            "by": by,
+            "rec": receipt_id,
+            "extra": extra_routing_id,
+        },
+    )

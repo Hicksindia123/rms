@@ -110,7 +110,9 @@ select tables_are('public', array[
   -- DEC-97: calculation sheets + credit notes from the Party Invoice Finder
   'invoice_calc_sheets','invoice_calc_sheet_lines','invoice_finder_credit_notes',
   -- DEC-99: Technician counted receipt + check sheet
-  'department_ack_counts','technician_check_sheets','technician_check_sheet_fixes'
+  'department_ack_counts','technician_check_sheets','technician_check_sheet_fixes',
+  -- DEC-100: count difference reports (store correction)
+  'department_count_disputes','department_count_dispute_lines'
 ],'public schema holds foundation, inward and inventory ledger tables');
 
 select has_schema('rms_private');
