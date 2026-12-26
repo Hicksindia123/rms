@@ -43,6 +43,10 @@ services:
   storage:
     environment:
       FILE_SIZE_LIMIT: 104857600
+      # Signed (and resumable TUS) upload tokens: the self-hosted default is 60 s, too short for
+      # an unboxing video from a phone (every TUS chunk is checked against it). 2 h = Supabase
+      # Cloud's value.
+      UPLOAD_SIGNED_URL_EXPIRATION_TIME: 7200
     volumes: !override
       - rms_storage:/var/lib/storage
 
