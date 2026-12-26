@@ -39,6 +39,9 @@ from app.core.idempotency import IdempotencyKey, IdempotentResult, run_idempoten
 from app.core.security import CurrentUser
 from app.modules.department_routing import repository as repo
 from app.modules.department_routing.schemas import (
+    AcknowledgeWorkIn,
+    CheckSheetIn,
+    CheckSheetOut,
     CompletionReportIn,
     CompletionReportOut,
     ConfirmReportIn,
@@ -53,6 +56,7 @@ from app.modules.department_routing.schemas import (
     GsReconciliationOut,
     IssueQueueGroupOut,
     ReceivingQueueItemOut,
+    RepairFixOut,
     RmRoutingQueueItemOut,
     RoutingPlanLineOut,
     RoutingPlanOut,
@@ -1577,7 +1581,12 @@ class DepartmentRoutingService:
         """Open Department Issue Notes for the user's department roles (Super Admin: all)."""
         roles = None if actor.is_super_admin else repo.user_role_codes(session, actor.id)
         rows = repo.department_work_routings(session, roles)
-        reports = repo.open_reports(session, [r["id"] for r in rows])
+        ids = [r["id"] for r in rows]
+        reports = repo.open_reports(session, ids)
+        # DEC-99: counted receipt and check sheet (Technician, Digital Thermometers).
+        counted = repo.count_routings(session, ids)
+        sheet_lines = repo.sheet_line_ids(session, ids)
+        sheets = repo.check_sheets(session, ids)
         out: list[DepartmentWorkItemOut] = []
         for r in rows:
             routing = repo.get_routing(session, r["id"])
@@ -1585,6 +1594,13 @@ class DepartmentRoutingService:
                 continue
             report = reports.get(r["id"])
             acked = r["dept_acknowledged_at"] is not None
+            # Sheet lines still to work (a line reported before has nothing outstanding).
+            open_sheet_lines = [
+                ln["id"]
+                for ln in routing["lines"]
+                if ln["id"] in sheet_lines and int(ln["qty_pending"]) > 0
+            ]
+            sheets_done = all(i in sheets for i in open_sheet_lines)
             out.append(
                 DepartmentWorkItemOut(
                     routing=DepartmentRoutingOut.model_validate(routing),
@@ -1596,7 +1612,15 @@ class DepartmentRoutingService:
                     dept_acknowledged_by_name=r["dept_acknowledged_by_name"],
                     open_report=CompletionReportOut.model_validate(report) if report else None,
                     can_acknowledge=not acked,
-                    can_report=acked and report is None,
+                    can_report=acked and report is None and sheets_done,
+                    count_required=r["id"] in counted,
+                    check_sheet_line_ids=open_sheet_lines,
+                    check_sheets=[
+                        CheckSheetOut.model_validate(sh)
+                        for line_id, sh in sheets.items()
+                        if sh["routing_id"] == r["id"] and line_id in sheet_lines
+                    ],
+                    can_fill_check_sheet=acked and report is None and bool(open_sheet_lines),
                 )
             )
         return out
@@ -1645,10 +1669,17 @@ class DepartmentRoutingService:
         return item
 
     def acknowledge_department_work(
-        self, uow: UnitOfWork, *, actor: CurrentUser, routing_id: UUID, idem: IdempotencyKey
+        self,
+        uow: UnitOfWork,
+        *,
+        actor: CurrentUser,
+        routing_id: UUID,
+        idem: IdempotencyKey,
+        payload: AcknowledgeWorkIn | None = None,
     ) -> IdempotentResult:
         """DEC-92: the Technician / Production user acknowledges the goods (one transaction,
-        Idempotency-Key)."""
+        Idempotency-Key). DEC-99: with the counts per line where a counted receipt is needed."""
+        body = payload or AcknowledgeWorkIn()
         with uow.transaction(actor.id) as session:
             return run_idempotent(
                 session,
@@ -1656,21 +1687,245 @@ class DepartmentRoutingService:
                 actor.id,
                 lambda: (
                     200,
-                    self._acknowledge(session, actor, routing_id).model_dump(mode="json"),
+                    self._acknowledge(session, actor, routing_id, body).model_dump(mode="json"),
                 ),
             )
 
     def _acknowledge(
-        self, session: Session, actor: CurrentUser, routing_id: UUID
+        self,
+        session: Session,
+        actor: CurrentUser,
+        routing_id: UUID,
+        payload: AcknowledgeWorkIn | None = None,
     ) -> DepartmentWorkItemOut:
         header = self._work_header(session, actor, routing_id)
         if header["dept_acknowledged_at"] is not None:
             raise Conflict(
                 f"{header['routing_no']} is already acknowledged", code="ALREADY_ACKNOWLEDGED"
             )
+        if repo.routing_needs_count(session, routing_id):
+            self._record_ack_counts(session, header, payload or AcknowledgeWorkIn())
         repo.set_dept_acknowledged(session, routing_id, actor.id)
         log.info("department_work_acknowledged", routing_no=header["routing_no"])
         return self._work_item(session, actor, routing_id)
+
+    def _record_ack_counts(
+        self, session: Session, header: dict[str, Any], payload: AcknowledgeWorkIn
+    ) -> None:
+        """DEC-99 (user answer: counts must match): every line is counted and each count equals
+        the pieces sent; otherwise nothing is received and the store corrects it. The DB
+        triggers department_ack_counts_guard / department_routings_ack_count_guard re-check."""
+        routing = repo.get_routing(session, header["id"])
+        if not routing:  # pragma: no cover - locked by the caller
+            raise NotFound(f"Routing {header['id']} not found", code="ROUTING_NOT_FOUND")
+        lines = {ln["id"]: ln for ln in routing["lines"]}
+        given: dict[UUID, int] = {}
+        for c in payload.counts:
+            if c.routing_line_id not in lines:
+                raise ValidationFailed(
+                    f"Line {c.routing_line_id} is not on {header['routing_no']}",
+                    code="LINE_NOT_IN_ROUTING",
+                )
+            if c.routing_line_id in given:
+                raise ValidationFailed("A line is counted twice", code="DUPLICATE_LINE")
+            given[c.routing_line_id] = c.counted_qty
+        missing = [ln for i, ln in lines.items() if i not in given]
+        if missing:
+            raise ValidationFailed(
+                f"Count every line before acknowledging {header['routing_no']} (DEC-99)",
+                code="ACK_COUNT_REQUIRED",
+                details={"lines": [f"#{ln['line_no']} {ln['item_name']}" for ln in missing]},
+            )
+        wrong = [
+            f"#{ln['line_no']} {ln['item_name']}"
+            f"{' · ' + ln['source_bucket_label'] if ln.get('source_bucket_label') else ''}: "
+            f"counted {given[i]}, sent {ln['qty_pending']}"
+            for i, ln in lines.items()
+            if given[i] != int(ln["qty_pending"])
+        ]
+        if wrong:
+            raise ValidationFailed(
+                "The count does not match what the store sent. Do not receive: ask the store "
+                "to correct it (DEC-99).",
+                code="ACK_COUNT_MISMATCH",
+                details={"lines": wrong},
+            )
+        for i, qty in given.items():
+            repo.insert_ack_count(session, header["id"], i, qty)
+
+    def repair_fixes(self, session: Session) -> list[RepairFixOut]:
+        """DEC-99: the fixes of the check sheet (option set TECH_REPAIR_FIX)."""
+        return [RepairFixOut.model_validate(r) for r in repo.repair_fixes(session)]
+
+    def save_check_sheet(
+        self,
+        uow: UnitOfWork,
+        *,
+        actor: CurrentUser,
+        routing_id: UUID,
+        routing_line_id: UUID,
+        payload: CheckSheetIn,
+        idem: IdempotencyKey,
+    ) -> IdempotentResult:
+        """DEC-99: the Technician saves (or replaces, until the work is reported) the check
+        sheet of one line. One transaction, Idempotency-Key."""
+        with uow.transaction(actor.id) as session:
+            return run_idempotent(
+                session,
+                idem,
+                actor.id,
+                lambda: (
+                    200,
+                    self._save_check_sheet(
+                        session, actor, routing_id, routing_line_id, payload
+                    ).model_dump(mode="json"),
+                ),
+            )
+
+    def _save_check_sheet(
+        self,
+        session: Session,
+        actor: CurrentUser,
+        routing_id: UUID,
+        routing_line_id: UUID,
+        payload: CheckSheetIn,
+    ) -> DepartmentWorkItemOut:
+        header = self._work_header(session, actor, routing_id)
+        if header["dept_acknowledged_at"] is None:
+            raise Conflict(
+                f"Acknowledge {header['routing_no']} before the check sheet",
+                code="DEPT_NOT_ACKNOWLEDGED",
+            )
+        if repo.routing_has_report(session, routing_id):
+            raise Conflict(
+                f"The work of {header['routing_no']} is already reported", code="SHEET_LOCKED"
+            )
+        routing = repo.get_routing(session, routing_id)
+        line = next(
+            (ln for ln in (routing or {}).get("lines", []) if ln["id"] == routing_line_id), None
+        )
+        if line is None:
+            raise NotFound(
+                f"Line {routing_line_id} is not on {header['routing_no']}",
+                code="LINE_NOT_IN_ROUTING",
+            )
+        if routing_line_id not in repo.sheet_line_ids(session, [routing_id]):
+            raise ValidationFailed(
+                f"Item #{line['line_no']} is not worked with the check sheet",
+                code="SHEET_NOT_APPLICABLE",
+            )
+        qty = int(line["qty_pending"])
+        p = payload
+        if p.functional_qty + p.non_functional_qty != qty:
+            raise ValidationFailed(
+                f"On-Off check: functional {p.functional_qty} + non-functional "
+                f"{p.non_functional_qty} must equal the {qty} pc(s) received",
+                code="ON_OFF_TOTAL",
+            )
+        if p.battery_not_required_qty + p.battery_changed_qty != p.functional_qty:
+            raise ValidationFailed(
+                f"Screen test: battery not required {p.battery_not_required_qty} + battery "
+                f"changed {p.battery_changed_qty} must equal the {p.functional_qty} functional "
+                "pc(s)",
+                code="SCREEN_TOTAL",
+            )
+        fixes = {f["code"]: f["label"] for f in repo.repair_fixes(session)}
+        seen: set[str] = set()
+        for f in p.fixes:
+            if f.fix_code not in fixes:
+                raise ValidationFailed(
+                    f"{f.fix_code} is not an active repair fix", code="FIX_NOT_FOUND"
+                )
+            if f.fix_code in seen:
+                raise ValidationFailed(
+                    f"{fixes[f.fix_code]} is entered twice", code="DUPLICATE_FIX"
+                )
+            seen.add(f.fix_code)
+        repaired = sum(f.qty for f in p.fixes)
+        if repaired + p.not_repaired_qty != p.non_functional_qty:
+            raise ValidationFailed(
+                f"Repairs: {repaired} pc(s) repaired + {p.not_repaired_qty} not repaired must "
+                f"equal the {p.non_functional_qty} non-functional pc(s)",
+                code="SHEET_FIX_TOTAL",
+            )
+        repo.delete_check_sheet(session, routing_line_id)
+        sheet_id = repo.insert_check_sheet(
+            session,
+            {
+                "routing_line_id": routing_line_id,
+                "routing_id": routing_id,
+                "qty": qty,
+                "functional_qty": p.functional_qty,
+                "non_functional_qty": p.non_functional_qty,
+                "battery_not_required_qty": p.battery_not_required_qty,
+                "battery_changed_qty": p.battery_changed_qty,
+                "not_repaired_qty": p.not_repaired_qty,
+                "remarks": (p.remarks or "").strip() or None,
+            },
+        )
+        for f in p.fixes:
+            repo.insert_check_sheet_fix(session, sheet_id, f.fix_code, fixes[f.fix_code], f.qty)
+        log.info(
+            "technician_check_sheet_saved",
+            routing_no=header["routing_no"],
+            line_no=line["line_no"],
+            qty=qty,
+            sellable=qty - p.not_repaired_qty,
+        )
+        return self._work_item(session, actor, routing_id)
+
+    def _sheet_report_lines(
+        self, session: Session, routing: dict[str, Any], payload: CompletionReportIn
+    ) -> list[DepartmentReceiptLineIn]:
+        """DEC-99 (user answer: automatic report): lines with a check sheet are reported
+        exactly as the sheet says (sellable / not repaired heads of setting
+        technician.check_sheet_heads); the client reports only the other lines."""
+        sheet_lines = repo.sheet_line_ids(session, [routing["id"]])
+        open_lines = [
+            ln for ln in routing["lines"] if ln["id"] in sheet_lines and int(ln["qty_pending"]) > 0
+        ]
+        if not open_lines:
+            return list(payload.lines)
+        open_ids = {ln["id"] for ln in open_lines}
+        if any(ln.routing_line_id in open_ids for ln in payload.lines):
+            raise ValidationFailed(
+                "Lines with a check sheet are reported from the sheet; do not send them",
+                code="SHEET_LINE_FROM_SHEET",
+            )
+        sheets = repo.check_sheets(session, [routing["id"]])
+        missing = [ln for ln in open_lines if ln["id"] not in sheets]
+        if missing:
+            raise ValidationFailed(
+                "Fill the check sheet of every line before reporting (DEC-99)",
+                code="SHEET_REQUIRED",
+                details={"lines": [f"#{ln['line_no']} {ln['item_name']}" for ln in missing]},
+            )
+        heads = repo.get_setting(session, "technician.check_sheet_heads") or {}
+        sellable = repo.head_by_code(session, str(heads.get("SELLABLE", "")))
+        not_repaired = repo.head_by_code(session, str(heads.get("NOT_REPAIRED", "")))
+        if sellable is None or not_repaired is None:
+            raise Conflict(
+                "The return heads of the check sheet are not configured "
+                "(setting technician.check_sheet_heads)",
+                code="SHEET_HEADS_NOT_CONFIGURED",
+            )
+        out = list(payload.lines)
+        for ln in open_lines:
+            sh = sheets[ln["id"]]
+            for head, qty in (
+                (sellable, sh["sellable_qty"]),
+                (not_repaired, sh["not_repaired_qty"]),
+            ):
+                if int(qty) > 0:
+                    out.append(
+                        DepartmentReceiptLineIn(
+                            routing_line_id=ln["id"],
+                            outcome_head_id=head["id"],
+                            quantity=int(qty),
+                            condition_field_id=ln["source_bucket_field_id"],
+                        )
+                    )
+        return out
 
     def report_department_work(
         self,
@@ -1711,9 +1966,13 @@ class DepartmentRoutingService:
         routing = repo.get_routing(session, routing_id)
         if not routing:  # pragma: no cover - locked above
             raise NotFound(f"Routing {routing_id} not found", code="ROUTING_NOT_FOUND")
+        # DEC-99: lines with a check sheet come from the sheet.
+        report_lines = self._sheet_report_lines(session, routing, payload)
+        if not report_lines:
+            raise ValidationFailed("Report at least one line", code="NO_LINES")
         # The same rules as the store's receipt (heads allowed for the item, condition after
         # work, weight, qty <= outstanding), checked now so the store's confirmation books it.
-        lines = self.validate_receipt_lines(session, header, routing, payload.lines)
+        lines = self.validate_receipt_lines(session, header, routing, report_lines)
         report_id = repo.insert_completion_report(
             session, routing_id, (payload.remarks or "").strip() or None
         )

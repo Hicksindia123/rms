@@ -1,6 +1,8 @@
 import { apiRequest, toApiError } from '@/lib/api/client';
 import type {
+  CheckSheetIn,
   DepartmentWorkItem,
+  RepairFix,
   CreateDepartmentReceiptIn,
   CreateRoutingPlanIn,
   DepartmentLegOut,
@@ -137,13 +139,40 @@ export const departmentRoutingApi = {
   /** DEC-92: open notes for the user's department role(s). */
   departmentWork: () => apiRequest<DepartmentWorkItem[]>('/department-routing/work'),
 
-  acknowledgeWork: (routingId: string, idempotencyKey: string) =>
+  /** DEC-99: with the count of every line when the note needs a counted receipt. */
+  acknowledgeWork: (
+    routingId: string,
+    idempotencyKey: string,
+    counts?: Array<{ routing_line_id: string; counted_qty: number }>,
+  ) =>
     apiRequest<DepartmentWorkItem>(
       `/department-routing/work/${encodeURIComponent(routingId)}/acknowledge`,
-      { method: 'POST', idempotencyKey },
+      { method: 'POST', idempotencyKey, ...(counts ? { body: { counts } } : {}) },
     ),
 
-  reportWork: (routingId: string, payload: StoreReceiptIn, idempotencyKey: string) =>
+  /** DEC-99: the fixes of the Technician check sheet. */
+  repairFixes: () => apiRequest<RepairFix[]>('/department-routing/work/repair-fixes'),
+
+  /** DEC-99: save (or replace) the check sheet of one line. */
+  saveCheckSheet: (
+    routingId: string,
+    routingLineId: string,
+    payload: CheckSheetIn,
+    idempotencyKey: string,
+  ) =>
+    apiRequest<DepartmentWorkItem>(
+      `/department-routing/work/${encodeURIComponent(routingId)}/lines/${encodeURIComponent(
+        routingLineId,
+      )}/check-sheet`,
+      { method: 'POST', body: payload, idempotencyKey },
+    ),
+
+  /** DEC-99: lines with a check sheet are reported from the sheet (sent: the other lines). */
+  reportWork: (
+    routingId: string,
+    payload: { lines: StoreReceiptIn['lines']; remarks?: string | undefined },
+    idempotencyKey: string,
+  ) =>
     apiRequest<DepartmentWorkItem>(
       `/department-routing/work/${encodeURIComponent(routingId)}/report`,
       { method: 'POST', body: payload, idempotencyKey },

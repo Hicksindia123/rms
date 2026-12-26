@@ -5,9 +5,14 @@
  * fewer or more heads than it was sent; what is not reported stays at the department). The store
  * then confirms the report as its receipt. Loading / empty / error (retry + request id) / success
  * states; 360 px friendly.
+ *
+ * DEC-99 (user request 2026-12-25): for Digital Thermometers the Technician counts every line
+ * before acknowledging (each count must equal the pieces sent) and works the Visually Ok lines
+ * with a step-by-step check sheet (On-Off, screen test / battery, repairs); those lines are
+ * reported from the sheet (sellable / not repaired), the others by hand as before.
  */
 import React, { useCallback, useRef, useState } from 'react';
-import { ClipboardCheck, PackageCheck, RefreshCw, Wrench } from 'lucide-react';
+import { ClipboardCheck, ClipboardList, PackageCheck, RefreshCw, Wrench } from 'lucide-react';
 
 import {
   Badge,
@@ -18,6 +23,7 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
+  QtyStepper,
 } from '@/components/ui';
 import { PageHeader } from '@/components/erp';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -25,7 +31,23 @@ import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 import { formatDateTime } from '@/features/goods-slips/format';
 import { departmentRoutingApi } from '@/features/department-routing/api';
 import { DepartmentReceiveModal } from '@/features/department-routing/DepartmentReceiveModal';
-import type { DepartmentWorkItem } from '@/features/department-routing/types';
+import type {
+  DepartmentRoutingLineOut,
+  DepartmentWorkItem,
+} from '@/features/department-routing/types';
+
+import { CheckSheetModal } from './CheckSheetModal';
+
+/** DEC-99: lines still worked with the check sheet (open pieces). */
+function sheetLines(w: DepartmentWorkItem): Set<string> {
+  return new Set(w.check_sheet_line_ids ?? []);
+}
+
+/** DEC-99: the count mismatch / missing lines the server names in error details. */
+function detailLines(err: ApiError): string[] {
+  const d = err.details as { lines?: unknown } | null | undefined;
+  return Array.isArray(d?.lines) ? d.lines.map(String) : [];
+}
 
 export function DepartmentWorkPage(): React.ReactElement {
   const fetcher = useCallback(() => departmentRoutingApi.departmentWork(), []);
@@ -36,13 +58,66 @@ export function DepartmentWorkPage(): React.ReactElement {
   const [reporting, setReporting] = useState<DepartmentWorkItem | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const ackKey = useRef<string>(newIdempotencyKey());
+  // DEC-99: counted receipt, check sheet, report of only sheet lines.
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [sheet, setSheet] = useState<{
+    w: DepartmentWorkItem;
+    line: DepartmentRoutingLineOut;
+  } | null>(null);
+  const [sheetReport, setSheetReport] = useState<DepartmentWorkItem | null>(null);
+  const [sheetReportBusy, setSheetReportBusy] = useState(false);
+  const [sheetReportError, setSheetReportError] = useState<ApiError | null>(null);
+  const reportKey = useRef<string>(newIdempotencyKey());
+
+  const startReport = (w: DepartmentWorkItem) => {
+    const onSheet = sheetLines(w);
+    const handLines = w.routing.lines.filter((l) => l.qty_pending > 0 && !onSheet.has(l.id));
+    if (onSheet.size > 0 && handLines.length === 0) {
+      setSheetReportError(null);
+      setSheetReport(w);
+    } else {
+      setReporting(w);
+    }
+  };
+
+  const sendSheetReport = async () => {
+    if (!sheetReport) return;
+    setSheetReportBusy(true);
+    setSheetReportError(null);
+    try {
+      await departmentRoutingApi.reportWork(
+        sheetReport.routing.id,
+        { lines: [] },
+        reportKey.current,
+      );
+      reportKey.current = newIdempotencyKey();
+      setDone(
+        `${sheetReport.routing.routing_no}: report sent from the check sheet. The store confirms it as its receipt.`,
+      );
+      setSheetReport(null);
+      query.reload();
+    } catch (err) {
+      setSheetReportError(toApiError(err));
+    } finally {
+      setSheetReportBusy(false);
+    }
+  };
 
   const acknowledge = async () => {
     if (!acking) return;
     setAckBusy(true);
     setAckError(null);
     try {
-      await departmentRoutingApi.acknowledgeWork(acking.routing.id, ackKey.current);
+      await departmentRoutingApi.acknowledgeWork(
+        acking.routing.id,
+        ackKey.current,
+        acking.count_required
+          ? acking.routing.lines.map((l) => ({
+              routing_line_id: l.id,
+              counted_qty: counts[l.id] ?? 0,
+            }))
+          : undefined,
+      );
       ackKey.current = newIdempotencyKey();
       setDone(`${acking.routing.routing_no} acknowledged. Report the work when it is done.`);
       setAcking(null);
@@ -133,6 +208,15 @@ export function DepartmentWorkPage(): React.ReactElement {
                       ) : null}{' '}
                       · sent {l.qty_sent} · back {l.qty_received} ·{' '}
                       <span className="font-semibold">outstanding {l.qty_pending}</span>
+                      {sheetLines(w).has(l.id) ? (
+                        <CheckSheetLine
+                          w={w}
+                          line={l}
+                          onOpen={() => {
+                            setSheet({ w, line: l });
+                          }}
+                        />
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -157,6 +241,7 @@ export function DepartmentWorkPage(): React.ReactElement {
                       leftIcon={<PackageCheck size={16} aria-hidden="true" />}
                       onClick={() => {
                         setAckError(null);
+                        setCounts({});
                         setAcking(w);
                       }}
                     >
@@ -168,11 +253,16 @@ export function DepartmentWorkPage(): React.ReactElement {
                       type="button"
                       leftIcon={<ClipboardCheck size={16} aria-hidden="true" />}
                       onClick={() => {
-                        setReporting(w);
+                        startReport(w);
                       }}
                     >
                       Report completion
                     </Button>
+                  ) : null}
+                  {!w.can_report && w.can_fill_check_sheet ? (
+                    <p className="m-0 self-center text-xs text-foreground-muted">
+                      Fill the check sheet of every Visually Ok line to report.
+                    </p>
                   ) : null}
                 </div>
               </Card>
@@ -190,6 +280,10 @@ export function DepartmentWorkPage(): React.ReactElement {
         isLoading={ackBusy}
         title={`Acknowledge ${acking?.routing.routing_no ?? ''}?`}
         confirmLabel="Acknowledge"
+        confirmDisabled={
+          acking?.count_required === true &&
+          acking.routing.lines.some((l) => counts[l.id] === undefined)
+        }
         description={
           acking ? (
             <span>
@@ -199,12 +293,103 @@ export function DepartmentWorkPage(): React.ReactElement {
           ) : undefined
         }
       >
-        {ackError ? <ErrorState error={ackError} title="Not acknowledged" /> : null}
+        {acking?.count_required ? (
+          <div className="space-y-3" data-testid="ack-counts">
+            <p className="m-0 text-sm text-ink-700">
+              Count the pieces of each category. You can receive only when every count matches what
+              the store sent.
+            </p>
+            {acking.routing.lines.map((l) => (
+              <div key={l.id} className="min-w-0">
+                <p className="form-label m-0 mb-1 break-words" aria-hidden="true">
+                  #{l.line_no} {l.item_name}
+                  {l.source_bucket_label ? ` · ${l.source_bucket_label}` : ''} (sent {l.qty_pending}
+                  )
+                </p>
+                <QtyStepper
+                  label={`Counted, item ${String(l.line_no)}${
+                    l.source_bucket_label ? ` ${l.source_bucket_label}` : ''
+                  }`}
+                  value={counts[l.id] ?? 0}
+                  max={9999}
+                  onChange={(n) => {
+                    setCounts((m) => ({ ...m, [l.id]: n }));
+                  }}
+                />
+                {counts[l.id] !== undefined && counts[l.id] !== l.qty_pending ? (
+                  <p className="form-control__error m-0 mt-1">
+                    Does not match: {l.qty_pending} sent.
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {ackError ? (
+          <>
+            <ErrorState error={ackError} title="Not acknowledged" />
+            {detailLines(ackError).length > 0 ? (
+              <ul className="m-0 mt-2 list-disc pl-5 text-sm text-danger">
+                {detailLines(ackError).map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        ) : null}
+      </ConfirmDialog>
+
+      {sheet ? (
+        <CheckSheetModal
+          routingId={sheet.w.routing.id}
+          line={sheet.line}
+          existing={
+            (sheet.w.check_sheets ?? []).find((c) => c.routing_line_id === sheet.line.id) ?? null
+          }
+          onClose={() => {
+            setSheet(null);
+          }}
+          onSaved={() => {
+            setDone(`Check sheet of #${String(sheet.line.line_no)} ${sheet.line.item_name} saved.`);
+            setSheet(null);
+            query.reload();
+          }}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        isOpen={sheetReport !== null}
+        onClose={() => {
+          setSheetReport(null);
+        }}
+        onConfirm={sendSheetReport}
+        isLoading={sheetReportBusy}
+        title={`Report ${sheetReport?.routing.routing_no ?? ''}?`}
+        confirmLabel="Send report"
+        description={
+          sheetReport ? (
+            <span>
+              The report is the check sheet:{' '}
+              {(sheetReport.check_sheets ?? [])
+                .map(
+                  (c) =>
+                    `${String(c.sellable_qty)} sellable, ${String(c.not_repaired_qty)} not repaired`,
+                )
+                .join(' · ')}
+              . The store confirms it as its receipt.
+            </span>
+          ) : undefined
+        }
+      >
+        {sheetReportError ? <ErrorState error={sheetReportError} title="Report not sent" /> : null}
       </ConfirmDialog>
 
       {reporting ? (
         <DepartmentReceiveModal
-          routing={reporting.routing}
+          routing={{
+            ...reporting.routing,
+            lines: reporting.routing.lines.filter((l) => !sheetLines(reporting).has(l.id)),
+          }}
           title="Report completion"
           submitLabel="Send report"
           submit={(payload, key) =>
@@ -227,5 +412,40 @@ export function DepartmentWorkPage(): React.ReactElement {
         />
       ) : null}
     </div>
+  );
+}
+
+/** DEC-99: a check-sheet line: its result, or the button to fill / change the sheet. */
+function CheckSheetLine({
+  w,
+  line,
+  onOpen,
+}: {
+  w: DepartmentWorkItem;
+  line: DepartmentRoutingLineOut;
+  onOpen: () => void;
+}): React.ReactElement {
+  const sh = (w.check_sheets ?? []).find((c) => c.routing_line_id === line.id);
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-2">
+      {sh ? (
+        <Badge variant="success" data-testid="check-sheet-done">
+          Check sheet: {sh.sellable_qty} sellable · {sh.not_repaired_qty} not repaired
+        </Badge>
+      ) : (
+        <Badge variant="warning">Check sheet to fill</Badge>
+      )}
+      {w.can_fill_check_sheet ? (
+        <Button
+          type="button"
+          size="md"
+          variant={sh ? 'outline' : 'primary'}
+          leftIcon={<ClipboardList size={14} aria-hidden="true" />}
+          onClick={onOpen}
+        >
+          {sh ? 'Change check sheet' : 'Fill check sheet'}
+        </Button>
+      ) : null}
+    </span>
   );
 }

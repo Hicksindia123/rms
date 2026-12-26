@@ -513,6 +513,46 @@ export interface DepartmentWorkItem {
   open_report: CompletionReport | null;
   can_acknowledge: boolean;
   can_report: boolean;
+  /** DEC-99: the Technician counts every line before acknowledging (count = pieces sent). */
+  count_required?: boolean;
+  /** DEC-99: lines worked with the check sheet, and the sheets filled so far. */
+  check_sheet_line_ids?: string[];
+  check_sheets?: CheckSheet[];
+  can_fill_check_sheet?: boolean;
+}
+
+/** DEC-99: Technician check sheet of one routing line (CheckSheetOut). */
+export interface CheckSheet {
+  id: string;
+  routing_line_id: string;
+  qty: number;
+  functional_qty: number;
+  non_functional_qty: number;
+  battery_not_required_qty: number;
+  battery_changed_qty: number;
+  not_repaired_qty: number;
+  sellable_qty: number;
+  remarks: string | null;
+  created_at: string;
+  created_by_name: string | null;
+  fixes: Array<{ fix_code: string; fix_label: string; qty: number }>;
+}
+
+/** DEC-99: CheckSheetIn. */
+export interface CheckSheetIn {
+  functional_qty: number;
+  non_functional_qty: number;
+  battery_not_required_qty: number;
+  battery_changed_qty: number;
+  fixes: Array<{ fix_code: string; qty: number }>;
+  not_repaired_qty: number;
+  remarks?: string | null;
+}
+
+/** DEC-99: a fix of the check sheet (option set TECH_REPAIR_FIX). */
+export interface RepairFix {
+  code: string;
+  label: string;
 }
 
 /** One goods slip (party-wise) with its open DINs per department (StoreReceivingGsOut). */

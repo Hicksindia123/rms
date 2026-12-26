@@ -29,7 +29,9 @@ from app.core.idempotency import IdempotencyKeyDep
 from app.core.permissions import require
 from app.core.security import CurrentUser
 from app.modules.department_routing.schemas import (
+    AcknowledgeWorkIn,
     CancelPlanLineIn,
+    CheckSheetIn,
     CompletionReportIn,
     ConfirmReportIn,
     CreateDepartmentReceiptIn,
@@ -42,6 +44,7 @@ from app.modules.department_routing.schemas import (
     GsReconciliationOut,
     IssueQueueGroupOut,
     ReceivingQueueItemOut,
+    RepairFixOut,
     RmRoutingQueueItemOut,
     RoutingPlanLineOut,
     RoutingPlanOut,
@@ -176,11 +179,48 @@ def get_department_work(user: WorkViewUser, uow: UowDep) -> list[DepartmentWorkI
 
 @router.post("/work/{routing_id}/acknowledge", response_model=DepartmentWorkItemOut)
 def acknowledge_department_work(
-    routing_id: UUID, user: WorkUser, uow: UowDep, idem: IdempotencyKeyDep
+    routing_id: UUID,
+    user: WorkUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+    payload: AcknowledgeWorkIn | None = None,
 ) -> JSONResponse:
-    """DEC-92: the department acknowledges the goods issued to it. `Idempotency-Key`."""
+    """DEC-92: the department acknowledges the goods issued to it. DEC-99: with the count of
+    every line where a counted receipt is needed (counts must equal the pieces sent).
+    `Idempotency-Key`."""
     return department_routing_service.acknowledge_department_work(
-        uow, actor=user, routing_id=routing_id, idem=idem
+        uow, actor=user, routing_id=routing_id, idem=idem, payload=payload
+    ).to_response()
+
+
+@router.get("/work/repair-fixes", response_model=list[RepairFixOut])
+def list_repair_fixes(user: WorkViewUser, uow: UowDep) -> list[RepairFixOut]:
+    """DEC-99: the fixes of the Technician check sheet (option set TECH_REPAIR_FIX)."""
+    with uow.transaction(user.id) as session:
+        return department_routing_service.repair_fixes(session)
+
+
+@router.post(
+    "/work/{routing_id}/lines/{routing_line_id}/check-sheet",
+    response_model=DepartmentWorkItemOut,
+)
+def save_check_sheet(
+    routing_id: UUID,
+    routing_line_id: UUID,
+    payload: CheckSheetIn,
+    user: WorkUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+) -> JSONResponse:
+    """DEC-99: the Technician check sheet of one line (On-Off, screen test / battery, repairs).
+    Replaces an earlier sheet until the work is reported. `Idempotency-Key`."""
+    return department_routing_service.save_check_sheet(
+        uow,
+        actor=user,
+        routing_id=routing_id,
+        routing_line_id=routing_line_id,
+        payload=payload,
+        idem=idem,
     ).to_response()
 
 

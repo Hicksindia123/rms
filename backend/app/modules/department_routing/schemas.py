@@ -587,12 +587,80 @@ class CompletionReportIn(BaseModel):
     """DEC-92: per routing line one or more return heads with qty (fewer or more heads than
     sent; the total stays <= the outstanding qty, the rest remains as variance)."""
 
-    lines: list[DepartmentReceiptLineIn] = Field(min_length=1, max_length=500)
+    # DEC-99: lines with a check sheet are reported from the sheet; their routing lines are not
+    # sent here (a note of only such lines sends none).
+    lines: list[DepartmentReceiptLineIn] = Field(default_factory=list, max_length=500)
     remarks: str | None = Field(default=None, max_length=500)
 
 
 class ConfirmReportIn(BaseModel):
     remarks: str | None = Field(default=None, max_length=500)
+
+
+class AckCountIn(BaseModel):
+    """DEC-99: pieces counted on one routing line (= category) before acknowledging."""
+
+    routing_line_id: UUID
+    counted_qty: int = Field(ge=0)
+
+
+class AcknowledgeWorkIn(BaseModel):
+    """DEC-99: the counts per line, required when the note needs a counted receipt (Digital
+    Thermometers to the Technician); every count must equal the pieces sent."""
+
+    counts: list[AckCountIn] = Field(default_factory=list, max_length=500)
+
+
+class CheckSheetFixIn(BaseModel):
+    fix_code: str = Field(min_length=1, max_length=60)
+    qty: int = Field(gt=0)
+
+
+class CheckSheetIn(BaseModel):
+    """DEC-99: Technician check sheet of one routing line.
+
+    a) On-Off check: functional_qty + non_functional_qty = the line's pieces;
+    b) functional pieces, screen test: battery_not_required_qty + battery_changed_qty =
+       functional_qty;
+    c) non-functional pieces: pieces made working per fix + not_repaired_qty =
+       non_functional_qty."""
+
+    functional_qty: int = Field(ge=0)
+    non_functional_qty: int = Field(ge=0)
+    battery_not_required_qty: int = Field(ge=0)
+    battery_changed_qty: int = Field(ge=0)
+    fixes: list[CheckSheetFixIn] = Field(default_factory=list, max_length=50)
+    not_repaired_qty: int = Field(ge=0)
+    remarks: str | None = Field(default=None, max_length=500)
+
+
+class CheckSheetFixOut(BaseModel):
+    fix_code: str
+    fix_label: str
+    qty: int
+
+
+class CheckSheetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    routing_line_id: UUID
+    qty: int
+    functional_qty: int
+    non_functional_qty: int
+    battery_not_required_qty: int
+    battery_changed_qty: int
+    not_repaired_qty: int
+    sellable_qty: int
+    remarks: str | None = None
+    created_at: datetime
+    created_by_name: str | None = None
+    fixes: list[CheckSheetFixOut] = Field(default_factory=list)
+
+
+class RepairFixOut(BaseModel):
+    code: str
+    label: str
 
 
 class DepartmentWorkItemOut(BaseModel):
@@ -608,6 +676,12 @@ class DepartmentWorkItemOut(BaseModel):
     open_report: CompletionReportOut | None = None
     can_acknowledge: bool = False
     can_report: bool = False
+    # DEC-99: the Technician counts every line before acknowledging.
+    count_required: bool = False
+    # DEC-99: lines worked with the check sheet, and the sheets filled so far.
+    check_sheet_line_ids: list[UUID] = Field(default_factory=list)
+    check_sheets: list[CheckSheetOut] = Field(default_factory=list)
+    can_fill_check_sheet: bool = False
 
 
 StoreReceivingDinOut.model_rebuild()

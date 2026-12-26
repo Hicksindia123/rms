@@ -1552,3 +1552,170 @@ def routing_rule(session: Session, product_id: UUID, field_id: UUID) -> dict[str
         .first()
     )
     return dict(row) if row else None
+
+
+# --- DEC-99: Technician counted receipt + check sheet ------------------------------------------
+def routing_needs_count(session: Session, routing_id: UUID) -> bool:
+    return bool(
+        session.execute(
+            text("select rms_private.tech_routing_needs_count(:id)"), {"id": routing_id}
+        ).scalar()
+    )
+
+
+def sheet_line_ids(session: Session, routing_ids: list[UUID]) -> set[UUID]:
+    """Routing lines worked with the check sheet (setting technician.check_sheet_conditions)."""
+    if not routing_ids:
+        return set()
+    rows = session.execute(
+        text(
+            """select ln.id from public.department_routing_lines ln
+                where ln.routing_id = any(cast(:ids as uuid[]))
+                  and rms_private.tech_line_needs_sheet(ln.id)"""
+        ),
+        {"ids": [str(i) for i in routing_ids]},
+    ).scalars()
+    return {UUID(str(r)) for r in rows}
+
+
+def count_routings(session: Session, routing_ids: list[UUID]) -> set[UUID]:
+    """Routings that need a counted receipt (setting technician.count_check_subcategories)."""
+    if not routing_ids:
+        return set()
+    rows = session.execute(
+        text(
+            """select r.id from public.department_routings r
+                where r.id = any(cast(:ids as uuid[]))
+                  and rms_private.tech_routing_needs_count(r.id)"""
+        ),
+        {"ids": [str(i) for i in routing_ids]},
+    ).scalars()
+    return {UUID(str(r)) for r in rows}
+
+
+def insert_ack_count(
+    session: Session, routing_id: UUID, routing_line_id: UUID, counted_qty: int
+) -> None:
+    session.execute(
+        text(
+            """insert into public.department_ack_counts (routing_line_id, routing_id, counted_qty)
+               values (:line, :routing, :qty)"""
+        ),
+        {"line": routing_line_id, "routing": routing_id, "qty": counted_qty},
+    )
+
+
+def routing_has_report(session: Session, routing_id: UUID) -> bool:
+    return bool(
+        session.execute(
+            text(
+                "select exists (select 1 from public.department_completion_reports "
+                "where routing_id = :id)"
+            ),
+            {"id": routing_id},
+        ).scalar()
+    )
+
+
+def check_sheets(session: Session, routing_ids: list[UUID]) -> dict[UUID, dict[str, Any]]:
+    """routing_line_id -> its check sheet with fixes."""
+    if not routing_ids:
+        return {}
+    rows = session.execute(
+        text(
+            """
+            select sh.id, sh.routing_line_id, sh.routing_id, sh.qty, sh.functional_qty,
+                   sh.non_functional_qty, sh.battery_not_required_qty, sh.battery_changed_qty,
+                   sh.not_repaired_qty, sh.sellable_qty, sh.remarks, sh.created_at,
+                   p.full_name as created_by_name
+              from public.technician_check_sheets sh
+              left join public.profiles p on p.id = sh.created_by
+             where sh.routing_id = any(cast(:ids as uuid[]))
+            """
+        ),
+        {"ids": [str(i) for i in routing_ids]},
+    ).mappings()
+    out = {r["routing_line_id"]: {**dict(r), "fixes": []} for r in rows}
+    if not out:
+        return out
+    by_id = {v["id"]: v for v in out.values()}
+    fixes = session.execute(
+        text(
+            """select f.sheet_id, f.fix_code, f.fix_label_snapshot as fix_label, f.qty
+                 from public.technician_check_sheet_fixes f
+                where f.sheet_id = any(cast(:ids as uuid[]))
+                order by f.fix_label_snapshot"""
+        ),
+        {"ids": [str(i) for i in by_id]},
+    ).mappings()
+    for f in fixes:
+        by_id[f["sheet_id"]]["fixes"].append(dict(f))
+    return out
+
+
+def delete_check_sheet(session: Session, routing_line_id: UUID) -> None:
+    session.execute(
+        text("delete from public.technician_check_sheets where routing_line_id = :id"),
+        {"id": routing_line_id},
+    )
+
+
+def insert_check_sheet(session: Session, data: dict[str, Any]) -> UUID:
+    return UUID(
+        str(
+            session.execute(
+                text(
+                    """
+                    insert into public.technician_check_sheets
+                      (routing_line_id, routing_id, qty, functional_qty, non_functional_qty,
+                       battery_not_required_qty, battery_changed_qty, not_repaired_qty, remarks)
+                    values (:routing_line_id, :routing_id, :qty, :functional_qty,
+                            :non_functional_qty, :battery_not_required_qty, :battery_changed_qty,
+                            :not_repaired_qty, :remarks)
+                    returning id
+                    """
+                ),
+                data,
+            ).scalar_one()
+        )
+    )
+
+
+def insert_check_sheet_fix(
+    session: Session, sheet_id: UUID, fix_code: str, fix_label: str, qty: int
+) -> None:
+    session.execute(
+        text(
+            """insert into public.technician_check_sheet_fixes
+                 (sheet_id, fix_code, fix_label_snapshot, qty)
+               values (:s, :c, :l, :q)"""
+        ),
+        {"s": sheet_id, "c": fix_code, "l": fix_label, "q": qty},
+    )
+
+
+def repair_fixes(session: Session) -> list[dict[str, Any]]:
+    """Active items of option set TECH_REPAIR_FIX (Admin Panel -> Options)."""
+    return [
+        dict(r)
+        for r in session.execute(
+            text(
+                """select i.code, i.label from public.option_items i
+                     join public.option_sets s on s.id = i.option_set_id
+                    where s.code = 'TECH_REPAIR_FIX' and i.is_active
+                    order by i.sort_order, i.label"""
+            )
+        ).mappings()
+    ]
+
+
+def head_by_code(session: Session, code: str) -> dict[str, Any] | None:
+    row = (
+        session.execute(
+            text("select id, code, label from public.department_outcome_heads where code = :c"),
+            {"c": code},
+        )
+        .mappings()
+        .first()
+    )
+    return dict(row) if row else None

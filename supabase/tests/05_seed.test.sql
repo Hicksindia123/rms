@@ -9,8 +9,8 @@ select plan(25);
 -- P3-08: + 1 system option (JV_ONLY in CN_TYPE, §8.6 / BR-34 / DEC-23) that is not a workbook row.
 -- Change plan 2026-11-12 Phase 2: + RETURN_TYPE (2, AMD-01) + 4 GATE_DOCUMENT row types (AMD-04).
 -- Phase 3: + GS_STATUS (12 status labels, AMD-08; + HELD_AT_INTERMEDIATE_STORE, AMD-13).
-select is((select count(*)::int from public.option_items), 142,
-          '142 option items (79 DD rows + 5 WF r6 + JV_ONLY + 2 AMD-01 + 4 AMD-04 + 13 AMD-08/13 + 1 DEC-62 + 2 DEC-64 + 1 DEC-65 + 1 DEC-66 + 1 DEC-67 + 1 DEC-69 + 3 DEC-71 + 16 DEC-73 + 9 DEC-76 + 3 DEC-83)');
+select is((select count(*)::int from public.option_items), 146,
+          '146 option items (79 DD rows + 5 WF r6 + JV_ONLY + 2 AMD-01 + 4 AMD-04 + 13 AMD-08/13 + 1 DEC-62 + 2 DEC-64 + 1 DEC-65 + 1 DEC-66 + 1 DEC-67 + 1 DEC-69 + 3 DEC-71 + 16 DEC-73 + 9 DEC-76 + 3 DEC-83 + 4 DEC-99)');
 select is((select count(*)::int from public.option_items where source_ref like 'DD r%'), 79,
           '79 option items come from Roles_Steps_Dropdowns');
 select is((select count(distinct source_ref)::int from public.option_items where source_ref like 'DD r%'), 79,
@@ -20,7 +20,7 @@ select set_eq(
   $$select generate_series(2, 80)$$,
   'DD rows r2..r80 are all present');
 select is((select count(*)::int from public.option_items where source_ref = 'WF r6'), 5, '5 RM item actions from WF r6');
-select is((select count(*)::int from public.option_sets), 47, '47 option sets (+ RETURN_TYPE, AMD-01; + GS_STATUS, AMD-08; + GATE_TRANSPORT_DOCUMENT, DEC-62; + 5 ECOM_*, DEC-73; + 3 ECOM_*, DEC-76; + QR_DISPATCH_DOC_TYPE, DEC-83)');
+select is((select count(*)::int from public.option_sets), 48, '48 option sets (+ RETURN_TYPE, AMD-01; + GS_STATUS, AMD-08; + GATE_TRANSPORT_DOCUMENT, DEC-62; + 5 ECOM_*, DEC-73; + 3 ECOM_*, DEC-76; + QR_DISPATCH_DOC_TYPE, DEC-83; + TECH_REPAIR_FIX, DEC-99)');
 
 select results_eq(
   $$select os.code::text, count(*)::int from public.option_items oi
@@ -40,7 +40,7 @@ select results_eq(
     ('QR_DISPATCH_DOC_TYPE',3),
     ('RATE_VERIFICATION_REF',2),('RECEIVED_DOC_CLASSIFICATION',4),('RECOVERABLE_PART_TYPE',4),
     ('RETURN_CATEGORY',2),('RETURN_TYPE',2),('RM_CN_DECISION',2),('RM_ITEM_ACTION',5),('STORE_ISSUE_TYPE',1),
-    ('TRANSFER_ACCEPTANCE',2),('UNBOXING_VIDEO',1)$$,
+    ('TECH_REPAIR_FIX',4),('TRANSFER_ACCEPTANCE',2),('UNBOXING_VIDEO',1)$$,
   'option item count per set matches master plan §3.2 (+ JV_ONLY, §8.6)');
 
 -- Verbatim labels / allowed status (spot checks on the trickiest rows)
