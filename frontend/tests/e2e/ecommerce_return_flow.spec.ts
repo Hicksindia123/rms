@@ -7,8 +7,8 @@ import { apiAvailable, asUser, expectNoHorizontalOverflow } from './support/stac
  * (desktop). The E-Commerce gate user records a return (Ticket Raise) with an image (real signed
  * upload + confirm; DEC-90: no package-opening video); the Ticket Handler raises the ticket, records a
  * Claim Received response and closes it with the portal resolution (DEC-76: the return then waits
- * for unboxing). A second return (no ticket) waits for the executive's portal check. No console
- * errors, no horizontal scroll. The settlement after unboxing: ecommerce_settlement_flow.spec.ts.
+ * for the RI receipt, DEC-102). A second return (no ticket) waits for the executive's portal check. No console
+ * errors, no horizontal scroll. The settlement (refund CN, RI ledger): ecommerce_settlement_flow.spec.ts.
  */
 const GATE = 'ecomgate@rms.local';
 const HANDLER = 'tickets@rms.local';
@@ -101,7 +101,7 @@ test.describe('E-Commerce Return gate entry → platform ticket', () => {
       await handler.page.goto(`/#/ecom-returns`);
       await handler.page.getByRole('button', { name: new RegExp(returnNo) }).click();
       const detail = handler.page.getByTestId('ecom-return-detail');
-      await expect(detail).toContainText('Awaiting Unboxing');
+      await expect(detail).toContainText('Awaiting RI Receipt'); // DEC-102
       await expect(detail).toContainText('Claim ₹1499.50');
       await expect(detail).toContainText('ticket closed');
       await expect(detail.getByTestId('ecom-resolution')).toContainText('Refund');

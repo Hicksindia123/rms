@@ -52,7 +52,7 @@ administrator can rename steps or change the order (Administration → Role Jour
 |---|---|---|---|
 | 1 | **Gate User** (Anuj) | **Gate Entry**: party, cartons, how the goods came, optional documents → summary → Submit → print the GS tag | Goods Slips |
 | 2a–2c | **Replacement Executive** (Aman) | **Carton Opening** (one video per carton, optional carton document) → **Counting & Categorisation** (items and quantities → Replacement / Complete Sales Return → split each item by condition → **Lock**) | Container Register, Goods Slips, Reports |
-| 2d | **Intermediate Store RI** (DEC-92) | **Transfer Slips**: **Allowed / Not Allowed** for every item, then one slip per Intermediate Store for one or many goods slips, or an **Edit Request** to Management | Mercury Ledger, Ledgers, Accounts Action Sheet, Goods Slips |
+| 2d | **Intermediate Store RI** (DEC-92) | **Transfer Slips**: **Allowed / Not Allowed** for every item, then one slip per Intermediate Store for one or many goods slips, or an **Edit Request** to Management | Mercury Ledger, Ledgers, Accounts Action Sheet, Goods Slips; **E-Commerce Receipt** + **E-Commerce Ledger** (DEC-102, §8a) |
 | 3–8 | **Intermediate Store RI / User 2** | **Acknowledge Transfer Slips** → **Department Routing** → **Receive from Departments** → **Analysis** (Dispatch New / Dispatch Repaired / Not Allowed; optionally send for Management approval) | Ledgers, Goods Slips |
 | 5–6 | **Technician** / **Production** | **Department Work**: acknowledge the goods, report the outcomes | — |
 | 9–10 | **Management** | **Management Approval** (change any decision, incl. Issue CN; approve = e-approval stamp) · **Edit Requests** (correct a locked goods slip) | Dashboard, Goods Slips, Pendency Register, Reports, Audit Explorer |
@@ -443,6 +443,31 @@ is posted, saved or sent, and the Google Sheet is never changed.
 7. Warnings: more than the invoice quantity; **Rate Not Available** (no amount is calculated).
 
 ---
+
+## 8a. E-Commerce Returns after the gate (DEC-102)
+
+Only the **E-Commerce Executive's** decision (from the portal or the platform ticket) matters:
+
+| Executive records | What happens |
+|---|---|
+| **Free Replacement** | Nothing more for the money: no credit note, ever. |
+| **Refund** | The order goes straight to **E-Commerce Accounts** for a credit note (one per order). It does not wait for the goods. |
+
+**E-Commerce Accounts** · Menu → **E-Commerce Refund CN** → *CN to issue* → **Issue credit note**
+(CN No., CN date (not later than today), CN value, remarks). *CN issued* lists what was done.
+
+**Intermediate Store RI** handles every e-commerce piece:
+1. Menu → **E-Commerce Receipt**: the returns the executive finished. Tick the orders you physically
+   have and **Receive**. Every piece of our products enters your **E-Commerce Ledger**; a product
+   that is not ours (different product) is booked as wastage.
+2. Menu → **E-Commerce Ledger**: per item the pieces **At RI**, at repair, issued and wastage, and
+   one card per return line with the actions:
+   - **Send to repair** (choose the department, e.g. Technician / Repair or Repackaging);
+   - **Back from <department>**: repaired (OK) pieces come back to RI, scrap goes to wastage;
+   - **Issue to store** (to the Main Store);
+   - **Wastage**.
+3. A return is **Closed** when none of its pieces is left at RI or at repair and, for a refund, its
+   credit note is issued. Management sees the ledger and the refunds read-only.
 
 ## 9. Dispatch Team Guide
 

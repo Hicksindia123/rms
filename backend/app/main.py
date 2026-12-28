@@ -179,7 +179,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # DEC-73 (2026-11-24): E-Commerce Returns + platform tickets.
     app.include_router(ecommerce_returns_router, prefix=API_PREFIX)
     app.include_router(ecommerce_tickets_router, prefix=API_PREFIX)
-    app.include_router(ecommerce_settlement_router, prefix=API_PREFIX)  # DEC-76
+    app.include_router(ecommerce_settlement_router, prefix=API_PREFIX)  # DEC-76 / DEC-102
     # DEC-83 (2026-12-09): Product Registration (internal + public, no login).
     app.include_router(product_registration_router, prefix=API_PREFIX)
     app.include_router(public_registration_router, prefix=API_PREFIX)

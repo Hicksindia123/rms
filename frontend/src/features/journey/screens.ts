@@ -79,9 +79,9 @@ const SCREEN_PATHS: Record<string, string> = {
   'ecom-returns': '/ecom-returns', // DEC-73
   'ecom-tickets': '/ecom-tickets', // DEC-73
   'ecom-portal-check': '/ecom-portal-check', // DEC-76
-  'ecom-unboxing': '/ecom-unboxing', // DEC-76
-  'ecom-store-receipts': '/ecom-store-receipts', // DEC-76
-  'ecom-action-sheets': '/ecom-action-sheets', // DEC-76
+  'ecom-ri-receipts': '/ecom-ri-receipts', // DEC-102
+  'ecom-ri-ledger': '/ecom-ri-ledger', // DEC-102
+  'ecom-refund-cns': '/ecom-refund-cns', // DEC-102
   'qr-codes': '/qr-codes', // DEC-83
   'qr-dispatch': '/qr-dispatch', // DEC-83
   'product-registrations': '/product-registrations', // DEC-83
@@ -139,8 +139,6 @@ export function itemPath(
       return `/management-approval/${item.gs_id}`;
     case 'ecom-return': // DEC-73: an E-Commerce Return (not a goods slip)
       return `/ecom-returns/${item.target_id}`;
-    case 'ecom-action-sheet': // DEC-76: an E-Commerce Action Sheet
-      return `/ecom-action-sheets/${item.target_id}`;
     case 'transfer-slip': // DEC-66: the queue item is the slip itself
       return `/transfer-slips/${item.target_id}`;
     case 'accounts-docs':

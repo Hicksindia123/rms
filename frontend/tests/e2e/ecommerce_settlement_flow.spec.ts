@@ -3,31 +3,26 @@ import { expect, test, type Page } from '@playwright/test';
 import { apiAvailable, asUser, expectNoHorizontalOverflow } from './support/stack';
 
 /**
- * DEC-76 against the REAL local stack (API + Supabase Storage), at 360 px (phone) and 1280 px
- * (desktop): the whole E-Commerce return settlement.
+ * DEC-76 / DEC-102 against the REAL local stack (API + Supabase Storage), at 360 px (phone) and
+ * 1280 px (desktop): the whole E-Commerce return settlement.
  *
  *  1. Gate (ECOM_GATE): order A (DEC-91: two products in one return: our product qty 2 and a
  *     different item qty 1, Ticket Raise) and order B (a different product, qty 1, no ticket), both
  *     Amazon.
  *  2. E-Commerce Executive (TICKET_HANDLER): raises A's ticket, follows it up, records the claim and
  *     closes it with "Refund 2" / "Free Replacement 1" per product; Portal Check of B: "Free Replacement 1".
- *  3. Unboxing (INWARD_VERIFIER): Amazon tab, A → 1 store + 1 repair (Repackaging), B → wastage;
- *     creates the action sheet (platform printed, Qty Received 4, Qty Issue CN 2); records the
- *     repaired piece back.
- *  4. Store user of the product's store: acknowledges both pieces of A.
- *  5. E-Commerce Accounts (ECOM_ACCOUNTS): issues the credit note; A and B are CLOSED.
+ *  3. E-Commerce Accounts (ECOM_ACCOUNTS): A's refund is there at once; issues its credit note
+ *     (DEC-102: one per order, before the goods). B (free replacement) never appears.
+ *  4. Intermediate Store RI (DEC-102): receives A and B (A: 2 of our pieces into the E-Commerce
+ *     ledger, the different item wastage; B: wastage). In the E-Commerce Ledger RI sends 1 piece
+ *     of A to repair (Repackaging), records it back OK, and issues both pieces to the store.
+ *  5. A and B are CLOSED; the detail shows the credit note and the ledger movements.
  * No console errors, no horizontal scroll at either width.
  */
 const GATE = 'ecomgate@rms.local';
 const EXEC = 'tickets@rms.local';
-const UNBOXER = 'aman@rms.local';
+const RI = 'ristore@rms.local';
 const ACCOUNTS = 'ecomaccounts@rms.local';
-const STORE_USERS: Record<string, string> = {
-  'Intermediate Store OP': 'opstore@rms.local',
-  'Intermediate Store DT': 'dtstore@rms.local',
-  // DEC-77 (migration 20261203000100) renamed the RI store.
-  'Intermediate Store RI (Rest of the Items)': 'ristore@rms.local',
-};
 const WIDTHS = [
   { name: 'phone-360', width: 360, height: 780 },
   { name: 'desktop-1280', width: 1280, height: 900 },
@@ -66,7 +61,7 @@ async function recordReturn(
   return returnNo;
 }
 
-test.describe('E-Commerce settlement: executive → unboxing → store → accounts', () => {
+test.describe('E-Commerce settlement: executive → accounts (refund CN) → RI ledger', () => {
   test.beforeEach(async ({ browserName }, testInfo) => {
     testInfo.annotations.push({ type: 'browser', description: browserName });
     test.skip(testInfo.project.name !== 'desktop-chrome', 'Sets 360 / 1280 px widths itself');
@@ -153,97 +148,100 @@ test.describe('E-Commerce settlement: executive → unboxing → store → accou
       await exec.page.getByTestId('resolution-save').click();
       await expect(portal).toHaveCount(0);
 
-      // 3. Unboxing: only this run's two Amazon orders.
-      const unbox = await asUser(browser, UNBOXER, '/ecom-unboxing');
-      await size(unbox.page);
-      await expect(unbox.page.getByTestId('ecom-unboxing')).toBeVisible();
-      await unbox.page.getByTestId('unbox-platform-AMAZON').click();
-      const cardA = unbox.page.getByTestId(`unbox-${returnA}`);
-      const cardB = unbox.page.getByTestId(`unbox-${returnB}`);
-      await expect(cardA).toBeVisible();
-      await expect(cardA).toContainText('Qty Issue CN 2');
-      await expect(cardA.getByTestId('unbox-item-2')).toContainText('Not our product');
-      await expect(cardB).toContainText('Not our product');
-      for (const other of await unbox.page.locator('[data-testid^="unbox-ECR"]').all()) {
-        const id = await other.getAttribute('data-testid');
-        if (id !== `unbox-${returnA}` && id !== `unbox-${returnB}`) {
-          await other.getByRole('checkbox').uncheck();
-        }
-      }
-      const storeName = ((await cardA.getByText(/^Store: /).innerText()) || '')
-        .replace('Store: ', '')
-        .trim();
-      expect(Object.keys(STORE_USERS)).toContain(storeName);
-      await cardA.getByTestId('unbox-good').getByRole('spinbutton').fill('1');
-      await cardA.getByTestId('unbox-repair').getByRole('spinbutton').fill('1');
-      await cardA
-        .getByLabel('Repair department')
-        .selectOption({ label: 'Department: Repackaging' });
-      await expectNoHorizontalOverflow(unbox.page);
-      await unbox.page.getByTestId('unbox-submit').click();
-
-      const sheet = unbox.page.getByTestId('ecom-action-sheet');
-      await expect(sheet).toBeVisible({ timeout: 30_000 });
-      await expect(sheet.getByTestId('sheet-platform')).toHaveText('Amazon');
-      await expect(sheet).toContainText(orderA);
-      await expect(sheet).toContainText(orderB);
-      await expect(sheet).toContainText('Pending with Accounts');
-      await expect(sheet).toContainText('Qty Issue CN 2');
-      await expect(sheet).toContainText('Coffee mug');
-      await expect(sheet).toContainText('2 order(s)');
-      await expectNoHorizontalOverflow(unbox.page);
-      const sheetUrl = unbox.page.url();
-      const sheetId = sheetUrl.split('/ecom-action-sheets/')[1] ?? '';
-      expect(sheetId).not.toBe('');
-
-      // The repaired piece comes back from the department.
-      await unbox.page.goto('/#/ecom-unboxing');
-      const repairRow = unbox.page.getByTestId(`repair-${returnA}`);
-      await expect(repairRow).toBeVisible();
-      await repairRow.getByTestId('repair-record').click();
-      await unbox.page.getByTestId('repair-save').click();
-      await expect(repairRow).toHaveCount(0);
-
-      // 4. The product's store acknowledges the good and the repaired piece.
-      const storeUser = STORE_USERS[storeName] ?? '';
-      const store = await asUser(browser, storeUser, '/ecom-store-receipts');
-      await size(store.page);
-      const receipts = store.page.getByTestId(`receipt-${returnA}`);
-      await expect(receipts).toHaveCount(2);
-      await expectNoHorizontalOverflow(store.page);
-      for (const r of await receipts.all()) await r.getByRole('checkbox').check();
-      await store.page.getByTestId('receipts-acknowledge').click();
-      await expect(store.page.getByRole('status')).toContainText('2 receipt(s) acknowledged.');
-      await expect(receipts).toHaveCount(0);
-
-      // 5. E-Commerce Accounts issues the credit note.
-      const acc = await asUser(browser, ACCOUNTS, `/ecom-action-sheets/${sheetId}`);
+      // 3. E-Commerce Accounts: the refund of A at once (no goods yet); B needs no credit note.
+      const acc = await asUser(browser, ACCOUNTS, '/ecom-refund-cns');
       await size(acc.page);
-      const accSheet = acc.page.getByTestId('ecom-action-sheet');
-      await expect(accSheet.getByTestId('sheet-platform')).toHaveText('Amazon');
+      const refund = acc.page.getByTestId(`refund-${returnA}`);
+      await expect(refund).toBeVisible();
+      await expect(refund).toContainText('Refund qty 2');
+      await expect(acc.page.getByTestId(`refund-${returnB}`)).toHaveCount(0);
       await expectNoHorizontalOverflow(acc.page);
-      await acc.page.getByLabel(/CN No/).fill(`CN-${stamp}`);
-      await acc.page.getByLabel(/CN Value/).fill('700');
-      await acc.page.getByTestId('sheet-complete').click();
-      await expect(accSheet.getByTestId('sheet-cn')).toContainText(`CN-${stamp}`);
-      await expect(accSheet).toContainText('Completed');
+      await refund.getByRole('button', { name: 'Issue credit note' }).click();
+      const cnDialog = acc.page.getByRole('dialog');
+      await cnDialog.getByLabel('CN No.').fill(`CN-${stamp}`);
+      await cnDialog.getByLabel(/CN value/).fill('700');
+      await acc.page.screenshot({
+        path: `test-results/dec102/${vp.name}-refund-cn.png`,
+        fullPage: true,
+      });
+      await expectNoHorizontalOverflow(acc.page);
+      await cnDialog.getByRole('button', { name: 'Issue credit note' }).click();
+      await expect(acc.page.getByTestId('refund-cn-done')).toContainText(`CN-${stamp}`);
+      await expect(refund).toHaveCount(0);
 
-      // Both returns are closed; the detail shows the settlement.
+      // 4. Intermediate Store RI receives this run's two orders.
+      const ri = await asUser(browser, RI, '/ecom-ri-receipts');
+      await size(ri.page);
+      const orderCardA = ri.page.getByTestId(`ri-order-${returnA}`);
+      await expect(orderCardA).toBeVisible();
+      await expect(orderCardA).toContainText('Not our product');
+      await expect(ri.page.getByTestId(`ri-order-${returnB}`)).toContainText('Not our product');
+      await ri.page.getByRole('checkbox', { name: `Select ${returnA}` }).check();
+      await ri.page.getByRole('checkbox', { name: `Select ${returnB}` }).check();
+      await ri.page.screenshot({
+        path: `test-results/dec102/${vp.name}-ri-receipt.png`,
+        fullPage: true,
+      });
+      await expectNoHorizontalOverflow(ri.page);
+      await ri.page.getByTestId('ri-receive').click();
+      await ri.page.getByRole('alertdialog').getByRole('button', { name: 'Receive' }).click();
+      await expect(ri.page.getByTestId('ri-receipt-done')).toContainText('2 return(s) received');
+
+      // The E-Commerce Ledger: repair one piece, take it back, issue both to the store.
+      await ri.page.goto('/#/ecom-ri-ledger');
+      const line = ri.page.getByTestId(`ri-line-${returnA}`);
+      await expect(line).toBeVisible();
+      await expect(line.getByTestId('ri-at')).toHaveText('At RI 2');
+      await expectNoHorizontalOverflow(ri.page);
+      await ri.page.screenshot({
+        path: `test-results/dec102/${vp.name}-ri-ledger.png`,
+        fullPage: true,
+      });
+      await line.getByRole('button', { name: 'Send to repair' }).click();
+      let dlg = ri.page.getByRole('dialog');
+      await dlg.getByLabel('Repair department').selectOption({ label: 'Department: Repackaging' });
+      await dlg.getByRole('spinbutton', { name: 'Pieces' }).fill('1');
+      await ri.page.screenshot({
+        path: `test-results/dec102/${vp.name}-ri-repair.png`,
+        fullPage: true,
+      });
+      await expectNoHorizontalOverflow(ri.page);
+      await dlg.getByRole('button', { name: 'Save' }).click();
+      await expect(ri.page.getByTestId('ri-ledger-done')).toContainText('Send to repair');
+      await expect(line.getByTestId('ri-at')).toHaveText('At RI 1');
+      await line.getByRole('button', { name: 'Back from Department: Repackaging' }).click();
+      dlg = ri.page.getByRole('dialog');
+      await expect(dlg.getByRole('spinbutton', { name: 'Repaired pieces' })).toHaveValue('1');
+      await dlg.getByRole('button', { name: 'Save' }).click();
+      await expect(line.getByTestId('ri-at')).toHaveText('At RI 2');
+      await line.getByRole('button', { name: 'Issue to store' }).click();
+      await ri.page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+      await expect(ri.page.getByTestId('ri-ledger-done')).toContainText('Issue to store');
+      await expect(line).toHaveCount(0);
+      await expectNoHorizontalOverflow(ri.page);
+
+      // 5. Both returns are closed; the detail shows the credit note and the ledger.
       await acc.page.goto('/#/ecom-returns');
       await acc.page.getByRole('button', { name: new RegExp(returnA) }).click();
       const detail = acc.page.getByTestId('ecom-return-detail');
       await expect(detail).toContainText('Closed');
-      await expect(detail.getByTestId('ecom-settlement')).toContainText('Qty Issue CN 2');
-      await expect(detail.getByTestId('ecom-settlement')).toContainText('received');
+      await expect(detail.getByTestId('ecom-refund-cn')).toContainText(`CN-${stamp}`);
+      await expect(detail.getByTestId('ecom-settlement')).toContainText('Issued to store 2');
+      await acc.page.screenshot({
+        path: `test-results/dec102/${vp.name}-detail.png`,
+        fullPage: true,
+      });
       await expect(detail.getByTestId('ecom-products')).toContainText('Products (2)');
       await expectNoHorizontalOverflow(acc.page);
+      await acc.page.goto('/#/ecom-returns');
+      await acc.page.getByRole('button', { name: new RegExp(returnB) }).click();
+      await expect(acc.page.getByTestId('ecom-return-detail')).toContainText('Closed');
 
       for (const [who, s] of [
         ['gate', gate],
         ['executive', exec],
-        ['unboxing', unbox],
-        ['store', store],
         ['accounts', acc],
+        ['RI', ri],
       ] as const) {
         expect(s.errors, `${who} console errors`).toEqual([]);
         await s.context.close();

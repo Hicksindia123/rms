@@ -48,7 +48,6 @@ export type RecordKey =
   | 'deptRouting'
   | 'transferSlip'
   | 'ecomReturn'
-  | 'ecomSheet'
   | 'servicingBatch'
   | 'dismantleBatch'
   | 'user';
@@ -66,7 +65,6 @@ const RECORD_SQL: Record<RecordKey, string> = {
   deptRouting: `select id from department_routings order by created_at desc limit 1`,
   transferSlip: `select id from transfer_slips order by created_at desc limit 1`,
   ecomReturn: `select id from ecommerce_returns order by created_at desc limit 1`,
-  ecomSheet: `select id from ecommerce_action_sheets order by created_at desc limit 1`,
   servicingBatch: `select id from technician_batches order by created_at desc limit 1`,
   dismantleBatch: `select id from dismantle_batches order by created_at desc limit 1`,
   user: `select id from auth.users where email = '${USERS.gate}'`,
@@ -154,9 +152,9 @@ export const TAB_ROUTES: TourRoute[] = [
   tab('/ecom-returns', LOCAL.ecomgate),
   tab('/ecom-tickets', LOCAL.tickets),
   tab('/ecom-portal-check', LOCAL.tickets),
-  tab('/ecom-unboxing', LOCAL.aman),
-  tab('/ecom-store-receipts', LOCAL.dtstore),
-  tab('/ecom-action-sheets', LOCAL.ecomaccounts),
+  tab('/ecom-ri-receipts', LOCAL.ristore),
+  tab('/ecom-ri-ledger', LOCAL.ristore),
+  tab('/ecom-refund-cns', LOCAL.ecomaccounts),
   // Inventory & service
   tab('/inventory', LOCAL.mainstore),
   tab('/batteries', LOCAL.spm),
@@ -219,13 +217,12 @@ export const RECORD_ROUTES: TourRoute[] = [
   rec('custody-transfer', '/custody/transfers/:id', A, 'custodyTransfer'),
   rec('transfer-slip', '/transfer-slips/:id', A, 'transferSlip'),
   rec('ecom-return', '/ecom-returns/:id', A, 'ecomReturn'),
-  rec('ecom-action-sheet', '/ecom-action-sheets/:id', LOCAL.ecomaccounts, 'ecomSheet'),
   rec('servicing-receive', '/servicing/batches/:id/receive', A, 'servicingBatch'),
   rec('dismantling-recover', '/dismantling/batches/:id/recover', A, 'dismantleBatch'),
   rec('user-activity', '/users/:id/activity', A, 'user'),
 ];
 
-/** The nine print pages (archetype H). */
+/** The print pages (archetype H; the E-Commerce Action Sheet retired with DEC-102). */
 export const PRINT_ROUTES: TourRoute[] = [
   prt('print-gs-tag', '/gs/:id/tag', A, 'gs'),
   prt('print-transfer-note', '/custody/transfers/:id/note', A, 'custodyTransfer'),
@@ -235,7 +232,6 @@ export const PRINT_ROUTES: TourRoute[] = [
   prt('print-din', '/department-routing/:id/print', A, 'deptRouting'),
   prt('print-closure-certificate', '/gs/:id/closure-certificate', A, 'gsClosed'),
   prt('print-report', '/reports/R-01/print', LOCAL.rm),
-  prt('print-ecom-action-sheet', '/ecom-action-sheets/:id', LOCAL.ecomaccounts, 'ecomSheet'),
 ];
 
 export const ALL_ROUTES: TourRoute[] = [

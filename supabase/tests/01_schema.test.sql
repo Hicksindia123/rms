@@ -115,7 +115,9 @@ select tables_are('public', array[
   'department_count_disputes','department_count_dispute_lines',
   -- DEC-101: Technician work sheet (Inspection, Repair, Cleaning & Packaging)
   'technician_work_sheets','technician_work_sheet_results','technician_work_sheet_repairs',
-  'technician_work_sheet_cleaning'
+  'technician_work_sheet_cleaning',
+  -- DEC-102: E-Commerce ledger at Intermediate Store RI + refund credit notes per order
+  'ecommerce_ri_movements','ecommerce_refund_credit_notes'
 ],'public schema holds foundation, inward and inventory ledger tables');
 
 select has_schema('rms_private');

@@ -14,15 +14,15 @@ import type {
   ProductLookup,
   ResolutionIn,
   FollowUpIn,
-  UnboxingQueue,
-  UnboxLineIn,
-  ActionSheet,
-  ActionSheetList,
-  RepairReturnIn,
-  ReturnSettlement,
-  SheetStatus,
-  StoreReceipts,
-  CompleteSheetIn,
+  LedgerLine,
+  RefundCnIn,
+  RefundList,
+  RefundRow,
+  RiLedger,
+  RiMoveIn,
+  RiReceiptQueue,
+  RiReceiveResult,
+  RiRepairBackIn,
   ReturnList,
   ReturnStatus,
   TicketQueue,
@@ -113,35 +113,33 @@ export const ecomApi = {
 
 const settle = '/ecommerce-settlement';
 
-/** DEC-76: unboxing, store receipts and action sheets. */
+/** DEC-102: RI receipt + E-Commerce ledger, refund credit notes. */
 export const settlementApi = {
-  unboxing: () => apiRequest<UnboxingQueue>(`${settle}/unboxing`),
-  unbox: (platformCode: string, lines: UnboxLineIn[], idempotencyKey: string) =>
-    apiRequest<ActionSheet>(`${settle}/unboxing`, {
+  riReceipts: () => apiRequest<RiReceiptQueue>(`${settle}/ri/receipts`),
+  riReceive: (returnIds: string[], idempotencyKey: string) =>
+    apiRequest<RiReceiveResult>(`${settle}/ri/receipts`, {
       method: 'POST',
-      body: { platform_code: platformCode, lines },
+      body: { return_ids: returnIds },
       idempotencyKey,
     }),
-  repairReturn: (repairId: string, body: RepairReturnIn, idempotencyKey: string) =>
-    apiRequest<ReturnSettlement>(`${settle}/repairs/${encodeURIComponent(repairId)}/return`, {
+  riLedger: (state: 'OPEN' | 'ALL') =>
+    apiRequest<RiLedger>(`${settle}/ri/ledger`, { query: { state } }),
+  riMove: (itemId: string, body: RiMoveIn, idempotencyKey: string) =>
+    apiRequest<LedgerLine>(`${settle}/ri/lines/${encodeURIComponent(itemId)}/move`, {
       method: 'POST',
       body,
       idempotencyKey,
     }),
-  receipts: (state: 'PENDING' | 'ACKNOWLEDGED' | 'ALL') =>
-    apiRequest<StoreReceipts>(`${settle}/store-receipts`, { query: { state } }),
-  acknowledge: (receiptIds: string[], idempotencyKey: string) =>
-    apiRequest<StoreReceipts>(`${settle}/store-receipts/acknowledge`, {
+  riRepairBack: (itemId: string, body: RiRepairBackIn, idempotencyKey: string) =>
+    apiRequest<LedgerLine>(`${settle}/ri/lines/${encodeURIComponent(itemId)}/repair-back`, {
       method: 'POST',
-      body: { receipt_ids: receiptIds },
+      body,
       idempotencyKey,
     }),
-  sheets: (status: SheetStatus | '') =>
-    apiRequest<ActionSheetList>(`${settle}/action-sheets`, { query: { status: status || null } }),
-  sheet: (id: string) =>
-    apiRequest<ActionSheet>(`${settle}/action-sheets/${encodeURIComponent(id)}`),
-  complete: (id: string, body: CompleteSheetIn, idempotencyKey: string) =>
-    apiRequest<ActionSheet>(`${settle}/action-sheets/${encodeURIComponent(id)}/complete`, {
+  refunds: (state: 'PENDING' | 'ISSUED' | 'ALL') =>
+    apiRequest<RefundList>(`${settle}/refunds`, { query: { state } }),
+  issueRefundCn: (returnId: string, body: RefundCnIn, idempotencyKey: string) =>
+    apiRequest<RefundRow>(`${settle}/refunds/${encodeURIComponent(returnId)}/credit-note`, {
       method: 'POST',
       body,
       idempotencyKey,

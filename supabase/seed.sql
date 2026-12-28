@@ -4097,6 +4097,8 @@ select rms_private.apply_offline_workflow_dec92_p6();
 select rms_private.apply_invoice_finder_dec93();
 -- DEC-93 GST: invoice_finder.edit (GST % per product) for the same Accounts roles.
 select rms_private.apply_invoice_finder_gst_dec93();
+-- DEC-102: E-Commerce goods at Intermediate Store RI (receipt + ledger), refund CN per order.
+select rms_private.apply_ecommerce_ri_dec102();
 
 -- DEMO:BEGIN — local development demo data. NOT for remote/production.
 -- docs/SETUP.md (Option B) strips this block (from this line to the DEMO END line).

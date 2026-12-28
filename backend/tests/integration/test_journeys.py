@@ -76,8 +76,7 @@ async def test_inward_verifier_journey_order_steps_then_tools(
         # DEC-92: the Executive stops at the categorisation lock; RI generates the transfer slips.
         # DEC-72 (P12): INSPECTION hidden (unreachable since the categorisation lock, DEC-64).
         # DEC-68 (P8): DEPT_RECEIVING hidden; the Intermediate Stores receive their goods back.
-        "ECOM_UNBOXING",  # DEC-76
-        "ECOM_ACTION_SHEETS",  # DEC-76
+        # DEC-102: E-Commerce unboxing / action sheets retired (RI receives the goods).
         "CONTAINER_AUDIT",
         "GS_LIST",
         "REPORTS",
@@ -111,8 +110,6 @@ _FLOW_MENUS: dict[str, list[str]] = {
     "INWARD_VERIFIER": [
         "CARTON_OPENING",
         "COUNTING",
-        "ECOM_UNBOXING",
-        "ECOM_ACTION_SHEETS",
         "CONTAINER_AUDIT",
         "GS_LIST",
         "REPORTS",
@@ -124,13 +121,13 @@ _FLOW_MENUS: dict[str, list[str]] = {
         "STORE_DEPT_ROUTING",
         "STORE_DEPT_RECEIVING",
         "STORE_ANALYSIS",
-        "ECOM_STORE_RECEIPTS",  # DEC-76
         "GS_LIST",
     ],
     "MANAGEMENT": [
         "MANAGEMENT_APPROVAL",
         "EDIT_REQUESTS",
-        "ECOM_ACTION_SHEETS",  # DEC-76
+        "ECOM_REFUND_CN",  # DEC-102
+        "ECOM_RI_LEDGER",  # DEC-102
         "DASHBOARD",
         "GS_LIST",
         "PENDENCIES",
@@ -142,7 +139,7 @@ _FLOW_MENUS: dict[str, list[str]] = {
     # DEC-73: E-Commerce Returns.
     "ECOM_GATE": ["ECOM_GATE_ENTRY", "ECOM_RETURNS"],
     "TICKET_HANDLER": ["ECOM_TICKETS", "ECOM_PORTAL_CHECK", "ECOM_RETURNS"],  # DEC-76
-    "ECOM_ACCOUNTS": ["ECOM_ACTION_SHEETS", "INVOICE_FINDER", "ECOM_RETURNS"],  # DEC-76, DEC-93
+    "ECOM_ACCOUNTS": ["ECOM_REFUND_CN", "INVOICE_FINDER", "ECOM_RETURNS"],  # DEC-102, DEC-93
     "ACCOUNTS": [
         "ACCOUNTS_DOCS",
         "ACCOUNTS_ENTRY",
@@ -164,6 +161,10 @@ _RETIRED = {
     "FINAL_ACTIONS",
     "APPROVALS",
     "INSPECTION",
+    # DEC-102: the E-Commerce unboxing, store acknowledgement and action sheets.
+    "ECOM_UNBOXING",
+    "ECOM_STORE_RECEIPTS",
+    "ECOM_ACTION_SHEETS",
 }
 
 
@@ -190,6 +191,10 @@ async def test_every_store_role_has_the_store_menu(
     # DEC-92 P6: RI reads the Accounts Action Sheet.
     if role == "ISTORE_RI":
         expected.insert(expected.index("GS_LIST"), "ACCOUNTS_ACTION_SHEET")
+        # DEC-102: RI receives every E-Commerce return and keeps the E-Commerce ledger.
+        expected.insert(expected.index("STORE_ANALYSIS") + 1, "ECOM_RI_RECEIPT")
+        expected.insert(expected.index("ACCOUNTS_ACTION_SHEET"), "ECOM_RI_LEDGER")
+        expected.insert(expected.index("GS_LIST"), "ECOM_RETURNS")
     assert _codes(body) == expected
 
 

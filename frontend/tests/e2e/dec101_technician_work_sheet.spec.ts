@@ -91,11 +91,16 @@ test.describe('DEC-101 Technician work sheet', () => {
       // --- the store only reviews the default routing -----------------------------------------
       const dt = await asUser(browser, DT_STORE, `/store-routing/${gs.id}`);
       await dt.page.setViewportSize({ width: vp.width, height: vp.height });
-      const cell = dt.page.locator(`[id="route-${item.item_id}|${cond.field_id}|${repair.field_id}"]`);
+      const cell = dt.page.locator(
+        `[id="route-${item.item_id}|${cond.field_id}|${repair.field_id}"]`,
+      );
       await expect(cell).toHaveValue('4', { timeout: 20_000 });
       await expect(dt.page.getByText('Fixed by system rule').first()).toBeVisible();
       await expectNoHorizontalOverflow(dt.page);
-      await dt.page.screenshot({ path: `test-results/dec101/${vp.name}-routing.png`, fullPage: true });
+      await dt.page.screenshot({
+        path: `test-results/dec101/${vp.name}-routing.png`,
+        fullPage: true,
+      });
       await dt.page.getByRole('button', { name: 'Save routing' }).click();
       await dt.page.getByRole('button', { name: /Save & issue/ }).click();
       await expect(dt.page.getByText(/DIN\//).first()).toBeVisible({ timeout: 20_000 });
@@ -126,7 +131,10 @@ test.describe('DEC-101 Technician work sheet', () => {
       await count('Low Battery').fill('1');
       await expect(sheet.getByTestId('work-sheet-total')).toContainText('4 of 4 pc(s) tested');
       await expectNoHorizontalOverflow(page);
-      await page.screenshot({ path: `test-results/dec101/${vp.name}-inspection.png`, fullPage: true });
+      await page.screenshot({
+        path: `test-results/dec101/${vp.name}-inspection.png`,
+        fullPage: true,
+      });
       await sheet.getByRole('button', { name: 'Save inspection' }).click();
 
       // --- repair -----------------------------------------------------------------------------
@@ -169,7 +177,10 @@ test.describe('DEC-101 Technician work sheet', () => {
         timeout: 20_000,
       });
       await expectNoHorizontalOverflow(page);
-      await page.screenshot({ path: `test-results/dec101/${vp.name}-reported.png`, fullPage: true });
+      await page.screenshot({
+        path: `test-results/dec101/${vp.name}-reported.png`,
+        fullPage: true,
+      });
       expect(tech.errors).toEqual([]);
       await tech.context.close();
     });

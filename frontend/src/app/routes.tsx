@@ -426,24 +426,19 @@ const PortalCheckPage = lazy(() =>
     default: m.PortalCheckPage,
   })),
 );
-const EcomUnboxingPage = lazy(() =>
-  import('@/features/ecommerce-returns/EcomUnboxingPage').then((m) => ({
-    default: m.EcomUnboxingPage,
+const EcomRiReceiptsPage = lazy(() =>
+  import('@/features/ecommerce-returns/EcomRiReceiptsPage').then((m) => ({
+    default: m.EcomRiReceiptsPage,
   })),
 );
-const EcomStoreReceiptsPage = lazy(() =>
-  import('@/features/ecommerce-returns/EcomStoreReceiptsPage').then((m) => ({
-    default: m.EcomStoreReceiptsPage,
+const EcomRiLedgerPage = lazy(() =>
+  import('@/features/ecommerce-returns/EcomRiLedgerPage').then((m) => ({
+    default: m.EcomRiLedgerPage,
   })),
 );
-const EcomActionSheetsPage = lazy(() =>
-  import('@/features/ecommerce-returns/EcomActionSheetsPage').then((m) => ({
-    default: m.EcomActionSheetsPage,
-  })),
-);
-const EcomActionSheetPage = lazy(() =>
-  import('@/features/ecommerce-returns/EcomActionSheetPage').then((m) => ({
-    default: m.EcomActionSheetPage,
+const EcomRefundCnsPage = lazy(() =>
+  import('@/features/ecommerce-returns/EcomRefundCnsPage').then((m) => ({
+    default: m.EcomRefundCnsPage,
   })),
 );
 const DepartmentIssueNotePrintPage = lazy(() =>
@@ -1486,13 +1481,6 @@ export function AppRoutes({
                 onBack={() => {
                   navigate('/ecom-returns');
                 }}
-                onOpenSheet={
-                  can('ecommerce_accounts', 'view') || isSuperAdmin
-                    ? (sheetId: string) => {
-                        navigate(`/ecom-action-sheets/${sheetId}`);
-                      }
-                    : undefined
-                }
               />
             ) : (
               <EcommerceReturnsPage
@@ -1558,38 +1546,15 @@ export function AppRoutes({
           )}
         </RequireAuth>
       )}
-      {activeTab === 'ecom-unboxing' && (
+      {activeTab === 'ecom-ri-receipts' && (
         <RequireAuth
           onSignIn={() => {
             setActiveTab('login');
           }}
         >
-          {can('ecommerce_unboxing', 'view') || isSuperAdmin ? (
-            <EcomUnboxingPage
-              canEdit={can('ecommerce_unboxing', 'create') || isSuperAdmin}
-              onOpen={(id: string) => {
-                navigate(`/ecom-returns/${id}`);
-              }}
-              onOpenSheet={(id: string) => {
-                navigate(`/ecom-action-sheets/${id}`);
-              }}
-            />
-          ) : (
-            <EmptyState
-              title="Access Restricted"
-              hint="You do not have permission to view E-Commerce Unboxing."
-            />
-          )}
-        </RequireAuth>
-      )}
-      {activeTab === 'ecom-store-receipts' && (
-        <RequireAuth
-          onSignIn={() => {
-            setActiveTab('login');
-          }}
-        >
-          {can('ecommerce_store_receipts', 'view') || isSuperAdmin ? (
-            <EcomStoreReceiptsPage
+          {can('ecommerce_ri', 'view') || isSuperAdmin ? (
+            <EcomRiReceiptsPage
+              canEdit={can('ecommerce_ri', 'create') || isSuperAdmin}
               onOpen={(id: string) => {
                 navigate(`/ecom-returns/${id}`);
               }}
@@ -1597,41 +1562,47 @@ export function AppRoutes({
           ) : (
             <EmptyState
               title="Access Restricted"
-              hint="You do not have permission to view E-Commerce Receipts."
+              hint="You do not have permission to view the E-Commerce Receipt."
             />
           )}
         </RequireAuth>
       )}
-      {activeTab === 'ecom-action-sheets' && (
+      {activeTab === 'ecom-ri-ledger' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('ecommerce_ri', 'view') || isSuperAdmin ? (
+            <EcomRiLedgerPage
+              onOpen={(id: string) => {
+                navigate(`/ecom-returns/${id}`);
+              }}
+            />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the E-Commerce Ledger."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'ecom-refund-cns' && (
         <RequireAuth
           onSignIn={() => {
             setActiveTab('login');
           }}
         >
           {can('ecommerce_accounts', 'view') || isSuperAdmin ? (
-            second ? (
-              <EcomActionSheetPage
-                key={second}
-                sheetId={second}
-                canIssueCn={can('ecommerce_accounts', 'edit') || isSuperAdmin}
-                onBack={() => {
-                  navigate('/ecom-action-sheets');
-                }}
-                onOpenReturn={(id: string) => {
-                  navigate(`/ecom-returns/${id}`);
-                }}
-              />
-            ) : (
-              <EcomActionSheetsPage
-                onOpen={(id: string) => {
-                  navigate(`/ecom-action-sheets/${id}`);
-                }}
-              />
-            )
+            <EcomRefundCnsPage
+              onOpen={(id: string) => {
+                navigate(`/ecom-returns/${id}`);
+              }}
+            />
           ) : (
             <EmptyState
               title="Access Restricted"
-              hint="You do not have permission to view E-Commerce Action Sheets."
+              hint="You do not have permission to view the E-Commerce Refund CNs."
             />
           )}
         </RequireAuth>

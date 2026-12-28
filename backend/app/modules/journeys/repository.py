@@ -244,6 +244,21 @@ _QUEUES: dict[str, str] = {
                null::text as station_name, s.id as target_id, s.created_at as since
           from public.ecommerce_action_sheets s
          where s.status = 'PENDING_ACCOUNTS'""",
+    # DEC-102: returns the executive finished, waiting for Intermediate Store RI's receipt.
+    "ECOM_RI_RECEIPT": """
+        select r.id as gs_id, r.return_no as gs_no, r.platform_label as party_name,
+               'Order ' || r.order_id as station_name, r.id as target_id, r.resolved_at as since
+          from public.ecommerce_returns r
+         where r.status = 'PENDING_UNBOXING'""",
+    # DEC-102: refunded orders without their credit note (E-Commerce Accounts).
+    "ECOM_REFUND_CN": """
+        select r.id as gs_id, r.return_no as gs_no, r.platform_label as party_name,
+               'Order ' || r.order_id as station_name, r.id as target_id, r.resolved_at as since
+          from public.ecommerce_returns r
+         where r.status in ('PENDING_UNBOXING', 'UNBOXED')
+           and rms_private.ecom_refund_qty(r.id) > 0
+           and not exists (select 1 from public.ecommerce_refund_credit_notes c
+                            where c.return_id = r.id)""",
 }
 
 QUEUE_CODES = frozenset(_QUEUES)

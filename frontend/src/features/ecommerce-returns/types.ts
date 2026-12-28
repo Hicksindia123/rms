@@ -274,8 +274,10 @@ export interface Location {
   name: string;
 }
 
-/** DEC-91: one product line; the lines of one order share `return_id`. */
-export interface UnboxingRow {
+// --- DEC-102: RI receipt + E-Commerce ledger, refund credit note per order -------------------
+
+/** One product of a return waiting for the RI receipt; the lines of one order share `return_id`. */
+export interface RiReceiptRow {
   item_id: string;
   line_no: number;
   return_id: string;
@@ -287,188 +289,150 @@ export interface UnboxingRow {
   product_text: string;
   is_company_product: boolean;
   qty: number;
-  qc_routing_label: string;
   resolution_code: string;
   resolution_label: string;
   resolution_qty: number;
   resolution_note: string | null;
   resolved_at: string;
-  cn_qty: number;
-  store_name: string | null;
 }
 
-export interface RepairRow {
-  repair_id: string;
+export interface RiReceiptQueue {
+  store_name: string | null;
+  rows: RiReceiptRow[];
+}
+
+export interface RiReceiveResult {
+  received: string[];
+  pieces: number;
+  wastage: number;
+}
+
+export type LedgerKind =
+  'RECEIVED' | 'TO_REPAIR' | 'REPAIR_OK' | 'REPAIR_SCRAP' | 'ISSUED_TO_STORE' | 'WASTAGE';
+
+export interface LedgerMovement {
+  id: string;
+  kind: LedgerKind;
+  qty: number;
+  location_name: string | null;
+  note: string | null;
+  created_at: string;
+  created_by_name: string | null;
+}
+
+export interface RepairAt {
+  location_id: string;
+  location_name: string;
+  qty: number;
+}
+
+export interface LedgerLine {
+  item_id: string;
   return_id: string;
   return_no: string;
   platform_label: string;
   order_id: string;
+  product_id: string;
   product_text: string;
-  location_name: string;
-  qty_sent: number;
-  sent_at: string;
+  received_qty: number;
+  at_ri: number;
+  at_repair: number;
+  issued: number;
+  wastage: number;
+  received_at: string;
+  repairs: RepairAt[];
 }
 
-export interface UnboxingQueue {
-  platforms: Option[];
-  buckets: Option[];
+export interface LedgerProduct {
+  product_id: string;
+  product_text: string;
+  at_ri: number;
+  at_repair: number;
+  issued: number;
+  wastage: number;
+}
+
+export interface RiLedger {
+  store_name: string | null;
+  issue_location_name: string | null;
+  wastage_location_name: string | null;
   repair_locations: Location[];
-  rows: UnboxingRow[];
-  repairs: RepairRow[];
+  can_act: boolean;
+  products: LedgerProduct[];
+  lines: LedgerLine[];
 }
 
-export interface UnboxLineIn {
-  item_id: string;
-  good_qty: number;
-  repair_qty: number;
-  wastage_qty: number;
-  repair_location_id: string | null;
+export type RiAction = 'TO_REPAIR' | 'ISSUE_TO_STORE' | 'WASTAGE';
+
+export interface RiMoveIn {
+  action: RiAction;
+  qty: number;
+  location_id: string | null;
   note: string | null;
 }
 
-export interface RepairReturnIn {
+export interface RiRepairBackIn {
+  location_id: string;
   qty_ok: number;
   qty_scrap: number;
   note: string | null;
 }
 
-export type SheetStatus = 'PENDING_ACCOUNTS' | 'COMPLETED';
-
-export interface StoreReceiptRow {
-  id: string;
-  return_id: string;
-  return_no: string;
-  platform_label: string;
-  order_id: string;
-  product_code: string | null;
-  product_name: string | null;
-  source: 'UNBOXING' | 'REPAIR';
-  source_label: string;
-  store_id: string;
-  store_name: string;
-  from_location_name: string;
-  qty: number;
-  status: 'PENDING' | 'ACKNOWLEDGED';
-  created_at: string;
-  acknowledged_at: string | null;
-  acknowledged_by_name: string | null;
-  can_acknowledge: boolean;
-}
-
-export interface StoreReceipts {
-  rows: StoreReceiptRow[];
-}
-
-export interface ActionSheetLine {
-  item_id: string;
-  return_id: string;
-  return_no: string;
-  entry_date: string;
-  order_id: string;
-  product_text: string;
-  qty_received: number;
-  resolution_code: string;
-  resolution_label: string;
-  resolution_qty: number;
-  cn_qty: number;
-  good_qty: number;
-  repair_qty: number;
-  wastage_qty: number;
-  status: string;
-  status_label: string;
-}
-
-export interface ActionSheet {
-  id: string;
-  sheet_no: string;
-  platform_code: string;
-  platform_label: string;
-  status: SheetStatus;
-  status_label: string;
+export interface RefundCn {
+  cn_no: string;
+  cn_date: string;
+  cn_value: string;
+  remarks: string | null;
   created_at: string;
   created_by_name: string | null;
-  total_received: number;
-  total_cn_qty: number;
-  cn_no: string | null;
-  cn_date: string | null;
-  cn_value: string | null;
-  remarks: string | null;
-  completed_at: string | null;
-  completed_by_name: string | null;
-  company_name: string | null;
-  business_today: string;
-  /** Order ids on the sheet (DEC-91: an order can have several lines). */
-  orders: number;
-  lines: ActionSheetLine[];
 }
 
-export interface ActionSheetRow {
-  id: string;
-  sheet_no: string;
+export interface RefundRow {
+  return_id: string;
+  return_no: string;
   platform_label: string;
-  status: SheetStatus;
+  order_id: string;
+  status: string;
   status_label: string;
-  created_at: string;
-  orders: number;
-  total_received: number;
-  total_cn_qty: number;
-  cn_no: string | null;
+  products: string;
+  refund_qty: number;
+  resolved_at: string;
+  credit_note: RefundCn | null;
 }
 
-export interface ActionSheetList {
-  status_options: Option[];
-  rows: ActionSheetRow[];
+export interface RefundList {
+  business_today: string;
+  can_issue: boolean;
+  rows: RefundRow[];
 }
 
-export interface CompleteSheetIn {
-  cn_no: string | null;
-  cn_date: string | null;
-  cn_value: string | null;
+export interface RefundCnIn {
+  cn_no: string;
+  cn_date: string;
+  cn_value: string;
   remarks: string | null;
 }
 
+/** DEC-102: the RI receipt / ledger of the order and its refund credit note. */
 export interface ReturnSettlement {
-  action_sheet_id: string;
-  sheet_no: string;
-  sheet_status: SheetStatus;
-  good_qty: number;
-  repair_qty: number;
-  wastage_qty: number;
-  cn_qty: number;
-  unboxed_at: string;
-  unboxed_by_name: string | null;
+  received_at: string | null;
+  received_by_name: string | null;
+  legacy_sheet_no: string | null;
+  refund_qty: number;
+  credit_note: RefundCn | null;
   items: ItemSettlement[];
 }
 
-/** DEC-91: the unboxing result of one product and what happened to its pieces. */
 export interface ItemSettlement {
   item_id: string;
   line_no: number;
   product_text: string;
-  good_qty: number;
-  repair_qty: number;
-  wastage_qty: number;
-  cn_qty: number;
-  unbox_note: string | null;
-  repair_location_name: string | null;
-  repair: {
-    id: string;
-    location_name: string;
-    status: 'AT_DEPARTMENT' | 'RETURNED';
-    qty_sent: number;
-    qty_ok: number | null;
-    qty_scrap: number | null;
-    return_note: string | null;
-    returned_at: string | null;
-    returned_by_name: string | null;
-  } | null;
-  receipts: Array<{
-    id: string;
-    source: 'UNBOXING' | 'REPAIR';
-    store_name: string;
-    qty: number;
-    status: 'PENDING' | 'ACKNOWLEDGED';
-    acknowledged_at: string | null;
-    acknowledged_by_name: string | null;
-  }>;
+  qty: number;
+  received_qty: number | null;
+  wastage_at_receipt: number | null;
+  at_ri: number;
+  at_repair: number;
+  issued: number;
+  wastage: number;
+  movements: LedgerMovement[];
 }

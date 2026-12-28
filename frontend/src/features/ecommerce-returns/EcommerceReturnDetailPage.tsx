@@ -1,9 +1,9 @@
 /**
- * DEC-73 / DEC-76: one E-Commerce Return: gate data, files (view), platform ticket with SLA and
- * follow-ups, the E-Commerce Executive's portal resolution, the settlement after unboxing (action
- * sheet, store receipts, repair, credit note) and the history. A DRAFT (upload not finished) can be
- * completed here by the E-Commerce gate user; Super Admin / Management can void it with a reason
- * until it is unboxed.
+ * DEC-73 / DEC-76 / DEC-102: one E-Commerce Return: gate data, files (view), platform ticket with
+ * SLA and follow-ups, the E-Commerce Executive's portal resolution, the refund credit note, the
+ * pieces in Intermediate Store RI's E-Commerce ledger (repair, issued to store, wastage) and the
+ * history. A DRAFT (upload not finished) can be completed here by the E-Commerce gate user; Super
+ * Admin / Management can void it with a reason until RI receives it.
  */
 import React, { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, Eye, RefreshCw, Trash2, Upload } from 'lucide-react';
@@ -25,8 +25,6 @@ interface Props {
   canCreate: boolean;
   canVoid: boolean;
   onBack: () => void;
-  /** DEC-76: open the action sheet (only for users who may see action sheets). */
-  onOpenSheet?: ((sheetId: string) => void) | undefined;
 }
 
 export const EcommerceReturnDetailPage: React.FC<Props> = ({
@@ -34,7 +32,6 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
   canCreate,
   canVoid,
   onBack,
-  onOpenSheet,
 }) => {
   const fetcher = useCallback(() => ecomApi.get(returnId), [returnId]);
   const query = useApiQuery<EcomReturn>(fetcher);
@@ -126,7 +123,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
       ) : null}
       {r.status === 'PENDING_UNBOXING' ? (
         <p className="rounded-lg border border-warning-border bg-warning-soft p-3 text-sm text-warning-fg">
-          Waiting for the unboxing user.
+          Waiting for Intermediate Store RI to receive the pieces.
         </p>
       ) : null}
 
@@ -252,36 +249,48 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
           className="space-y-2 rounded-xl border border-border bg-surface p-4 text-sm"
           data-testid="ecom-settlement"
         >
-          <h2 className="m-0 text-base font-semibold">Unboxing and settlement</h2>
-          <p className="m-0">
-            Action sheet{' '}
-            {onOpenSheet ? (
-              <button
-                type="button"
-                className="min-h-[44px] border-0 bg-transparent p-0 font-semibold text-brand-700 underline"
-                onClick={() => {
-                  onOpenSheet(r.settlement?.action_sheet_id ?? '');
-                }}
-              >
-                {r.settlement.sheet_no}
-              </button>
-            ) : (
-              <strong>{r.settlement.sheet_no}</strong>
-            )}{' '}
-            · {r.settlement.sheet_status === 'COMPLETED' ? 'completed' : 'pending with Accounts'} ·
-            Qty Issue CN {r.settlement.cn_qty}
-          </p>
-          <p className="m-0 text-xs text-foreground-muted">
-            Unboxed {formatDateTime(r.settlement.unboxed_at)}
-            {r.settlement.unboxed_by_name ? ` by ${r.settlement.unboxed_by_name}` : ''}
-          </p>
-          {r.settlement.items.map((i) => (
-            <ItemSettlementLines
-              key={i.item_id}
-              item={i}
-              showProduct={(r.settlement?.items.length ?? 0) > 1}
-            />
-          ))}
+          <h2 className="m-0 text-base font-semibold">Settlement</h2>
+          {r.settlement.refund_qty > 0 ? (
+            <p className="m-0" data-testid="ecom-refund-cn">
+              Refund {r.settlement.refund_qty} pc(s):{' '}
+              {r.settlement.credit_note ? (
+                <>
+                  credit note <strong>{r.settlement.credit_note.cn_no}</strong> ·{' '}
+                  {formatDate(r.settlement.credit_note.cn_date)} · ₹
+                  {r.settlement.credit_note.cn_value}
+                  {r.settlement.credit_note.created_by_name
+                    ? ` · by ${r.settlement.credit_note.created_by_name}`
+                    : ''}
+                </>
+              ) : (
+                'credit note pending with E-Commerce Accounts'
+              )}
+            </p>
+          ) : (
+            <p className="m-0">Free replacement: no credit note.</p>
+          )}
+          {r.settlement.received_at ? (
+            <>
+              <p className="m-0 text-xs text-foreground-muted">
+                Received by Intermediate Store RI {formatDateTime(r.settlement.received_at)}
+                {r.settlement.received_by_name ? ` by ${r.settlement.received_by_name}` : ''}
+                {r.settlement.legacy_sheet_no
+                  ? ` · action sheet ${r.settlement.legacy_sheet_no}`
+                  : ''}
+              </p>
+              {r.settlement.items.map((i) => (
+                <ItemSettlementLines
+                  key={i.item_id}
+                  item={i}
+                  showProduct={(r.settlement?.items.length ?? 0) > 1}
+                />
+              ))}
+            </>
+          ) : (
+            <p className="m-0 text-xs text-foreground-muted">
+              Waiting for Intermediate Store RI to receive the pieces.
+            </p>
+          )}
         </section>
       ) : null}
 
@@ -313,7 +322,16 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
   );
 };
 
-/** DEC-91: the unboxing result of one product and where its pieces are. */
+const MOVE_LABEL: Record<ItemSettlement['movements'][number]['kind'], string> = {
+  RECEIVED: 'Received at RI',
+  TO_REPAIR: 'To repair',
+  REPAIR_OK: 'Back from repair (OK)',
+  REPAIR_SCRAP: 'Scrap after repair',
+  ISSUED_TO_STORE: 'Issued to store',
+  WASTAGE: 'Wastage',
+};
+
+/** DEC-102: where the pieces of one product are (RI ledger), with its movements. */
 function ItemSettlementLines({
   item,
   showProduct,
@@ -323,33 +341,27 @@ function ItemSettlementLines({
 }) {
   return (
     <div className={showProduct ? 'space-y-1 border-t border-border pt-2' : 'space-y-1'}>
-      {showProduct ? (
-        <p className="m-0 break-words font-semibold">
-          {item.product_text} · Qty Issue CN {item.cn_qty}
+      {showProduct ? <p className="m-0 break-words font-semibold">{item.product_text}</p> : null}
+      {item.received_qty === 0 && (item.wastage_at_receipt ?? 0) > 0 ? (
+        <p className="m-0">Not our product: {item.wastage_at_receipt} pc(s) wastage.</p>
+      ) : (
+        <p className="m-0" data-testid="ecom-item-balance">
+          At RI {item.at_ri} · At repair {item.at_repair} · Issued to store {item.issued} · Wastage{' '}
+          {item.wastage}
         </p>
+      )}
+      {item.movements.length > 0 ? (
+        <ol className="m-0 list-none space-y-0.5 p-0 text-xs text-ink-700">
+          {item.movements.map((m) => (
+            <li key={m.id} className="break-words">
+              {formatDateTime(m.created_at)} · {MOVE_LABEL[m.kind]} {m.qty}
+              {m.location_name ? ` · ${m.location_name}` : ''}
+              {m.created_by_name ? ` · ${m.created_by_name}` : ''}
+              {m.note ? ` · “${m.note}”` : ''}
+            </li>
+          ))}
+        </ol>
       ) : null}
-      <p className="m-0">
-        Store {item.good_qty} · Repair {item.repair_qty}
-        {item.repair_location_name ? ` (${item.repair_location_name})` : ''} · Wastage{' '}
-        {item.wastage_qty}
-        {item.unbox_note ? ` · “${item.unbox_note}”` : ''}
-      </p>
-      {item.repair ? (
-        <p className="m-0">
-          Repair:{' '}
-          {item.repair.status === 'RETURNED'
-            ? `back ${formatDateTime(item.repair.returned_at)} · OK ${String(item.repair.qty_ok ?? 0)} · scrap ${String(item.repair.qty_scrap ?? 0)}`
-            : `${String(item.repair.qty_sent)} pc(s) at ${item.repair.location_name}`}
-        </p>
-      ) : null}
-      {item.receipts.map((x) => (
-        <p key={x.id} className="m-0">
-          {x.source === 'REPAIR' ? 'Repaired' : 'Good'} {x.qty} pc(s) → {x.store_name}:{' '}
-          {x.status === 'ACKNOWLEDGED'
-            ? `received ${formatDateTime(x.acknowledged_at)}${x.acknowledged_by_name ? ` by ${x.acknowledged_by_name}` : ''}`
-            : 'waiting for the store'}
-        </p>
-      ))}
     </div>
   );
 }

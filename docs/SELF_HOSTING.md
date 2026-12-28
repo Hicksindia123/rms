@@ -1,8 +1,8 @@
 # RMS on our own server (branch `Own_Server`)
 
 This guide covers running RMS on the company's own Windows PC instead of Supabase Cloud + Render.
-Everything for it lives on the git branch **`Own_Server`**. The `main` branch keeps the Supabase
-Cloud + Render setup until management decides.
+Since 2026-12-28 `main` and `Own_Server` are the same: this own-server setup is the live one
+(the Render / Supabase Cloud files remain for reference only).
 
 - **What runs:** self-hosted Supabase (database, login, file storage, live updates), the RMS API, the
   background worker and the web app, all in Docker on one PC.

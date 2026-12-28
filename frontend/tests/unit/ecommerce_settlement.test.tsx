@@ -1,7 +1,8 @@
 /**
- * DEC-76: E-Commerce settlement screens: the executive's portal resolution (ticket close, portal
- * check), unboxing per platform into an action sheet, store acknowledgement and the credit note on
- * the action sheet. Rendered from backend-shaped payloads; only the HTTP layer is mocked.
+ * DEC-76 / DEC-102: E-Commerce settlement screens: the executive's portal resolution (ticket close,
+ * portal check), Intermediate Store RI's receipt and E-Commerce ledger (repair, issue to store,
+ * wastage) and the refund credit note per order. Rendered from backend-shaped payloads; only the
+ * HTTP layer is mocked.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -18,9 +19,9 @@ vi.mock('@/lib/api/client', () => ({
   }),
 }));
 
-import { EcomActionSheetPage } from '@/features/ecommerce-returns/EcomActionSheetPage';
-import { EcomStoreReceiptsPage } from '@/features/ecommerce-returns/EcomStoreReceiptsPage';
-import { EcomUnboxingPage } from '@/features/ecommerce-returns/EcomUnboxingPage';
+import { EcomRefundCnsPage } from '@/features/ecommerce-returns/EcomRefundCnsPage';
+import { EcomRiLedgerPage } from '@/features/ecommerce-returns/EcomRiLedgerPage';
+import { EcomRiReceiptsPage } from '@/features/ecommerce-returns/EcomRiReceiptsPage';
 import { PortalCheckPage } from '@/features/ecommerce-returns/PortalCheckPage';
 import { TicketQueuePage } from '@/features/ecommerce-returns/TicketQueuePage';
 import { entryPath, itemPath } from '@/features/journey/screens';
@@ -222,366 +223,265 @@ describe('E-Commerce Executive (DEC-76)', () => {
   });
 });
 
-describe('E-Commerce unboxing (DEC-76)', () => {
-  const base = {
-    entry_date: '2026-11-26',
-    qc_routing_label: 'Ticket Raise',
+describe('Intermediate Store RI receipt (DEC-102)', () => {
+  const row = (over: Record<string, unknown>) => ({
+    item_id: 'i-1',
+    line_no: 1,
+    return_id: 'r-1',
+    return_no: 'ECR/2026-27/00001',
+    entry_date: '2026-12-28',
+    platform_code: 'AMAZON',
+    platform_label: 'Amazon',
+    order_id: '408-1',
+    product_text: 'DMT-101 DIGITAL THERMOMETER (ITM-1)',
+    is_company_product: true,
+    qty: 3,
+    resolution_code: 'REFUND',
+    resolution_label: 'Refund',
+    resolution_qty: 2,
     resolution_note: null,
-    resolved_at: '2026-11-26T09:00:00Z',
-    store_name: 'Intermediate Store OP',
-  };
+    resolved_at: '2026-12-28T09:00:00Z',
+    ...over,
+  });
   const QUEUE = {
-    platforms: [
-      { code: 'AMAZON', label: 'Amazon' },
-      { code: 'FLIPKART', label: 'Flipkart' },
-    ],
-    buckets: [
-      { code: 'TO_STORE', label: 'Good / Fresh → Store' },
-      { code: 'TO_REPAIR', label: 'Production / Repair' },
-      { code: 'WASTAGE', label: 'Damaged / Wastage' },
-    ],
-    repair_locations: [{ id: 'loc-r', code: 'DEPT_REPACKAGING', name: 'Department: Repackaging' }],
+    store_name: 'Intermediate Store RI',
     rows: [
-      {
-        ...base,
-        item_id: 'ia1',
-        line_no: 1,
-        return_id: 'a1',
-        return_no: 'ECR/1',
-        platform_code: 'AMAZON',
-        platform_label: 'Amazon',
-        order_id: 'AMZ-1',
-        product_text: 'Thermometer (T1)',
-        is_company_product: true,
-        qty: 2,
-        resolution_code: 'REFUND',
-        resolution_label: 'Refund',
-        resolution_qty: 2,
-        cn_qty: 2,
-      },
-      {
-        ...base,
-        item_id: 'ia2',
-        line_no: 1,
-        return_id: 'a2',
-        return_no: 'ECR/2',
-        platform_code: 'AMAZON',
-        platform_label: 'Amazon',
-        order_id: 'AMZ-2',
+      row({}),
+      row({
+        item_id: 'i-2',
+        line_no: 2,
         product_text: 'A toy car',
         is_company_product: false,
         qty: 1,
         resolution_code: 'FREE_REPLACEMENT',
         resolution_label: 'Free Replacement',
         resolution_qty: 1,
-        cn_qty: 0,
-        store_name: null,
-      },
-      {
-        ...base,
-        item_id: 'if1',
-        line_no: 1,
-        return_id: 'f1',
-        return_no: 'ECR/3',
-        platform_code: 'FLIPKART',
-        platform_label: 'Flipkart',
-        order_id: 'OD-1',
-        product_text: 'Thermometer (T1)',
-        is_company_product: true,
-        qty: 1,
-        resolution_code: 'REFUND',
-        resolution_label: 'Refund',
-        resolution_qty: 1,
-        cn_qty: 1,
-      },
+      }),
+      row({ item_id: 'i-3', return_id: 'r-2', return_no: 'ECR/2026-27/00002', order_id: '408-2' }),
     ],
-    repairs: [],
   };
 
-  it('splits the pieces per order and submits one platform as an action sheet', async () => {
-    const onOpenSheet = vi.fn();
-    apiRequest.mockImplementation((path, options) => {
-      if (path === '/ecommerce-settlement/unboxing' && !options?.method)
-        return Promise.resolve(QUEUE);
-      if (path === '/ecommerce-settlement/unboxing') return Promise.resolve({ id: 'sheet-1' });
-      return Promise.resolve({});
-    });
-    render(<EcomUnboxingPage canEdit onOpen={vi.fn()} onOpenSheet={onOpenSheet} />);
-    const card = await screen.findByTestId('unbox-ECR/1');
-    expect(screen.getByTestId('unbox-platform-AMAZON').textContent).toContain('Amazon (2)');
-    // Not our product: all wastage, no qty fields.
-    expect(within(screen.getByTestId('unbox-ECR/2')).getByText(/Not our product/)).toBeTruthy();
-    expect(screen.queryByTestId('unbox-ECR/3')).toBeNull(); // other platform tab
-
-    // Move one piece from the store to repair: the department becomes required.
-    const good = within(within(card).getByTestId('unbox-good')).getByRole('spinbutton');
-    const repair = within(within(card).getByTestId('unbox-repair')).getByRole('spinbutton');
-    fireEvent.change(good, { target: { value: '1' } });
-    expect(within(card).getByText('Store + repair + wastage must be 2')).toBeTruthy();
-    expect(screen.getByTestId<HTMLButtonElement>('unbox-submit').disabled).toBe(true);
-    fireEvent.change(repair, { target: { value: '1' } });
-    expect(within(card).getByText('Choose the repair department')).toBeTruthy();
-    fireEvent.change(within(card).getByLabelText('Repair department'), {
-      target: { value: 'loc-r' },
-    });
-    expect(screen.getByText(/Qty Issue CN 2/, { selector: 'p' })).toBeTruthy();
-    fireEvent.click(screen.getByTestId('unbox-submit'));
+  it('groups products per order and receives the selected orders', async () => {
+    apiRequest.mockImplementation((_path, options) =>
+      Promise.resolve(
+        options?.method === 'POST'
+          ? { received: ['ECR/2026-27/00001'], pieces: 3, wastage: 1 }
+          : QUEUE,
+      ),
+    );
+    render(<EcomRiReceiptsPage canEdit onOpen={vi.fn()} />);
+    const order = await screen.findByTestId('ri-order-ECR/2026-27/00001');
+    expect(within(order).getByText('A toy car')).toBeInTheDocument();
+    expect(within(order).getByText('Not our product → wastage')).toBeInTheDocument();
+    expect(within(order).getByText('Refund 2')).toBeInTheDocument();
+    const receive = screen.getByTestId('ri-receive');
+    expect(receive).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select ECR/2026-27/00001' }));
+    fireEvent.click(receive);
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('3 piece(s) enter the E-Commerce ledger');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Receive' }));
     await waitFor(() => {
-      expect(apiRequest).toHaveBeenCalledWith(
-        '/ecommerce-settlement/unboxing',
-        expect.objectContaining({
-          method: 'POST',
-          idempotencyKey: 'web-test-key',
-          body: {
-            platform_code: 'AMAZON',
-            lines: [
-              {
-                item_id: 'ia1',
-                good_qty: 1,
-                repair_qty: 1,
-                wastage_qty: 0,
-                repair_location_id: 'loc-r',
-                note: null,
-              },
-              {
-                item_id: 'ia2',
-                good_qty: 0,
-                repair_qty: 0,
-                wastage_qty: 1,
-                repair_location_id: null,
-                note: null,
-              },
-            ],
-          },
-        }),
-      );
+      expect(screen.getByTestId('ri-receipt-done')).toHaveTextContent('1 return(s) received');
     });
-    await waitFor(() => {
-      expect(onOpenSheet).toHaveBeenCalledWith('sheet-1');
-    });
+    const post = apiRequest.mock.calls.find(([, o]) => o?.method === 'POST');
+    expect(post?.[0]).toBe('/ecommerce-settlement/ri/receipts');
+    expect(post?.[1]?.body).toEqual({ return_ids: ['r-1'] });
+    expect(post?.[1]?.idempotencyKey).toBe('web-test-key');
   });
 
-  it('splits every product of one order and keeps them together (DEC-91)', async () => {
-    const [first, , flip] = QUEUE.rows;
-    const second = {
-      ...first,
-      item_id: 'ia1b',
-      line_no: 2,
-      product_text: 'BP Monitor (B1)',
-      qty: 1,
-      resolution_qty: 1,
-      cn_qty: 1,
-    };
-    apiRequest.mockImplementation((path, options) => {
-      if (path === '/ecommerce-settlement/unboxing' && !options?.method)
-        return Promise.resolve({ ...QUEUE, rows: [first, second, flip] });
-      return Promise.resolve({ id: 'sheet-2' });
-    });
-    render(<EcomUnboxingPage canEdit onOpen={vi.fn()} onOpenSheet={vi.fn()} />);
-    const card = await screen.findByTestId('unbox-ECR/1');
-    // One order in the tab count and in the bar, with the CN qty of both products.
-    expect(screen.getByTestId('unbox-platform-AMAZON').textContent).toContain('Amazon (1)');
-    expect(within(card).getByText('2 products')).toBeTruthy();
-    expect(within(card).getByText('Qty Issue CN 3')).toBeTruthy();
-    const bp = within(within(card).getByTestId('unbox-item-2'));
-    fireEvent.change(within(bp.getByTestId('unbox-good')).getByRole('spinbutton'), {
-      target: { value: '0' },
-    });
-    expect(screen.getByTestId<HTMLButtonElement>('unbox-submit').disabled).toBe(true);
-    fireEvent.change(within(bp.getByTestId('unbox-wastage')).getByRole('spinbutton'), {
-      target: { value: '1' },
-    });
-    fireEvent.click(screen.getByTestId('unbox-submit'));
-    await waitFor(() => {
-      const call = apiRequest.mock.calls.find((c) => c[1]?.method === 'POST');
-      expect(call?.[1]?.body).toMatchObject({
-        platform_code: 'AMAZON',
-        lines: [
-          { item_id: 'ia1', good_qty: 2, wastage_qty: 0 },
-          { item_id: 'ia1b', good_qty: 0, wastage_qty: 1 },
-        ],
-      });
-    });
-  });
-
-  it('shows an empty state and no submit bar when nothing waits', async () => {
-    apiRequest.mockResolvedValue({ ...QUEUE, rows: [] });
-    render(<EcomUnboxingPage canEdit onOpen={vi.fn()} onOpenSheet={vi.fn()} />);
-    expect(await screen.findByText('Nothing to unbox')).toBeTruthy();
-    expect(screen.queryByTestId('unbox-submit')).toBeNull();
+  it('read-only: no selection and no receive button', async () => {
+    apiRequest.mockResolvedValue(QUEUE);
+    render(<EcomRiReceiptsPage canEdit={false} onOpen={vi.fn()} />);
+    await screen.findByTestId('ri-order-ECR/2026-27/00001');
+    expect(screen.queryByTestId('ri-receive')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 });
 
-describe('Store receipts and action sheet (DEC-76)', () => {
-  it('acknowledges the selected receipts of the store', async () => {
-    const receipt = (id: string, can: boolean) => ({
-      id,
-      return_id: `r-${id}`,
-      return_no: `ECR/${id}`,
-      platform_label: 'Amazon',
-      order_id: `AMZ-${id}`,
-      product_code: 'T1',
-      product_name: 'Thermometer',
-      source: 'UNBOXING',
-      source_label: 'Good / Fresh → Store',
-      store_id: 's-1',
-      store_name: 'Intermediate Store OP',
-      from_location_name: 'Inward Staging',
-      qty: 1,
-      status: 'PENDING',
-      created_at: '2026-11-26T09:00:00Z',
-      acknowledged_at: null,
-      acknowledged_by_name: null,
-      can_acknowledge: can,
-    });
-    apiRequest.mockImplementation((path, options) => {
-      if (path === '/ecommerce-settlement/store-receipts' && !options?.method)
-        return Promise.resolve({ rows: [receipt('1', true), receipt('2', false)] });
-      return Promise.resolve({ rows: [receipt('1', false)] });
-    });
-    render(<EcomStoreReceiptsPage onOpen={vi.fn()} />);
-    await screen.findByTestId('receipt-ECR/1');
-    expect(screen.queryByLabelText('Select ECR/2 Thermometer')).toBeNull(); // another store's receipt
-    fireEvent.click(screen.getByLabelText('Select ECR/1 Thermometer'));
-    fireEvent.click(screen.getByTestId('receipts-acknowledge'));
-    await waitFor(() => {
-      expect(apiRequest).toHaveBeenCalledWith(
-        '/ecommerce-settlement/store-receipts/acknowledge',
-        expect.objectContaining({ body: { receipt_ids: ['1'] }, idempotencyKey: 'web-test-key' }),
-      );
-    });
-    expect(await screen.findByText('1 receipt(s) acknowledged.')).toBeTruthy();
-  });
-
-  const SHEET = {
-    id: 'sheet-1',
-    sheet_no: 'EAS/2026-27/00001',
-    platform_code: 'AMAZON',
+describe('E-Commerce ledger at RI (DEC-102)', () => {
+  const LINE = {
+    item_id: 'i-1',
+    return_id: 'r-1',
+    return_no: 'ECR/2026-27/00001',
     platform_label: 'Amazon',
-    status: 'PENDING_ACCOUNTS',
-    status_label: 'Pending with Accounts',
-    created_at: '2026-11-26T10:00:00Z',
-    created_by_name: 'Unboxer',
-    total_received: 3,
-    total_cn_qty: 2,
-    cn_no: null,
-    cn_date: null,
-    cn_value: null,
-    remarks: null,
-    completed_at: null,
-    completed_by_name: null,
-    company_name: 'Hicks',
-    business_today: '2026-11-26',
-    orders: 2,
-    lines: [
+    order_id: '408-1',
+    product_id: 'p-1',
+    product_text: 'DMT-101 DIGITAL THERMOMETER (ITM-1)',
+    received_qty: 3,
+    at_ri: 2,
+    at_repair: 1,
+    issued: 0,
+    wastage: 0,
+    received_at: '2026-12-28T10:00:00Z',
+    repairs: [{ location_id: 'loc-rep', location_name: 'Department: Technician / Repair', qty: 1 }],
+  };
+  const LEDGER = {
+    store_name: 'Intermediate Store RI',
+    issue_location_name: 'Main Store',
+    wastage_location_name: 'Rejected Hold',
+    repair_locations: [
+      { id: 'loc-rep', code: 'DEPT_TECHNICIAN_REPAIR', name: 'Department: Technician / Repair' },
+    ],
+    can_act: true,
+    products: [
       {
-        item_id: 'ia1',
-        return_id: 'a1',
-        return_no: 'ECR/1',
-        entry_date: '2026-11-26',
-        order_id: 'AMZ-1',
-        product_text: 'Thermometer (T1)',
-        qty_received: 2,
-        resolution_code: 'REFUND',
-        resolution_label: 'Refund',
-        resolution_qty: 2,
-        cn_qty: 2,
-        good_qty: 2,
-        repair_qty: 0,
-        wastage_qty: 0,
-        status: 'UNBOXED',
-        status_label: 'In Process',
-      },
-      {
-        item_id: 'ia2',
-        return_id: 'a2',
-        return_no: 'ECR/2',
-        entry_date: '2026-11-26',
-        order_id: 'AMZ-2',
-        product_text: 'A toy car',
-        qty_received: 1,
-        resolution_code: 'FREE_REPLACEMENT',
-        resolution_label: 'Free Replacement',
-        resolution_qty: 1,
-        cn_qty: 0,
-        good_qty: 0,
-        repair_qty: 0,
-        wastage_qty: 1,
-        status: 'CLOSED',
-        status_label: 'Closed',
+        product_id: 'p-1',
+        product_text: LINE.product_text,
+        at_ri: 2,
+        at_repair: 1,
+        issued: 0,
+        wastage: 0,
       },
     ],
+    lines: [LINE],
   };
 
-  it('prints the platform and the totals, and Accounts issues the credit note', async () => {
-    apiRequest.mockImplementation((path, options) => {
-      if (path === '/ecommerce-settlement/action-sheets/sheet-1' && !options?.method)
-        return Promise.resolve(SHEET);
-      return Promise.resolve({
-        ...SHEET,
-        status: 'COMPLETED',
-        status_label: 'Completed',
-        cn_no: 'CN-1',
-        cn_date: '2026-11-26',
-        cn_value: '500.00',
-      });
-    });
-    render(
-      <EcomActionSheetPage sheetId="sheet-1" canIssueCn onBack={vi.fn()} onOpenReturn={vi.fn()} />,
+  it('shows the items and issues pieces to the store', async () => {
+    apiRequest.mockImplementation((_path, options) =>
+      Promise.resolve(options?.method === 'POST' ? { ...LINE, at_ri: 0, issued: 2 } : LEDGER),
     );
-    expect((await screen.findByTestId('sheet-platform')).textContent).toBe('Amazon');
-    const table = screen.getByTestId('sheet-table');
-    expect(within(table).getByText('AMZ-1')).toBeTruthy();
-    expect(within(table).getByText('Total (2 order(s))')).toBeTruthy();
-
-    fireEvent.click(screen.getByTestId('sheet-complete'));
-    expect(await screen.findByText('Enter the CN number, date and value')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(/CN No/), { target: { value: 'CN-1' } });
-    fireEvent.change(screen.getByLabelText(/CN Value/), { target: { value: '500' } });
-    fireEvent.click(screen.getByTestId('sheet-complete'));
+    render(<EcomRiLedgerPage onOpen={vi.fn()} />);
+    const products = await screen.findByTestId('ri-products');
+    expect(within(products).getByText('At RI 2')).toBeInTheDocument();
+    expect(within(products).getByText('At repair 1')).toBeInTheDocument();
+    const line = screen.getByTestId('ri-line-ECR/2026-27/00001');
+    fireEvent.click(within(line).getByRole('button', { name: 'Issue to store' }));
+    const dialog = await screen.findByTestId('ri-ledger-dialog');
+    expect(dialog).toHaveTextContent('2 pc(s) at RI');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => {
-      expect(apiRequest).toHaveBeenCalledWith(
-        '/ecommerce-settlement/action-sheets/sheet-1/complete',
-        expect.objectContaining({
-          body: { cn_no: 'CN-1', cn_date: '2026-11-26', cn_value: '500.00', remarks: null },
-        }),
+      expect(screen.getByTestId('ri-ledger-done')).toHaveTextContent(
+        'Issue to store to Main Store',
       );
     });
-    expect((await screen.findByTestId('sheet-cn')).textContent).toContain('CN-1');
-    expect(screen.queryByTestId('sheet-issue-cn')).toBeNull();
+    const post = apiRequest.mock.calls.find(([, o]) => o?.method === 'POST');
+    expect(post?.[0]).toBe('/ecommerce-settlement/ri/lines/i-1/move');
+    expect(post?.[1]?.body).toEqual({
+      action: 'ISSUE_TO_STORE',
+      qty: 2,
+      location_id: null,
+      note: null,
+    });
+  });
+
+  it('records pieces back from repair: OK and scrap', async () => {
+    apiRequest.mockImplementation((_path, options) =>
+      Promise.resolve(options?.method === 'POST' ? { ...LINE, at_repair: 0, repairs: [] } : LEDGER),
+    );
+    render(<EcomRiLedgerPage onOpen={vi.fn()} />);
+    const line = await screen.findByTestId('ri-line-ECR/2026-27/00001');
+    fireEvent.click(
+      within(line).getByRole('button', { name: 'Back from Department: Technician / Repair' }),
+    );
+    await screen.findByTestId('ri-ledger-dialog');
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Repaired pieces' }), {
+      target: { value: '0' },
+    });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Scrap pieces' }), {
+      target: { value: '1' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('ri-ledger-done')).toHaveTextContent('0 OK back at RI, 1 scrap');
+    });
+    const post = apiRequest.mock.calls.find(([, o]) => o?.method === 'POST');
+    expect(post?.[0]).toBe('/ecommerce-settlement/ri/lines/i-1/repair-back');
+    expect(post?.[1]?.body).toEqual({
+      location_id: 'loc-rep',
+      qty_ok: 0,
+      qty_scrap: 1,
+      note: null,
+    });
+  });
+
+  it('read-only ledger has no actions', async () => {
+    apiRequest.mockResolvedValue({ ...LEDGER, can_act: false });
+    render(<EcomRiLedgerPage onOpen={vi.fn()} />);
+    const line = await screen.findByTestId('ri-line-ECR/2026-27/00001');
+    expect(within(line).queryByRole('button', { name: 'Issue to store' })).toBeNull();
+  });
+});
+
+describe('E-Commerce refund credit note (DEC-102)', () => {
+  const ROW = {
+    return_id: 'r-1',
+    return_no: 'ECR/2026-27/00001',
+    platform_label: 'Amazon',
+    order_id: '408-1',
+    status: 'PENDING_UNBOXING',
+    status_label: 'Awaiting RI Receipt',
+    products: 'DMT-101 DIGITAL THERMOMETER (ITM-1) x 2',
+    refund_qty: 2,
+    resolved_at: '2026-12-28T09:00:00Z',
+    credit_note: null,
+  };
+
+  it('Accounts issues one credit note per refunded order', async () => {
+    apiRequest.mockImplementation((_path, options) =>
+      Promise.resolve(
+        options?.method === 'POST'
+          ? {
+              ...ROW,
+              credit_note: {
+                cn_no: 'ECN-1',
+                cn_date: '2026-12-28',
+                cn_value: '499.00',
+                remarks: null,
+                created_at: '2026-12-28T11:00:00Z',
+                created_by_name: 'Accounts',
+              },
+            }
+          : { business_today: '2026-12-28', can_issue: true, rows: [ROW] },
+      ),
+    );
+    render(<EcomRefundCnsPage onOpen={vi.fn()} />);
+    const row = await screen.findByTestId('refund-ECR/2026-27/00001');
+    expect(row).toHaveTextContent('Refund qty 2');
+    fireEvent.click(within(row).getByRole('button', { name: 'Issue credit note' }));
+    await screen.findByTestId('refund-cn-dialog');
+    const issue = screen.getAllByRole('button', { name: 'Issue credit note' }).at(-1);
+    if (!issue) throw new Error('no issue button');
+    expect(issue).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('CN No.'), { target: { value: 'ECN-1' } });
+    fireEvent.change(screen.getByLabelText('CN value (₹)'), { target: { value: '499.00' } });
+    expect(issue).toBeEnabled();
+    fireEvent.click(issue);
+    await waitFor(() => {
+      expect(screen.getByTestId('refund-cn-done')).toHaveTextContent('credit note ECN-1 issued');
+    });
+    const post = apiRequest.mock.calls.find(([, o]) => o?.method === 'POST');
+    expect(post?.[0]).toBe('/ecommerce-settlement/refunds/r-1/credit-note');
+    expect(post?.[1]?.body).toEqual({
+      cn_no: 'ECN-1',
+      cn_date: '2026-12-28',
+      cn_value: '499.00',
+      remarks: null,
+    });
   });
 
   it('has no credit note form without ecommerce_accounts.edit', async () => {
-    apiRequest.mockResolvedValue(SHEET);
-    render(
-      <EcomActionSheetPage
-        sheetId="sheet-1"
-        canIssueCn={false}
-        onBack={vi.fn()}
-        onOpenReturn={vi.fn()}
-      />,
-    );
-    await screen.findByTestId('sheet-platform');
-    expect(screen.queryByTestId('sheet-issue-cn')).toBeNull();
+    apiRequest.mockResolvedValue({ business_today: '2026-12-28', can_issue: false, rows: [ROW] });
+    render(<EcomRefundCnsPage onOpen={vi.fn()} />);
+    const row = await screen.findByTestId('refund-ECR/2026-27/00001');
+    expect(within(row).queryByRole('button', { name: 'Issue credit note' })).toBeNull();
   });
 });
 
-describe('journey screens (DEC-76)', () => {
+describe('journey screens (DEC-76 / DEC-102)', () => {
   it('maps the settlement menu entries to their pages', () => {
     expect(entryPath({ code: 'ECOM_PORTAL_CHECK', screen_key: 'ecom-portal-check' })).toBe(
       '/ecom-portal-check',
     );
-    expect(entryPath({ code: 'ECOM_UNBOXING', screen_key: 'ecom-unboxing' })).toBe(
-      '/ecom-unboxing',
+    expect(entryPath({ code: 'ECOM_RI_RECEIPT', screen_key: 'ecom-ri-receipts' })).toBe(
+      '/ecom-ri-receipts',
     );
-    expect(entryPath({ code: 'ECOM_STORE_RECEIPTS', screen_key: 'ecom-store-receipts' })).toBe(
-      '/ecom-store-receipts',
+    expect(entryPath({ code: 'ECOM_RI_LEDGER', screen_key: 'ecom-ri-ledger' })).toBe(
+      '/ecom-ri-ledger',
     );
-    expect(entryPath({ code: 'ECOM_ACTION_SHEETS', screen_key: 'ecom-action-sheets' })).toBe(
-      '/ecom-action-sheets',
+    expect(entryPath({ code: 'ECOM_REFUND_CN', screen_key: 'ecom-refund-cns' })).toBe(
+      '/ecom-refund-cns',
     );
-    expect(itemPath('ecom-action-sheet', { gs_id: '', target_id: 's-9' })).toBe(
-      '/ecom-action-sheets/s-9',
-    );
+    expect(itemPath('ecom-return', { gs_id: '', target_id: 'r-9' })).toBe('/ecom-returns/r-9');
   });
 });
