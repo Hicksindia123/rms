@@ -1,8 +1,8 @@
 """Print branding shared by the slip PDFs (DEC-65 / Q26).
 
 The logo drawn on a slip PDF is configuration: system setting `branding_print_logo` names an
-image shipped with the backend in `app/assets/branding` (the repo-root `PNG LOGO HICKS.png` is
-shipped as `hicks-logo.png`). Only a bare file name inside that folder is accepted, so a setting
+image shipped with the backend in `app/assets/branding` (the HICKS logo is
+`hicks-logo.png`). Only a bare file name inside that folder is accepted, so a setting
 can never point the renderer at another file. An empty value means "no logo": the slip prints the
 company name only.
 """
