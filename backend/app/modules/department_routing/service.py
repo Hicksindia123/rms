@@ -21,6 +21,7 @@ routing / receipt documents and every stock movement together.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -40,7 +41,6 @@ from app.core.security import CurrentUser
 from app.modules.department_routing import repository as repo
 from app.modules.department_routing.schemas import (
     AcknowledgeWorkIn,
-    CheckSheetIn,
     CheckSheetOut,
     CompletionReportIn,
     CompletionReportOut,
@@ -58,7 +58,6 @@ from app.modules.department_routing.schemas import (
     GsReconciliationOut,
     IssueQueueGroupOut,
     ReceivingQueueItemOut,
-    RepairFixOut,
     RmRoutingQueueItemOut,
     RoutingPlanLineOut,
     RoutingPlanOut,
@@ -78,6 +77,15 @@ from app.modules.department_routing.schemas import (
     StoreRoutingLineIn,
     StoreRoutingQueueRowOut,
     StoreRoutingResultOut,
+    WorkSheetConfigOut,
+    WorkSheetCountOut,
+    WorkSheetInspectionIn,
+    WorkSheetOption,
+    WorkSheetOut,
+    WorkSheetPackingIn,
+    WorkSheetRepairOut,
+    WorkSheetRepairStageIn,
+    WorkSheetResultOption,
 )
 from app.modules.goods_slips import service as gs_service
 from app.modules.inventory import ledger_service
@@ -1613,6 +1621,8 @@ class DepartmentRoutingService:
         counted = repo.count_routings(session, ids)
         sheet_lines = repo.sheet_line_ids(session, ids)
         sheets = repo.check_sheets(session, ids)
+        # DEC-101: the work sheets (Inspection -> Repair -> Cleaning & Packaging).
+        work_sheets = repo.work_sheets(session, ids)
         # DEC-100: count differences reported to the store.
         open_disputes = repo.count_disputes(session, ids, open_only=True)
         last_disputes = repo.count_disputes(session, ids, open_only=False)
@@ -1629,7 +1639,10 @@ class DepartmentRoutingService:
                 for ln in routing["lines"]
                 if ln["id"] in sheet_lines and int(ln["qty_pending"]) > 0
             ]
-            sheets_done = all(i in sheets for i in open_sheet_lines)
+            sheets_done = all(
+                _sheet_result(work_sheets.get(i), sheets.get(i)) is not None
+                for i in open_sheet_lines
+            )
             out.append(
                 DepartmentWorkItemOut(
                     routing=DepartmentRoutingOut.model_validate(routing),
@@ -1648,6 +1661,11 @@ class DepartmentRoutingService:
                         CheckSheetOut.model_validate(sh)
                         for line_id, sh in sheets.items()
                         if sh["routing_id"] == r["id"] and line_id in sheet_lines
+                    ],
+                    work_sheets=[
+                        _work_sheet_out(ws)
+                        for line_id, ws in work_sheets.items()
+                        if ws["routing_id"] == r["id"] and line_id in sheet_lines
                     ],
                     can_fill_check_sheet=acked and report is None and bool(open_sheet_lines),
                     open_count_dispute=(
@@ -1797,52 +1815,77 @@ class DepartmentRoutingService:
         for i, qty in given.items():
             repo.insert_ack_count(session, header["id"], i, qty)
 
-    def repair_fixes(self, session: Session) -> list[RepairFixOut]:
-        """DEC-99: the fixes of the check sheet (option set TECH_REPAIR_FIX)."""
-        return [RepairFixOut.model_validate(r) for r in repo.repair_fixes(session)]
+    # --- DEC-101: Technician work sheet --------------------------------------------------------
+    def work_sheet_config(self, session: Session) -> WorkSheetConfigOut:
+        """DEC-101: inspection results (with their repair steps, in order) and cleaning methods.
+        Configuration: option sets TECH_INSPECTION_RESULT / TECH_REPAIR_FIX /
+        TECH_CLEANING_METHOD and setting technician.work_sheet."""
+        cfg = repo.get_setting(session, "technician.work_sheet") or {}
+        ok_code = str(cfg.get("ok_result") or "OK") if isinstance(cfg, dict) else "OK"
+        steps_cfg = cfg.get("repair_steps") if isinstance(cfg, dict) else None
+        steps_cfg = steps_cfg if isinstance(steps_cfg, dict) else {}
+        fixes = {f["code"]: f["label"] for f in repo.option_items(session, "TECH_REPAIR_FIX")}
+        results: list[WorkSheetResultOption] = []
+        for r in repo.option_items(session, "TECH_INSPECTION_RESULT"):
+            is_ok = r["code"] == ok_code
+            codes = steps_cfg.get(r["code"]) if not is_ok else None
+            steps: list[WorkSheetOption] = []
+            for c in codes if isinstance(codes, list) else []:
+                # an inactive / unknown step is not offered (the DB refuses it too)
+                if isinstance(c, str) and c in fixes and all(x.code != c for x in steps):
+                    steps.append(WorkSheetOption(code=c, label=fixes[c]))
+            results.append(
+                WorkSheetResultOption(
+                    code=r["code"], label=r["label"], is_ok=is_ok, repair_steps=steps
+                )
+            )
+        return WorkSheetConfigOut(
+            results=results,
+            cleaning_methods=[
+                WorkSheetOption(code=m["code"], label=m["label"])
+                for m in repo.option_items(session, "TECH_CLEANING_METHOD")
+            ],
+        )
 
-    def save_check_sheet(
+    def save_work_sheet_stage(
         self,
         uow: UnitOfWork,
         *,
         actor: CurrentUser,
         routing_id: UUID,
         routing_line_id: UUID,
-        payload: CheckSheetIn,
+        payload: WorkSheetInspectionIn | WorkSheetRepairStageIn | WorkSheetPackingIn,
         idem: IdempotencyKey,
     ) -> IdempotentResult:
-        """DEC-99: the Technician saves (or replaces, until the work is reported) the check
-        sheet of one line. One transaction, Idempotency-Key."""
+        """DEC-101: the Technician saves one stage of the work sheet of one line (Inspection,
+        Repair or Cleaning & Packaging). One transaction, Idempotency-Key; the sheet can be
+        corrected until the work is reported (a changed stage clears the stages after it)."""
         with uow.transaction(actor.id) as session:
-            return run_idempotent(
-                session,
-                idem,
-                actor.id,
-                lambda: (
-                    200,
-                    self._save_check_sheet(
-                        session, actor, routing_id, routing_line_id, payload
-                    ).model_dump(mode="json"),
-                ),
-            )
 
-    def _save_check_sheet(
-        self,
-        session: Session,
-        actor: CurrentUser,
-        routing_id: UUID,
-        routing_line_id: UUID,
-        payload: CheckSheetIn,
-    ) -> DepartmentWorkItemOut:
+            def run() -> tuple[int, Any]:
+                header, line = self._sheet_line(session, actor, routing_id, routing_line_id)
+                if isinstance(payload, WorkSheetInspectionIn):
+                    self._stage_inspection(session, actor, header, line, payload)
+                elif isinstance(payload, WorkSheetRepairStageIn):
+                    self._stage_repair(session, actor, header, line, payload)
+                else:
+                    self._stage_packing(session, actor, header, line, payload)
+                return 200, self._work_item(session, actor, routing_id).model_dump(mode="json")
+
+            return run_idempotent(session, idem, actor.id, run)
+
+    def _sheet_line(
+        self, session: Session, actor: CurrentUser, routing_id: UUID, routing_line_id: UUID
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
         header = self._work_header(session, actor, routing_id)
         if header["dept_acknowledged_at"] is None:
             raise Conflict(
-                f"Acknowledge {header['routing_no']} before the check sheet",
+                f"Acknowledge {header['routing_no']} before the work sheet",
                 code="DEPT_NOT_ACKNOWLEDGED",
             )
         if repo.routing_has_report(session, routing_id):
             raise Conflict(
-                f"The work of {header['routing_no']} is already reported", code="SHEET_LOCKED"
+                f"The work of {header['routing_no']} is already reported", code="WORKSHEET_LOCKED"
             )
         routing = repo.get_routing(session, routing_id)
         line = next(
@@ -1855,75 +1898,262 @@ class DepartmentRoutingService:
             )
         if routing_line_id not in repo.sheet_line_ids(session, [routing_id]):
             raise ValidationFailed(
-                f"Item #{line['line_no']} is not worked with the check sheet",
-                code="SHEET_NOT_APPLICABLE",
+                f"Item #{line['line_no']} is not worked with the work sheet",
+                code="WORKSHEET_NOT_APPLICABLE",
             )
-        qty = int(line["qty_pending"])
-        p = payload
-        if p.functional_qty + p.non_functional_qty != qty:
-            raise ValidationFailed(
-                f"On-Off check: functional {p.functional_qty} + non-functional "
-                f"{p.non_functional_qty} must equal the {qty} pc(s) received",
-                code="ON_OFF_TOTAL",
-            )
-        if p.battery_not_required_qty + p.battery_changed_qty != p.functional_qty:
-            raise ValidationFailed(
-                f"Screen test: battery not required {p.battery_not_required_qty} + battery "
-                f"changed {p.battery_changed_qty} must equal the {p.functional_qty} functional "
-                "pc(s)",
-                code="SCREEN_TOTAL",
-            )
-        fixes = {f["code"]: f["label"] for f in repo.repair_fixes(session)}
-        seen: set[str] = set()
-        for f in p.fixes:
-            if f.fix_code not in fixes:
-                raise ValidationFailed(
-                    f"{f.fix_code} is not an active repair fix", code="FIX_NOT_FOUND"
-                )
-            if f.fix_code in seen:
-                raise ValidationFailed(
-                    f"{fixes[f.fix_code]} is entered twice", code="DUPLICATE_FIX"
-                )
-            seen.add(f.fix_code)
-        repaired = sum(f.qty for f in p.fixes)
-        if repaired + p.not_repaired_qty != p.non_functional_qty:
-            raise ValidationFailed(
-                f"Repairs: {repaired} pc(s) repaired + {p.not_repaired_qty} not repaired must "
-                f"equal the {p.non_functional_qty} non-functional pc(s)",
-                code="SHEET_FIX_TOTAL",
-            )
-        repo.delete_check_sheet(session, routing_line_id)
-        sheet_id = repo.insert_check_sheet(
-            session,
-            {
-                "routing_line_id": routing_line_id,
-                "routing_id": routing_id,
-                "qty": qty,
-                "functional_qty": p.functional_qty,
-                "non_functional_qty": p.non_functional_qty,
-                "battery_not_required_qty": p.battery_not_required_qty,
-                "battery_changed_qty": p.battery_changed_qty,
-                "not_repaired_qty": p.not_repaired_qty,
-                "remarks": (p.remarks or "").strip() or None,
-            },
+        return header, line
+
+    def _write_work_sheet(
+        self,
+        session: Session,
+        header: dict[str, Any],
+        line: dict[str, Any],
+        data: dict[str, Any],
+        results: list[WorkSheetCountOut],
+        repairs: list[WorkSheetRepairOut],
+        cleaning: list[WorkSheetCountOut],
+    ) -> None:
+        """Replace the line's work sheet as a whole (the DB never edits one) and drop a DEC-99
+        check sheet the work sheet replaces."""
+        repo.delete_work_sheet(session, line["id"])
+        repo.delete_check_sheet(session, line["id"])
+        sheet_id = repo.insert_work_sheet(
+            session, {**data, "routing_line_id": line["id"], "routing_id": header["id"]}
         )
-        for f in p.fixes:
-            repo.insert_check_sheet_fix(session, sheet_id, f.fix_code, fixes[f.fix_code], f.qty)
+        for r in results:
+            repo.insert_work_sheet_result(session, sheet_id, r.code, r.label, r.qty)
+        for rp in repairs:
+            repo.insert_work_sheet_repair(
+                session, sheet_id, rp.result_code, rp.step_code, rp.step_label, rp.qty
+            )
+        for c in cleaning:
+            repo.insert_work_sheet_cleaning(session, sheet_id, c.code, c.label, c.qty)
         log.info(
-            "technician_check_sheet_saved",
+            "technician_work_sheet_saved",
             routing_no=header["routing_no"],
             line_no=line["line_no"],
-            qty=qty,
-            sellable=qty - p.not_repaired_qty,
+            qty=data["qty"],
+            stage=(
+                "PACKED"
+                if data["packed_at"]
+                else "REPAIRED"
+                if data["repair_done_at"]
+                else "INSPECTED"
+            ),
+            working=(
+                data["ok_qty"] + data["repaired_qty"] if data["repaired_qty"] is not None else None
+            ),
+            non_repairable=data["non_repairable_qty"],
         )
-        return self._work_item(session, actor, routing_id)
+
+    @staticmethod
+    def _counts(
+        given: list[Any], options: dict[str, str], what: str, code_prefix: str
+    ) -> list[WorkSheetCountOut]:
+        out: list[WorkSheetCountOut] = []
+        for g in given:
+            if g.code not in options:
+                raise ValidationFailed(
+                    f"{g.code} is not an active {what}", code=f"{code_prefix}_NOT_FOUND"
+                )
+            if any(o.code == g.code for o in out):
+                raise ValidationFailed(
+                    f"{options[g.code]} is entered twice", code=f"{code_prefix}_DUPLICATE"
+                )
+            out.append(WorkSheetCountOut(code=g.code, label=options[g.code], qty=g.qty))
+        return out
+
+    def _stage_inspection(
+        self,
+        session: Session,
+        actor: CurrentUser,
+        header: dict[str, Any],
+        line: dict[str, Any],
+        payload: WorkSheetInspectionIn,
+    ) -> None:
+        """a) On/Off or Battery Test: pieces per result = the line's pieces."""
+        qty = int(line["qty_pending"])
+        cfg = self.work_sheet_config(session)
+        options = {r.code: r.label for r in cfg.results}
+        results = self._counts(payload.results, options, "inspection result", "INSPECTION_RESULT")
+        total = sum(r.qty for r in results)
+        if total != qty:
+            raise ValidationFailed(
+                f"Inspection: {total} pc(s) entered, {qty} pc(s) were received - every piece "
+                "gets one result",
+                code="INSPECTION_TOTAL",
+            )
+        ok_codes = {r.code for r in cfg.results if r.is_ok}
+        ok_qty = sum(r.qty for r in results if r.code in ok_codes)
+        fault_qty = qty - ok_qty
+        now = datetime.now(UTC)
+        existing = repo.work_sheets(session, [header["id"]]).get(line["id"])
+        remarks = (payload.remarks or "").strip() or None
+        new_set = {(r.code, r.qty) for r in results}
+        same = existing is not None and new_set == {
+            (r["code"], int(r["qty"])) for r in existing["results"]
+        }
+        if existing is not None and same:
+            # Same results: the later stages stay; only the remarks may change.
+            data = _sheet_data(existing)
+            data["remarks"] = remarks
+            self._write_work_sheet(
+                session,
+                header,
+                line,
+                data,
+                results,
+                [WorkSheetRepairOut.model_validate(x) for x in existing["repairs"]],
+                [WorkSheetCountOut.model_validate(x) for x in existing["cleaning"]],
+            )
+            return
+        data = {
+            "qty": qty,
+            "ok_qty": ok_qty,
+            "fault_qty": fault_qty,
+            "inspected_at": now,
+            "inspected_by": actor.id,
+            "repaired_qty": None,
+            "non_repairable_qty": None,
+            "repair_done_at": None,
+            "repair_done_by": None,
+            "packed_qty": None,
+            "packed_at": None,
+            "packed_by": None,
+            "remarks": remarks,
+        }
+        if fault_qty == 0:
+            # Every piece is OK: there is nothing to repair.
+            data.update(
+                repaired_qty=0, non_repairable_qty=0, repair_done_at=now, repair_done_by=actor.id
+            )
+        self._write_work_sheet(session, header, line, data, results, [], [])
+
+    def _stage_repair(
+        self,
+        session: Session,
+        actor: CurrentUser,
+        header: dict[str, Any],
+        line: dict[str, Any],
+        payload: WorkSheetRepairStageIn,
+    ) -> None:
+        """b) Repair: pieces made working per result + step (configured steps of the result);
+        the rest of every faulty result is Non-Repairable."""
+        existing = repo.work_sheets(session, [header["id"]]).get(line["id"])
+        if existing is None:
+            raise Conflict("Save the inspection first", code="WORKSHEET_INSPECTION_FIRST")
+        cfg = {r.code: r for r in self.work_sheet_config(session).results}
+        found = {r["code"]: int(r["qty"]) for r in existing["results"]}
+        repairs: list[WorkSheetRepairOut] = []
+        for rp in payload.repairs:
+            res = cfg.get(rp.result_code)
+            if rp.result_code not in found or res is None or res.is_ok:
+                raise ValidationFailed(
+                    f"No faulty pieces of {rp.result_code} were found in the inspection",
+                    code="REPAIR_RESULT_INVALID",
+                )
+            step = next((x for x in res.repair_steps if x.code == rp.step_code), None)
+            if step is None:
+                raise ValidationFailed(
+                    f"{rp.step_code} is not a repair step of {res.label}",
+                    code="REPAIR_STEP_INVALID",
+                )
+            if any(
+                x.result_code == rp.result_code and x.step_code == rp.step_code for x in repairs
+            ):
+                raise ValidationFailed(
+                    f"{res.label}: {step.label} is entered twice", code="REPAIR_STEP_DUPLICATE"
+                )
+            repairs.append(
+                WorkSheetRepairOut(
+                    result_code=rp.result_code,
+                    step_code=rp.step_code,
+                    step_label=step.label,
+                    qty=rp.qty,
+                )
+            )
+        for code, qty in found.items():
+            fixed = sum(x.qty for x in repairs if x.result_code == code)
+            if fixed > qty:
+                label = cfg[code].label if code in cfg else code
+                raise ValidationFailed(
+                    f"{label}: {fixed} pc(s) repaired but only {qty} pc(s) had it",
+                    code="REPAIR_TOTAL",
+                )
+        repaired = sum(x.qty for x in repairs)
+        now = datetime.now(UTC)
+        data = _sheet_data(existing)
+        same = existing["repair_done_at"] is not None and {
+            (x["result_code"], x["step_code"], int(x["qty"])) for x in existing["repairs"]
+        } == {(x.result_code, x.step_code, x.qty) for x in repairs}
+        cleaning = [WorkSheetCountOut.model_validate(x) for x in existing["cleaning"]]
+        if not same:
+            data.update(
+                repaired_qty=repaired,
+                non_repairable_qty=int(existing["fault_qty"]) - repaired,
+                repair_done_at=now,
+                repair_done_by=actor.id,
+                packed_qty=None,
+                packed_at=None,
+                packed_by=None,
+            )
+            cleaning = []
+            if int(existing["ok_qty"]) + repaired == 0:
+                # Nothing works: nothing to clean or pack.
+                data.update(packed_qty=0, packed_at=now, packed_by=actor.id)
+        results = [WorkSheetCountOut.model_validate(x) for x in existing["results"]]
+        self._write_work_sheet(session, header, line, data, results, repairs, cleaning)
+
+    def _stage_packing(
+        self,
+        session: Session,
+        actor: CurrentUser,
+        header: dict[str, Any],
+        line: dict[str, Any],
+        payload: WorkSheetPackingIn,
+    ) -> None:
+        """c) Cleaning & Packaging: every working piece is cleaned (pieces per method) and
+        packed."""
+        existing = repo.work_sheets(session, [header["id"]]).get(line["id"])
+        if existing is None:
+            raise Conflict("Save the inspection first", code="WORKSHEET_INSPECTION_FIRST")
+        if existing["repair_done_at"] is None:
+            raise Conflict("Save the repairs first", code="WORKSHEET_REPAIR_FIRST")
+        working = int(existing["ok_qty"]) + int(existing["repaired_qty"])
+        methods = {m.code: m.label for m in self.work_sheet_config(session).cleaning_methods}
+        cleaning = self._counts(payload.cleaning, methods, "cleaning method", "CLEANING_METHOD")
+        cleaned = sum(c.qty for c in cleaning)
+        if cleaned != working:
+            raise ValidationFailed(
+                f"Cleaning: {cleaned} pc(s) entered, {working} working pc(s) - every working "
+                "piece is cleaned",
+                code="CLEANING_TOTAL",
+            )
+        if payload.packed_qty != working:
+            raise ValidationFailed(
+                f"Packaging: {payload.packed_qty} pc(s) packed, {working} working pc(s) - every "
+                "working piece is packed",
+                code="PACKED_TOTAL",
+            )
+        data = _sheet_data(existing)
+        data.update(packed_qty=working, packed_at=datetime.now(UTC), packed_by=actor.id)
+        self._write_work_sheet(
+            session,
+            header,
+            line,
+            data,
+            [WorkSheetCountOut.model_validate(x) for x in existing["results"]],
+            [WorkSheetRepairOut.model_validate(x) for x in existing["repairs"]],
+            cleaning,
+        )
 
     def _sheet_report_lines(
         self, session: Session, routing: dict[str, Any], payload: CompletionReportIn
     ) -> list[DepartmentReceiptLineIn]:
-        """DEC-99 (user answer: automatic report): lines with a check sheet are reported
-        exactly as the sheet says (sellable / not repaired heads of setting
-        technician.check_sheet_heads); the client reports only the other lines."""
+        """DEC-99 / DEC-101 (automatic report): work-sheet lines are reported exactly as the
+        sheet says - packed pieces -> head SELLABLE, Non-Repairable -> head NOT_REPAIRED of
+        setting technician.check_sheet_heads (a DEC-99 check sheet filled before the work sheet
+        replaced it: sellable / not repaired). The client reports only the other lines."""
         sheet_lines = repo.sheet_line_ids(session, [routing["id"]])
         open_lines = [
             ln for ln in routing["lines"] if ln["id"] in sheet_lines and int(ln["qty_pending"]) > 0
@@ -1933,15 +2163,24 @@ class DepartmentRoutingService:
         open_ids = {ln["id"] for ln in open_lines}
         if any(ln.routing_line_id in open_ids for ln in payload.lines):
             raise ValidationFailed(
-                "Lines with a check sheet are reported from the sheet; do not send them",
+                "Lines with a work sheet are reported from the sheet; do not send them",
                 code="SHEET_LINE_FROM_SHEET",
             )
         sheets = repo.check_sheets(session, [routing["id"]])
-        missing = [ln for ln in open_lines if ln["id"] not in sheets]
+        work = repo.work_sheets(session, [routing["id"]])
+        results: dict[UUID, tuple[int, int]] = {}
+        missing = []
+        for ln in open_lines:
+            res = _sheet_result(work.get(ln["id"]), sheets.get(ln["id"]))
+            if res is None:
+                missing.append(ln)
+            else:
+                results[ln["id"]] = res
         if missing:
             raise ValidationFailed(
-                "Fill the check sheet of every line before reporting (DEC-99)",
-                code="SHEET_REQUIRED",
+                "Finish the work sheet (inspection, repair, cleaning & packaging) of every line "
+                "before reporting (DEC-101)",
+                code="WORKSHEET_INCOMPLETE",
                 details={"lines": [f"#{ln['line_no']} {ln['item_name']}" for ln in missing]},
             )
         heads = repo.get_setting(session, "technician.check_sheet_heads") or {}
@@ -1949,23 +2188,20 @@ class DepartmentRoutingService:
         not_repaired = repo.head_by_code(session, str(heads.get("NOT_REPAIRED", "")))
         if sellable is None or not_repaired is None:
             raise Conflict(
-                "The return heads of the check sheet are not configured "
+                "The return heads of the work sheet are not configured "
                 "(setting technician.check_sheet_heads)",
                 code="SHEET_HEADS_NOT_CONFIGURED",
             )
         out = list(payload.lines)
         for ln in open_lines:
-            sh = sheets[ln["id"]]
-            for head, qty in (
-                (sellable, sh["sellable_qty"]),
-                (not_repaired, sh["not_repaired_qty"]),
-            ):
-                if int(qty) > 0:
+            sell, nr = results[ln["id"]]
+            for head, qty in ((sellable, sell), (not_repaired, nr)):
+                if qty > 0:
                     out.append(
                         DepartmentReceiptLineIn(
                             routing_line_id=ln["id"],
                             outcome_head_id=head["id"],
-                            quantity=int(qty),
+                            quantity=qty,
                             condition_field_id=ln["source_bucket_field_id"],
                         )
                     )
@@ -2340,3 +2576,42 @@ class DepartmentRoutingService:
 
 
 department_routing_service = DepartmentRoutingService()
+
+
+def _sheet_data(ws: dict[str, Any]) -> dict[str, Any]:
+    """DEC-101: the header columns of a stored work sheet (to write it again)."""
+    keys = (
+        "qty",
+        "ok_qty",
+        "fault_qty",
+        "inspected_at",
+        "inspected_by",
+        "repaired_qty",
+        "non_repairable_qty",
+        "repair_done_at",
+        "repair_done_by",
+        "packed_qty",
+        "packed_at",
+        "packed_by",
+        "remarks",
+    )
+    return {k: ws[k] for k in keys}
+
+
+def _sheet_result(
+    ws: dict[str, Any] | None, legacy: dict[str, Any] | None
+) -> tuple[int, int] | None:
+    """(sellable, not repaired) a sheet line reports, or None while its sheet is unfinished.
+    DEC-101 work sheet: packed / Non-Repairable once packed; DEC-99 check sheet (filled before
+    the work sheet replaced it, none started since): sellable / not repaired."""
+    if ws is not None:
+        if ws["packed_at"] is None:
+            return None
+        return int(ws["packed_qty"]), int(ws["non_repairable_qty"])
+    if legacy is not None:
+        return int(legacy["sellable_qty"]), int(legacy["not_repaired_qty"])
+    return None
+
+
+def _work_sheet_out(ws: dict[str, Any]) -> WorkSheetOut:
+    return WorkSheetOut.model_validate(ws)

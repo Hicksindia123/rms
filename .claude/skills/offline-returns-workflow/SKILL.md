@@ -38,6 +38,13 @@ Exactly two intermediate stores to start: RI and User 2.
 6. Department routing by the store user: to Technician (Repair | Inspection) or Production
    (Mercury Extraction | Repackaging | Cleaning | Grading).
 7. Receiving role acknowledges routed goods (Technician or Production user).
+   DEC-101 (2026-12-28): Visually Ok (no packing) Digital Clinical Thermometers are routed to the
+   Technician (reason Inspection) by a fixed verdict rule - the store only reviews. The Technician
+   counts at receipt (DEC-99) and works them with the work sheet: Inspection (On/Off or Battery
+   Test: OK / Not Working / On with Error / Low Battery) -> Repair (configured steps per result;
+   rest = Non-Repairable) -> Cleaning & Packaging (Water / Soap | Chemical; packed = working). The
+   report is generated: packed -> Repaired Packed, Non-Repairable -> Not Repaired ledger
+   (dismantling decided later).
 8. Work done -> completion intimated with **return heads**: `sent_qty` of one routed line maps to
    any number of `{return_head, qty}` rows (fewer or more heads than sent); variance
    `sent - sum(returned)` is tracked, never silently forced to zero.

@@ -23,15 +23,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 
-from app.core.db import UowDep
+from app.core.db import UnitOfWork, UowDep
 from app.core.errors import ValidationFailed
-from app.core.idempotency import IdempotencyKeyDep
+from app.core.idempotency import IdempotencyKey, IdempotencyKeyDep
 from app.core.permissions import require
 from app.core.security import CurrentUser
 from app.modules.department_routing.schemas import (
     AcknowledgeWorkIn,
     CancelPlanLineIn,
-    CheckSheetIn,
     CompletionReportIn,
     ConfirmReportIn,
     CountDisputeOut,
@@ -46,7 +45,6 @@ from app.modules.department_routing.schemas import (
     GsReconciliationOut,
     IssueQueueGroupOut,
     ReceivingQueueItemOut,
-    RepairFixOut,
     RmRoutingQueueItemOut,
     RoutingPlanLineOut,
     RoutingPlanOut,
@@ -58,6 +56,10 @@ from app.modules.department_routing.schemas import (
     StoreRoutingIn,
     StoreRoutingQueueRowOut,
     StoreRoutingResultOut,
+    WorkSheetConfigOut,
+    WorkSheetInspectionIn,
+    WorkSheetPackingIn,
+    WorkSheetRepairStageIn,
 )
 from app.modules.department_routing.service import department_routing_service
 
@@ -225,28 +227,23 @@ def acknowledge_department_work(
     ).to_response()
 
 
-@router.get("/work/repair-fixes", response_model=list[RepairFixOut])
-def list_repair_fixes(user: WorkViewUser, uow: UowDep) -> list[RepairFixOut]:
-    """DEC-99: the fixes of the Technician check sheet (option set TECH_REPAIR_FIX)."""
+@router.get("/work/work-sheet-config", response_model=WorkSheetConfigOut)
+def work_sheet_config(user: WorkViewUser, uow: UowDep) -> WorkSheetConfigOut:
+    """DEC-101: inspection results (with their repair steps) and cleaning methods of the
+    Technician work sheet."""
     with uow.transaction(user.id) as session:
-        return department_routing_service.repair_fixes(session)
+        return department_routing_service.work_sheet_config(session)
 
 
-@router.post(
-    "/work/{routing_id}/lines/{routing_line_id}/check-sheet",
-    response_model=DepartmentWorkItemOut,
-)
-def save_check_sheet(
+def _save_stage(
     routing_id: UUID,
     routing_line_id: UUID,
-    payload: CheckSheetIn,
-    user: WorkUser,
-    uow: UowDep,
-    idem: IdempotencyKeyDep,
+    payload: WorkSheetInspectionIn | WorkSheetRepairStageIn | WorkSheetPackingIn,
+    user: CurrentUser,
+    uow: UnitOfWork,
+    idem: IdempotencyKey,
 ) -> JSONResponse:
-    """DEC-99: the Technician check sheet of one line (On-Off, screen test / battery, repairs).
-    Replaces an earlier sheet until the work is reported. `Idempotency-Key`."""
-    return department_routing_service.save_check_sheet(
+    return department_routing_service.save_work_sheet_stage(
         uow,
         actor=user,
         routing_id=routing_id,
@@ -254,6 +251,55 @@ def save_check_sheet(
         payload=payload,
         idem=idem,
     ).to_response()
+
+
+@router.post(
+    "/work/{routing_id}/lines/{routing_line_id}/work-sheet/inspection",
+    response_model=DepartmentWorkItemOut,
+)
+def save_work_sheet_inspection(
+    routing_id: UUID,
+    routing_line_id: UUID,
+    payload: WorkSheetInspectionIn,
+    user: WorkUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+) -> JSONResponse:
+    """DEC-101 a) Inspection (On/Off or Battery Test): pieces per result. `Idempotency-Key`."""
+    return _save_stage(routing_id, routing_line_id, payload, user, uow, idem)
+
+
+@router.post(
+    "/work/{routing_id}/lines/{routing_line_id}/work-sheet/repair",
+    response_model=DepartmentWorkItemOut,
+)
+def save_work_sheet_repair(
+    routing_id: UUID,
+    routing_line_id: UUID,
+    payload: WorkSheetRepairStageIn,
+    user: WorkUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+) -> JSONResponse:
+    """DEC-101 b) Repair: pieces made working per result + step; the rest is Non-Repairable.
+    `Idempotency-Key`."""
+    return _save_stage(routing_id, routing_line_id, payload, user, uow, idem)
+
+
+@router.post(
+    "/work/{routing_id}/lines/{routing_line_id}/work-sheet/packing",
+    response_model=DepartmentWorkItemOut,
+)
+def save_work_sheet_packing(
+    routing_id: UUID,
+    routing_line_id: UUID,
+    payload: WorkSheetPackingIn,
+    user: WorkUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+) -> JSONResponse:
+    """DEC-101 c) Cleaning & Packaging of every working piece. `Idempotency-Key`."""
+    return _save_stage(routing_id, routing_line_id, payload, user, uow, idem)
 
 
 @router.post("/work/{routing_id}/report", response_model=DepartmentWorkItemOut)

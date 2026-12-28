@@ -123,6 +123,9 @@ deactivated when idle. The local test seed keeps the three stores.
 | GS_STATUS option labels | e.g. "At Accounts", "On Hold – Not Allowed" | Status labels everywhere; codes never change. |
 | `department.receiving_roles` | `{"REPAIR": "TECHNICIAN", "PRODUCTION": "PRODUCTION_USER"}` | DEC-92: departments whose goods are acknowledged and reported by a department user (handshake); the store then confirms the report as its receipt. A department not listed is received by the store directly. |
 | `mercury.batch_threshold` | `500` | DEC-92: pending pieces of ONE item type needed before RI sends a mercury batch. |
+| `technician.check_sheet_conditions` | `{"DIGITAL_CLINICAL_THERMOMETERS": ["COND_VISUALLY_OK_NO_PACKING"]}` | DEC-99 / DEC-101: which Technician lines (sub-category + condition) are worked with the work sheet. |
+| `technician.work_sheet` | `ok_result` OK; `repair_steps` Not Working = Battery Clean, Battery Replace, Sensor Wire Check, Tip Check; On with Error = Sensor Wire Check; Low Battery = Battery Clean, Battery Replace | DEC-101: the inspection result that needs no repair, and the repair steps of every other result (TECH_REPAIR_FIX codes, in order). A result without steps goes straight to Non-Repairable. Results = option set TECH_INSPECTION_RESULT, cleaning methods = TECH_CLEANING_METHOD (Admin Panel → Options). |
+| `technician.check_sheet_heads` | `{"SELLABLE": "RTN_REPAIRED_PACKED", "NOT_REPAIRED": "RTN_NOT_REPAIRED_SPARES"}` | DEC-99 / DEC-101: the return heads the work sheet reports (packed pieces / Non-Repairable). |
 | `accounts.action_sheet_columns` | Sending New Qty = `SEND_NEW`, Issuing CN Qty = `ISSUE_CN`, Sending Repaired Qty (Challan) = `SEND_REPAIRED`; `received_label`, `other_label` | DEC-92: columns of the Accounts Action Sheet: heading + the ACTION codes counted in it. A code may be in one column only (otherwise the sheet answers `SETTING_INVALID`). Pieces in no column are shown under `other_label`. |
 
 ### 3.5a DEC-92 configuration (offline returns)
@@ -179,6 +182,12 @@ Administration → **Verdict Rules** (`config:view` to read, `config:configure` 
   Inhalers & Vaporisers, BP Monitors (Current Model -> Send To Vendor, Old Model -> Technician /
   Repair; both Allowed; Current Model Send New, Old Model Send Repaired). Re-run `supabase/snippets/release_20261223_dec96_condition_sets.sql`
   after the DEC-95 snippet.
+
+- **DEC-101 default routing:** the Verdict Rule of Digital Clinical Thermometers + Visually Ok (no
+  packing) has the fixed department Technician, reason Inspection (the store only reviews the routing).
+  Change or clear it in Admin Panel → Verdict Rules. Re-run
+  `supabase/snippets/release_20261228_dec101_technician_routing.sql` after the DEC-98 snippet (it never
+  overwrites a routing the Admin set).
 
 ### 3.6 Retired menus (hidden, not deleted)
 The 12-step flow hid these journey steps (Administration → Role Journeys → Steps and tools): RM Review,

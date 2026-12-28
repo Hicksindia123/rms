@@ -1,4 +1,6 @@
-"""DEC-99 (user request + answers 2026-12-25): Technician check sheet for Digital Thermometers.
+"""DEC-99 (user request + answers 2026-12-25): Technician counted receipt for Digital
+Thermometers; its check sheet is replaced by the DEC-101 work sheet (2026-12-28,
+test_dec101_technician_work_sheet.py) - check sheets filled before are still reported as they are.
 
 Goods a store routes to the Technician (REPAIR, DEC-92 handshake):
 * counted receipt: for a sub-category of setting technician.count_check_subcategories every line
@@ -155,19 +157,42 @@ async def _at_technician(
     )
 
 
-def _sheet(**over: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {
-        "functional_qty": 2,
-        "non_functional_qty": 2,
-        "battery_not_required_qty": 1,
-        "battery_changed_qty": 1,
-        "fixes": [{"fix_code": "BATTERY_CLEANING", "qty": 1}],
-        "not_repaired_qty": 1,
-    }
-    return {**base, **over}
+def _legacy_sheet(c: Connection, din: dict[str, Any], line: dict[str, Any]) -> None:
+    """A DEC-99 check sheet as one filled before DEC-101 (4 pcs: 3 sellable, 1 not repaired)."""
+    c.execute(
+        text(
+            "alter table public.technician_check_sheets"
+            " disable trigger technician_check_sheets_retired"
+        )
+    )
+    sid = c.execute(
+        text(
+            """insert into public.technician_check_sheets
+                 (routing_line_id, routing_id, qty, functional_qty, non_functional_qty,
+                  battery_not_required_qty, battery_changed_qty, not_repaired_qty)
+               values (:l, :d, 4, 2, 2, 1, 1, 1) returning id"""
+        ),
+        {"l": line["id"], "d": din["id"]},
+    ).scalar_one()
+    c.execute(
+        text(
+            """insert into public.technician_check_sheet_fixes
+                 (sheet_id, fix_code, fix_label_snapshot, qty)
+               values (:s, 'BATTERY_CLEANING', 'Battery Cleaning', 1)"""
+        ),
+        {"s": sid},
+    )
+    c.execute(text("set constraints all immediate"))
+    c.execute(text("set constraints all deferred"))
+    c.execute(
+        text(
+            "alter table public.technician_check_sheets"
+            " enable trigger technician_check_sheets_retired"
+        )
+    )
 
 
-async def test_counted_receipt_check_sheet_and_report(
+async def test_counted_receipt_and_check_sheet_replaced(
     client: AsyncClient,
     storage: FakeStorage,
     actors: Actors,
@@ -191,13 +216,6 @@ async def test_counted_receipt_check_sheet_and_report(
     )
     assert work["count_required"] and work["can_acknowledge"]
     assert work["check_sheet_line_ids"] == [sline["id"]]
-    fixes = (await client.get(f"{WORK}/repair-fixes", headers=_auth(tech))).json()
-    assert [f["code"] for f in fixes] == [
-        "BATTERY_CLEANING",
-        "BATTERY_CHANGE",
-        "SENSOR_WIRE",
-        "TIP",
-    ]
 
     # 1. Counted receipt: every line, each count = pieces sent.
     ack_url = f"{WORK}/{din['id']}/acknowledge"
@@ -239,126 +257,33 @@ async def test_counted_receipt_check_sheet_and_report(
     assert res.status_code == 200, res.text
     assert res.json()["can_fill_check_sheet"] and not res.json()["can_report"]
 
-    # 2. Report needs the sheet first.
+    # 2. DEC-101: the check sheet is gone (API + DB); the work sheet replaces it.
+    res = await client.post(
+        f"{WORK}/{din['id']}/lines/{sline['id']}/check-sheet",
+        json={"functional_qty": 4},
+        headers=_auth(tech, key()),
+    )
+    assert res.status_code in (404, 405)
+    c.execute(text("savepoint dec99"))
+    with pytest.raises(DBAPIError, match="WORKSHEET_REPLACES_CHECK_SHEET"):
+        c.execute(
+            text(
+                """insert into public.technician_check_sheets
+                     (routing_line_id, routing_id, qty, functional_qty, non_functional_qty,
+                      battery_not_required_qty, battery_changed_qty, not_repaired_qty)
+                   values (:l, :d, 4, 4, 0, 4, 0, 0)"""
+            ),
+            {"l": sline["id"], "d": din["id"]},
+        )
+    c.execute(text("rollback to savepoint dec99"))
     report_url = f"{WORK}/{din['id']}/report"
     heads = await _heads(client, tech)
     other = _rl(oline, heads["REPAIRED"], 1, oline["source_bucket_field_id"])
     res = await client.post(report_url, json={"lines": [other]}, headers=_auth(tech, key()))
-    assert res.status_code == 422 and res.json()["error"]["code"] == "SHEET_REQUIRED"
-
-    # 3. Check sheet: the arithmetic of every step.
-    sheet_url = f"{WORK}/{din['id']}/lines/{sline['id']}/check-sheet"
-    for body, code in (
-        (_sheet(functional_qty=3), "ON_OFF_TOTAL"),
-        (_sheet(battery_changed_qty=0), "SCREEN_TOTAL"),
-        (_sheet(not_repaired_qty=0), "SHEET_FIX_TOTAL"),
-        (_sheet(fixes=[{"fix_code": "MAGIC", "qty": 1}]), "FIX_NOT_FOUND"),
-    ):
-        res = await client.post(sheet_url, json=body, headers=_auth(tech, key()))
-        assert res.status_code == 422, res.text
-        assert res.json()["error"]["code"] == code
-    res = await client.post(
-        f"{WORK}/{din['id']}/lines/{oline['id']}/check-sheet",
-        json=_sheet(
-            functional_qty=1,
-            non_functional_qty=0,
-            battery_not_required_qty=1,
-            battery_changed_qty=0,
-            fixes=[],
-            not_repaired_qty=0,
-        ),
-        headers=_auth(tech, key()),
-    )
-    assert res.status_code == 422 and res.json()["error"]["code"] == "SHEET_NOT_APPLICABLE"
-
-    # A first sheet, then replaced (until the work is reported).
-    res = await client.post(sheet_url, json=_sheet(), headers=_auth(tech, key()))
-    assert res.status_code == 200, res.text
-    res = await client.post(
-        sheet_url,
-        json=_sheet(
-            fixes=[{"fix_code": "BATTERY_CLEANING", "qty": 1}, {"fix_code": "TIP", "qty": 1}],
-            not_repaired_qty=0,
-        ),
-        headers=_auth(tech, key()),
-    )
-    assert res.status_code == 200, res.text
-    res = await client.post(sheet_url, json=_sheet(), headers=_auth(tech, key()))
-    assert res.status_code == 200, res.text
-    body = res.json()
-    assert body["can_report"]
-    (sh,) = body["check_sheets"]
-    assert (sh["qty"], sh["sellable_qty"], sh["not_repaired_qty"]) == (4, 3, 1)
-    assert [(f["fix_code"], f["fix_label"], f["qty"]) for f in sh["fixes"]] == [
-        ("BATTERY_CLEANING", "Battery Cleaning", 1)
-    ]
-
-    # DB: fixes that do not add up are refused at commit; a report must be the sheet.
-    c.execute(text("savepoint dec99"))
-    with pytest.raises(DBAPIError, match="SHEET_FIX_TOTAL"):
-        c.execute(
-            text(
-                """insert into public.technician_check_sheet_fixes
-                     (sheet_id, fix_code, fix_label_snapshot, qty)
-                   values (:s, 'TIP', 'Tip', 1)"""
-            ),
-            {"s": sh["id"]},
-        )
-        c.execute(text("set constraints all immediate"))
-    c.execute(text("rollback to savepoint dec99"))
-    c.execute(text("savepoint dec99"))
-    with pytest.raises(DBAPIError, match="SHEET_REPORT_MISMATCH"):
-        rep = c.execute(
-            text(
-                """insert into public.department_completion_reports (routing_id)
-                   values (:d) returning id"""
-            ),
-            {"d": din["id"]},
-        ).scalar_one()
-        c.execute(
-            text(
-                """insert into public.department_completion_lines
-                     (report_id, routing_line_id, outcome_head_id, quantity, condition_field_id)
-                   values (:r, :l, :h, 4, :f)"""
-            ),
-            {
-                "r": rep,
-                "l": sline["id"],
-                "h": heads["REPAIRED"],
-                "f": sline["source_bucket_field_id"],
-            },
-        )
-        c.execute(text("set constraints all immediate"))
-    c.execute(text("rollback to savepoint dec99"))
-
-    # 4. Report: the sheet line comes from the sheet; the other line by hand.
-    sent = _rl(sline, heads["REPAIRED"], 4, sline["source_bucket_field_id"])
-    res = await client.post(report_url, json={"lines": [sent, other]}, headers=_auth(tech, key()))
-    assert res.status_code == 422 and res.json()["error"]["code"] == "SHEET_LINE_FROM_SHEET"
-    res = await client.post(report_url, json={"lines": [other]}, headers=_auth(tech, key()))
-    assert res.status_code == 200, res.text
-    assert sorted(
-        (ln["routing_line_id"] == sline["id"], ln["outcome_code"], ln["quantity"])
-        for ln in res.json()["open_report"]["lines"]
-    ) == [(False, "REPAIRED", 1), (True, "NOT_REPAIRED", 1), (True, "REPAIRED", 3)]
-    res = await client.post(sheet_url, json=_sheet(), headers=_auth(tech, key()))
-    assert res.status_code == 409 and res.json()["error"]["code"] == "SHEET_LOCKED"
-
-    # The commit-time checks (sheet totals, report = sheet) pass on the real data.
-    c.execute(text("set constraints all immediate"))
-    c.execute(text("set constraints all deferred"))
-
-    # 5. The store confirms as today: the note is complete.
-    confirm = await client.post(
-        f"/api/v1/department-routing/store/routings/{din['id']}/confirm-report",
-        json={},
-        headers=_auth(stores.dt, key()),
-    )
-    assert confirm.status_code == 200, confirm.text
-    assert confirm.json()["din"]["status"] == "COMPLETED"
+    assert res.status_code == 422 and res.json()["error"]["code"] == "WORKSHEET_INCOMPLETE"
 
 
-async def test_only_sheet_lines_report_with_no_hand_lines(
+async def test_legacy_check_sheet_is_still_reported(
     client: AsyncClient,
     storage: FakeStorage,
     actors: Actors,
@@ -371,23 +296,9 @@ async def test_only_sheet_lines_report_with_no_hand_lines(
     db_conn: Connection,
     dec99: str,
 ) -> None:
-    """Both conditions on the sheet: the report sends no lines at all."""
-    c = as_admin(db_conn)
-    cond1 = c.execute(
-        text(
-            """select code from rms_private.resolve_item_field_profile(cast(:p as uuid))
-                where field_group = 'CATEGORISATION' order by sort_order, code offset 1 limit 1"""
-        ),
-        {"p": products["DT"]},
-    ).scalar_one()
-    c.execute(
-        text(
-            """update public.system_settings set value = cast(:v as jsonb)
-                where key = 'technician.check_sheet_conditions'"""
-        ),
-        {"v": f'{{"{SUB}": ["{dec99}", "{cond1}"]}}'},
-    )
-    _, din, sline, oline = await _at_technician(
+    """A check sheet filled before DEC-101 is reported as it is (sellable / not repaired), until
+    the Technician starts the work sheet of that line, which replaces it."""
+    _gs, din, sline, oline = await _at_technician(
         client, storage, actors, masters, products, rm, stores
     )
     tech = make_token(users.create(roles=["TECHNICIAN"], full_name="Raj Tech"))
@@ -402,30 +313,38 @@ async def test_only_sheet_lines_report_with_no_hand_lines(
         headers=_auth(tech, key()),
     )
     assert res.status_code == 200, res.text
-    assert sorted(res.json()["check_sheet_line_ids"]) == sorted([sline["id"], oline["id"]])
-    for line, body in (
-        (sline, _sheet()),
-        (
-            oline,
-            _sheet(
-                functional_qty=0,
-                non_functional_qty=1,
-                battery_not_required_qty=0,
-                battery_changed_qty=0,
-                fixes=[{"fix_code": "SENSOR_WIRE", "qty": 1}],
-                not_repaired_qty=0,
-            ),
-        ),
-    ):
-        res = await client.post(
-            f"{WORK}/{din['id']}/lines/{line['id']}/check-sheet",
-            json=body,
-            headers=_auth(tech, key()),
-        )
-        assert res.status_code == 200, res.text
-    res = await client.post(f"{WORK}/{din['id']}/report", json={}, headers=_auth(tech, key()))
+    c = as_admin(db_conn)
+    _legacy_sheet(c, din, sline)
+    work = next(
+        w
+        for w in (await client.get(WORK, headers=_auth(tech))).json()
+        if w["routing"]["id"] == din["id"]
+    )
+    assert work["can_report"] and work["work_sheets"] == []
+    (sh,) = work["check_sheets"]
+    assert (sh["sellable_qty"], sh["not_repaired_qty"]) == (3, 1)
+
+    # Starting the work sheet replaces the legacy sheet (savepoint: then back to the legacy one).
+    c.execute(text("savepoint dec99"))
+    res = await client.post(
+        f"{WORK}/{din['id']}/lines/{sline['id']}/work-sheet/inspection",
+        json={"results": [{"code": "OK", "qty": 4}]},
+        headers=_auth(tech, key()),
+    )
     assert res.status_code == 200, res.text
-    assert sum(ln["quantity"] for ln in res.json()["open_report"]["lines"]) == 5
+    assert res.json()["check_sheets"] == [] and not res.json()["can_report"]
+    c.execute(text("rollback to savepoint dec99"))
+
+    heads = await _heads(client, tech)
+    other = _rl(oline, heads["REPAIRED"], 1, oline["source_bucket_field_id"])
+    res = await client.post(
+        f"{WORK}/{din['id']}/report", json={"lines": [other]}, headers=_auth(tech, key())
+    )
+    assert res.status_code == 200, res.text
+    assert sorted(
+        (ln["routing_line_id"] == sline["id"], ln["outcome_code"], ln["quantity"])
+        for ln in res.json()["open_report"]["lines"]
+    ) == [(False, "REPAIRED", 1), (True, "NOT_REPAIRED", 1), (True, "REPAIRED", 3)]
     c.execute(text("set constraints all immediate"))
 
 

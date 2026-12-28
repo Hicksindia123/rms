@@ -1,9 +1,11 @@
 import { apiRequest, toApiError } from '@/lib/api/client';
 import type {
-  CheckSheetIn,
+  WorkSheetConfig,
+  WorkSheetInspectionIn,
+  WorkSheetPackingIn,
+  WorkSheetRepairIn,
   CountDispute,
   DepartmentWorkItem,
-  RepairFix,
   CreateDepartmentReceiptIn,
   CreateRoutingPlanIn,
   DepartmentLegOut,
@@ -173,24 +175,25 @@ export const departmentRoutingApi = {
       { method: 'POST', body, idempotencyKey },
     ),
 
-  /** DEC-99: the fixes of the Technician check sheet. */
-  repairFixes: () => apiRequest<RepairFix[]>('/department-routing/work/repair-fixes'),
+  /** DEC-101: inspection results (with their repair steps) and cleaning methods. */
+  workSheetConfig: () => apiRequest<WorkSheetConfig>('/department-routing/work/work-sheet-config'),
 
-  /** DEC-99: save (or replace) the check sheet of one line. */
-  saveCheckSheet: (
+  /** DEC-101: save one stage of the work sheet of one line. */
+  saveWorkSheetStage: (
     routingId: string,
     routingLineId: string,
-    payload: CheckSheetIn,
+    stage: 'inspection' | 'repair' | 'packing',
+    payload: WorkSheetInspectionIn | WorkSheetRepairIn | WorkSheetPackingIn,
     idempotencyKey: string,
   ) =>
     apiRequest<DepartmentWorkItem>(
       `/department-routing/work/${encodeURIComponent(routingId)}/lines/${encodeURIComponent(
         routingLineId,
-      )}/check-sheet`,
+      )}/work-sheet/${stage}`,
       { method: 'POST', body: payload, idempotencyKey },
     ),
 
-  /** DEC-99: lines with a check sheet are reported from the sheet (sent: the other lines). */
+  /** DEC-99 / DEC-101: work-sheet lines are reported from the sheet (sent: the other lines). */
   reportWork: (
     routingId: string,
     payload: { lines: StoreReceiptIn['lines']; remarks?: string | undefined },

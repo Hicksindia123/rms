@@ -13,6 +13,10 @@
  *
  * DEC-100: a count that does not match is sent to the store, which corrects the note or says the
  * counts stand; until then the goods cannot be acknowledged.
+ *
+ * DEC-101 (management change request 2026-12-28): the check sheet is replaced by the work sheet
+ * (Inspection -> Repair -> Cleaning & Packaging, every stage counted and saved on its own); the
+ * line is reported from it: packed pieces = Repaired Packed, Non-Repairable = Not Repaired ledger.
  */
 import React, { useCallback, useRef, useState } from 'react';
 import { ClipboardCheck, ClipboardList, PackageCheck, RefreshCw, Wrench } from 'lucide-react';
@@ -39,9 +43,9 @@ import type {
   DepartmentWorkItem,
 } from '@/features/department-routing/types';
 
-import { CheckSheetModal } from './CheckSheetModal';
+import { WorkSheetModal } from './WorkSheetModal';
 
-/** DEC-99: lines still worked with the check sheet (open pieces). */
+/** DEC-99 / DEC-101: lines still worked with the work sheet (open pieces). */
 function sheetLines(w: DepartmentWorkItem): Set<string> {
   return new Set(w.check_sheet_line_ids ?? []);
 }
@@ -124,7 +128,7 @@ export function DepartmentWorkPage(): React.ReactElement {
       );
       reportKey.current = newIdempotencyKey();
       setDone(
-        `${sheetReport.routing.routing_no}: report sent from the check sheet. The store confirms it as its receipt.`,
+        `${sheetReport.routing.routing_no}: report sent from the work sheet. The store confirms it as its receipt.`,
       );
       setSheetReport(null);
       query.reload();
@@ -245,7 +249,7 @@ export function DepartmentWorkPage(): React.ReactElement {
                       · sent {l.qty_sent} · back {l.qty_received} ·{' '}
                       <span className="font-semibold">outstanding {l.qty_pending}</span>
                       {sheetLines(w).has(l.id) ? (
-                        <CheckSheetLine
+                        <WorkSheetLine
                           w={w}
                           line={l}
                           onOpen={() => {
@@ -310,7 +314,8 @@ export function DepartmentWorkPage(): React.ReactElement {
                   ) : null}
                   {!w.can_report && w.can_fill_check_sheet ? (
                     <p className="m-0 self-center text-xs text-foreground-muted">
-                      Fill the check sheet of every Visually Ok line to report.
+                      Finish the work sheet (inspection, repair, cleaning & packaging) of every
+                      Visually Ok line to report.
                     </p>
                   ) : null}
                 </div>
@@ -409,19 +414,21 @@ export function DepartmentWorkPage(): React.ReactElement {
       </ConfirmDialog>
 
       {sheet ? (
-        <CheckSheetModal
+        <WorkSheetModal
           routingId={sheet.w.routing.id}
           line={sheet.line}
           existing={
+            (sheet.w.work_sheets ?? []).find((c) => c.routing_line_id === sheet.line.id) ?? null
+          }
+          legacy={
             (sheet.w.check_sheets ?? []).find((c) => c.routing_line_id === sheet.line.id) ?? null
           }
           onClose={() => {
             setSheet(null);
+            query.reload();
           }}
           onSaved={() => {
-            setDone(`Check sheet of #${String(sheet.line.line_no)} ${sheet.line.item_name} saved.`);
-            setSheet(null);
-            query.reload();
+            setDone(`Work sheet of #${String(sheet.line.line_no)} ${sheet.line.item_name} saved.`);
           }}
         />
       ) : null}
@@ -438,14 +445,8 @@ export function DepartmentWorkPage(): React.ReactElement {
         description={
           sheetReport ? (
             <span>
-              The report is the check sheet:{' '}
-              {(sheetReport.check_sheets ?? [])
-                .map(
-                  (c) =>
-                    `${String(c.sellable_qty)} sellable, ${String(c.not_repaired_qty)} not repaired`,
-                )
-                .join(' · ')}
-              . The store confirms it as its receipt.
+              The report is the work sheet: {sheetSummary(sheetReport).join(' · ')}. The store
+              confirms it as its receipt.
             </span>
           ) : undefined
         }
@@ -484,8 +485,28 @@ export function DepartmentWorkPage(): React.ReactElement {
   );
 }
 
-/** DEC-99: a check-sheet line: its result, or the button to fill / change the sheet. */
-function CheckSheetLine({
+/** DEC-101: what each work-sheet line reports (a DEC-99 check sheet when no work sheet). */
+function sheetSummary(w: DepartmentWorkItem): string[] {
+  const onSheet = sheetLines(w);
+  return w.routing.lines
+    .filter((l) => onSheet.has(l.id) && l.qty_pending > 0)
+    .map((l) => {
+      const ws = (w.work_sheets ?? []).find((x) => x.routing_line_id === l.id);
+      const old = (w.check_sheets ?? []).find((x) => x.routing_line_id === l.id);
+      const [ready, nr] = ws
+        ? [ws.packed_qty ?? 0, ws.non_repairable_qty ?? 0]
+        : [old?.sellable_qty ?? 0, old?.not_repaired_qty ?? 0];
+      return `#${String(l.line_no)} ${String(ready)} packed, ${String(nr)} non-repairable`;
+    });
+}
+
+const STAGE_TEXT: Record<string, string> = {
+  INSPECTED: 'Inspected · repair next',
+  REPAIRED: 'Repaired · cleaning & packaging next',
+};
+
+/** DEC-101: a work-sheet line: its stage / result, or the button to start / continue it. */
+function WorkSheetLine({
   w,
   line,
   onOpen,
@@ -494,25 +515,46 @@ function CheckSheetLine({
   line: DepartmentRoutingLineOut;
   onOpen: () => void;
 }): React.ReactElement {
-  const sh = (w.check_sheets ?? []).find((c) => c.routing_line_id === line.id);
+  const ws = (w.work_sheets ?? []).find((c) => c.routing_line_id === line.id);
+  const old = (w.check_sheets ?? []).find((c) => c.routing_line_id === line.id);
+  let badge: React.ReactNode;
+  if (ws?.stage === 'PACKED') {
+    badge = (
+      <Badge variant="success" data-testid="work-sheet-done">
+        Work sheet done: {ws.packed_qty ?? 0} packed · {ws.non_repairable_qty ?? 0} non-repairable
+      </Badge>
+    );
+  } else if (ws) {
+    badge = (
+      <Badge variant="info" data-testid="work-sheet-stage">
+        {STAGE_TEXT[ws.stage] ?? ws.stage}
+      </Badge>
+    );
+  } else if (old) {
+    badge = (
+      <Badge variant="success" data-testid="check-sheet-done">
+        Check sheet: {old.sellable_qty} sellable · {old.not_repaired_qty} not repaired
+      </Badge>
+    );
+  } else {
+    badge = <Badge variant="warning">Work sheet: inspection to do</Badge>;
+  }
   return (
     <span className="mt-1 flex flex-wrap items-center gap-2">
-      {sh ? (
-        <Badge variant="success" data-testid="check-sheet-done">
-          Check sheet: {sh.sellable_qty} sellable · {sh.not_repaired_qty} not repaired
-        </Badge>
-      ) : (
-        <Badge variant="warning">Check sheet to fill</Badge>
-      )}
+      {badge}
       {w.can_fill_check_sheet ? (
         <Button
           type="button"
           size="md"
-          variant={sh ? 'outline' : 'primary'}
+          variant={ws?.stage === 'PACKED' || (!ws && old) ? 'outline' : 'primary'}
           leftIcon={<ClipboardList size={14} aria-hidden="true" />}
           onClick={onOpen}
         >
-          {sh ? 'Change check sheet' : 'Fill check sheet'}
+          {ws?.stage === 'PACKED'
+            ? 'View work sheet'
+            : ws
+              ? 'Continue work sheet'
+              : 'Start inspection'}
         </Button>
       ) : null}
     </span>

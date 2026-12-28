@@ -84,7 +84,8 @@ test.describe('DEC-100 store count correction', () => {
               source_bucket_field_id: cond.field_id,
               department_field_id: repair.field_id,
               qty: 3,
-              sub_reason_code: 'REPAIR',
+              // DEC-101: Visually Ok Digital Thermometers go to the Technician for Inspection.
+              sub_reason_code: 'INSPECTION',
             },
           ],
         },

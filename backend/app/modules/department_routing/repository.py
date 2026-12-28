@@ -1663,18 +1663,114 @@ def delete_check_sheet(session: Session, routing_line_id: UUID) -> None:
     )
 
 
-def insert_check_sheet(session: Session, data: dict[str, Any]) -> UUID:
+# --- DEC-101: Technician work sheet (Inspection -> Repair -> Cleaning & Packaging) ----------
+def option_items(session: Session, set_code: str) -> list[dict[str, Any]]:
+    """Active items of an option set (Admin Panel -> Options), in display order."""
+    return [
+        dict(r)
+        for r in session.execute(
+            text(
+                """select i.code, i.label from public.option_items i
+                     join public.option_sets s on s.id = i.option_set_id
+                    where s.code = :c and i.is_active
+                    order by i.sort_order, i.label"""
+            ),
+            {"c": set_code},
+        ).mappings()
+    ]
+
+
+def work_sheets(session: Session, routing_ids: list[UUID]) -> dict[UUID, dict[str, Any]]:
+    """routing_line_id -> its work sheet with results, repairs and cleaning."""
+    if not routing_ids:
+        return {}
+    rows = session.execute(
+        text(
+            """
+            select ws.id, ws.routing_line_id, ws.routing_id, ws.qty, ws.ok_qty, ws.fault_qty,
+                   ws.repaired_qty, ws.non_repairable_qty, ws.working_qty, ws.packed_qty,
+                   ws.remarks, ws.inspected_at, ws.inspected_by, ws.repair_done_at,
+                   ws.repair_done_by, ws.packed_at, ws.packed_by,
+                   pi.full_name as inspected_by_name, pr.full_name as repair_done_by_name,
+                   pp.full_name as packed_by_name,
+                   case when ws.packed_at is not null then 'PACKED'
+                        when ws.repair_done_at is not null then 'REPAIRED'
+                        else 'INSPECTED' end as stage
+              from public.technician_work_sheets ws
+              left join public.profiles pi on pi.id = ws.inspected_by
+              left join public.profiles pr on pr.id = ws.repair_done_by
+              left join public.profiles pp on pp.id = ws.packed_by
+             where ws.routing_id = any(cast(:ids as uuid[]))
+            """
+        ),
+        {"ids": [str(i) for i in routing_ids]},
+    ).mappings()
+    out = {
+        r["routing_line_id"]: {**dict(r), "results": [], "repairs": [], "cleaning": []}
+        for r in rows
+    }
+    if not out:
+        return out
+    by_id = {v["id"]: v for v in out.values()}
+    ids = {"ids": [str(i) for i in by_id]}
+    for r in session.execute(
+        text(
+            """select x.sheet_id, x.result_code as code, x.result_label_snapshot as label, x.qty
+                 from public.technician_work_sheet_results x
+                 left join public.option_sets s on s.code = 'TECH_INSPECTION_RESULT'
+                 left join public.option_items i
+                        on i.option_set_id = s.id and i.code = x.result_code
+                where x.sheet_id = any(cast(:ids as uuid[]))
+                order by i.sort_order nulls last, x.result_label_snapshot"""
+        ),
+        ids,
+    ).mappings():
+        by_id[r["sheet_id"]]["results"].append(dict(r))
+    for r in session.execute(
+        text(
+            """select x.sheet_id, x.result_code, x.step_code, x.step_label_snapshot as step_label,
+                      x.qty
+                 from public.technician_work_sheet_repairs x
+                where x.sheet_id = any(cast(:ids as uuid[]))
+                order by x.result_code, x.step_label_snapshot"""
+        ),
+        ids,
+    ).mappings():
+        by_id[r["sheet_id"]]["repairs"].append(dict(r))
+    for r in session.execute(
+        text(
+            """select x.sheet_id, x.method_code as code, x.method_label_snapshot as label, x.qty
+                 from public.technician_work_sheet_cleaning x
+                where x.sheet_id = any(cast(:ids as uuid[]))
+                order by x.method_label_snapshot"""
+        ),
+        ids,
+    ).mappings():
+        by_id[r["sheet_id"]]["cleaning"].append(dict(r))
+    return out
+
+
+def delete_work_sheet(session: Session, routing_line_id: UUID) -> None:
+    session.execute(
+        text("delete from public.technician_work_sheets where routing_line_id = :id"),
+        {"id": routing_line_id},
+    )
+
+
+def insert_work_sheet(session: Session, data: dict[str, Any]) -> UUID:
     return UUID(
         str(
             session.execute(
                 text(
                     """
-                    insert into public.technician_check_sheets
-                      (routing_line_id, routing_id, qty, functional_qty, non_functional_qty,
-                       battery_not_required_qty, battery_changed_qty, not_repaired_qty, remarks)
-                    values (:routing_line_id, :routing_id, :qty, :functional_qty,
-                            :non_functional_qty, :battery_not_required_qty, :battery_changed_qty,
-                            :not_repaired_qty, :remarks)
+                    insert into public.technician_work_sheets
+                      (routing_line_id, routing_id, qty, ok_qty, fault_qty, inspected_at,
+                       inspected_by, repaired_qty, non_repairable_qty, repair_done_at,
+                       repair_done_by, packed_qty, packed_at, packed_by, remarks)
+                    values (:routing_line_id, :routing_id, :qty, :ok_qty, :fault_qty,
+                            :inspected_at, :inspected_by, :repaired_qty, :non_repairable_qty,
+                            :repair_done_at, :repair_done_by, :packed_qty, :packed_at,
+                            :packed_by, :remarks)
                     returning id
                     """
                 ),
@@ -1684,32 +1780,43 @@ def insert_check_sheet(session: Session, data: dict[str, Any]) -> UUID:
     )
 
 
-def insert_check_sheet_fix(
-    session: Session, sheet_id: UUID, fix_code: str, fix_label: str, qty: int
+def insert_work_sheet_result(
+    session: Session, sheet_id: UUID, code: str, label: str, qty: int
 ) -> None:
     session.execute(
         text(
-            """insert into public.technician_check_sheet_fixes
-                 (sheet_id, fix_code, fix_label_snapshot, qty)
+            """insert into public.technician_work_sheet_results
+                 (sheet_id, result_code, result_label_snapshot, qty)
                values (:s, :c, :l, :q)"""
         ),
-        {"s": sheet_id, "c": fix_code, "l": fix_label, "q": qty},
+        {"s": sheet_id, "c": code, "l": label, "q": qty},
     )
 
 
-def repair_fixes(session: Session) -> list[dict[str, Any]]:
-    """Active items of option set TECH_REPAIR_FIX (Admin Panel -> Options)."""
-    return [
-        dict(r)
-        for r in session.execute(
-            text(
-                """select i.code, i.label from public.option_items i
-                     join public.option_sets s on s.id = i.option_set_id
-                    where s.code = 'TECH_REPAIR_FIX' and i.is_active
-                    order by i.sort_order, i.label"""
-            )
-        ).mappings()
-    ]
+def insert_work_sheet_repair(
+    session: Session, sheet_id: UUID, result_code: str, step_code: str, label: str, qty: int
+) -> None:
+    session.execute(
+        text(
+            """insert into public.technician_work_sheet_repairs
+                 (sheet_id, result_code, step_code, step_label_snapshot, qty)
+               values (:s, :r, :c, :l, :q)"""
+        ),
+        {"s": sheet_id, "r": result_code, "c": step_code, "l": label, "q": qty},
+    )
+
+
+def insert_work_sheet_cleaning(
+    session: Session, sheet_id: UUID, code: str, label: str, qty: int
+) -> None:
+    session.execute(
+        text(
+            """insert into public.technician_work_sheet_cleaning
+                 (sheet_id, method_code, method_label_snapshot, qty)
+               values (:s, :c, :l, :q)"""
+        ),
+        {"s": sheet_id, "c": code, "l": label, "q": qty},
+    )
 
 
 def head_by_code(session: Session, code: str) -> dict[str, Any] | None:

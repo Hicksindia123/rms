@@ -21,8 +21,7 @@ from httpx import AsyncClient
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError
 
-from tests.conftest import JwtFactory
-from tests.integration.conftest import UserFactory, as_admin, fetch_all
+from tests.integration.conftest import as_admin, fetch_all
 from tests.integration.gate_v4.test_gate_v4 import Actors
 from tests.integration.gate_v4.test_p4_categorisation_lock import _choose, _items_gs, _line
 from tests.integration.test_gate_inward import Masters, _auth

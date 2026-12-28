@@ -536,9 +536,12 @@ export interface DepartmentWorkItem {
   can_report: boolean;
   /** DEC-99: the Technician counts every line before acknowledging (count = pieces sent). */
   count_required?: boolean;
-  /** DEC-99: lines worked with the check sheet, and the sheets filled so far. */
+  /** DEC-99 / DEC-101: lines worked with the work sheet (Visually Ok Digital Thermometers). */
   check_sheet_line_ids?: string[];
+  /** DEC-99 check sheets filled before the work sheet replaced them (still reported as they are). */
   check_sheets?: CheckSheet[];
+  /** DEC-101: work sheets (Inspection -> Repair -> Cleaning & Packaging). */
+  work_sheets?: WorkSheet[];
   can_fill_check_sheet?: boolean;
   /** DEC-100: the count difference with the store (open) and the latest one. */
   open_count_dispute?: CountDispute | null;
@@ -562,21 +565,73 @@ export interface CheckSheet {
   fixes: Array<{ fix_code: string; fix_label: string; qty: number }>;
 }
 
-/** DEC-99: CheckSheetIn. */
-export interface CheckSheetIn {
-  functional_qty: number;
-  non_functional_qty: number;
-  battery_not_required_qty: number;
-  battery_changed_qty: number;
-  fixes: Array<{ fix_code: string; qty: number }>;
-  not_repaired_qty: number;
+/** DEC-101: an option of the work sheet (code + Admin-editable label). */
+export interface WorkSheetOption {
+  code: string;
+  label: string;
+}
+
+/** DEC-101: an inspection result with its repair steps, in the order they are tried. */
+export interface WorkSheetResultOption extends WorkSheetOption {
+  is_ok: boolean;
+  repair_steps: WorkSheetOption[];
+}
+
+/** DEC-101: WorkSheetConfigOut. */
+export interface WorkSheetConfig {
+  results: WorkSheetResultOption[];
+  cleaning_methods: WorkSheetOption[];
+}
+
+export interface WorkSheetCount {
+  code: string;
+  label: string;
+  qty: number;
+}
+
+export interface WorkSheetRepair {
+  result_code: string;
+  step_code: string;
+  step_label: string;
+  qty: number;
+}
+
+/** DEC-101: the Technician work sheet of one routing line (WorkSheetOut). */
+export interface WorkSheet {
+  id: string;
+  routing_line_id: string;
+  qty: number;
+  stage: 'INSPECTED' | 'REPAIRED' | 'PACKED';
+  ok_qty: number;
+  fault_qty: number;
+  repaired_qty: number | null;
+  non_repairable_qty: number | null;
+  working_qty: number | null;
+  packed_qty: number | null;
+  remarks: string | null;
+  inspected_at: string;
+  inspected_by_name: string | null;
+  repair_done_at: string | null;
+  repair_done_by_name: string | null;
+  packed_at: string | null;
+  packed_by_name: string | null;
+  results: WorkSheetCount[];
+  repairs: WorkSheetRepair[];
+  cleaning: WorkSheetCount[];
+}
+
+export interface WorkSheetInspectionIn {
+  results: Array<{ code: string; qty: number }>;
   remarks?: string | null;
 }
 
-/** DEC-99: a fix of the check sheet (option set TECH_REPAIR_FIX). */
-export interface RepairFix {
-  code: string;
-  label: string;
+export interface WorkSheetRepairIn {
+  repairs: Array<{ result_code: string; step_code: string; qty: number }>;
+}
+
+export interface WorkSheetPackingIn {
+  cleaning: Array<{ code: string; qty: number }>;
+  packed_qty: number;
 }
 
 /** One goods slip (party-wise) with its open DINs per department (StoreReceivingGsOut). */

@@ -296,6 +296,29 @@ Mercury Extraction batches) · **Device:** phone or desktop
 5. Production also acknowledges mercury batches in **Mercury Ledger** (**Acknowledge · grams
    extracted**, §4.5).
 
+**Digital Thermometers, Visually Ok (no packing) — work sheet (DEC-101).** The store does not choose a
+department for these pieces: they are routed to the Technician (reason Inspection) automatically, and
+the store only reviews them and saves the routing.
+
+1. **Acknowledge goods**: count the pieces of every category first. You can receive only when every
+   count matches what the store sent (otherwise **Send the difference to the store**).
+2. On the Visually Ok line tap **Start inspection**. The work sheet has three stages. Save each stage
+   when it is done; you can come back later (**Continue work sheet**).
+   - **Inspection** (On/Off or Battery Test): enter how many pieces are **OK**, **Not Working**,
+     **On with Error** and **Low Battery**. Every piece gets one result. **Save inspection**.
+   - **Repair**: only the faulty results are shown, each with its own steps in order:
+     Not Working → Battery Clean, Battery Replace, Sensor Wire Check, Tip Check; On with Error →
+     Sensor Wire Check; Low Battery → Battery Clean, Battery Replace. Enter how many pieces each step
+     made work. What is left is **Non-Repairable**. **Save repairs**.
+   - **Cleaning & Packaging**: the system shows the working pieces (OK + repaired). Enter how many
+     were cleaned with **Water / Soap** and with **Chemical**, then the **Pieces packed** (all of
+     them). **Save & finish**.
+3. The **Result** shows the pieces ready to go (packed) and the Non-Repairable pieces. Then **Report
+   completion**: the report is made from the work sheet (packed → Repaired Packed Pieces,
+   Non-Repairable → Not-Repaired, kept in the Not Repaired ledger until dismantling is decided).
+4. Changing a saved stage clears the stages after it (they are entered again). Nothing can be changed
+   once the report is sent.
+
 ---
 
 ## 6. Technician Coordinator Guide (Aman / Sahil)

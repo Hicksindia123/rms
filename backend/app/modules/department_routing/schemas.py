@@ -644,29 +644,6 @@ class AcknowledgeWorkIn(BaseModel):
     counts: list[AckCountIn] = Field(default_factory=list, max_length=500)
 
 
-class CheckSheetFixIn(BaseModel):
-    fix_code: str = Field(min_length=1, max_length=60)
-    qty: int = Field(gt=0)
-
-
-class CheckSheetIn(BaseModel):
-    """DEC-99: Technician check sheet of one routing line.
-
-    a) On-Off check: functional_qty + non_functional_qty = the line's pieces;
-    b) functional pieces, screen test: battery_not_required_qty + battery_changed_qty =
-       functional_qty;
-    c) non-functional pieces: pieces made working per fix + not_repaired_qty =
-       non_functional_qty."""
-
-    functional_qty: int = Field(ge=0)
-    non_functional_qty: int = Field(ge=0)
-    battery_not_required_qty: int = Field(ge=0)
-    battery_changed_qty: int = Field(ge=0)
-    fixes: list[CheckSheetFixIn] = Field(default_factory=list, max_length=50)
-    not_repaired_qty: int = Field(ge=0)
-    remarks: str | None = Field(default=None, max_length=500)
-
-
 class CheckSheetFixOut(BaseModel):
     fix_code: str
     fix_label: str
@@ -691,9 +668,96 @@ class CheckSheetOut(BaseModel):
     fixes: list[CheckSheetFixOut] = Field(default_factory=list)
 
 
-class RepairFixOut(BaseModel):
+class WorkSheetOption(BaseModel):
     code: str
     label: str
+
+
+class WorkSheetResultOption(WorkSheetOption):
+    """DEC-101: an inspection result with its repair steps (in the order they are tried)."""
+
+    is_ok: bool = False
+    repair_steps: list[WorkSheetOption] = Field(default_factory=list)
+
+
+class WorkSheetConfigOut(BaseModel):
+    """DEC-101: what the Technician work sheet offers (configuration: option sets
+    TECH_INSPECTION_RESULT, TECH_REPAIR_FIX, TECH_CLEANING_METHOD + setting
+    technician.work_sheet)."""
+
+    results: list[WorkSheetResultOption]
+    cleaning_methods: list[WorkSheetOption]
+
+
+class WorkSheetCountIn(BaseModel):
+    code: str = Field(min_length=1, max_length=60)
+    qty: int = Field(gt=0)
+
+
+class WorkSheetInspectionIn(BaseModel):
+    """DEC-101 a) On/Off or Battery Test: pieces per result; they add up to the line's pieces."""
+
+    results: list[WorkSheetCountIn] = Field(min_length=1, max_length=20)
+    remarks: str | None = Field(default=None, max_length=500)
+
+
+class WorkSheetRepairIn(BaseModel):
+    result_code: str = Field(min_length=1, max_length=60)
+    step_code: str = Field(min_length=1, max_length=60)
+    qty: int = Field(gt=0)
+
+
+class WorkSheetRepairStageIn(BaseModel):
+    """DEC-101 b) pieces made working per result + repair step; the rest is Non-Repairable."""
+
+    repairs: list[WorkSheetRepairIn] = Field(default_factory=list, max_length=100)
+
+
+class WorkSheetPackingIn(BaseModel):
+    """DEC-101 c) working pieces per cleaning method, then the pieces packed (= working)."""
+
+    cleaning: list[WorkSheetCountIn] = Field(default_factory=list, max_length=20)
+    packed_qty: int = Field(ge=0)
+
+
+class WorkSheetCountOut(BaseModel):
+    code: str
+    label: str
+    qty: int
+
+
+class WorkSheetRepairOut(BaseModel):
+    result_code: str
+    step_code: str
+    step_label: str
+    qty: int
+
+
+class WorkSheetOut(BaseModel):
+    """DEC-101: the Technician work sheet of one routing line."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    routing_line_id: UUID
+    qty: int
+    stage: Literal["INSPECTED", "REPAIRED", "PACKED"]
+    ok_qty: int
+    fault_qty: int
+    repaired_qty: int | None = None
+    non_repairable_qty: int | None = None
+    working_qty: int | None = None
+    packed_qty: int | None = None
+    remarks: str | None = None
+    inspected_at: datetime
+    inspected_by_name: str | None = None
+    repair_done_at: datetime | None = None
+    repair_done_by_name: str | None = None
+    packed_at: datetime | None = None
+    packed_by_name: str | None = None
+    results: list[WorkSheetCountOut] = Field(default_factory=list)
+    repairs: list[WorkSheetRepairOut] = Field(default_factory=list)
+    cleaning: list[WorkSheetCountOut] = Field(default_factory=list)
 
 
 class DepartmentWorkItemOut(BaseModel):
@@ -711,9 +775,11 @@ class DepartmentWorkItemOut(BaseModel):
     can_report: bool = False
     # DEC-99: the Technician counts every line before acknowledging.
     count_required: bool = False
-    # DEC-99: lines worked with the check sheet, and the sheets filled so far.
+    # DEC-99 / DEC-101: lines worked with the work sheet; DEC-99 check sheets filled before the
+    # work sheet replaced them (legacy, still reported as they are); DEC-101 work sheets.
     check_sheet_line_ids: list[UUID] = Field(default_factory=list)
     check_sheets: list[CheckSheetOut] = Field(default_factory=list)
+    work_sheets: list[WorkSheetOut] = Field(default_factory=list)
     can_fill_check_sheet: bool = False
     # DEC-100: the count difference reported to the store (open), or its latest resolution.
     open_count_dispute: CountDisputeOut | None = None

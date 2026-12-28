@@ -82,6 +82,42 @@ function rowsFor(it: StoreRoutingItem): Row[] {
   }));
 }
 
+/**
+ * DEC-101: rows a system rule routes (e.g. Visually Ok Digital Thermometers -> Technician,
+ * reason Inspection) are filled in when the goods slip loads: the store only reviews them. Only
+ * the rows of the store being routed, and only rows the user has not entered yet.
+ */
+function fixedPrefill(
+  d: StoreRoutingGs,
+  storeId: string | null,
+): { qty: Record<string, number>; reason: Record<string, string> } {
+  const mine = d.stores.filter((x) => x.is_mine && x.status === 'ROUTING_PENDING');
+  const store = mine.find((x) => x.store_id === storeId) ?? mine[0] ?? null;
+  const qty: Record<string, number> = {};
+  const reason: Record<string, string> = {};
+  if (!store) return { qty, reason };
+  for (const it of d.items) {
+    if (!it.is_mine || it.store?.id !== store.store_id || it.routable_qty <= 0) continue;
+    for (const r of rowsFor(it)) {
+      if (r.free <= 0 || !r.fixedDept || r.defaultDept !== r.fixedDept) continue;
+      const cell = `${r.key}|${r.fixedDept}`;
+      qty[cell] = r.free;
+      if (r.fixedReason) reason[cell] = r.fixedReason;
+    }
+  }
+  return { qty, reason };
+}
+
+/** Add prefilled cells for rows the user has not touched. */
+function mergeUntouched<T>(prev: Record<string, T>, add: Record<string, T>): Record<string, T> {
+  const next = { ...prev };
+  for (const [cell, v] of Object.entries(add)) {
+    const row = cell.split('|').slice(0, 2).join('|');
+    if (!Object.keys(prev).some((k) => k.startsWith(`${row}|`))) next[cell] = v;
+  }
+  return next;
+}
+
 const card = 'rounded-card border border-border bg-surface p-3 shadow-xs sm:p-4';
 
 interface UndoProps {
@@ -175,6 +211,7 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
   const [error, setError] = useState<ApiError | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [storeId, setStoreId] = useState<string | null>(null);
+  const storeIdRef = useRef<string | null>(null);
   // qty per `${itemId}|${bucketId}|${deptId}`
   const [qty, setQty] = useState<Record<string, number>>({});
   // DEC-92: sub-reason per cell (department with sub-reasons: Technician, Production).
@@ -234,6 +271,10 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
         if (active) {
           setData(d);
           setError(null);
+          // DEC-101: fixed-rule rows are routed by default (the store reviews them).
+          const pre = fixedPrefill(d, storeIdRef.current);
+          setQty((prev) => mergeUntouched(prev, pre.qty));
+          setReason((prev) => mergeUntouched(prev, pre.reason));
         }
       })
       .catch((err: unknown) => {
@@ -484,7 +525,10 @@ export const StoreRoutingGsPage: React.FC<Props> = ({
               aria-pressed={activeStore?.store_id === s.store_id}
               onClick={() => {
                 setStoreId(s.store_id);
-                setQty({});
+                storeIdRef.current = s.store_id;
+                const pre = fixedPrefill(data, s.store_id);
+                setQty(pre.qty);
+                setReason(pre.reason);
               }}
               className={`min-h-[44px] rounded-control px-4 text-sm font-semibold ${
                 activeStore?.store_id === s.store_id

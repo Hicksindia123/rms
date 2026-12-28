@@ -112,7 +112,10 @@ select tables_are('public', array[
   -- DEC-99: Technician counted receipt + check sheet
   'department_ack_counts','technician_check_sheets','technician_check_sheet_fixes',
   -- DEC-100: count difference reports (store correction)
-  'department_count_disputes','department_count_dispute_lines'
+  'department_count_disputes','department_count_dispute_lines',
+  -- DEC-101: Technician work sheet (Inspection, Repair, Cleaning & Packaging)
+  'technician_work_sheets','technician_work_sheet_results','technician_work_sheet_repairs',
+  'technician_work_sheet_cleaning'
 ],'public schema holds foundation, inward and inventory ledger tables');
 
 select has_schema('rms_private');
