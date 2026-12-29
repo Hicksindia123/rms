@@ -116,6 +116,80 @@ function Wait-Healthy([string]$Container, [int]$Seconds = 300) {
     Fail "$Container did not become healthy within $Seconds s (see: rms.ps1 logs -Service <name>)"
 }
 
+# The Supabase gateway (kong) keeps running while the backup stops the services behind it, and each
+# of its workers remembers "login service not found" from that time: after the restart each worker
+# still answered its first request with 503, so users could not sign in (2026-12-29). A fresh start
+# of the gateway forgets it. The web gateways in front look its address up again within 10 seconds.
+function Restart-Gateway {
+    Info 'restarting the gateway (it must not remember the stopped services)'
+    foreach ($c in @('supabase-auth', 'supabase-storage')) { Wait-Healthy $c }
+    Invoke-Native 'restart gateway' { Invoke-Compose @('restart', 'kong') }
+    Wait-Healthy 'supabase-kong'
+}
+
+# HTTP status of one request on its own connection (so that many gateway workers get one); 0 = no answer.
+function Get-HttpStatus([string]$Url, [string]$ApiKey, [string]$Json) {
+    $request = [System.Net.HttpWebRequest]::Create($Url)
+    $request.KeepAlive = $false
+    $request.Proxy = $null
+    $request.Timeout = 10000
+    $request.Headers.Add('apikey', $ApiKey)
+    $response = $null
+    try {
+        if ($Json) {
+            $bytes = $Utf8NoBom.GetBytes($Json)
+            $request.Method = 'POST'
+            $request.ContentType = 'application/json'
+            $request.ContentLength = $bytes.Length
+            $body = $request.GetRequestStream()
+            $body.Write($bytes, 0, $bytes.Length)
+            $body.Close()
+        }
+        $response = $request.GetResponse()
+    }
+    catch {
+        $failure = $_.Exception
+        while ($failure -and $failure -isnot [System.Net.WebException]) { $failure = $failure.InnerException }
+        if (-not $failure -or -not $failure.Response) { return 0 }
+        $response = $failure.Response
+    }
+    $status = [int]$response.StatusCode
+    $response.Close()
+    return $status
+}
+
+# Does sign-in work? '' = yes, otherwise what is wrong. Changes nothing: it asks the login service for
+# its public settings, and signs in as a user that cannot exist. The answer 400 (wrong password)
+# proves the whole way: gateway, login service, database.
+function Get-SignInProblem {
+    $key = Get-EnvValue 'ANON_KEY'
+    $kong = 'http://127.0.0.1:' + (Get-EnvValue 'KONG_HTTP_PORT')
+    foreach ($i in 1..60) {
+        $status = Get-HttpStatus "$kong/auth/v1/settings" $key ''
+        if ($status -ne 200) { return "the login service answered $status instead of 200 (request $i of 60)" }
+    }
+    $doors = @($kong)
+    if ((Get-EnvValue 'RMS_PUBLIC_MODE') -eq 'edge') { $doors += 'http://127.0.0.1:18090' }
+    foreach ($door in $doors) {
+        $status = Get-HttpStatus "$door/auth/v1/token?grant_type=password" $key '{"email":"sign-in-check@example.invalid","password":"not-a-password"}'
+        if ($status -ne 400) { return "a sign-in through $door answered $status instead of 400" }
+    }
+    return ''
+}
+
+function Confirm-SignIn {
+    Step 'Testing the sign-in'
+    $problem = Get-SignInProblem
+    if ($problem) {
+        Info "$problem; restarting the gateway and testing again"
+        Restart-Gateway
+        Start-Sleep -Seconds 12
+        $problem = Get-SignInProblem
+    }
+    if ($problem) { Fail "USERS CANNOT SIGN IN: $problem. See: rms.ps1 logs -Service kong (or auth)" }
+    Info 'Sign-in works.'
+}
+
 # psql inside the database container (no psql needed on Windows). Files are copied in, never
 # piped: Windows PowerShell 5.1 re-encodes piped text and would corrupt non-ASCII characters.
 function Invoke-SqlFile([string]$Path, [string]$Label) {
@@ -219,6 +293,7 @@ function Command-Up {
     Info 'Supabase and the web app are up. On an empty database run: rms.ps1 install'
     $mode = Get-EnvValue 'RMS_PUBLIC_MODE'
     if ($mode -eq 'quick' -or $mode -eq 'edge') { Command-Url }
+    Confirm-SignIn
 }
 
 function Command-Install {
@@ -299,6 +374,7 @@ function Command-Update {
     Step 'Restarting'
     Invoke-Native 'compose up' { Invoke-Compose @('up', '-d', '--remove-orphans') }
     Wait-Healthy 'rms-api'
+    Confirm-SignIn
     Info 'Updated. If the release notes name a snippet (supabase/snippets), run it as they say.'
 }
 
@@ -397,6 +473,7 @@ function Command-Backup {
         # create services that were not running, e.g. a tunnel).
         Info 'starting again'
         Invoke-Native 'start' { Invoke-Compose (@('start') + $paused) }
+        Restart-Gateway
     }
     Wait-Healthy 'rms-api'
 
@@ -411,6 +488,9 @@ function Command-Backup {
 
     $old = Get-ChildItem $root -Directory | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-$KeepDays) }
     foreach ($o in $old) { Remove-Item $o.FullName -Recurse -Force; Info "removed old backup $($o.Name)" }
+    # Last, so that a sign-in problem never costs the backup.
+    Info 'the backup is complete'
+    Confirm-SignIn
     Info "Done. Copy $root to a second disk or cloud folder as well."
 }
 
@@ -440,6 +520,8 @@ function Command-Restore {
     Step 'Starting'
     Invoke-Native 'start' { Invoke-Compose @('start') }
     foreach ($c in @($DbContainer, 'supabase-auth', 'supabase-storage', 'rms-api')) { Wait-Healthy $c }
+    Restart-Gateway
+    Confirm-SignIn
     Info 'Restored.'
 }
 

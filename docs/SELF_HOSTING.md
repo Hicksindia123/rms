@@ -214,6 +214,10 @@ The snapshot is taken *cold*: the database and file storage stop for about a min
 in total, RMS unavailable for about a minute), which is why the schedule below runs at night.
 Backups older than 14 days are deleted (`-KeepDays`).
 
+At the end the script restarts the Supabase gateway and tests the sign-in (as `up`, `update` and
+`restore` do). If it ends with `USERS CANNOT SIGN IN`, the backup itself is complete, but the login needs
+attention: `rms.ps1 logs -Service kong`.
+
 **Schedule it nightly** (Task Scheduler, as the user that runs Docker):
 
 ```powershell
