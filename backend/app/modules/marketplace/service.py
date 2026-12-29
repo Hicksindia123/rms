@@ -1,0 +1,531 @@
+"""Marketplace import and refund CN preparation (DEC-104).
+
+Import: rows are new, unchanged (duplicate), changed (the earlier version is kept), locked (a
+Credit Note was made from the row: never changed) or failed. One bad row never rejects the file.
+
+Preparation: the refunded items of a return are matched live to the imported rows (matching.py);
+the amounts shown are recalculated and written by rms_private.issue_ecom_refund_cn.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+from datetime import date
+from decimal import Decimal
+from multiprocessing import get_context
+from typing import Any
+from uuid import UUID
+
+import structlog
+from sqlalchemy.orm import Session
+
+from app.core.db import UnitOfWork
+from app.core.errors import Conflict, NotFound, ServiceUnavailable, ValidationFailed
+from app.core.idempotency import IdempotencyKey, IdempotentResult, run_idempotent
+from app.core.security import CurrentUser
+from app.modules.marketplace import matching as m
+from app.modules.marketplace import repository as repo
+from app.modules.marketplace.adapters import MAX_FILE_BYTES, Report, ReportError, parse
+from app.modules.marketplace.schemas import (
+    Amounts,
+    CnLineOut,
+    ImportBatchOut,
+    ImportHistoryOut,
+    ImportIssueOut,
+    ImportIssuesOut,
+    IssuedCnOut,
+    IssueRefundCnIn,
+    ListingMapIn,
+    MatchChoiceIn,
+    PreparationOut,
+    PrepItemOut,
+    ReturnMatchesOut,
+    ReturnMatchOut,
+    SourceRowOut,
+)
+
+log = structlog.get_logger(__name__)
+
+MARKETPLACES = ("AMAZON", "FLIPKART")
+HISTORY_LIMIT = 200
+ISSUE_LIMIT = 1000
+LIST_LIMIT = 500
+OPEN_STATUSES = ("PENDING_UNBOXING", "UNBOXED")
+_INLINE_BYTES = 512 * 1024  # small files are read in place; large ones in their own process
+
+_BLOCKERS = {
+    m.ORDER_NOT_FOUND: "the order is not in the imported reports; import the report of that month",
+    m.ITEM_NOT_MATCHED: "no listing of the order is confirmed as this product",
+    m.REFUND_PENDING: "the sale is imported, but the marketplace has not reported a refund yet",
+    m.AMBIGUOUS: "several refunds fit; choose the right one",
+    m.QTY_DIFFERS: "the refunded quantity of the marketplace differs from the return",
+    m.NO_REPORT: "sold on the website: enter the value from the invoice",
+}
+_FLAG_TEXT = {
+    "TAX_MISMATCH": "the GST amount does not fit the GST rate of the report",
+    "TOTAL_DIFFERS": "taxable value + GST differs from the invoice total of the report",
+}
+
+
+def read_report(marketplace: str, content: bytes) -> Report:
+    """A 35,000-row workbook takes a while: parsing it in its own process keeps the API free."""
+    if len(content) <= _INLINE_BYTES:
+        return parse(marketplace, content)
+    with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as pool:
+        try:
+            return pool.submit(parse, marketplace, content).result()
+        except BrokenProcessPool as exc:
+            log.error("marketplace_parse_process_died", exc_info=exc)
+            raise ServiceUnavailable(
+                "The file could not be read now; nothing was imported. Try again",
+                code="IMPORT_PARSER_FAILED",
+            ) from exc
+
+
+class MarketplaceService:
+    def __init__(self, uow: UnitOfWork) -> None:
+        self._uow = uow
+
+    # ================================================================ import ==================
+    def import_report(
+        self,
+        user: CurrentUser,
+        marketplace: str,
+        file_name: str,
+        content: bytes,
+        idem: IdempotencyKey,
+    ) -> IdempotentResult:
+        if not content:
+            raise ValidationFailed("The file is empty", code="IMPORT_FILE_INVALID")
+        try:
+            report = read_report(marketplace, content)  # outside the transaction
+        except ReportError as exc:
+            raise ValidationFailed(str(exc), code="IMPORT_FILE_INVALID") from exc
+
+        with self._uow.transaction(user.id) as session:
+
+            def command() -> tuple[int, ImportBatchOut]:
+                repo.lock_import(session, marketplace)
+                batch_id = self._store(session, marketplace, file_name, content, report)
+                row = repo.batch(session, batch_id)
+                if row is None:  # inserted above in this transaction: cannot happen
+                    raise Conflict("The import was not stored", code="IMPORT_NOT_STORED")
+                return 201, ImportBatchOut(**row)
+
+            return run_idempotent(session, idem, user.id, command)
+
+    @staticmethod
+    def _store(
+        session: Session, marketplace: str, file_name: str, content: bytes, report: Report
+    ) -> UUID:
+        known = repo.existing(session, marketplace, [r.row_key for r in report.rows])
+        new: list[dict[str, Any]] = []
+        changed: list[dict[str, Any]] = []
+        issues = [
+            {
+                "source_row": f.source_row,
+                "kind": "FAILED",
+                "order_id": f.order_id,
+                "reason": f.reason,
+            }
+            for f in report.failed
+        ]
+        locked = 0
+        for r in report.rows:
+            old = known.get(r.row_key)
+            if old is None:
+                new.append(r.record())
+                continue
+            if old["content_hash"] == r.content_hash:
+                continue
+            if old["locked"]:
+                locked += 1
+                reason = "Changed in this report, but a Credit Note was issued from it: kept as is"
+            else:
+                changed.append(r.record())
+                reason = "Changed since the earlier import: updated, the earlier values are kept"
+            issues.append(
+                {
+                    "source_row": r.source_row,
+                    "kind": "LOCKED" if old["locked"] else "UPDATED",
+                    "order_id": r.order_id,
+                    "reason": reason,
+                }
+            )
+        days = [r.event_date for r in report.rows]
+        counts = {
+            "rows_total": report.total,
+            "rows_new": len(new),
+            "rows_updated": len(changed),
+            "rows_locked": locked,
+            "rows_failed": len(report.failed),
+        }
+        batch_id = repo.insert_batch(
+            session,
+            {
+                "marketplace": marketplace,
+                "report_kind": report.kind,
+                "file_name": file_name,
+                "file_sha256": hashlib.sha256(content).hexdigest(),
+                **counts,
+                "rows_duplicate": report.total
+                - len(new)
+                - len(changed)
+                - locked
+                - len(report.failed),
+                "first_event": min(days, default=None),
+                "last_event": max(days, default=None),
+            },
+        )
+        repo.insert_rows(session, marketplace, batch_id, new)
+        repo.update_rows(session, marketplace, batch_id, changed)
+        repo.insert_issues(session, batch_id, issues)
+        log.info("marketplace_imported", batch_id=str(batch_id), marketplace=marketplace, **counts)
+        return batch_id
+
+    def history(
+        self, user: CurrentUser, marketplace: str | None, *, can_import: bool
+    ) -> ImportHistoryOut:
+        with self._uow.transaction(user.id) as session:
+            found = repo.batches(session, marketplace, HISTORY_LIMIT)
+        return ImportHistoryOut(
+            can_import=can_import,
+            max_file_mb=MAX_FILE_BYTES // (1024 * 1024),
+            batches=[ImportBatchOut(**r) for r in found],
+        )
+
+    def issues(self, user: CurrentUser, batch_id: UUID) -> ImportIssuesOut:
+        with self._uow.transaction(user.id) as session:
+            row = repo.batch(session, batch_id)
+            if row is None:
+                raise NotFound("Import not found", code="IMPORT_NOT_FOUND")
+            found = repo.issues(session, batch_id, ISSUE_LIMIT + 1)
+        return ImportIssuesOut(
+            batch=ImportBatchOut(**row),
+            issues=[ImportIssueOut(**r) for r in found[:ISSUE_LIMIT]],
+            truncated=len(found) > ISSUE_LIMIT,
+        )
+
+    # ================================================================ matching ================
+    def return_matches(
+        self, user: CurrentUser, *, state: str, platform: str | None, q: str | None
+    ) -> ReturnMatchesOut:
+        """The executive's view: which refunded returns still miss a marketplace record."""
+        with self._uow.transaction(user.id) as session:
+            found = repo.refunded_returns(
+                session, state=state, platform=platform, q=q, limit=LIST_LIMIT
+            )
+            status = self.match_statuses(session, found)
+        return ReturnMatchesOut(
+            rows=[
+                ReturnMatchOut.model_validate({**r, "match_status": status[r["return_id"]]})
+                for r in found
+            ]
+        )
+
+    @staticmethod
+    def refunded_returns(
+        session: Session,
+        *,
+        state: str,
+        platform: str | None,
+        q: str | None,
+        date_from: date | None,
+        date_to: date | None,
+    ) -> list[dict[str, Any]]:
+        """Service-to-service: refunded returns with their credit note (Accounts list)."""
+        return repo.refunded_returns(
+            session,
+            state=state,
+            platform=platform,
+            q=q,
+            date_from=date_from,
+            date_to=date_to,
+            limit=LIST_LIMIT,
+        )
+
+    @classmethod
+    def match_statuses(cls, session: Session, returns: list[dict[str, Any]]) -> dict[UUID, str]:
+        """One status per return: the first item that is not clear decides."""
+        out: dict[UUID, str] = {}
+        for return_id, items in cls._match(session, returns).items():
+            statuses = [match.status for _, match in items]
+            open_ones = [s for s in statuses if s not in m.READY]
+            confirmed = m.CONFIRMED if m.CONFIRMED in statuses else m.MATCHED
+            out[return_id] = open_ones[0] if open_ones else confirmed
+        for r in returns:
+            if r["cn_no"]:
+                out[r["return_id"]] = "ISSUED"
+        return out
+
+    @staticmethod
+    def _match(
+        session: Session,
+        returns: list[dict[str, Any]],
+        rows: list[dict[str, Any]] | None = None,
+    ) -> dict[UUID, list[tuple[dict[str, Any], m.ItemMatch]]]:
+        ids = [r["return_id"] for r in returns]
+        if rows is None:
+            rows = repo.order_rows(
+                session, sorted({(r["platform_code"], r["order_id"]) for r in returns})
+            )
+        by_order: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+        for row in rows:
+            by_order[(row["marketplace"], row["order_id"])].append(row)
+        chosen = repo.choices(session, ids)
+        items: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
+        for i in repo.refund_items(session, ids):
+            items[i["return_id"]].append(i)
+        out: dict[UUID, list[tuple[dict[str, Any], m.ItemMatch]]] = {}
+        for r in returns:
+            out[r["return_id"]] = [
+                (
+                    i,
+                    m.match_item(
+                        platform_has_report=r["platform_code"] in MARKETPLACES,
+                        product_id=i["product_id"],
+                        qty=int(i["refund_qty"]),
+                        rows=by_order[(r["platform_code"], r["order_id"])],
+                        choice=chosen.get(i["item_id"]),
+                    ),
+                )
+                for i in items[r["return_id"]]
+            ]
+        return out
+
+    # ================================================================ preparation sheet =======
+    @classmethod
+    def preparation(
+        cls, session: Session, return_id: UUID, labels: dict[str, str], *, can_issue: bool
+    ) -> PreparationOut:
+        ret = repo.refunded_return(session, return_id)
+        if ret is None:
+            raise Conflict(
+                "This order has no refund: a free replacement gets no credit note",
+                code="ECOM_CN_NOT_NEEDED",
+            )
+        rows = repo.order_rows(session, [(ret["platform_code"], ret["order_id"])])
+        matches = cls._match(session, [ret], rows)[return_id]
+        issued = ret["cn_no"] is not None
+        blockers: list[str] = []
+        warnings: list[str] = []
+        items: list[PrepItemOut] = []
+        frozen = repo.issued_lines(session, return_id) if issued else []
+        for item, match in matches:
+            lines = (
+                [CnLineOut(**ln) for ln in frozen if ln["item_id"] == item["item_id"]]
+                if issued
+                else [cls._line(item["item_id"], u) for u in match.uses]
+            )
+            if not issued:
+                if match.status not in m.READY:
+                    blockers.append(f"{item['product_text']}: {_BLOCKERS[match.status]}")
+                for use in match.uses:
+                    if use.row is None:
+                        continue
+                    warnings += [
+                        f"{item['product_text']}: {_FLAG_TEXT[f]}"
+                        for f in use.row["flags"]
+                        if f in _FLAG_TEXT
+                    ]
+                    if use.row["product_id"] != item["product_id"]:
+                        warnings.append(
+                            f"{item['product_text']}: the refund is for another product "
+                            f"({use.row['product_text']})"
+                        )
+            items.append(
+                PrepItemOut(
+                    **{k: v for k, v in item.items() if k != "return_id"},
+                    match_status="ISSUED" if issued else match.status,
+                    lines=lines,
+                )
+            )
+        if not issued and ret["status"] not in OPEN_STATUSES:
+            blockers.append(f"{ret['return_no']} is {labels.get(ret['status'], ret['status'])}")
+        parts = [ln for i in items for ln in i.lines]
+        kept = {r["id"] for r in m.drop_cancelled_refunds(rows)}
+        return PreparationOut(
+            **{
+                k: ret[k]
+                for k in (
+                    "return_id",
+                    "return_no",
+                    "entry_date",
+                    "platform_code",
+                    "platform_label",
+                    "order_id",
+                    "status",
+                    "resolved_at",
+                    "resolution_note",
+                )
+            },
+            status_label=labels.get(ret["status"], ret["status"]),
+            items=items,
+            rows=[
+                SourceRowOut.model_validate({**r, "taken_back": r["id"] not in kept}) for r in rows
+            ],
+            totals=cls._totals(parts) if parts and not blockers else None,
+            warnings=warnings,
+            blockers=blockers,
+            credit_note=IssuedCnOut(
+                cn_no=ret["cn_no"],
+                cn_date=ret["cn_date"],
+                cn_value=ret["cn_value"],
+                remarks=ret["remarks"],
+                created_at=ret["cn_created_at"],
+                created_by_name=ret["cn_created_by_name"],
+            )
+            if issued
+            else None,
+            can_edit=can_issue and not issued and ret["status"] in OPEN_STATUSES,
+            can_issue=can_issue and not issued and not blockers and bool(parts),
+            business_today=repo.business_today(session),
+        )
+
+    @staticmethod
+    def _line(item_id: UUID, use: m.Use) -> CnLineOut:
+        return CnLineOut(
+            item_id=item_id,
+            basis=use.basis,
+            pieces=use.pieces,
+            gst_pct=use.gst_pct,
+            reason=use.reason,
+            transaction_id=use.row["id"] if use.row else None,
+            row_pieces=use.row["pieces"] if use.row else None,
+            total_value=use.total,
+            **use.amounts,
+        )
+
+    @staticmethod
+    def _totals(lines: list[CnLineOut]) -> Amounts:
+        return Amounts(
+            **{f: sum((getattr(ln, f) for ln in lines), Decimal(0)) for f in Amounts.model_fields}
+        )
+
+    # --- decisions of E-Commerce Accounts (inside the caller's transaction) --------------------
+    @staticmethod
+    def choose(
+        session: Session, sheet: PreparationOut, item_id: UUID, payload: MatchChoiceIn | None
+    ) -> None:
+        if not sheet.can_edit:
+            raise Conflict(
+                "The credit note of this return cannot change now", code="ECOM_CN_ISSUED"
+            )
+        if item_id not in {i.item_id for i in sheet.items}:
+            raise NotFound("This item is not on the sheet", code="ITEM_NOT_ON_SHEET")
+        if payload is None:
+            repo.delete_choice(session, item_id)
+            return
+        rows = {r.id: r for r in sheet.rows}
+        item = next(i for i in sheet.items if i.item_id == item_id)
+        pieces = 0
+        for tx in set(payload.transaction_ids or []):
+            row = rows.get(tx)
+            if row is None or row.event_type not in ("REFUND", "SALE") or row.taken_back:
+                raise ValidationFailed(
+                    "A chosen record is not a refund or sale of this order", code="ROW_NOT_USABLE"
+                )
+            if row.pieces is None:
+                raise ValidationFailed(
+                    "Confirm first which product the chosen listing is",
+                    code="LISTING_NOT_CONFIRMED",
+                )
+            pieces += row.pieces - row.used
+        if payload.transaction_ids and pieces < item.refund_qty:
+            raise ValidationFailed(
+                f"The chosen records cover {pieces} of {item.refund_qty} piece(s)",
+                code="ROWS_TOO_SHORT",
+            )
+        ids = sorted({str(t) for t in payload.transaction_ids}) if payload.transaction_ids else None
+        repo.upsert_choice(
+            session,
+            item_id,
+            {
+                "transaction_ids": ids,
+                "manual_taxable": payload.manual_taxable,
+                "manual_gst_pct": payload.manual_gst_pct,
+                "is_inter_state": payload.is_inter_state,
+                "reason": payload.reason.strip(),
+            },
+        )
+
+    @staticmethod
+    def confirm_listing(
+        session: Session, sheet: PreparationOut, transaction_id: UUID, payload: ListingMapIn
+    ) -> None:
+        if not sheet.can_edit:
+            raise Conflict(
+                "The credit note of this return cannot change now", code="ECOM_CN_ISSUED"
+            )
+        row = next((r for r in sheet.rows if r.id == transaction_id), None)
+        if row is None:
+            raise NotFound("The record is not of this order", code="ROW_NOT_USABLE")
+        if not repo.product_exists(session, payload.product_id):
+            raise NotFound("Product not found", code="PRODUCT_NOT_FOUND")
+        repo.map_listing(
+            session,
+            {"marketplace": sheet.platform_code, "listing_id": row.listing_id, "sku": row.sku},
+            payload.product_id,
+            payload.pieces_per_unit,
+        )
+        log.info("marketplace_listing_confirmed", product_id=str(payload.product_id))
+
+    @staticmethod
+    def issue(session: Session, sheet: PreparationOut, payload: IssueRefundCnIn) -> None:
+        """Checks with a clear message; the DB function repeats them and recalculates."""
+        if sheet.credit_note is not None:
+            raise Conflict(
+                f"{sheet.return_no} already has credit note {sheet.credit_note.cn_no}",
+                code="ECOM_CN_ISSUED",
+            )
+        if sheet.blockers or sheet.totals is None:
+            raise Conflict(
+                "The credit note cannot be issued yet: " + "; ".join(sheet.blockers),
+                code="ECOM_CN_INCOMPLETE",
+                details={"blockers": sheet.blockers},
+            )
+        if sheet.totals.total_value != payload.expected_total:
+            raise Conflict(
+                f"The calculated value is now {sheet.totals.total_value}; reload the sheet and "
+                "check it again",
+                code="ECOM_CN_VALUE_CHANGED",
+            )
+        cn_no = payload.cn_no.strip()
+        errors: dict[str, list[str]] = {}
+        if not cn_no:
+            errors["cn_no"] = ["Required"]
+        elif holder := repo.cn_no_holder(session, cn_no, sheet.return_id):
+            errors["cn_no"] = [f"Credit note {cn_no} is already used on {holder}"]
+        if payload.cn_date > sheet.business_today:
+            errors["cn_date"] = ["Cannot be later than today"]
+        if errors:
+            raise ValidationFailed("Check the credit note", code="ECOM_CN_INVALID", details=errors)
+        repo.issue_cn(
+            session,
+            return_id=sheet.return_id,
+            cn_no=cn_no,
+            cn_date=payload.cn_date,
+            remarks=(payload.remarks or "").strip() or None,
+            expected_total=payload.expected_total,
+            lines=[
+                {
+                    "item_id": ln.item_id,
+                    "pieces": ln.pieces,
+                    "reason": ln.reason,
+                    **(
+                        {"transaction_id": ln.transaction_id}
+                        if ln.transaction_id
+                        else {
+                            "taxable": ln.taxable_value,
+                            "gst_pct": ln.gst_pct,
+                            "inter_state": ln.igst_amount > 0,
+                        }
+                    ),
+                }
+                for i in sheet.items
+                for ln in i.lines
+            ],
+        )

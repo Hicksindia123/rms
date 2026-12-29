@@ -15,11 +15,14 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import Connection, text
+from sqlalchemy.orm import sessionmaker
 
+from app.core.db import UnitOfWork
+from app.core.errors import Conflict
 from app.modules.invoice_finder import service as finder_service
 from app.modules.invoice_finder.sheet_source import SheetSourceError
 from tests.conftest import JwtFactory
-from tests.integration.conftest import UserFactory, as_admin
+from tests.integration.conftest import UserFactory, as_admin, fetch_all
 
 BASE = "/api/v1/invoice-finder"
 HEADER = (
@@ -271,6 +274,57 @@ async def test_bad_layout_or_empty_file_changes_nothing(client: AsyncClient, acc
 
     status = (await client.get(f"{BASE}/status", headers=_auth(accounts))).json()
     assert status["dataset"]["import_id"] == first.json()["dataset"]["import_id"]
+
+
+async def test_auto_refresh_follows_its_interval_and_keeps_the_data_on_failure(
+    client: AsyncClient, accounts: str, db_conn: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DEC-104: the worker job calls auto_refresh every minute."""
+    calls = 0
+    content = FIXTURE
+
+    def fetch(spreadsheet_id: str, gid: str) -> str:
+        nonlocal calls
+        calls += 1
+        return content
+
+    def run() -> int:
+        as_admin(db_conn)
+        factory = sessionmaker(bind=db_conn, join_transaction_mode="create_savepoint")
+        return finder_service.InvoiceFinderService(UnitOfWork(factory)).auto_refresh()
+
+    def later() -> None:
+        as_admin(db_conn).execute(
+            text("update public.gp_refresh_state set checked_at = now() - interval '61 minutes'")
+        )
+
+    def outcome() -> str:
+        found = fetch_all(as_admin(db_conn), "select outcome from public.gp_refresh_state")
+        return str(found[0]["outcome"])
+
+    monkeypatch.setattr(finder_service, "fetch_csv", fetch)
+    assert (run(), calls, outcome()) == (1, 1, "IMPORTED")
+    assert (run(), calls) == (0, 1)  # the interval (60 minutes) has not passed
+    later()
+    assert (run(), calls, outcome()) == (0, 2, "UNCHANGED")
+
+    before = (await client.get(f"{BASE}/status", headers=_auth(accounts))).json()["dataset"]
+    content = "\n".join(FIXTURE.splitlines()[:2]) + "\n"  # most lines gone
+    later()
+    with pytest.raises(Conflict, match="not imported automatically"):
+        run()
+    assert outcome() == "FAILED"
+    after = (await client.get(f"{BASE}/status", headers=_auth(accounts))).json()["dataset"]
+    assert after["import_id"] == before["import_id"]
+
+    as_admin(db_conn).execute(
+        text(
+            "update public.system_settings set value = '{\"enabled\": false}'"
+            " where key = 'invoice_finder.auto_refresh'"
+        )
+    )
+    later()
+    assert (run(), calls) == (0, 3)
 
 
 async def test_refresh_from_google_sheet(

@@ -38,6 +38,20 @@ BUSINESS_TABLES = [
     "products",
     "departments",
     "inventory_locations",
+    # DEC-104
+    "gs_credit_notes",
+    "gs_credit_note_lines",
+    "gs_cn_rate_choices",
+    "gp_party_map",
+    "gp_product_map",
+    "gp_refresh_state",
+    "marketplace_import_batches",
+    "marketplace_import_issues",
+    "marketplace_transactions",
+    "marketplace_transaction_history",
+    "marketplace_listing_map",
+    "ecommerce_refund_cn_choices",
+    "ecommerce_refund_cn_lines",
 ]
 
 # Local default anon key from Supabase start

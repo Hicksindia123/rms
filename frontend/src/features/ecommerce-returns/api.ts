@@ -15,9 +15,7 @@ import type {
   ResolutionIn,
   FollowUpIn,
   LedgerLine,
-  RefundCnIn,
   RefundList,
-  RefundRow,
   RiLedger,
   RiMoveIn,
   RiReceiptQueue,
@@ -136,12 +134,7 @@ export const settlementApi = {
       body,
       idempotencyKey,
     }),
-  refunds: (state: 'PENDING' | 'ISSUED' | 'ALL') =>
-    apiRequest<RefundList>(`${settle}/refunds`, { query: { state } }),
-  issueRefundCn: (returnId: string, body: RefundCnIn, idempotencyKey: string) =>
-    apiRequest<RefundRow>(`${settle}/refunds/${encodeURIComponent(returnId)}/credit-note`, {
-      method: 'POST',
-      body,
-      idempotencyKey,
-    }),
+  /** The credit note itself: features/cn-reconciliation (CN Preparation Sheet, DEC-104). */
+  refunds: (query: Record<string, string>) =>
+    apiRequest<RefundList>(`${settle}/refunds`, { query }),
 };

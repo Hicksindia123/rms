@@ -436,6 +436,31 @@ const EcomRiLedgerPage = lazy(() =>
     default: m.EcomRiLedgerPage,
   })),
 );
+const MarketplaceImportPage = lazy(() =>
+  import('@/features/cn-reconciliation/MarketplaceImportPage').then((m) => ({
+    default: m.MarketplaceImportPage,
+  })),
+);
+const CnOverviewPage = lazy(() =>
+  import('@/features/cn-reconciliation/CnOverviewPage').then((m) => ({
+    default: m.CnOverviewPage,
+  })),
+);
+const CnReviewListPage = lazy(() =>
+  import('@/features/cn-reconciliation/CnReviewListPage').then((m) => ({
+    default: m.CnReviewListPage,
+  })),
+);
+const CnReviewSheetPage = lazy(() =>
+  import('@/features/cn-reconciliation/CnReviewSheetPage').then((m) => ({
+    default: m.CnReviewSheetPage,
+  })),
+);
+const RefundPreparationPage = lazy(() =>
+  import('@/features/cn-reconciliation/RefundPreparationPage').then((m) => ({
+    default: m.RefundPreparationPage,
+  })),
+);
 const EcomRefundCnsPage = lazy(() =>
   import('@/features/ecommerce-returns/EcomRefundCnsPage').then((m) => ({
     default: m.EcomRefundCnsPage,
@@ -1587,18 +1612,108 @@ export function AppRoutes({
           )}
         </RequireAuth>
       )}
+      {activeTab === 'marketplace-import' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('marketplace_import', 'view') || isSuperAdmin ? (
+            <MarketplaceImportPage />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the marketplace imports."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'cn-review' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('ac_entry', 'edit') || can('cn_overview', 'view') || isSuperAdmin ? (
+            second ? (
+              <CnReviewSheetPage
+                key={second}
+                gsId={second}
+                onBack={() => {
+                  navigate('/cn-review');
+                }}
+                onOpenGs={(id: string) => {
+                  navigate(`/gs/${id}`);
+                }}
+                onOpenAccountsEntry={(id: string) => {
+                  navigate(`/accounts-entry/${id}`);
+                }}
+              />
+            ) : (
+              <CnReviewListPage
+                onOpen={(id: string) => {
+                  navigate(`/cn-review/${id}`);
+                }}
+              />
+            )
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the CN Review."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'cn-overview' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('cn_overview', 'view') || isSuperAdmin ? (
+            <CnOverviewPage
+              onOpen={(row) => {
+                if (row.channel === 'ECOMMERCE') navigate(`/ecom-refund-cns/${row.ref_id}`);
+                else if (row.cn_status === 'NOT_REQUIRED')
+                  navigate(`/accounts-entry/${row.ref_id}`);
+                else navigate(`/cn-review/${row.ref_id}`);
+              }}
+            />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the Credit Note overview."
+            />
+          )}
+        </RequireAuth>
+      )}
       {activeTab === 'ecom-refund-cns' && (
         <RequireAuth
           onSignIn={() => {
             setActiveTab('login');
           }}
         >
-          {can('ecommerce_accounts', 'view') || isSuperAdmin ? (
-            <EcomRefundCnsPage
-              onOpen={(id: string) => {
-                navigate(`/ecom-returns/${id}`);
-              }}
-            />
+          {(second
+            ? can('ecommerce_accounts', 'edit') || can('cn_overview', 'view')
+            : can('ecommerce_accounts', 'view')) || isSuperAdmin ? (
+            second ? (
+              <RefundPreparationPage
+                key={second}
+                returnId={second}
+                onBack={() => {
+                  navigate('/ecom-refund-cns');
+                }}
+                onOpenReturn={(id: string) => {
+                  navigate(`/ecom-returns/${id}`);
+                }}
+              />
+            ) : (
+              <EcomRefundCnsPage
+                onOpen={(id: string) => {
+                  navigate(`/ecom-refund-cns/${id}`);
+                }}
+              />
+            )
           ) : (
             <EmptyState
               title="Access Restricted"
@@ -1838,6 +1953,13 @@ export function AppRoutes({
                 onOpenPartyNotification={(id: string) => {
                   navigate(`/gs/${id}/party-notification`);
                 }}
+                onOpenCnReview={
+                  can('ac_entry', 'edit') || can('cn_overview', 'view') || isSuperAdmin
+                    ? (id: string) => {
+                        navigate(`/cn-review/${id}`);
+                      }
+                    : undefined
+                }
               />
             ) : (
               <AccountsEntryQueuePage

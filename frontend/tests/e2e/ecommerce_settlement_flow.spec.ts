@@ -156,18 +156,26 @@ test.describe('E-Commerce settlement: executive → accounts (refund CN) → RI 
       await expect(refund).toContainText('Refund qty 2');
       await expect(acc.page.getByTestId(`refund-${returnB}`)).toHaveCount(0);
       await expectNoHorizontalOverflow(acc.page);
-      await refund.getByRole('button', { name: 'Issue credit note' }).click();
+      // DEC-104: no marketplace report has this order, so the value is typed with a reason.
+      await refund.click();
+      await acc.page.getByRole('button', { name: 'Verify by hand' }).click();
+      const verify = acc.page.getByRole('dialog');
+      await verify.getByLabel(/Taxable value/).fill('700');
+      await verify.getByLabel(/GST %/).fill('5');
+      await verify.getByLabel(/Tax type/).selectOption('yes');
+      await verify.getByLabel(/Reason/).fill('Value from the seller portal');
+      await verify.getByRole('button', { name: 'Save' }).click();
+      await expect(acc.page.getByTestId('cn-totals')).toContainText('735.00');
+      await acc.page.getByRole('button', { name: 'Issue CN', exact: true }).click();
       const cnDialog = acc.page.getByRole('dialog');
-      await cnDialog.getByLabel('CN No.').fill(`CN-${stamp}`);
-      await cnDialog.getByLabel(/CN value/).fill('700');
+      await cnDialog.getByLabel(/CN Number/).fill(`CN-${stamp}`);
       await acc.page.screenshot({
         path: `test-results/dec102/${vp.name}-refund-cn.png`,
         fullPage: true,
       });
       await expectNoHorizontalOverflow(acc.page);
-      await cnDialog.getByRole('button', { name: 'Issue credit note' }).click();
+      await cnDialog.getByRole('button', { name: /^Issue CN for/ }).click();
       await expect(acc.page.getByTestId('refund-cn-done')).toContainText(`CN-${stamp}`);
-      await expect(refund).toHaveCount(0);
 
       // 4. Intermediate Store RI receives this run's two orders.
       const ri = await asUser(browser, RI, '/ecom-ri-receipts');

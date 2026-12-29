@@ -902,8 +902,9 @@ class AcEntryService:
                 )
             if entry["requires_challan"] and entry["challan_no"] is None:
                 blockers.append("Challan No. and Challan Date are missing.")
-            if entry["requires_cn"] and entry["cn_no"] is None:
-                blockers.append("CN No. and CN Date are missing.")
+            # DEC-104: with goods to ship the CN is independent and never blocks the Challan.
+            if entry["requires_cn"] and not entry["requires_challan"] and entry["cn_no"] is None:
+                blockers.append("The Credit Note is not issued yet (CN Review Sheet).")
         for ln in needing if entry is None else []:
             if not ln.is_complete:
                 missing = [
@@ -1131,40 +1132,28 @@ class AcEntryService:
                 code="NOT_PER_GS_ENTRY",
             )
         challan = (_clean(payload.challan_no), payload.challan_date)
-        cn = (_clean(payload.cn_no), payload.cn_date)
-        # DEC-71 / G-22: hidden fields are not sent: a group only where the goods slip needs it.
+        # DEC-71 / G-22: the Challan only where the goods slip ships goods.
         if not entry["requires_challan"] and any(v is not None for v in challan):
             raise SystemGuardViolation(
                 "G-22",
                 f"G-22: {gs['gs_no']} ships no goods; it takes no Challan (DEC-71)",
-            )
-        if not entry["requires_cn"] and any(v is not None for v in cn):
-            raise SystemGuardViolation(
-                "G-22",
-                f"G-22: {gs['gs_no']} has no Issue CN; it takes no Credit Note (DEC-71)",
             )
         if any(v is not None for v in challan) and not all(v is not None for v in challan):
             raise ValidationFailed(
                 "Challan No. and Challan Date are entered together",
                 code="CHALLAN_FIELDS_INCOMPLETE",
             )
-        if any(v is not None for v in cn) and not all(v is not None for v in cn):
-            raise ValidationFailed(
-                "CN No. and CN Date are entered together", code="CN_FIELDS_INCOMPLETE"
-            )
         today = datetime.now(_tz(session)).date()
-        for when, name in ((challan[1], "Challan Date"), (cn[1], "CN Date")):
-            if when is not None and when > today:
-                raise ValidationFailed(f"{name} cannot be in the future", code="DATE_IN_FUTURE")
-        # DEC-85: item-wise Amount + Invoice Date first (the DB computes the values from them).
+        if challan[1] is not None and challan[1] > today:
+            raise ValidationFailed("Challan Date cannot be in the future", code="DATE_IN_FUTURE")
+        # DEC-85: item-wise Amount + Invoice Date first (the DB computes the value from them).
         needed = {r["gs_item_id"]: r for r in repo.item_values(session, slip["id"])}
         seen: set[UUID] = set()
         for item in payload.items:
             row = needed.get(item.gs_item_id)
             if row is None:
                 raise ValidationFailed(
-                    "An item value names an item that needs no Credit Note or Challan on this "
-                    "Replacement Slip",
+                    "An item value names an item that ships no goods on this Replacement Slip",
                     code="ITEM_NOT_ON_SLIP",
                     details={"gs_item_id": str(item.gs_item_id)},
                 )
@@ -1188,33 +1177,19 @@ class AcEntryService:
             )
         valued = seen | {k for k, r in needed.items() if r["amount"] is not None}
         missing = sorted(r["line_no"] for k, r in needed.items() if k not in valued)
-        if missing and (challan[0] is not None or cn[0] is not None):
+        if missing and challan[0] is not None:
             raise ValidationFailed(
-                "Enter the Amount and Invoice Date of every item before the CN / Challan "
+                "Enter the Amount and Invoice Date of every item before the Challan "
                 "details; missing item(s) " + ", ".join(f"#{n}" for n in missing),
                 code="ITEM_VALUES_MISSING",
                 details={"line_nos": missing},
             )
-        if cn[0] is not None:
-            holder = repo.cn_no_taken_elsewhere(session, cn_no=cn[0], gs_id=gs_id)
-            if holder:
-                raise Conflict(
-                    f"CN No. {cn[0]} is already recorded on {holder} (DEC-22)",
-                    code="VOUCHER_NUMBER_TAKEN",
-                    details={"cn_no": cn[0]},
-                )
-        before = (
-            (entry["challan_no"], entry["challan_date"]),
-            (entry["cn_no"], entry["cn_date"]),
-        )
-        if (challan, cn) != before:
+        if challan != (entry["challan_no"], entry["challan_date"]):
             repo.update_gs_entry(
                 session,
                 ac_slip_id=slip["id"],
                 challan_no=challan[0],
                 challan_date=challan[1],
-                cn_no=cn[0],
-                cn_date=cn[1],
                 by=user.id,
             )
         log.info("ac_gs_entry_saved", gs_id=str(gs_id), slip_id=str(slip["id"]))
@@ -1314,11 +1289,12 @@ class AcEntryService:
             if entry is None or not entry["is_complete"]:
                 raise SystemGuardViolation(
                     "G-22",
-                    "G-22: the goods slip needs the Amount + Invoice Date of every item and its "
-                    "Challan No. / Date (goods to ship) and / or CN No. / Date (Issue CN) before "
-                    "completion (DEC-71, DEC-85)",
+                    "G-22: the goods slip needs the Amount + Invoice Date of every shipping item "
+                    "and its Challan No. / Date (goods to ship), or its issued Credit Note "
+                    "(Issue CN only), before completion (DEC-71, DEC-104)",
                 )
-            # The goods slip's one Challan is the challan of every shipping line.
+            # The goods slip's one Challan is the challan of every shipping line. A Credit Note
+            # still pending does not hold the goods (DEC-104); closure waits for it.
             lines = [
                 {**ln, "challan_no": entry["challan_no"], "challan_date": entry["challan_date"]}
                 if ln["requires_challan"]
@@ -1398,6 +1374,34 @@ class AcEntryService:
         )
         log.info("ac_entry_completed", gs_id=str(gs_id), slip_id=str(slip["id"]))
         return self._state(session, gs_id, perms)
+
+    @staticmethod
+    def cn_no_holder(session: Session, *, cn_no: str, gs_id: UUID) -> str | None:
+        """Service-to-service: what already holds this CN No. (DEC-22, DEC-104), or None."""
+        return repo.cn_no_taken_elsewhere(session, cn_no=cn_no, gs_id=gs_id)
+
+    def complete_after_cn(
+        self,
+        session: Session,
+        gs_id: UUID,
+        user: CurrentUser,
+        perms: EffectivePermissions,
+        storage: StorageService,
+    ) -> None:
+        """DEC-104: called right after the Credit Note was issued, in its transaction. A goods slip
+        that only needed the CN is finished by it (no goods, no PDF); one that ships goods is left
+        to its Challan, and one already dispatched is re-evaluated for closure."""
+        slip = repo.current_ac_slip(session, gs_id)
+        entry = repo.get_gs_entry(session, slip["id"]) if slip else None
+        if slip is None or entry is None:
+            raise Conflict(
+                "The goods slip has no current Replacement Slip", code="SLIP_NOT_CURRENT"
+            )
+        if repo.get_completion(session, slip["id"]) is not None:
+            closure_service.sync_status(session, gs_id, user.id)
+        elif not entry["requires_challan"]:
+            payload = CompleteAcEntryIn(ac_action_slip_id=slip["id"], remarks=None)
+            self._complete(session, gs_id, payload, user, perms, storage, lambda _path: None)
 
     def _generate_dispatch_slip(
         self,

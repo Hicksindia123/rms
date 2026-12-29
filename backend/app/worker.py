@@ -47,6 +47,7 @@ from app.modules.attachments.service import AttachmentService
 from app.modules.container_audit import service as container_audit_service
 from app.modules.ecommerce_returns.service import EcommerceReturnService
 from app.modules.inventory import service as inventory_service
+from app.modules.invoice_finder.service import InvoiceFinderService
 from app.modules.notifications import service as notification_service
 from app.modules.party_notifications import email_service as party_email_service
 from app.shared.storage import get_storage
@@ -57,6 +58,7 @@ CLEANUP_INTERVAL_MINUTES = 30
 OUTBOX_INTERVAL_SECONDS = 15
 EMAIL_INTERVAL_SECONDS = 30
 ESCALATION_INTERVAL_MINUTES = 5
+GP_REFRESH_CHECK_SECONDS = 60
 
 
 def _tracked(job: str, run: Callable[[], int]) -> int:
@@ -125,6 +127,12 @@ def party_email() -> int:
     return _tracked("party_email", lambda: party_email_service.deliver_due(uow))
 
 
+def gp_auto_refresh() -> int:
+    """DEC-104: looks every minute whether the configured GP refresh interval has passed."""
+    uow = UnitOfWork(get_session_factory())
+    return _tracked("gp_auto_refresh", lambda: InvoiceFinderService(uow).auto_refresh())
+
+
 def notification_digest() -> int:
     uow = UnitOfWork(get_session_factory())
     return _tracked("notification_digest", lambda: notification_service.send_digests(uow))
@@ -147,6 +155,7 @@ JOBS: dict[str, Callable[[], int]] = {
     "notification_outbox": notification_outbox,
     "notification_email": notification_email,
     "party_email": party_email,
+    "gp_auto_refresh": gp_auto_refresh,
     "notification_digest": notification_digest,
     "sla_escalation_check": sla_escalation_check,
 }
@@ -205,6 +214,7 @@ def build_scheduler() -> BlockingScheduler:
         (notification_outbox, OUTBOX_INTERVAL_SECONDS),
         (notification_email, EMAIL_INTERVAL_SECONDS),
         (party_email, EMAIL_INTERVAL_SECONDS),
+        (gp_auto_refresh, GP_REFRESH_CHECK_SECONDS),
     ):
         scheduler.add_job(
             job, "interval", seconds=seconds, id=job.__name__, max_instances=1, coalesce=True

@@ -180,25 +180,9 @@ def update_entry_line(
 
 
 def cn_no_taken_elsewhere(session: Session, *, cn_no: str, gs_id: UUID) -> str | None:
-    """DEC-22: the GS number / 'credit note' already holding this CN No., or None."""
+    """DEC-22 / DEC-104: what already holds this CN No. (any CN of the app), or None."""
     return session.execute(
-        text(
-            """
-            select coalesce(
-              (select g.gs_no from public.ac_entry_lines e
-                 join public.goods_slips g on g.id = e.gs_id
-                where upper(btrim(e.cn_no)) = upper(btrim(:cn_no)) and e.gs_id <> :gs_id
-                limit 1),
-              (select g.gs_no from public.ac_gs_entries e
-                 join public.goods_slips g on g.id = e.gs_id
-                where upper(btrim(e.cn_no)) = upper(btrim(:cn_no)) and e.gs_id <> :gs_id
-                limit 1),
-              (select 'credit note ' || coalesce(cn.cn_no, '') from public.credit_notes cn
-                where upper(btrim(cn.cn_no)) = upper(btrim(:cn_no))
-                limit 1))
-            """
-        ),
-        {"cn_no": cn_no, "gs_id": gs_id},
+        text("select rms_private.cn_no_holder(:cn_no, :gs_id)"), {"cn_no": cn_no, "gs_id": gs_id}
     ).scalar()
 
 
@@ -789,17 +773,15 @@ def update_gs_entry(
     ac_slip_id: UUID,
     challan_no: str | None,
     challan_date: date | None,
-    cn_no: str | None,
-    cn_date: date | None,
     by: UUID,
 ) -> None:
-    # DEC-85: the CN / Challan values are computed by the DB guard from the item values.
+    # DEC-85: the Challan value is computed by the DB guard from the item values. The CN fields are
+    # written by rms_private.issue_gs_credit_note only (DEC-104).
     session.execute(
         text(
             """
             update public.ac_gs_entries
                set challan_no = :challan_no, challan_date = :challan_date,
-                   cn_no = :cn_no, cn_date = :cn_date,
                    entered_by = :by, entered_at = now()
              where ac_action_slip_id = :slip_id
             """
@@ -808,16 +790,15 @@ def update_gs_entry(
             "slip_id": ac_slip_id,
             "challan_no": challan_no,
             "challan_date": challan_date,
-            "cn_no": cn_no,
-            "cn_date": cn_date,
             "by": by,
         },
     )
 
 
 def item_values(session: Session, ac_slip_id: UUID) -> list[dict[str, Any]]:
-    """DEC-85: the items of a Replacement Slip that need a Credit Note or a Challan, with their
-    CN / Challan quantities and the Amount + Invoice Date Accounts entered (null = not yet)."""
+    """DEC-85: the items of a Replacement Slip that ship on the Challan, with the Amount +
+    Invoice Date Accounts entered (null = not yet). The CN is priced on the CN Review Sheet
+    (DEC-104)."""
     return _rows(
         session,
         """
@@ -826,7 +807,7 @@ def item_values(session: Session, ac_slip_id: UUID) -> list[dict[str, Any]]:
                  coalesce(sum(e.qty) filter (where e.requires_cn), 0)::int as cn_qty,
                  coalesce(sum(e.qty) filter (where e.requires_challan), 0)::int as challan_qty
             from public.ac_entry_lines e
-           where e.ac_action_slip_id = :slip_id and (e.requires_cn or e.requires_challan)
+           where e.ac_action_slip_id = :slip_id and e.requires_challan
            group by e.gs_item_id
         )
         select n.gs_item_id, gi.line_no, n.cn_qty, n.challan_qty,

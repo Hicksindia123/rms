@@ -1,0 +1,193 @@
+"""DTOs of the marketplace import and the refund CN preparation (DEC-104)."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+# --- import ------------------------------------------------------------------------------------
+class ImportBatchOut(BaseModel):
+    id: UUID
+    marketplace: str
+    report_kind: str
+    file_name: str
+    rows_total: int
+    rows_new: int
+    rows_duplicate: int
+    rows_updated: int
+    rows_locked: int
+    rows_failed: int
+    first_event: date | None
+    last_event: date | None
+    uploaded_at: datetime
+    uploaded_by_name: str | None
+
+
+class ImportHistoryOut(BaseModel):
+    can_import: bool
+    max_file_mb: int
+    batches: list[ImportBatchOut]
+
+
+class ImportIssueOut(BaseModel):
+    source_row: int
+    kind: str  # FAILED | LOCKED | UPDATED
+    order_id: str | None
+    reason: str
+
+
+class ImportIssuesOut(BaseModel):
+    batch: ImportBatchOut
+    issues: list[ImportIssueOut]
+    truncated: bool
+
+
+class ReturnMatchOut(BaseModel):
+    """A refunded return and how it stands against the imported reports (no amounts)."""
+
+    return_id: UUID
+    return_no: str
+    platform_code: str
+    platform_label: str
+    order_id: str
+    entry_date: date
+    products: str
+    refund_qty: int
+    match_status: str
+    cn_no: str | None
+
+
+class ReturnMatchesOut(BaseModel):
+    rows: list[ReturnMatchOut]
+
+
+# --- preparation sheet -------------------------------------------------------------------------
+class Amounts(BaseModel):
+    taxable_value: Decimal
+    cgst_amount: Decimal
+    sgst_amount: Decimal
+    igst_amount: Decimal
+    total_value: Decimal
+
+
+class SourceRowOut(Amounts):
+    """One marketplace row of the order, as reported."""
+
+    id: UUID
+    event_type: str
+    event_date: date
+    order_date: date | None
+    listing_id: str
+    sku: str
+    product_title: str
+    qty: int
+    # The confirmed RMS product of the listing (None = not confirmed yet).
+    product_id: UUID | None
+    product_text: str | None
+    pieces: int | None
+    used: int
+    taken_back: bool  # a later "return cancellation" withdrew this refund
+    invoice_no: str | None
+    invoice_date: date | None
+    marketplace_cn_no: str | None
+    marketplace_cn_date: date | None
+    ship_state: str | None
+    gross_amount: Decimal
+    seller_discount: Decimal
+    platform_discount: Decimal
+    shipping_amount: Decimal
+    gst_pct: Decimal
+    flags: list[str]
+
+
+class CnLineOut(Amounts):
+    """How one part of the credit value is made up."""
+
+    item_id: UUID
+    basis: str  # REFUND_ROW | SALE_ROW | MANUAL
+    pieces: int
+    gst_pct: Decimal
+    reason: str | None
+    transaction_id: UUID | None
+    row_pieces: int | None
+
+
+class PrepItemOut(BaseModel):
+    item_id: UUID
+    line_no: int
+    product_id: UUID | None
+    product_text: str
+    returned_qty: int
+    refund_qty: int
+    match_status: str
+    lines: list[CnLineOut]
+
+
+class IssuedCnOut(BaseModel):
+    cn_no: str
+    cn_date: date
+    cn_value: Decimal
+    remarks: str | None
+    created_at: datetime
+    created_by_name: str | None
+
+
+class PreparationOut(BaseModel):
+    return_id: UUID
+    return_no: str
+    entry_date: date
+    platform_code: str
+    platform_label: str
+    order_id: str
+    status: str
+    status_label: str
+    resolved_at: datetime
+    resolution_note: str | None
+    items: list[PrepItemOut]
+    rows: list[SourceRowOut]
+    totals: Amounts | None
+    warnings: list[str]
+    blockers: list[str]
+    credit_note: IssuedCnOut | None
+    can_edit: bool
+    can_issue: bool
+    business_today: date
+
+
+class MatchChoiceIn(BaseModel):
+    """Manual verification: the marketplace rows to credit, or a value from the platform portal."""
+
+    model_config = ConfigDict(extra="forbid")
+    transaction_ids: list[UUID] | None = Field(default=None, min_length=1, max_length=50)
+    manual_taxable: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    manual_gst_pct: Decimal | None = Field(default=None, ge=0, le=100, decimal_places=2)
+    is_inter_state: bool | None = None
+    reason: str = Field(min_length=5, max_length=500)
+
+    @model_validator(mode="after")
+    def _one(self) -> MatchChoiceIn:
+        manual = (self.manual_taxable, self.manual_gst_pct, self.is_inter_state)
+        given = [v is not None for v in manual]
+        if any(given) != all(given) or all(given) == (self.transaction_ids is not None):
+            raise ValueError(
+                "choose marketplace records, or enter the taxable value, GST % and state type"
+            )
+        return self
+
+
+class ListingMapIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    product_id: UUID
+    pieces_per_unit: int = Field(default=1, ge=1, le=1000)
+
+
+class IssueRefundCnIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cn_no: str = Field(min_length=1, max_length=60)
+    cn_date: date
+    expected_total: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    remarks: str | None = Field(default=None, max_length=500)

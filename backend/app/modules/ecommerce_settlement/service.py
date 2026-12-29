@@ -25,6 +25,7 @@ Commands are idempotent on `Idempotency-Key` (G-16).
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -49,7 +50,6 @@ from app.modules.ecommerce_settlement.schemas import (
     LedgerMovementOut,
     LedgerProductOut,
     LocationOut,
-    RefundCnIn,
     RefundCnOut,
     RefundListOut,
     RefundRowOut,
@@ -64,6 +64,13 @@ from app.modules.ecommerce_settlement.schemas import (
     RiRepairBackIn,
 )
 from app.modules.inventory import ledger_service
+from app.modules.marketplace.schemas import (
+    IssueRefundCnIn,
+    ListingMapIn,
+    MatchChoiceIn,
+    PreparationOut,
+)
+from app.modules.marketplace.service import MarketplaceService
 
 log = structlog.get_logger(__name__)
 
@@ -482,20 +489,36 @@ class EcommerceSettlementService:
         return self._command(actor, idem, 200, run)
 
     # ================================================================ refund credit notes =====
-    def refunds(self, actor: CurrentUser, state: str, *, can_issue: bool) -> RefundListOut:
+    def refunds(
+        self,
+        actor: CurrentUser,
+        *,
+        state: str,
+        platform: str | None,
+        q: str | None,
+        date_from: date | None,
+        date_to: date | None,
+        can_issue: bool,
+    ) -> RefundListOut:
         with self._uow.transaction(actor.id) as session:
             labels = _labels(session, SET_RETURN_STATUS)
+            found = MarketplaceService.refunded_returns(
+                session,
+                state=state,
+                platform=platform,
+                q=(q or "").strip() or None,
+                date_from=date_from,
+                date_to=date_to,
+            )
+            status = MarketplaceService.match_statuses(session, found)
             return RefundListOut(
                 business_today=repo.business_today(session),
                 can_issue=can_issue,
-                rows=[
-                    self._refund_row(r, labels)
-                    for r in repo.refund_rows(session, state=state, limit=LIST_LIMIT)
-                ],
+                rows=[self._refund_row(r, labels, status[r["return_id"]]) for r in found],
             )
 
     @staticmethod
-    def _refund_row(r: dict[str, Any], labels: dict[str, str]) -> RefundRowOut:
+    def _refund_row(r: dict[str, Any], labels: dict[str, str], match_status: str) -> RefundRowOut:
         cn = (
             RefundCnOut(
                 cn_no=r["cn_no"],
@@ -511,79 +534,100 @@ class EcommerceSettlementService:
         return RefundRowOut(
             return_id=r["return_id"],
             return_no=r["return_no"],
+            platform_code=r["platform_code"],
             platform_label=r["platform_label"],
             order_id=r["order_id"],
             status=r["status"],
             status_label=labels.get(r["status"], r["status"]),
+            entry_date=r["entry_date"],
             products=r["products"] or "",
             refund_qty=int(r["refund_qty"]),
+            match_status=match_status,
             resolved_at=r["resolved_at"],
             credit_note=cn,
         )
 
-    def issue_refund_cn(
-        self, actor: CurrentUser, return_id: UUID, payload: RefundCnIn, idem: IdempotencyKey
+    # --- DEC-104: preparation sheet, manual verification, issue ---------------------------------
+    @staticmethod
+    def _sheet(session: Session, return_id: UUID, *, can_issue: bool) -> PreparationOut:
+        if repo.get_return_brief(session, return_id) is None:
+            raise NotFound("E-Commerce Return not found")
+        labels = _labels(session, SET_RETURN_STATUS)
+        return MarketplaceService.preparation(session, return_id, labels, can_issue=can_issue)
+
+    def preparation(
+        self, actor: CurrentUser, return_id: UUID, *, can_issue: bool
+    ) -> PreparationOut:
+        with self._uow.transaction(actor.id) as session:
+            return self._sheet(session, return_id, can_issue=can_issue)
+
+    def _on_sheet(
+        self,
+        actor: CurrentUser,
+        return_id: UUID,
+        idem: IdempotencyKey,
+        change: Callable[[Session, PreparationOut], None],
     ) -> IdempotentResult:
         def run(session: Session) -> BaseModel:
-            ret = repo.get_return_brief(session, return_id, for_update=True)
-            if ret is None:
-                raise NotFound("E-Commerce Return not found")
-            qty = repo.refund_qty(session, return_id)
-            if qty == 0:
-                raise Conflict(
-                    "This order has no refund: a free replacement gets no credit note",
-                    code="ECOM_CN_NOT_NEEDED",
-                )
-            if ret["status"] not in ("PENDING_UNBOXING", "UNBOXED"):
-                raise Conflict(
-                    f"{ret['return_no']} is {ret['status']}: no credit note now",
-                    code="ECOM_INVALID_STATE",
-                )
-            if repo.refund_credit_note(session, return_id) is not None:
-                raise Conflict(
-                    f"{ret['return_no']} already has its credit note", code="ECOM_CN_ISSUED"
-                )
-            cn_no = payload.cn_no.strip()
-            remarks = (payload.remarks or "").strip() or None
-            errors: dict[str, list[str]] = {}
-            if not cn_no:
-                errors["cn_no"] = ["Required"]
-            elif repo.cn_no_taken(session, cn_no):
-                errors["cn_no"] = [f"Credit note {cn_no} is already used"]
-            if payload.cn_date > repo.business_today(session):
-                errors["cn_date"] = ["Cannot be later than today"]
-            if errors:
-                raise ValidationFailed(
-                    "Check the credit note", code="ECOM_CN_INVALID", details=errors
-                )
-            repo.insert_refund_cn(
-                session,
-                return_id=return_id,
-                cn_qty=qty,
-                cn_no=cn_no,
-                cn_date=payload.cn_date,
-                cn_value=payload.cn_value,
-                remarks=remarks,
-            )
+            repo.get_return_brief(session, return_id, for_update=True)
+            change(session, self._sheet(session, return_id, can_issue=True))
+            return self._sheet(session, return_id, can_issue=True)
+
+        return self._command(actor, idem, 200, run)
+
+    def choose_match(
+        self,
+        actor: CurrentUser,
+        return_id: UUID,
+        item_id: UUID,
+        payload: MatchChoiceIn | None,
+        idem: IdempotencyKey,
+    ) -> IdempotentResult:
+        return self._on_sheet(
+            actor,
+            return_id,
+            idem,
+            lambda session, sheet: MarketplaceService.choose(session, sheet, item_id, payload),
+        )
+
+    def confirm_listing(
+        self,
+        actor: CurrentUser,
+        return_id: UUID,
+        transaction_id: UUID,
+        payload: ListingMapIn,
+        idem: IdempotencyKey,
+    ) -> IdempotentResult:
+        return self._on_sheet(
+            actor,
+            return_id,
+            idem,
+            lambda session, sheet: MarketplaceService.confirm_listing(
+                session, sheet, transaction_id, payload
+            ),
+        )
+
+    def issue_refund_cn(
+        self, actor: CurrentUser, return_id: UUID, payload: IssueRefundCnIn, idem: IdempotencyKey
+    ) -> IdempotentResult:
+        def issue(session: Session, sheet: PreparationOut) -> None:
+            MarketplaceService.issue(session, sheet, payload)
             repo.insert_event(
                 session,
                 return_id,
                 "CN_ISSUED",
-                from_status=ret["status"],
-                to_status=ret["status"],
-                details={"cn_no": cn_no, "qty": qty, "value": str(payload.cn_value)},
+                from_status=sheet.status,
+                to_status=sheet.status,
+                details={
+                    "cn_no": payload.cn_no.strip(),
+                    "qty": sum(i.refund_qty for i in sheet.items),
+                    "value": str(payload.expected_total),
+                },
             )
-            log.info("ecommerce_refund_cn_issued", return_no=ret["return_no"], qty=qty)
+            log.info("ecommerce_refund_cn_issued", return_no=sheet.return_no)
             self._close_if_settled(session, return_id)
-            labels = _labels(session, SET_RETURN_STATUS)
-            row = next(
-                r
-                for r in repo.refund_rows(session, state="ALL", limit=100000)
-                if r["return_id"] == return_id
-            )
-            return self._refund_row(row, labels)
 
-        return self._command(actor, idem, 200, run)
+        return self._on_sheet(actor, return_id, idem, issue)
 
     # ================================================================ read model =============
     @staticmethod

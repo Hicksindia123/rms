@@ -5,6 +5,8 @@ import { PageHeader, SettingCard, SettingsLayout } from '@/components/erp';
 import { Badge, Button, Callout, Card, Input, Textarea } from '@/components/ui';
 import { apiRequest, toApiError } from '@/lib/api/client';
 
+import { GP_REFRESH_KEY, GpRefreshCard } from './GpRefreshCard';
+
 export interface SettingItem {
   id: string;
   key: string;
@@ -130,6 +132,7 @@ export function SystemSettingsManager() {
   const generalSettings = settings.filter(
     (s) => s.category === 'general' || s.category === 'uploads',
   );
+  const gpRefresh = settings.find((s) => s.key === GP_REFRESH_KEY);
   const companyKeysPresent = COMPANY_KEYS.filter((k) => settings.some((s) => s.key === k));
   const savedCompany = (k: CompanyKey) => asText(settings.find((s) => s.key === k)?.value);
 
@@ -412,6 +415,14 @@ export function SystemSettingsManager() {
             </p>
           </Card>
         </>
+      ) : null}
+
+      {activeCategory === 'general' && gpRefresh ? (
+        <GpRefreshCard
+          key={JSON.stringify(gpRefresh.value)}
+          value={gpRefresh.value}
+          onSave={(value) => updateSettingValue(GP_REFRESH_KEY, value)}
+        />
       ) : null}
 
       {activeCategory === 'general' ? (

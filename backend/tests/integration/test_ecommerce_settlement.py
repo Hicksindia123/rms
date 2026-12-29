@@ -169,7 +169,23 @@ def _location(conn: Connection, code: str) -> Any:
 
 
 def _cn(cn_no: str = "ECN-1001", **over: Any) -> dict[str, Any]:
-    return {"cn_no": cn_no, "cn_date": date.today().isoformat(), "cn_value": "499.00", **over}
+    """The value is what the preparation sheet shows (see _verify): 400 + 5% GST."""
+    return {"cn_no": cn_no, "cn_date": date.today().isoformat(), "expected_total": "420.00", **over}
+
+
+async def _verify(client: AsyncClient, team: Team, ret: dict[str, Any]) -> None:  # noqa: F811
+    """DEC-104: no marketplace report is imported here, so Accounts enters the value by hand."""
+    res = await client.put(
+        f"{SETTLE}/refunds/{ret['id']}/items/{ret['items'][0]['id']}/match",
+        json={
+            "manual_taxable": "400.00",
+            "manual_gst_pct": "5",
+            "is_inter_state": True,
+            "reason": "Value from the seller portal",
+        },
+        headers=_h(team.accounts, _key()),
+    )
+    assert res.status_code == 200, res.text
 
 
 async def _detail(client: AsyncClient, token: str, return_id: str) -> dict[str, Any]:  # noqa: F811
@@ -307,6 +323,9 @@ async def test_refund_cn_ri_receipt_ledger_repair_issue_close(
     assert res.json()["can_issue"]
     assert (await client.get(f"{SETTLE}/refunds", headers=_h(team.ri))).status_code == 403
     url = f"{SETTLE}/refunds/{rid}/credit-note"
+    res = await client.post(url, json=_cn(), headers=_h(team.accounts, _key()))
+    assert res.status_code == 409 and res.json()["error"]["code"] == "ECOM_CN_INCOMPLETE"
+    await _verify(client, team, ret)
     future = (date.today() + timedelta(days=1)).isoformat()
     res = await client.post(url, json=_cn(cn_date=future), headers=_h(team.accounts, _key()))
     assert res.status_code == 422 and res.json()["error"]["code"] == "ECOM_CN_INVALID"

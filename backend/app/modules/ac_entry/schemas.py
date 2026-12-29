@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # --- Accounts work queue / entry ----------------------------------------------------------------
 
@@ -177,15 +177,15 @@ class AcItemValueIn(BaseModel):
 
 
 class SaveGsEntryIn(BaseModel):
-    """DEC-71: the goods slip's Challan (only if goods ship) and Credit Note (only if Issue CN).
-    A group the goods slip does not need is not sent (null). Partial saves are allowed."""
+    """DEC-71 / DEC-104: the goods slip's Challan (only if goods ship). The Credit Note is issued
+    separately on the CN Review Sheet. Partial saves are allowed."""
+
+    model_config = ConfigDict(extra="forbid")
 
     ac_action_slip_id: UUID
     challan_no: str | None = Field(default=None, max_length=60)
     challan_date: date | None = None
-    cn_no: str | None = Field(default=None, max_length=60)
-    cn_date: date | None = None
-    # DEC-85: item-wise Amount + Invoice Date; the CN / Challan values are computed from them.
+    # DEC-85: item-wise Amount + Invoice Date; the Challan value is computed from them.
     items: list[AcItemValueIn] = Field(default_factory=list, max_length=500)
 
 

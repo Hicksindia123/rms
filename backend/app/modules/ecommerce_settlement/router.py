@@ -8,6 +8,7 @@ Permissions (checked here and again by the DB triggers):
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -16,13 +17,11 @@ from fastapi.responses import JSONResponse
 
 from app.core.db import UowDep
 from app.core.idempotency import IdempotencyKeyDep
-from app.core.permissions import EffectivePermissionsDep, require
+from app.core.permissions import EffectivePermissionsDep, require, require_any
 from app.core.security import CurrentUser
 from app.modules.ecommerce_settlement.schemas import (
     LedgerLineOut,
-    RefundCnIn,
     RefundListOut,
-    RefundRowOut,
     RiLedgerOut,
     RiMoveIn,
     RiReceiptQueueOut,
@@ -31,12 +30,21 @@ from app.modules.ecommerce_settlement.schemas import (
     RiRepairBackIn,
 )
 from app.modules.ecommerce_settlement.service import EcommerceSettlementService
+from app.modules.marketplace.schemas import (
+    IssueRefundCnIn,
+    ListingMapIn,
+    MatchChoiceIn,
+    PreparationOut,
+)
 
 router = APIRouter(prefix="/ecommerce-settlement", tags=["ecommerce-settlement"])
 
 RiViewUser = Annotated[CurrentUser, Depends(require("ecommerce_ri", "view"))]
 RiUser = Annotated[CurrentUser, Depends(require("ecommerce_ri", "create"))]
 AccountsViewUser = Annotated[CurrentUser, Depends(require("ecommerce_accounts", "view"))]
+PreparationUser = Annotated[
+    CurrentUser, Depends(require_any(("ecommerce_accounts", "edit"), ("cn_overview", "view")))
+]
 AccountsUser = Annotated[CurrentUser, Depends(require("ecommerce_accounts", "edit"))]
 
 
@@ -86,25 +94,97 @@ def repair_back(
     return EcommerceSettlementService(uow).repair_back(user, item_id, payload, idem).to_response()
 
 
-# --- refund credit notes --------------------------------------------------------------------------
+# --- refund credit notes (DEC-102, DEC-104) -------------------------------------------------------
 @router.get("/refunds", response_model=RefundListOut)
 def refunds(
     user: AccountsViewUser,
     uow: UowDep,
     perms: EffectivePermissionsDep,
     state: Literal["PENDING", "ISSUED", "ALL"] = Query(default="PENDING"),
+    platform: Annotated[str | None, Query(max_length=40)] = None,
+    q: Annotated[str | None, Query(max_length=60)] = None,
+    date_from: Annotated[date | None, Query()] = None,
+    date_to: Annotated[date | None, Query()] = None,
 ) -> RefundListOut:
-    """Orders the E-Commerce Executive marked Refund, with their credit note."""
+    """Orders with a refund, how they match the marketplace reports, and their credit note."""
     return EcommerceSettlementService(uow).refunds(
-        user, state, can_issue=perms.allows("ecommerce_accounts", "edit")
+        user,
+        state=state,
+        platform=platform,
+        q=q,
+        date_from=date_from,
+        date_to=date_to,
+        can_issue=perms.allows("ecommerce_accounts", "edit"),
     )
 
 
-@router.post("/refunds/{return_id}/credit-note", response_model=RefundRowOut)
-def issue_refund_cn(
-    return_id: UUID, payload: RefundCnIn, user: AccountsUser, uow: UowDep, idem: IdempotencyKeyDep
+@router.get("/refunds/{return_id}", response_model=PreparationOut)
+def preparation(
+    return_id: UUID, user: PreparationUser, uow: UowDep, perms: EffectivePermissionsDep
+) -> PreparationOut:
+    """CN Preparation Sheet: the order, the marketplace records and the calculated value."""
+    return EcommerceSettlementService(uow).preparation(
+        user, return_id, can_issue=perms.allows("ecommerce_accounts", "edit")
+    )
+
+
+@router.put("/refunds/{return_id}/items/{item_id}/match", response_model=PreparationOut)
+def choose_match(
+    return_id: UUID,
+    item_id: UUID,
+    payload: MatchChoiceIn,
+    user: AccountsUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
 ) -> JSONResponse:
-    """E-Commerce Accounts: the credit note of a refunded order. `Idempotency-Key` required."""
+    """Manual verification of one item, with a reason. `Idempotency-Key` required."""
+    return (
+        EcommerceSettlementService(uow)
+        .choose_match(user, return_id, item_id, payload, idem)
+        .to_response()
+    )
+
+
+@router.delete("/refunds/{return_id}/items/{item_id}/match", response_model=PreparationOut)
+def clear_match(
+    return_id: UUID, item_id: UUID, user: AccountsUser, uow: UowDep, idem: IdempotencyKeyDep
+) -> JSONResponse:
+    """Back to the automatic match."""
+    return (
+        EcommerceSettlementService(uow)
+        .choose_match(user, return_id, item_id, None, idem)
+        .to_response()
+    )
+
+
+@router.put("/refunds/{return_id}/rows/{transaction_id}/listing", response_model=PreparationOut)
+def confirm_listing(
+    return_id: UUID,
+    transaction_id: UUID,
+    payload: ListingMapIn,
+    user: AccountsUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+) -> JSONResponse:
+    """Confirm which product (and pieces per unit) the listing of a marketplace record is; every
+    later order of that listing then matches by itself. `Idempotency-Key` required."""
+    return (
+        EcommerceSettlementService(uow)
+        .confirm_listing(user, return_id, transaction_id, payload, idem)
+        .to_response()
+    )
+
+
+@router.post("/refunds/{return_id}/credit-note", response_model=PreparationOut)
+def issue_refund_cn(
+    return_id: UUID,
+    payload: IssueRefundCnIn,
+    user: AccountsUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+) -> JSONResponse:
+    """The one credit note of the refunded order, its value taken from the preparation sheet.
+    `Idempotency-Key` required (G-16)."""
     return (
         EcommerceSettlementService(uow)
         .issue_refund_cn(user, return_id, payload, idem)

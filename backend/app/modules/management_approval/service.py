@@ -663,6 +663,10 @@ class ManagementApprovalService:
         requests = repo.list_requests(session, gs_id)
         open_request = next((r for r in requests if r["status"] == "OPEN"), None)
         if repo.approval_state(session, gs_id) == "VALID" and open_request is None:
+            # DEC-104: a change that was taken back leaves the earlier approval valid; the goods
+            # slip still has to go back to Accounts (otherwise it would be stuck here).
+            if ac_entry().route_to_accounts(session, gs_id, actor, storage, on_uploaded):
+                return self._gs(session, perms, gs_id)
             raise Conflict(
                 f"{gs['gs_no']} is already approved as it is (nothing changed since)",
                 code="ALREADY_APPROVED",

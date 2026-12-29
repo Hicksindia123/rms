@@ -29,6 +29,32 @@ def lock_import(session: Session) -> None:
     session.execute(text("select pg_advisory_xact_lock(hashtext(:k))"), {"k": _IMPORT_LOCK})
 
 
+def claim_auto_refresh(session: Session, minutes: int) -> bool:
+    """DEC-104: start the next automatic check if the interval has passed (one worker wins)."""
+    return bool(
+        session.execute(
+            text(
+                """
+                insert into public.gp_refresh_state (id, checked_at, outcome)
+                values (true, now(), 'RUNNING')
+                on conflict (id) do update
+                   set checked_at = now(), outcome = 'RUNNING', message = null
+                 where gp_refresh_state.checked_at <= now() - make_interval(mins => :minutes)
+                returning true
+                """
+            ),
+            {"minutes": minutes},
+        ).scalar()
+    )
+
+
+def finish_auto_refresh(session: Session, outcome: str, message: str | None) -> None:
+    session.execute(
+        text("update public.gp_refresh_state set outcome = :outcome, message = :message where id"),
+        {"outcome": outcome, "message": message},
+    )
+
+
 def active_import(session: Session) -> dict[str, Any] | None:
     row = (
         session.execute(

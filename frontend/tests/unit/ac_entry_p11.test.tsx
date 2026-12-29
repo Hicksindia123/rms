@@ -106,7 +106,7 @@ const ITEM: AcItemValue = {
 describe('P11 per-GS entry rules (DEC-71, DEC-85 item values)', () => {
   it('sends only the groups the goods slip needs, with the valued items', () => {
     const e = entry();
-    const d = { ...toGsDraft(e, [ITEM]), challan_no: ' CH-1 ', challan_date: TODAY, cn_no: 'X' };
+    const d = { ...toGsDraft(e, [ITEM]), challan_no: ' CH-1 ', challan_date: TODAY };
     expect(gsDraftDirty(e, [ITEM], d)).toBe(true);
     expect(toGsEntryBody(e, [ITEM], d)).toEqual({
       challan_no: 'CH-1',
@@ -114,10 +114,11 @@ describe('P11 per-GS entry rules (DEC-71, DEC-85 item values)', () => {
       items: [],
     });
     const valued = { ...d, items: { 'item-1': { amount: '12.50', invoice_date: TODAY } } };
-    const cn = entry({ requires_challan: false, requires_cn: true });
-    expect(toGsEntryBody(cn, [ITEM], { ...valued, cn_no: 'CN-1', cn_date: TODAY })).toEqual({
-      cn_no: 'CN-1',
-      cn_date: TODAY,
+    // DEC-104: the Credit Note is never part of this entry.
+    const both = entry({ requires_cn: true });
+    expect(toGsEntryBody(both, [ITEM], valued)).toEqual({
+      challan_no: 'CH-1',
+      challan_date: TODAY,
       items: [{ gs_item_id: 'item-1', amount: '12.50', invoice_date: TODAY }],
     });
   });
@@ -127,15 +128,13 @@ describe('P11 per-GS entry rules (DEC-71, DEC-85 item values)', () => {
     const d = {
       challan_no: 'CH',
       challan_date: '',
-      cn_no: 'CN',
-      cn_date: TODAY,
       items: { 'item-1': { amount: '0', invoice_date: TODAY } },
     };
     const issues = gsDraftIssues(both, [ITEM], d, TODAY);
     expect(issues).toContain('Challan No. and Challan Date are entered together.');
     expect(issues).toContain('Item #1: Amount must be a positive amount with at most 2 decimals.');
     expect(issues).toContain(
-      'Enter the Amount and Invoice Date of every item before the CN / Challan details.',
+      'Enter the Amount and Invoice Date of every item before the Challan details.',
     );
     const ok = {
       ...d,
@@ -148,7 +147,7 @@ describe('P11 per-GS entry rules (DEC-71, DEC-85 item values)', () => {
     );
     expect(gsDraftComplete(both, [ITEM], ok)).toBe(true);
     expect(gsDraftComplete(both, [ITEM], { ...ok, items: {} })).toBe(false);
-    expect(gsDraftComplete(both, [ITEM], { ...ok, cn_no: '' })).toBe(false);
+    expect(gsDraftComplete(both, [ITEM], { ...ok, challan_no: '' })).toBe(false);
   });
 
   it('calculates item values and grand totals as qty x amount', () => {
@@ -156,8 +155,8 @@ describe('P11 per-GS entry rules (DEC-71, DEC-85 item values)', () => {
       ...ITEM,
       gs_item_id: 'item-2',
       line_no: 2,
-      cn_qty: 1,
-      challan_qty: 0,
+      cn_qty: 0,
+      challan_qty: 1,
     };
     const d = {
       ...toGsDraft(entry(), [ITEM, two]),
@@ -167,13 +166,11 @@ describe('P11 per-GS entry rules (DEC-71, DEC-85 item values)', () => {
       },
     };
     const t = draftTotals([ITEM, two], d);
-    expect(t.items['item-1']).toEqual({ cn: 20.2, challan: 30.3 });
-    expect(t.items['item-2']).toEqual({ cn: 99.99, challan: null });
-    expect(t.cn).toBeCloseTo(120.19, 2);
-    expect(t.challan).toBeCloseTo(30.3, 2);
+    expect(t.items).toEqual({ 'item-1': 30.3, 'item-2': 99.99 });
+    expect(t.challan).toBeCloseTo(130.29, 2);
     // A missing amount: no grand total.
     expect(
-      draftTotals([ITEM, two], { ...d, items: { 'item-1': d.items['item-1'] } }).cn,
+      draftTotals([ITEM, two], { ...d, items: { 'item-1': d.items['item-1'] } }).challan,
     ).toBeNull();
   });
 });
@@ -189,7 +186,7 @@ describe('P11 Accounts entry page (per goods slip)', () => {
     const save = vi.spyOn(acEntryApi, 'saveGsEntry').mockResolvedValue(saved);
     render(<AccountsEntryPage gsId="gs-1" onBack={vi.fn()} onOpenGs={vi.fn()} />);
 
-    await screen.findByText('Accounts entry (whole goods slip)');
+    await screen.findByText('Challan (whole goods slip)');
     expect(screen.getByLabelText('Challan No.')).toBeInTheDocument();
     expect(screen.queryByLabelText('CN No.')).not.toBeInTheDocument();
     expect(screen.getByTestId('ac-stamp')).toHaveTextContent('Digitally approved by Management');
@@ -225,19 +222,26 @@ describe('P11 Accounts entry page (per goods slip)', () => {
     });
     vi.spyOn(acEntryApi, 'get').mockResolvedValue(both);
     const save = vi.spyOn(acEntryApi, 'saveGsEntry').mockResolvedValue(both);
-    render(<AccountsEntryPage gsId="gs-1" onBack={vi.fn()} onOpenGs={vi.fn()} />);
+    const onOpenCnReview = vi.fn();
+    render(
+      <AccountsEntryPage
+        gsId="gs-1"
+        onBack={vi.fn()}
+        onOpenGs={vi.fn()}
+        onOpenCnReview={onOpenCnReview}
+      />,
+    );
 
     await screen.findByTestId('ac-item-values');
-    expect(screen.queryByLabelText(/CN Value/)).not.toBeInTheDocument(); // never typed
-    expect(screen.getByTestId('ac-cn-value')).toHaveTextContent('—');
+    // DEC-104: the Credit Note is only shown here; it is issued on its own sheet.
+    expect(screen.queryByLabelText(/^CN/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('ac-cn-status')).toHaveTextContent('does not hold up the Challan');
+    fireEvent.click(screen.getByRole('button', { name: 'Open CN Review Sheet' }));
+    expect(onOpenCnReview).toHaveBeenCalledWith('gs-1');
     fireEvent.change(screen.getByLabelText('Amount (₹ per pc)'), { target: { value: '12.5' } });
     fireEvent.change(screen.getByLabelText('Invoice Date'), { target: { value: TODAY } });
-    expect(screen.getByTestId('ac-item-total-1')).toHaveTextContent('CN ₹ 25.00');
-    expect(screen.getByTestId('ac-item-total-1')).toHaveTextContent('Challan ₹ 37.50');
-    expect(screen.getByTestId('ac-cn-value')).toHaveTextContent('₹ 25.00');
+    expect(screen.getByTestId('ac-item-total-1')).toHaveTextContent('₹ 37.50');
     expect(screen.getByTestId('ac-challan-value')).toHaveTextContent('₹ 37.50');
-    fireEvent.change(screen.getByLabelText('CN No.'), { target: { value: 'CN-7' } });
-    fireEvent.change(screen.getByLabelText('CN Date'), { target: { value: TODAY } });
     fireEvent.change(screen.getByLabelText('Challan No.'), { target: { value: 'CH-7' } });
     fireEvent.change(screen.getByLabelText('Challan Date'), { target: { value: TODAY } });
     fireEvent.click(screen.getByRole('button', { name: /Save/ }));
@@ -248,8 +252,6 @@ describe('P11 Accounts entry page (per goods slip)', () => {
       ac_action_slip_id: 'slip-1',
       challan_no: 'CH-7',
       challan_date: TODAY,
-      cn_no: 'CN-7',
-      cn_date: TODAY,
       items: [{ gs_item_id: 'item-1', amount: '12.5', invoice_date: TODAY }],
     });
   });

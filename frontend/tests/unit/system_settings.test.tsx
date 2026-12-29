@@ -42,6 +42,14 @@ const SETTINGS = [
     description: null,
     source_ref: 'DEC-80',
   },
+  {
+    id: '5',
+    key: 'invoice_finder.auto_refresh',
+    value: { enabled: true, interval_minutes: 60 },
+    category: 'accounts',
+    description: null,
+    source_ref: 'DEC-104',
+  },
 ];
 
 describe('SystemSettingsManager (DEC-79 archetype G, DEC-80)', () => {
@@ -69,6 +77,29 @@ describe('SystemSettingsManager (DEC-79 archetype G, DEC-80)', () => {
       expect(apiRequest).toHaveBeenCalledWith('/config/settings/skip_technician_for_sellable', {
         method: 'PUT',
         body: { value: false, reason: 'Admin updated setting skip_technician_for_sellable' },
+      });
+    });
+  });
+
+  it('changes the refresh interval of the GP Sheet within its limits (DEC-104)', async () => {
+    render(<SystemSettingsManager />);
+    fireEvent.click(await screen.findByRole('tab', { name: /General/ }));
+    const minutes = await screen.findByLabelText('Every (minutes)');
+    const save = screen.getByRole('button', { name: 'Save refresh interval' });
+    expect(minutes).toHaveValue(60);
+    for (const wrong of ['4', '1441', '7.5', '']) {
+      fireEvent.change(minutes, { target: { value: wrong } });
+      expect(save).toBeDisabled();
+    }
+    fireEvent.change(minutes, { target: { value: '30' } });
+    fireEvent.click(save);
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith('/config/settings/invoice_finder.auto_refresh', {
+        method: 'PUT',
+        body: {
+          value: { enabled: true, interval_minutes: 30 },
+          reason: 'Admin updated setting invoice_finder.auto_refresh',
+        },
       });
     });
   });

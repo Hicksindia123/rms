@@ -82,6 +82,9 @@ const SCREEN_PATHS: Record<string, string> = {
   'ecom-ri-receipts': '/ecom-ri-receipts', // DEC-102
   'ecom-ri-ledger': '/ecom-ri-ledger', // DEC-102
   'ecom-refund-cns': '/ecom-refund-cns', // DEC-102
+  'marketplace-import': '/marketplace-import', // DEC-104
+  'cn-review': '/cn-review', // DEC-104
+  'cn-overview': '/cn-overview', // DEC-104
   'qr-codes': '/qr-codes', // DEC-83
   'qr-dispatch': '/qr-dispatch', // DEC-83
   'product-registrations': '/product-registrations', // DEC-83

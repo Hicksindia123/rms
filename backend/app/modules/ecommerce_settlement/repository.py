@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 from datetime import date
-from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
 
@@ -371,36 +370,6 @@ def movements_for_return(session: Session, return_id: UUID) -> list[dict[str, An
 
 
 # --- refund credit notes -----------------------------------------------------------------------
-def refund_rows(session: Session, *, state: str, limit: int) -> list[dict[str, Any]]:
-    """Orders with a refund (the executive's resolution) and their credit note."""
-    cond = {
-        "PENDING": "c.id is null and r.status in ('PENDING_UNBOXING', 'UNBOXED')",
-        "ISSUED": "c.id is not null",
-    }.get(state, "true")
-    return _all(
-        session,
-        f"""
-        select r.id as return_id, r.return_no, r.platform_label, r.order_id, r.status,
-               r.resolved_at, rms_private.ecom_refund_qty(r.id) as refund_qty,
-               (select string_agg({_PRODUCT_TEXT} || ' x ' || i.resolution_qty, ', '
-                                  order by i.line_no)
-                  from public.ecommerce_return_items i
-                 where i.return_id = r.id and i.resolution_code = 'REFUND') as products,
-               c.cn_no, c.cn_date, c.cn_value, c.remarks, c.created_at as cn_created_at,
-               p.full_name as cn_created_by_name
-          from public.ecommerce_returns r
-          left join public.ecommerce_refund_credit_notes c on c.return_id = r.id
-          left join public.profiles p on p.id = c.created_by
-         where r.resolved_at is not null and r.status <> 'VOIDED'
-           and rms_private.ecom_refund_qty(r.id) > 0
-           and {cond}
-         order by (c.id is null) desc, r.resolved_at
-         limit :lim
-        """,  # noqa: S608 - constant fragments only
-        {"lim": limit},
-    )
-
-
 def refund_credit_note(session: Session, return_id: UUID) -> dict[str, Any] | None:
     return _one(
         session,
@@ -420,40 +389,6 @@ def refund_qty(session: Session, return_id: UUID) -> int:
         session.execute(
             text("select rms_private.ecom_refund_qty(:id)"), {"id": return_id}
         ).scalar_one()
-    )
-
-
-def cn_no_taken(session: Session, cn_no: str) -> bool:
-    return bool(
-        session.execute(
-            text(
-                "select exists (select 1 from public.ecommerce_refund_credit_notes "
-                "where lower(btrim(cn_no)) = lower(btrim(:n)))"
-            ),
-            {"n": cn_no},
-        ).scalar()
-    )
-
-
-def insert_refund_cn(
-    session: Session,
-    *,
-    return_id: UUID,
-    cn_qty: int,
-    cn_no: str,
-    cn_date: date,
-    cn_value: Decimal,
-    remarks: str | None,
-) -> None:
-    session.execute(
-        text(
-            """
-            insert into public.ecommerce_refund_credit_notes
-              (return_id, cn_qty, cn_no, cn_date, cn_value, remarks)
-            values (:r, :q, :n, :d, :v, :rem)
-            """
-        ),
-        {"r": return_id, "q": cn_qty, "n": cn_no, "d": cn_date, "v": cn_value, "rem": remarks},
     )
 
 

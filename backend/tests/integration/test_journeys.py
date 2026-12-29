@@ -128,6 +128,7 @@ _FLOW_MENUS: dict[str, list[str]] = {
         "EDIT_REQUESTS",
         "ECOM_REFUND_CN",  # DEC-102
         "ECOM_RI_LEDGER",  # DEC-102
+        "CN_OVERVIEW",  # DEC-104
         "DASHBOARD",
         "GS_LIST",
         "PENDENCIES",
@@ -138,8 +139,18 @@ _FLOW_MENUS: dict[str, list[str]] = {
     ],
     # DEC-73: E-Commerce Returns.
     "ECOM_GATE": ["ECOM_GATE_ENTRY", "ECOM_RETURNS"],
-    "TICKET_HANDLER": ["ECOM_TICKETS", "ECOM_PORTAL_CHECK", "ECOM_RETURNS"],  # DEC-76
-    "ECOM_ACCOUNTS": ["ECOM_REFUND_CN", "INVOICE_FINDER", "ECOM_RETURNS"],  # DEC-102, DEC-93
+    "TICKET_HANDLER": [  # DEC-76, DEC-104
+        "ECOM_TICKETS",
+        "ECOM_PORTAL_CHECK",
+        "MARKETPLACE_IMPORT",
+        "ECOM_RETURNS",
+    ],
+    "ECOM_ACCOUNTS": [  # DEC-102, DEC-93, DEC-104
+        "ECOM_REFUND_CN",
+        "MARKETPLACE_IMPORT",
+        "INVOICE_FINDER",
+        "ECOM_RETURNS",
+    ],
     "ACCOUNTS": [
         "ACCOUNTS_DOCS",
         "ACCOUNTS_ENTRY",
@@ -147,6 +158,7 @@ _FLOW_MENUS: dict[str, list[str]] = {
         "ACCOUNTS_ACTION_SHEET",  # DEC-92 P6
         "INVOICE_FINDER",  # DEC-93
         "GS_LIST",
+        "CN_REVIEW",  # DEC-104
         "CREDIT_NOTES",
         "REPORTS",
     ],

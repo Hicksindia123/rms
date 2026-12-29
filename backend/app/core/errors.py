@@ -35,10 +35,11 @@ _GUARD_IN_DB_MESSAGE = re.compile(r"\b(G-(?:0[1-9]|1[0-9]|2[0-2]))\b")  # G-22: 
 # VERDICT_*: RI's Allowed / Not Allowed gate (DEC-92, migration 20261218000200).
 # SUB_REASON_* / HANDSHAKE_REQUIRED / DEPT_*: department handshake (DEC-92, 20261218000400).
 # WORKSHEET_*: Technician work sheet (DEC-101, migration 20261228000100).
+# VOUCHER_NUMBER_TAKEN: one CN number on one credit note, all channels (DEC-22, DEC-104).
 _CODED_DB_MESSAGE = re.compile(
     r"\b(STORE_MAPPING_MISSING|ECOM_[A-Z_]+|NON_WORKING_NOT_ALLOWED|DEFAULT_DEPARTMENT_INVALID"
     r"|WEIGHT_REQUIRED|WEIGHT_NOT_APPLICABLE|QR_[A-Z_]+|REG_[A-Z_]+|VERDICT_[A-Z_]+"
-    r"|SUB_REASON_[A-Z_]+|HANDSHAKE_REQUIRED|DEPT_[A-Z_]+|MERCURY_[A-Z_]+|WORKSHEET_[A-Z_]+):"
+    r"|VOUCHER_NUMBER_TAKEN|SUB_REASON_[A-Z_]+|HANDSHAKE_REQUIRED|DEPT_[A-Z_]+|MERCURY_[A-Z_]+|WORKSHEET_[A-Z_]+):"
 )
 
 

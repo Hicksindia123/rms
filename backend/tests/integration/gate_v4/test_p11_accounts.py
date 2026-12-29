@@ -20,6 +20,7 @@ from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError
 
 from tests.conftest import JwtFactory
+from tests.integration.cn_support import Gp, issue, load_gp
 from tests.integration.conftest import UserFactory, as_admin, fetch_all
 from tests.integration.gate_v4.test_gate_v4 import Actors
 from tests.integration.gate_v4.test_p5_transfer_slips import (
@@ -203,7 +204,8 @@ async def test_challan_only_goods_slip_to_dispatch(
         return res.status_code, res.json()["error"]["code"]
 
     # Hidden fields are not taken (no Issue CN on this GS); groups together; no future dates.
-    assert await refused(cn_no="CN-1", cn_date=TODAY) == (409, "G-22")
+    # DEC-104: the entry takes no Credit Note fields at all.
+    assert (await refused(cn_no="CN-1", cn_date=TODAY))[0] == 422
     # DEC-85: the item values come first.
     assert await refused(challan_no="CH-1", challan_date=TODAY) == (422, "ITEM_VALUES_MISSING")
     assert await refused(challan_no="CH-1") == (422, "CHALLAN_FIELDS_INCOMPLETE")
@@ -318,25 +320,17 @@ async def test_cn_only_and_both(
     slip = state["ac_action_slip_id"]
     ch = await _save(client, accounts, one.gs_id, slip, challan_no="CH-1", challan_date=TODAY)
     assert ch.status_code == 409 and ch.json()["error"]["code"] == "G-22"
-    bad = await _save(
-        client, accounts, one.gs_id, slip, cn_no="CN-9", cn_date=TODAY, items=_items(state, "0")
-    )
+    # DEC-104: the CN is never typed on the entry; it is issued from the CN Review Sheet.
+    bad = await _save(client, accounts, one.gs_id, slip, cn_no="CN-9", cn_date=TODAY)
     assert bad.status_code == 422
-    ok = await _save(
-        client,
-        accounts,
-        one.gs_id,
-        slip,
-        cn_no="cn-p11-1",
-        cn_date=TODAY,
-        items=_items(state, "416.84"),
-    )
-    assert ok.status_code == 200, ok.text
-    # DEC-85: CN value computed by the DB = 3 pcs x 416.84.
-    assert ok.json()["gs_entry"]["cn_value"] == "1250.52"
-    done = await _complete(client, accounts, one.gs_id, slip)
-    assert done.status_code == 200, done.text
-    body = done.json()
+    early = await _complete(client, accounts, one.gs_id, slip)
+    assert early.status_code == 409 and early.json()["error"]["code"] == "G-22"
+    load_gp(db_conn, one.gs_id, [Gp("416.84", gst="0")])
+    done = await issue(client, accounts, one.gs_id, "cn-p11-1")
+    assert done.status_code == 201, done.text
+    assert done.json()["cn_value"] == "1250.52"  # 3 pcs x 416.84, GST 0
+    body = (await _entry(client, accounts, one.gs_id)).json()
+    assert body["is_completed"] is True and body["gs_entry"]["cn_value"] == "1250.52"
     # Nothing ships: no Dispatch Slip; the pieces are settled at completion, GS to closure.
     assert body["dispatch_slip"] is None
     assert body["gs_status"] not in {"ACCOUNTS_PENDING", "DISPATCH_PENDING"}
@@ -353,28 +347,14 @@ async def test_cn_only_and_both(
     assert (state["gs_entry"]["requires_challan"], state["gs_entry"]["requires_cn"]) == (True, True)
     slip = state["ac_action_slip_id"]
     # DEC-22: the CN No. of GS 1 (case-insensitive) is refused on GS 2.
-    dup = await _save(
-        client,
-        accounts,
-        two.gs_id,
-        slip,
-        challan_no="CH-2",
-        challan_date=TODAY,
-        cn_no=" CN-P11-1 ",
-        cn_date=TODAY,
-        items=_items(state, "49.50"),
-    )
+    load_gp(db_conn, two.gs_id, [Gp("49.50", gst="0")])
+    dup = await issue(client, accounts, two.gs_id, " CN-P11-1 ")
     assert dup.status_code == 409 and dup.json()["error"]["code"] == "VOUCHER_NUMBER_TAKEN"
-    half = await _save(
-        client,
-        accounts,
-        two.gs_id,
-        slip,
-        challan_no="CH-2",
-        challan_date=TODAY,
-        items=_items(state, "49.50"),
-    )
-    assert half.status_code == 200 and half.json()["can_complete"] is False
+    issued = await issue(client, accounts, two.gs_id, "CN-P11-2")
+    assert issued.status_code == 201, issued.text
+    # The CN does not complete the Challan part: the goods slip stays at Accounts.
+    assert issued.json()["challan_status"] == "PENDING"
+    assert issued.json()["gs_status"] == "ACCOUNTS_PENDING"
     full = await _save(
         client,
         accounts,
@@ -382,8 +362,6 @@ async def test_cn_only_and_both(
         slip,
         challan_no="CH-2",
         challan_date=TODAY,
-        cn_no="CN-P11-2",
-        cn_date=TODAY,
         items=_items(state, "49.50"),
     )
     assert full.status_code == 200 and full.json()["can_complete"] is True

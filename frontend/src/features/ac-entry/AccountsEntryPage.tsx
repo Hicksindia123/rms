@@ -33,6 +33,8 @@ interface Props {
   onOpenGs: (gsId: string) => void;
   /** Phase 9 (AMD-20): party email / notification screen of the goods slip. */
   onOpenPartyNotification?: (gsId: string) => void;
+  /** DEC-104: CN Review Sheet of the goods slip. */
+  onOpenCnReview?: ((gsId: string) => void) | undefined;
 }
 
 /**
@@ -41,10 +43,16 @@ interface Props {
  * PDF for the lines that ship goods and notifies Dispatch.
  *
  * DEC-71 (P11): a goods slip of the Intermediate Store flow takes ONE Challan (only if goods ship)
- * and ONE Credit Note (only if it has Issue CN) for the whole goods slip; its Replacement Slip lines
- * are read-only here.
+ * for the whole goods slip; its Replacement Slip lines are read-only here. DEC-104: its Credit Note
+ * is issued on the CN Review Sheet, independently of the Challan.
  */
-export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotification }: Props) {
+export function AccountsEntryPage({
+  gsId,
+  onBack,
+  onOpenGs,
+  onOpenPartyNotification,
+  onOpenCnReview,
+}: Props) {
   const { can } = useAuth();
   const [data, setData] = useState<AcEntryState | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -380,7 +388,35 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
         </div>
       ) : null}
 
-      {gsEntry && gsDraft ? (
+      {gsEntry?.requires_cn ? (
+        <div
+          className="mt-3 flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
+          data-testid="ac-cn-status"
+        >
+          <p className="m-0 break-words">
+            <strong>Credit Note</strong>{' '}
+            {gsEntry.cn_no
+              ? `${gsEntry.cn_no} of ${formatDate(gsEntry.cn_date)} · ${rupees(Number(gsEntry.cn_value))}`
+              : 'pending. It is issued on the CN Review Sheet and does not hold up the Challan.'}
+          </p>
+          {onOpenCnReview ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-[44px]"
+              onClick={() => {
+                onOpenCnReview(data.gs_id);
+              }}
+            >
+              Open CN Review Sheet
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {gsEntry?.requires_challan === false ? (
+        <ReadOnlyLines lines={data.lines} />
+      ) : gsEntry && gsDraft ? (
         <>
           <GsEntryCard
             entry={gsEntry}
@@ -512,7 +548,7 @@ export function AccountsEntryPage({ gsId, onBack, onOpenGs, onOpenPartyNotificat
       >
         <p className="text-sm">
           {data.per_gs
-            ? `The Challan / Credit Note and the ${slipTitle} are frozen after completion.`
+            ? `The Challan and the ${slipTitle} are frozen after completion.`
             : 'The entries, the A/c Actions slip and the Replacement Manager\u2019s actions are frozen after completion.'}
           {data.shipping_lines > 0
             ? ' A numbered Dispatch Slip PDF is generated for the lines that ship goods and Dispatch is notified.'
@@ -626,7 +662,7 @@ const rupees = (n: number | null | undefined) =>
     ? '—'
     : `₹ ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-type GsTextField = 'challan_no' | 'challan_date' | 'cn_no' | 'cn_date';
+type GsTextField = 'challan_no' | 'challan_date';
 
 function GsEntryCard({
   entry,
@@ -670,10 +706,10 @@ function GsEntryCard({
   return (
     <article
       className="mt-4 rounded-xl border border-border bg-surface p-4 shadow-sm"
-      aria-label="Accounts entry of the goods slip"
+      aria-label="Challan of the goods slip"
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
-        <p className="m-0 font-semibold">Accounts entry (whole goods slip)</p>
+        <p className="m-0 font-semibold">Challan (whole goods slip)</p>
         <Badge variant={complete ? 'success' : 'warning'}>
           {complete ? 'Entered' : 'Needs data'}
         </Badge>
@@ -682,8 +718,8 @@ function GsEntryCard({
         <fieldset className="mt-3 min-w-0" data-testid="ac-item-values">
           <legend className="mb-1 text-sm font-semibold">Item-wise Amount and Invoice Date</legend>
           <p className="m-0 mb-2 text-xs text-foreground-muted">
-            Amount per piece. The item value is qty × amount; the CN and Challan values are the
-            grand totals, calculated by the system.
+            Amount per piece. The item value is qty × amount; the Challan value is the grand total,
+            calculated by the system.
           </p>
           <ul className="m-0 list-none divide-y divide-border rounded-lg border border-border p-0">
             {values.map((v) => {
@@ -696,11 +732,7 @@ function GsEntryCard({
                     <p className="m-0 break-words font-medium">
                       <span className="text-foreground-muted">#{v.line_no}</span> {v.product_name}
                     </p>
-                    <p className="m-0 text-xs text-foreground-muted">
-                      {v.cn_qty > 0 ? `CN ${String(v.cn_qty)} pcs` : ''}
-                      {v.cn_qty > 0 && v.challan_qty > 0 ? ' · ' : ''}
-                      {v.challan_qty > 0 ? `Challan ${String(v.challan_qty)} pcs` : ''}
-                    </p>
+                    <p className="m-0 text-xs text-foreground-muted">Challan {v.challan_qty} pcs</p>
                   </div>
                   <div className="flex flex-col gap-1 sm:col-span-3">
                     <label htmlFor={`${id}-amount`} className="text-xs font-medium text-ink-600">
@@ -737,8 +769,7 @@ function GsEntryCard({
                     className="text-sm sm:col-span-2 sm:text-right"
                     data-testid={`ac-item-total-${String(v.line_no)}`}
                   >
-                    {v.cn_qty > 0 ? <p className="m-0">CN {rupees(t?.cn)}</p> : null}
-                    {v.challan_qty > 0 ? <p className="m-0">Challan {rupees(t?.challan)}</p> : null}
+                    {rupees(t)}
                   </div>
                 </li>
               );
@@ -758,22 +789,6 @@ function GsEntryCard({
               data-testid="ac-challan-value"
             >
               {rupees(totals.challan)}
-            </p>
-          </div>
-        </fieldset>
-      ) : null}
-      {entry.requires_cn ? (
-        <fieldset className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <legend className="mb-1 text-sm font-semibold">Credit Note (Issue CN)</legend>
-          {field('cn_no', 'CN No.', 'text')}
-          {field('cn_date', 'CN Date', 'date')}
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-ink-600">CN Value (calculated)</span>
-            <p
-              className="m-0 flex h-11 items-center font-mono font-semibold"
-              data-testid="ac-cn-value"
-            >
-              {rupees(totals.cn)}
             </p>
           </div>
         </fieldset>

@@ -5,7 +5,7 @@
  * HTTP layer is mocked.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const apiRequest = vi.fn<(path: string, options?: Record<string, unknown>) => Promise<unknown>>();
 vi.mock('@/lib/api/client', () => ({
@@ -31,8 +31,19 @@ const RESOLUTIONS = [
   { code: 'REFUND', label: 'Refund' },
 ];
 
+beforeEach(() => {
+  // jsdom has no matchMedia: report a desktop viewport (inline filter bar).
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+});
+
 afterEach(() => {
   apiRequest.mockReset();
+  vi.unstubAllGlobals();
 });
 
 describe('E-Commerce Executive (DEC-76)', () => {
@@ -407,8 +418,11 @@ describe('E-Commerce refund credit note (DEC-102)', () => {
   const ROW = {
     return_id: 'r-1',
     return_no: 'ECR/2026-27/00001',
+    platform_code: 'AMAZON',
     platform_label: 'Amazon',
     order_id: '408-1',
+    entry_date: '2026-12-28',
+    match_status: 'REFUND_PENDING',
     status: 'PENDING_UNBOXING',
     status_label: 'Awaiting RI Receipt',
     products: 'DMT-101 DIGITAL THERMOMETER (ITM-1) x 2',
@@ -417,54 +431,21 @@ describe('E-Commerce refund credit note (DEC-102)', () => {
     credit_note: null,
   };
 
-  it('Accounts issues one credit note per refunded order', async () => {
-    apiRequest.mockImplementation((_path, options) =>
-      Promise.resolve(
-        options?.method === 'POST'
-          ? {
-              ...ROW,
-              credit_note: {
-                cn_no: 'ECN-1',
-                cn_date: '2026-12-28',
-                cn_value: '499.00',
-                remarks: null,
-                created_at: '2026-12-28T11:00:00Z',
-                created_by_name: 'Accounts',
-              },
-            }
-          : { business_today: '2026-12-28', can_issue: true, rows: [ROW] },
-      ),
-    );
-    render(<EcomRefundCnsPage onOpen={vi.fn()} />);
-    const row = await screen.findByTestId('refund-ECR/2026-27/00001');
-    expect(row).toHaveTextContent('Refund qty 2');
-    fireEvent.click(within(row).getByRole('button', { name: 'Issue credit note' }));
-    await screen.findByTestId('refund-cn-dialog');
-    const issue = screen.getAllByRole('button', { name: 'Issue credit note' }).at(-1);
-    if (!issue) throw new Error('no issue button');
-    expect(issue).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('CN No.'), { target: { value: 'ECN-1' } });
-    fireEvent.change(screen.getByLabelText('CN value (₹)'), { target: { value: '499.00' } });
-    expect(issue).toBeEnabled();
-    fireEvent.click(issue);
+  it('lists the refunds with their marketplace status and opens the preparation sheet', async () => {
+    apiRequest.mockResolvedValue({ business_today: '2026-12-28', can_issue: true, rows: [ROW] });
+    const onOpen = vi.fn();
+    render(<EcomRefundCnsPage onOpen={onOpen} />);
+    const [row] = await screen.findAllByText('408-1');
+    if (!row) throw new Error('no row');
+    expect(screen.getAllByText('Refund not in report yet').length).toBeGreaterThan(0);
+    fireEvent.click(row);
+    expect(onOpen).toHaveBeenCalledWith('r-1');
+    fireEvent.click(screen.getByRole('tab', { name: 'CN issued' }));
     await waitFor(() => {
-      expect(screen.getByTestId('refund-cn-done')).toHaveTextContent('credit note ECN-1 issued');
+      expect(apiRequest).toHaveBeenLastCalledWith('/ecommerce-settlement/refunds', {
+        query: { state: 'ISSUED' },
+      });
     });
-    const post = apiRequest.mock.calls.find(([, o]) => o?.method === 'POST');
-    expect(post?.[0]).toBe('/ecommerce-settlement/refunds/r-1/credit-note');
-    expect(post?.[1]?.body).toEqual({
-      cn_no: 'ECN-1',
-      cn_date: '2026-12-28',
-      cn_value: '499.00',
-      remarks: null,
-    });
-  });
-
-  it('has no credit note form without ecommerce_accounts.edit', async () => {
-    apiRequest.mockResolvedValue({ business_today: '2026-12-28', can_issue: false, rows: [ROW] });
-    render(<EcomRefundCnsPage onOpen={vi.fn()} />);
-    const row = await screen.findByTestId('refund-ECR/2026-27/00001');
-    expect(within(row).queryByRole('button', { name: 'Issue credit note' })).toBeNull();
   });
 });
 

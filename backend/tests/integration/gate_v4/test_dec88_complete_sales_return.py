@@ -23,6 +23,7 @@ from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError
 
 from tests.conftest import JwtFactory
+from tests.integration.cn_support import Gp, issue, load_gp
 from tests.integration.conftest import UserFactory, as_admin, fetch_all
 from tests.integration.gate_v4.test_gate_v4 import Actors
 from tests.integration.gate_v4.test_p4_categorisation_lock import _choose, _items_gs, _line
@@ -197,29 +198,13 @@ async def test_complete_sales_return_journey(
         False,
         True,
     )
-    slip = entry["ac_action_slip_id"]
-    saved = await client.put(
-        f"{AC}/gs/{gs_id}/entry",
-        json={
-            "ac_action_slip_id": slip,
-            "cn_no": "CN-DEC88-1",
-            "cn_date": TODAY,
-            "items": [
-                {"gs_item_id": v["gs_item_id"], "amount": "100.00", "invoice_date": TODAY}
-                for v in entry["item_values"]
-            ],
-        },
-        headers=_auth(accounts, key()),
-    )
-    assert saved.status_code == 200, saved.text
-    assert saved.json()["gs_entry"]["cn_value"] == "500.00"  # 5 pcs x 100
-    completed = await client.post(
-        f"{AC}/gs/{gs_id}/complete",
-        json={"ac_action_slip_id": slip, "remarks": "CN issued"},
-        headers=_auth(accounts, key()),
-    )
-    assert completed.status_code == 200, completed.text
-    body = completed.json()
+    # DEC-104: no Management approval was needed; Accounts issues the CN on the review sheet.
+    load_gp(db_conn, gs_id, [Gp("100.00", gst="0")])
+    issued = await issue(client, accounts, gs_id, "CN-DEC88-1")
+    assert issued.status_code == 201, issued.text
+    assert issued.json()["cn_value"] == "500.00"  # 5 pcs x 100
+    body = (await client.get(f"{AC}/gs/{gs_id}", headers=_auth(accounts))).json()
+    assert body["is_completed"] is True
     assert body["dispatch_slip"] is None
     assert body["gs_status"] not in {"ACCOUNTS_PENDING", "DISPATCH_PENDING"}
     # The credited pieces stay in the Main Store (issued to the store before Accounts).

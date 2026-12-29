@@ -554,7 +554,7 @@ async function accountsCompletes(
   });
   const stamp = String(Date.now());
   const today = new Date().toISOString().slice(0, 10);
-  // DEC-85: item-wise Amount + Invoice Date first; the CN / Challan values are calculated.
+  // DEC-85: item-wise Amount + Invoice Date first; the Challan value is calculated.
   const amounts = page.getByLabel('Amount (₹ per pc)');
   const dates = page.getByLabel('Invoice Date');
   const items = await amounts.count();
@@ -566,13 +566,9 @@ async function accountsCompletes(
   await expect(page.getByTestId('ac-challan-value')).toContainText('₹');
   await page.getByLabel('Challan No.').fill(`CH-${String(vp.width)}-${stamp}`);
   await page.getByLabel('Challan Date').fill(today);
-  if (withCn) {
-    await page.getByLabel('CN No.').fill(`CN-${String(vp.width)}-${stamp}`);
-    await page.getByLabel('CN Date').fill(today);
-    await expect(page.getByTestId('ac-cn-value')).toContainText('₹');
-  } else {
-    await expect(page.getByLabel('CN No.')).toHaveCount(0); // no Issue CN on this goods slip
-  }
+  // DEC-104: the Credit Note has its own sheet and does not hold up the Challan.
+  await expect(page.getByLabel('CN No.')).toHaveCount(0);
+  await expect(page.getByTestId('ac-cn-status')).toHaveCount(withCn ? 1 : 0);
   await tall(page, /^Save/);
   await page.getByRole('button', { name: /^Save/ }).click();
   await expect(page.getByText('Saved.')).toBeVisible({ timeout: 20_000 });

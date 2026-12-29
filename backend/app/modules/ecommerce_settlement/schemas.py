@@ -154,12 +154,16 @@ class RefundCnOut(BaseModel):
 class RefundRowOut(BaseModel):
     return_id: UUID
     return_no: str
+    platform_code: str
     platform_label: str
     order_id: str
     status: str
     status_label: str
+    entry_date: date
     products: str
     refund_qty: int
+    # DEC-104: how the refund stands against the imported marketplace reports.
+    match_status: str
     resolved_at: datetime
     credit_note: RefundCnOut | None
 
@@ -168,13 +172,6 @@ class RefundListOut(BaseModel):
     business_today: date
     can_issue: bool
     rows: list[RefundRowOut]
-
-
-class RefundCnIn(BaseModel):
-    cn_no: str = Field(min_length=1, max_length=60)
-    cn_date: date
-    cn_value: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
-    remarks: str | None = Field(default=None, max_length=500)
 
 
 # --- read model for the return detail -----------------------------------------------------------

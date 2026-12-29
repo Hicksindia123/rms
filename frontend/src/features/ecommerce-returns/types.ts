@@ -1,4 +1,6 @@
 /** DEC-73: E-Commerce Returns (mirrors backend app/modules/ecommerce_returns/schemas.py). */
+import type { MatchStatus } from '@/features/cn-reconciliation/types';
+
 import type { UploadTicket } from '@/features/unboxing/api';
 
 export type ReturnStatus =
@@ -390,12 +392,15 @@ export interface RefundCn {
 export interface RefundRow {
   return_id: string;
   return_no: string;
+  platform_code: string;
   platform_label: string;
   order_id: string;
   status: string;
   status_label: string;
+  entry_date: string;
   products: string;
   refund_qty: number;
+  match_status: MatchStatus;
   resolved_at: string;
   credit_note: RefundCn | null;
 }
@@ -404,13 +409,6 @@ export interface RefundList {
   business_today: string;
   can_issue: boolean;
   rows: RefundRow[];
-}
-
-export interface RefundCnIn {
-  cn_no: string;
-  cn_date: string;
-  cn_value: string;
-  remarks: string | null;
 }
 
 /** DEC-102: the RI receipt / ledger of the order and its refund credit note. */

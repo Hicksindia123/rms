@@ -140,6 +140,20 @@ def require(module_code: str, action: str) -> Callable[..., CurrentUser]:
     return dependency
 
 
+def require_any(*permissions: tuple[str, str]) -> Callable[..., CurrentUser]:
+    """Like `require`, for a screen shared by roles that hold different permissions."""
+
+    def dependency(user: CurrentUserDep, perms: EffectivePermissionsDep) -> CurrentUser:
+        if not any(perms.allows(module, action) for module, action in permissions):
+            raise PermissionDenied(
+                "Missing permission " + " or ".join(f"{m}.{a}" for m, a in permissions),
+                details={"any_of": [f"{m}.{a}" for m, a in permissions]},
+            )
+        return user
+
+    return dependency
+
+
 def step_codes_for(
     session: Session, user: CurrentUser, assignment_type: AssignmentType = "PERFORM"
 ) -> list[str]:

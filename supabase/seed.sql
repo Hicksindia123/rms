@@ -4099,6 +4099,8 @@ select rms_private.apply_invoice_finder_dec93();
 select rms_private.apply_invoice_finder_gst_dec93();
 -- DEC-102: E-Commerce goods at Intermediate Store RI (receipt + ledger), refund CN per order.
 select rms_private.apply_ecommerce_ri_dec102();
+-- DEC-104: marketplace import, CN Review Sheet, CN / Challan overview (permissions + menus).
+select rms_private.apply_credit_notes_dec104();
 
 -- DEMO:BEGIN — local development demo data. NOT for remote/production.
 -- docs/SETUP.md (Option B) strips this block (from this line to the DEMO END line).

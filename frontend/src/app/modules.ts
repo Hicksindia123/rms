@@ -59,6 +59,9 @@ const BY_ROUTE: Record<string, ModuleKey> = {
   'ecom-ri-receipts': 'ecommerce',
   'ecom-ri-ledger': 'ecommerce',
   'ecom-refund-cns': 'ecommerce',
+  'marketplace-import': 'ecommerce', // DEC-104
+  'cn-review': 'commercial', // DEC-104
+  'cn-overview': 'commercial', // DEC-104
   // Product Registration (DEC-83)
   'qr-codes': 'inventory',
   'qr-dispatch': 'outward',

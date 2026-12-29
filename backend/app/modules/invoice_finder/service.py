@@ -32,7 +32,7 @@ import structlog
 from sqlalchemy.orm import Session
 
 from app.core.db import UnitOfWork
-from app.core.errors import Conflict, NotFound, ServiceUnavailable, ValidationFailed
+from app.core.errors import Conflict, DomainError, NotFound, ServiceUnavailable, ValidationFailed
 from app.core.idempotency import IdempotencyKey, IdempotentResult, run_idempotent
 from app.core.security import CurrentUser
 from app.modules.invoice_finder import repository as repo
@@ -46,7 +46,7 @@ from app.modules.invoice_finder.csv_import import (
     party_key,
     search_tokens,
 )
-from app.modules.invoice_finder.gst import GstConfig, learn_gst
+from app.modules.invoice_finder.gst import GstConfig, GstStats, learn_gst
 from app.modules.invoice_finder.schemas import (
     DatasetOut,
     GstPeriodOut,
@@ -67,6 +67,7 @@ from app.modules.invoice_finder.sheet_source import SheetSourceError, fetch_csv,
 log = structlog.get_logger(__name__)
 
 SETTING_KEY = "invoice_finder.source"
+AUTO_REFRESH_KEY = "invoice_finder.auto_refresh"
 GST_SETTING_KEY = "invoice_finder.gst"
 SEARCH_LIMIT_DEFAULT = 20
 SEARCH_LIMIT_MAX = 50
@@ -305,7 +306,51 @@ class InvoiceFinderService:
 
     # ------------------------------------------------------------------ imports
     def refresh_from_sheet(self, user: CurrentUser, idem: IdempotencyKey) -> IdempotentResult:
-        with self._uow.transaction(user.id) as session:
+        ref, content, columns, gst_cfg = self._read_sheet(user)
+        parsed, gst = self._parse(content, columns, gst_cfg)
+        return self._import(user, idem, "GOOGLE_SHEET", ref, parsed, gst)
+
+    def auto_refresh(self) -> int:
+        """DEC-104: worker job (every minute). Reads the GP sheet when the interval of the setting
+        invoice_finder.auto_refresh has passed since the last check. Returns 1 when new data was
+        imported. The active dataset stays in use when the sheet cannot be read or lost most of
+        its lines (e.g. emptied by mistake)."""
+        with self._uow.transaction() as session:
+            raw = repo.get_setting(session, AUTO_REFRESH_KEY)
+            cfg = raw if isinstance(raw, dict) else {}
+            minutes = cfg.get("interval_minutes")
+            if cfg.get("enabled") is not True:
+                return 0
+            if not isinstance(minutes, int) or not 5 <= minutes <= 1440:
+                raise _setting_invalid(
+                    "interval_minutes must be a whole number from 5 to 1440", key=AUTO_REFRESH_KEY
+                )
+            if not repo.claim_auto_refresh(session, minutes):
+                return 0
+        try:
+            ref, content, columns, gst_cfg = self._read_sheet(None)
+            parsed, gst = self._parse(content, columns, gst_cfg)
+            with self._uow.transaction() as session:
+                active = repo.active_import(session)
+                if active is not None and len(parsed.lines) * 2 < active["lines_imported"]:
+                    raise Conflict(
+                        f"The GP sheet now has {len(parsed.lines)} lines instead of "
+                        f"{active['lines_imported']}: not imported automatically. Check the sheet; "
+                        "Refresh in the Party Invoice Finder imports it anyway.",
+                        code="GP_SHEET_SHRUNK",
+                    )
+                result = self._replace(session, "GOOGLE_SHEET", ref, parsed, gst)[1]
+                repo.finish_auto_refresh(
+                    session, "UNCHANGED" if result.unchanged else "IMPORTED", None
+                )
+        except DomainError as exc:
+            with self._uow.transaction() as session:
+                repo.finish_auto_refresh(session, "FAILED", exc.message[:500])
+            raise
+        return 0 if result.unchanged else 1
+
+    def _read_sheet(self, user: CurrentUser | None) -> tuple[str, str, dict[str, str], GstConfig]:
+        with self._uow.transaction(user.id if user else None) as session:
             source = _source(session)
             columns = _columns(source)
             gst_cfg = _gst_config(session)
@@ -325,7 +370,7 @@ class InvoiceFinderService:
             raise Conflict(exc.message, code=exc.code) from exc
         sheet_name = source.get("sheet_name")
         ref = f"{sheet_name if isinstance(sheet_name, str) else 'sheet'} (gid {gid})"
-        return self._import(user, idem, "GOOGLE_SHEET", ref, content, columns, gst_cfg)
+        return ref, content, columns, gst_cfg
 
     def import_csv(
         self, user: CurrentUser, idem: IdempotencyKey, file_name: str, content: str
@@ -333,20 +378,13 @@ class InvoiceFinderService:
         with self._uow.transaction(user.id) as session:
             columns = _columns(_source(session))
             gst_cfg = _gst_config(session)
-        return self._import(
-            user, idem, "CSV_UPLOAD", file_name.strip()[:300], content, columns, gst_cfg
-        )
+        parsed, gst = self._parse(content, columns, gst_cfg)
+        return self._import(user, idem, "CSV_UPLOAD", file_name.strip()[:300], parsed, gst)
 
-    def _import(
-        self,
-        user: CurrentUser,
-        idem: IdempotencyKey,
-        source: str,
-        source_ref: str,
-        content: str,
-        columns: dict[str, str],
-        gst_cfg: GstConfig,
-    ) -> IdempotentResult:
+    @staticmethod
+    def _parse(
+        content: str, columns: dict[str, str], gst_cfg: GstConfig
+    ) -> tuple[ParseResult, GstStats]:
         try:
             parsed = parse_csv(content, columns)
         except CsvLayoutError as exc:
@@ -378,35 +416,57 @@ class InvoiceFinderService:
             ).encode()
         ).hexdigest()
 
+        return parsed, gst
+
+    def _import(
+        self,
+        user: CurrentUser,
+        idem: IdempotencyKey,
+        source: str,
+        source_ref: str,
+        parsed: ParseResult,
+        gst: GstStats,
+    ) -> IdempotentResult:
         with self._uow.transaction(user.id) as session:
+            return run_idempotent(
+                session,
+                idem,
+                user.id,
+                lambda: self._replace(session, source, source_ref, parsed, gst),
+            )
 
-            def command() -> tuple[int, ImportResultOut]:
-                repo.lock_import(session)
-                active = repo.active_import(session)
-                if active is not None and active["content_sha256"] == parsed.content_sha256:
-                    return 200, ImportResultOut(dataset=_dataset_out(active), unchanged=True)
-                old = repo.supersede_active(session)
-                import_id = self._store(session, source, source_ref, parsed)
-                log.info(
-                    "invoice_finder_imported",
-                    import_id=str(import_id),
-                    superseded=str(old) if old else None,
-                    source=source,
-                    rows_read=parsed.rows_read,
-                    lines=len(parsed.lines),
-                    rejected=len(parsed.rejected),
-                    parties=len(parsed.parties),
-                    invoices=parsed.invoice_count,
-                    issues=parsed.issue_counts,
-                    gst_rates_learned=gst.learned_rates,
-                    gst_conflicts=gst.conflicting,
-                )
-                fresh = repo.active_import(session)
-                if fresh is None:  # inserted above in this transaction: cannot happen
-                    raise Conflict("The import was not stored", code="IMPORT_NOT_STORED")
-                return 201, ImportResultOut(dataset=_dataset_out(fresh), unchanged=False)
-
-            return run_idempotent(session, idem, user.id, command)
+    def _replace(
+        self,
+        session: Session,
+        source: str,
+        source_ref: str,
+        parsed: ParseResult,
+        gst: GstStats,
+    ) -> tuple[int, ImportResultOut]:
+        repo.lock_import(session)
+        active = repo.active_import(session)
+        if active is not None and active["content_sha256"] == parsed.content_sha256:
+            return 200, ImportResultOut(dataset=_dataset_out(active), unchanged=True)
+        old = repo.supersede_active(session)
+        import_id = self._store(session, source, source_ref, parsed)
+        log.info(
+            "invoice_finder_imported",
+            import_id=str(import_id),
+            superseded=str(old) if old else None,
+            source=source,
+            rows_read=parsed.rows_read,
+            lines=len(parsed.lines),
+            rejected=len(parsed.rejected),
+            parties=len(parsed.parties),
+            invoices=parsed.invoice_count,
+            issues=parsed.issue_counts,
+            gst_rates_learned=gst.learned_rates,
+            gst_conflicts=gst.conflicting,
+        )
+        fresh = repo.active_import(session)
+        if fresh is None:  # inserted above in this transaction: cannot happen
+            raise Conflict("The import was not stored", code="IMPORT_NOT_STORED")
+        return 201, ImportResultOut(dataset=_dataset_out(fresh), unchanged=False)
 
     @staticmethod
     def _store(session: Session, source: str, source_ref: str, parsed: ParseResult) -> UUID:

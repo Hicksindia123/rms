@@ -71,9 +71,7 @@ export interface SaveGsEntryIn {
   ac_action_slip_id: string;
   challan_no?: string | null;
   challan_date?: string | null;
-  cn_no?: string | null;
-  cn_date?: string | null;
-  /** DEC-85: item-wise Amount + Invoice Date (the values are computed from them). */
+  /** DEC-85: item-wise Amount + Invoice Date (the Challan value is computed from them). */
   items?: { gs_item_id: string; amount: string; invoice_date: string }[];
 }
 

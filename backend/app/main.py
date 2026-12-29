@@ -16,6 +16,7 @@ from app.modules.attachments.router import router as attachments_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.closure.router import router as closure_router
+from app.modules.cn_overview.router import router as cn_overview_router
 from app.modules.config.department_reasons.router import (
     router as department_reasons_router,
 )
@@ -32,6 +33,7 @@ from app.modules.config.verdict_rules.router import (
 )
 from app.modules.config.workflow.router import router as workflow_router
 from app.modules.container_audit.router import router as container_audit_router
+from app.modules.credit_note_review.router import router as credit_note_review_router
 from app.modules.credit_notes.router import router as credit_notes_router
 from app.modules.custody.router import router as custody_router
 from app.modules.dashboards.router import router as dashboards_router
@@ -56,6 +58,7 @@ from app.modules.item_verdicts.router import router as item_verdicts_router
 from app.modules.itemization.router import router as itemization_router
 from app.modules.journeys.router import router as journeys_router
 from app.modules.management_approval.router import router as management_approval_router
+from app.modules.marketplace.router import router as marketplace_router
 from app.modules.masters.router import router as masters_router
 from app.modules.mercury_ledger.router import router as mercury_ledger_router
 from app.modules.notifications.router import admin_router as notifications_admin_router
@@ -176,9 +179,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(offline_ledgers_router, prefix=API_PREFIX)  # DEC-92 P5
     app.include_router(ac_action_sheet_router, prefix=API_PREFIX)  # DEC-92 P6
     app.include_router(invoice_finder_router, prefix=API_PREFIX)  # DEC-93
+    app.include_router(credit_note_review_router, prefix=API_PREFIX)  # DEC-104
+    app.include_router(cn_overview_router, prefix=API_PREFIX)  # DEC-104
     # DEC-73 (2026-11-24): E-Commerce Returns + platform tickets.
     app.include_router(ecommerce_returns_router, prefix=API_PREFIX)
     app.include_router(ecommerce_tickets_router, prefix=API_PREFIX)
+    app.include_router(marketplace_router, prefix=API_PREFIX)  # DEC-104
     app.include_router(ecommerce_settlement_router, prefix=API_PREFIX)  # DEC-76 / DEC-102
     # DEC-83 (2026-12-09): Product Registration (internal + public, no login).
     app.include_router(product_registration_router, prefix=API_PREFIX)
