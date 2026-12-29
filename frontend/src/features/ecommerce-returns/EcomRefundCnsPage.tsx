@@ -4,7 +4,7 @@
  * goods. A free replacement never appears here. Management sees the same list without the button.
  */
 import React, { useCallback, useState } from 'react';
-import { FileText, RefreshCw } from 'lucide-react';
+import { FileText, Link2, RefreshCw } from 'lucide-react';
 
 import { DataView, FilterBar, PageHeader, type FilterField } from '@/components/erp';
 import { Badge, Button } from '@/components/ui';
@@ -19,6 +19,8 @@ import type { RefundList, RefundRow } from './types';
 interface Props {
   /** Opens the CN Preparation Sheet. */
   onOpen: (returnId: string) => void;
+  /** DEC-106: opens Match Products. */
+  onMatchProducts: () => void;
 }
 
 const FIELDS: FilterField[] = [
@@ -53,7 +55,7 @@ const creditNote = (r: RefundRow) =>
     '—'
   );
 
-export const EcomRefundCnsPage: React.FC<Props> = ({ onOpen }) => {
+export const EcomRefundCnsPage: React.FC<Props> = ({ onOpen, onMatchProducts }) => {
   const [state, setState] = useState<'PENDING' | 'ISSUED'>('PENDING');
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [applied, setApplied] = useState<Record<string, string>>({});
@@ -71,15 +73,26 @@ export const EcomRefundCnsPage: React.FC<Props> = ({ onOpen }) => {
         icon={<FileText size={20} aria-hidden="true" />}
         subtitle="Orders the E-Commerce Executive marked Refund, checked against the imported marketplace reports. One credit note per order; free replacements need none."
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-[44px]"
-            leftIcon={<RefreshCw size={16} aria-hidden="true" />}
-            onClick={query.reload}
-          >
-            Refresh
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-[44px]"
+              leftIcon={<Link2 size={16} aria-hidden="true" />}
+              onClick={onMatchProducts}
+            >
+              Match Products
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-[44px]"
+              leftIcon={<RefreshCw size={16} aria-hidden="true" />}
+              onClick={query.reload}
+            >
+              Refresh
+            </Button>
+          </>
         }
       />
       <div className={CHOICE_STRIP} role="tablist" aria-label="Refunds">

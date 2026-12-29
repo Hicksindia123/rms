@@ -434,7 +434,7 @@ describe('E-Commerce refund credit note (DEC-102)', () => {
   it('lists the refunds with their marketplace status and opens the preparation sheet', async () => {
     apiRequest.mockResolvedValue({ business_today: '2026-12-28', can_issue: true, rows: [ROW] });
     const onOpen = vi.fn();
-    render(<EcomRefundCnsPage onOpen={onOpen} />);
+    render(<EcomRefundCnsPage onOpen={onOpen} onMatchProducts={vi.fn()} />);
     const [row] = await screen.findAllByText('408-1');
     if (!row) throw new Error('no row');
     expect(screen.getAllByText('Refund not in report yet').length).toBeGreaterThan(0);

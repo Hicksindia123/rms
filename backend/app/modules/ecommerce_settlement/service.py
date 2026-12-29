@@ -66,7 +66,9 @@ from app.modules.ecommerce_settlement.schemas import (
 from app.modules.inventory import ledger_service
 from app.modules.marketplace.schemas import (
     IssueRefundCnIn,
+    ListingChoiceIn,
     ListingMapIn,
+    ListingsOut,
     MatchChoiceIn,
     PreparationOut,
 )
@@ -605,6 +607,21 @@ class EcommerceSettlementService:
             lambda session, sheet: MarketplaceService.confirm_listing(
                 session, sheet, transaction_id, payload
             ),
+        )
+
+    # --- DEC-106: match products ----------------------------------------------------------------
+    def listings(self, actor: CurrentUser, *, can_edit: bool) -> ListingsOut:
+        with self._uow.transaction(actor.id) as session:
+            return MarketplaceService.listings(session, can_edit=can_edit)
+
+    def match_listings(self, actor: CurrentUser, idem: IdempotencyKey) -> IdempotentResult:
+        return self._command(actor, idem, 200, MarketplaceService.match_listings)
+
+    def choose_listing(
+        self, actor: CurrentUser, payload: ListingChoiceIn, idem: IdempotencyKey
+    ) -> IdempotentResult:
+        return self._command(
+            actor, idem, 200, lambda session: MarketplaceService.choose_listing(session, payload)
         )
 
     def issue_refund_cn(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -183,6 +184,43 @@ class ListingMapIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     product_id: UUID
     pieces_per_unit: int = Field(default=1, ge=1, le=1000)
+
+
+class ListingRowOut(BaseModel):
+    """A marketplace listing and its RMS product (DEC-106). No amounts."""
+
+    marketplace: str
+    listing_id: str
+    sku: str
+    product_title: str
+    units_sold: int
+    product_id: UUID | None
+    product_text: str | None
+    pieces_per_unit: int | None
+    matched_by_system: bool
+    # Why the system matched it, or why it did not.
+    match_reason: str | None
+    system_can_match: bool
+    suggested_id: UUID | None
+    suggested_text: str | None
+
+
+class ProductChoiceOut(BaseModel):
+    id: UUID
+    text: str
+
+
+class ListingsOut(BaseModel):
+    rows: list[ListingRowOut]
+    products: list[ProductChoiceOut]
+    matched_now: int | None = None  # set by the Match Products command
+    can_edit: bool
+
+
+class ListingChoiceIn(ListingMapIn):
+    marketplace: Literal["AMAZON", "FLIPKART"]
+    listing_id: str = Field(min_length=1, max_length=200)
+    sku: str = Field(max_length=300)
 
 
 class IssueRefundCnIn(BaseModel):

@@ -26,6 +26,7 @@ from app.core.db import UnitOfWork
 from app.core.errors import Conflict, NotFound, ServiceUnavailable, ValidationFailed
 from app.core.idempotency import IdempotencyKey, IdempotentResult, run_idempotent
 from app.core.security import CurrentUser
+from app.modules.marketplace import listing_match as lm
 from app.modules.marketplace import matching as m
 from app.modules.marketplace import repository as repo
 from app.modules.marketplace.adapters import MAX_FILE_BYTES, Report, ReportError, parse
@@ -38,10 +39,14 @@ from app.modules.marketplace.schemas import (
     ImportIssuesOut,
     IssuedCnOut,
     IssueRefundCnIn,
+    ListingChoiceIn,
     ListingMapIn,
+    ListingRowOut,
+    ListingsOut,
     MatchChoiceIn,
     PreparationOut,
     PrepItemOut,
+    ProductChoiceOut,
     ReturnMatchesOut,
     ReturnMatchOut,
     SourceRowOut,
@@ -472,6 +477,107 @@ class MarketplaceService:
             payload.pieces_per_unit,
         )
         log.info("marketplace_listing_confirmed", product_id=str(payload.product_id))
+
+    # --- DEC-106: match the listings to the RMS products ----------------------------------------
+    @staticmethod
+    def _rules(session: Session) -> lm.Rules:
+        value = repo.match_rules(session)
+        try:
+            aliases = {str(k).upper(): str(v).upper() for k, v in value["aliases"].items()}
+            rules = lm.Rules(aliases, int(value["min_returns"]))
+        except (TypeError, KeyError, AttributeError, ValueError) as exc:
+            log.error("listing_match_setting_invalid", value=value)
+            raise Conflict(
+                "System setting marketplace.listing_match is not valid",
+                code="SETTING_INVALID",
+                details={"key": "marketplace.listing_match"},
+            ) from exc
+        if rules.min_returns < 2:
+            raise Conflict(
+                "System setting marketplace.listing_match: min_returns must be 2 or more",
+                code="SETTING_INVALID",
+                details={"key": "marketplace.listing_match"},
+            )
+        return rules
+
+    @classmethod
+    def _proposals(
+        cls, session: Session, rows: list[dict[str, Any]], products: list[dict[str, Any]]
+    ) -> list[lm.Proposal | None]:
+        """One per row; None = already matched."""
+        if all(r["product_id"] for r in rows):
+            return [None] * len(rows)
+        matcher = lm.ListingMatcher(products, repo.returned_products(session), cls._rules(session))
+        seen: dict[tuple[str, str, str], dict[UUID, int]] = defaultdict(dict)
+        for h in repo.returned_by_listing(session):
+            key = (h["marketplace"], h["listing_id"], h["sku"])
+            seen[key][h["product_id"]] = int(h["returns"])
+        return [
+            None
+            if r["product_id"]
+            else matcher.match(
+                r["sku"],
+                r["product_title"],
+                seen.get((r["marketplace"], r["listing_id"], r["sku"]), {}),
+            )
+            for r in rows
+        ]
+
+    @classmethod
+    def listings(
+        cls, session: Session, *, can_edit: bool, matched_now: int | None = None
+    ) -> ListingsOut:
+        rows = repo.listings(session)
+        products = repo.active_products(session)
+        names = {p["id"]: f"{p['code']} - {p['name']}" for p in products}
+        out: list[ListingRowOut] = []
+        for r, found in zip(rows, cls._proposals(session, rows, products), strict=True):
+            suggested = found.product_id if found else None
+            out.append(
+                ListingRowOut.model_validate(
+                    {
+                        **r,
+                        "match_reason": found.reason if found else r["match_reason"],
+                        "system_can_match": found is not None and found.level == lm.SURE,
+                        "suggested_id": suggested,
+                        "suggested_text": names[suggested] if suggested else None,
+                    }
+                )
+            )
+        return ListingsOut(
+            rows=out,
+            products=[ProductChoiceOut(id=i, text=t) for i, t in names.items()],
+            matched_now=matched_now,
+            can_edit=can_edit,
+        )
+
+    @classmethod
+    def match_listings(cls, session: Session) -> ListingsOut:
+        """The Match Products button: every open listing with clear evidence, nothing else."""
+        rows = repo.listings(session)
+        found = cls._proposals(session, rows, repo.active_products(session))
+        matched = sum(
+            repo.map_listing_by_system(session, r, p.product_id, p.reason)
+            for r, p in zip(rows, found, strict=True)
+            if p is not None and p.level == lm.SURE and p.product_id is not None
+        )
+        log.info("marketplace_listings_matched", matched=matched, listings=len(rows))
+        return cls.listings(session, can_edit=True, matched_now=matched)
+
+    @classmethod
+    def choose_listing(cls, session: Session, payload: ListingChoiceIn) -> ListingsOut:
+        key = {
+            "marketplace": payload.marketplace,
+            "listing_id": payload.listing_id,
+            "sku": payload.sku,
+        }
+        if not any(all(r[k] == v for k, v in key.items()) for r in repo.listings(session)):
+            raise NotFound("This listing is not in the imported reports", code="LISTING_NOT_FOUND")
+        if not repo.product_exists(session, payload.product_id):
+            raise NotFound("Product not found", code="PRODUCT_NOT_FOUND")
+        repo.map_listing(session, key, payload.product_id, payload.pieces_per_unit)
+        log.info("marketplace_listing_confirmed", product_id=str(payload.product_id))
+        return cls.listings(session, can_edit=True)
 
     @staticmethod
     def issue(session: Session, sheet: PreparationOut, payload: IssueRefundCnIn) -> None:

@@ -5,6 +5,8 @@ import type {
   ImportBatch,
   ImportHistory,
   ImportIssues,
+  ListingChoiceIn,
+  Listings,
   Marketplace,
   MatchChoiceIn,
   Overview,
@@ -107,6 +109,17 @@ export const refundCnApi = {
       body,
       idempotencyKey,
     }),
+};
+
+const LISTINGS = '/ecommerce-settlement/listings';
+
+/** DEC-106: which RMS product each marketplace listing is. */
+export const listingsApi = {
+  list: () => apiRequest<Listings>(LISTINGS),
+  autoMatch: (idempotencyKey: string) =>
+    apiRequest<Listings>(`${LISTINGS}/auto-match`, { method: 'POST', idempotencyKey }),
+  choose: (body: ListingChoiceIn, idempotencyKey: string) =>
+    apiRequest<Listings>(LISTINGS, { method: 'PUT', body, idempotencyKey }),
 };
 
 export const cnOverviewApi = {

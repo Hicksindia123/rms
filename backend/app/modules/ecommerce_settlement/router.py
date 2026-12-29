@@ -32,7 +32,9 @@ from app.modules.ecommerce_settlement.schemas import (
 from app.modules.ecommerce_settlement.service import EcommerceSettlementService
 from app.modules.marketplace.schemas import (
     IssueRefundCnIn,
+    ListingChoiceIn,
     ListingMapIn,
+    ListingsOut,
     MatchChoiceIn,
     PreparationOut,
 )
@@ -173,6 +175,30 @@ def confirm_listing(
         .confirm_listing(user, return_id, transaction_id, payload, idem)
         .to_response()
     )
+
+
+# --- match products (DEC-106) ---------------------------------------------------------------------
+@router.get("/listings", response_model=ListingsOut)
+def listings(user: AccountsViewUser, uow: UowDep, perms: EffectivePermissionsDep) -> ListingsOut:
+    """Every marketplace listing of the imported reports and its RMS product."""
+    return EcommerceSettlementService(uow).listings(
+        user, can_edit=perms.allows("ecommerce_accounts", "edit")
+    )
+
+
+@router.post("/listings/auto-match", response_model=ListingsOut)
+def match_listings(user: AccountsUser, uow: UowDep, idem: IdempotencyKeyDep) -> JSONResponse:
+    """Match every open listing with clear evidence; the others stay open for a person. An existing
+    match never changes. `Idempotency-Key` required."""
+    return EcommerceSettlementService(uow).match_listings(user, idem).to_response()
+
+
+@router.put("/listings", response_model=ListingsOut)
+def choose_listing(
+    payload: ListingChoiceIn, user: AccountsUser, uow: UowDep, idem: IdempotencyKeyDep
+) -> JSONResponse:
+    """A person matches one listing, or corrects its match. `Idempotency-Key` required."""
+    return EcommerceSettlementService(uow).choose_listing(user, payload, idem).to_response()
 
 
 @router.post("/refunds/{return_id}/credit-note", response_model=PreparationOut)

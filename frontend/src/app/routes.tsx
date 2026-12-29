@@ -461,6 +461,11 @@ const RefundPreparationPage = lazy(() =>
     default: m.RefundPreparationPage,
   })),
 );
+const MatchProductsPage = lazy(() =>
+  import('@/features/cn-reconciliation/MatchProductsPage').then((m) => ({
+    default: m.MatchProductsPage,
+  })),
+);
 const EcomRefundCnsPage = lazy(() =>
   import('@/features/ecommerce-returns/EcomRefundCnsPage').then((m) => ({
     default: m.EcomRefundCnsPage,
@@ -1693,10 +1698,16 @@ export function AppRoutes({
             setActiveTab('login');
           }}
         >
-          {(second
+          {(second && second !== 'products'
             ? can('ecommerce_accounts', 'edit') || can('cn_overview', 'view')
             : can('ecommerce_accounts', 'view')) || isSuperAdmin ? (
-            second ? (
+            second === 'products' ? (
+              <MatchProductsPage
+                onBack={() => {
+                  navigate('/ecom-refund-cns');
+                }}
+              />
+            ) : second ? (
               <RefundPreparationPage
                 key={second}
                 returnId={second}
@@ -1711,6 +1722,9 @@ export function AppRoutes({
               <EcomRefundCnsPage
                 onOpen={(id: string) => {
                   navigate(`/ecom-refund-cns/${id}`);
+                }}
+                onMatchProducts={() => {
+                  navigate('/ecom-refund-cns/products');
                 }}
               />
             )

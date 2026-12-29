@@ -367,9 +367,85 @@ def product_exists(session: Session, product_id: UUID) -> bool:
     )
 
 
+_LISTING = "t.marketplace, t.listing_id, t.sku"
+
+
+def listings(session: Session) -> list[dict[str, Any]]:
+    """Every listing of the imported reports with its latest title and match, best sold first."""
+    return _all(
+        session,
+        f"""
+        select x.*, m.product_id, p.code || ' - ' || p.name as product_text, m.pieces_per_unit,
+               coalesce(m.matched_by_system, false) as matched_by_system, m.match_reason
+          from (select {_LISTING},
+                       (array_agg(t.product_title order by t.event_date desc, t.id))[1]
+                         as product_title,
+                       coalesce(sum(t.qty) filter (where t.event_type = 'SALE'), 0) as units_sold
+                  from public.marketplace_transactions t group by {_LISTING}) x
+          left join public.marketplace_listing_map m
+            on m.marketplace = x.marketplace and m.listing_id = x.listing_id and m.sku = x.sku
+          left join public.products p on p.id = m.product_id
+         order by x.units_sold desc, x.marketplace, x.listing_id, x.sku
+        """,  # noqa: S608 - constant fragment
+    )
+
+
+def active_products(session: Session) -> list[dict[str, Any]]:
+    return _all(
+        session, "select id, code, name from public.products where is_active order by name, code"
+    )
+
+
+def returned_products(session: Session) -> dict[UUID, int]:
+    """How many returned order lines the gate recorded per product."""
+    found = _all(
+        session,
+        """
+        select i.product_id, count(*) as lines
+          from public.ecommerce_return_items i
+          join public.ecommerce_returns r on r.id = i.return_id
+         where r.status not in ('DRAFT', 'VOIDED') and i.product_id is not null
+         group by i.product_id
+        """,
+    )
+    return {r["product_id"]: int(r["lines"]) for r in found}
+
+
+def returned_by_listing(session: Session) -> list[dict[str, Any]]:
+    """Products the gate recorded, per listing. Only returns with one item, of an order with one
+    listing, say something about that listing."""
+    return _all(
+        session,
+        f"""
+        with orders as (
+          select r.id, t.marketplace, min(t.listing_id) as listing_id, min(t.sku) as sku
+            from public.ecommerce_returns r
+            join public.marketplace_transactions t
+              on t.marketplace = r.platform_code and t.order_id = r.order_id
+           where r.status not in ('DRAFT', 'VOIDED')
+           group by r.id, t.marketplace having count(distinct ({_LISTING})) = 1)
+        select o.marketplace, o.listing_id, o.sku, i.product_id, count(*) as returns
+          from orders o join public.ecommerce_return_items i on i.return_id = o.id
+         where i.product_id is not null
+           and (select count(*) from public.ecommerce_return_items x where x.return_id = o.id) = 1
+         group by o.marketplace, o.listing_id, o.sku, i.product_id
+        """,  # noqa: S608 - constant fragment
+    )
+
+
+def match_rules(session: Session) -> Any:
+    return session.execute(
+        text("select value from public.system_settings where key = 'marketplace.listing_match'")
+    ).scalar()
+
+
 def map_listing(
-    session: Session, row: dict[str, Any], product_id: UUID, pieces_per_unit: int
+    session: Session,
+    row: dict[str, Any],
+    product_id: UUID,
+    pieces_per_unit: int,
 ) -> None:
+    """A person's match: replaces an earlier one."""
     session.execute(
         text(
             """
@@ -377,7 +453,8 @@ def map_listing(
                    (marketplace, listing_id, sku, product_id, pieces_per_unit)
             values (:marketplace, :listing_id, :sku, :product_id, :pieces)
             on conflict (marketplace, listing_id, sku) do update
-               set product_id = excluded.product_id, pieces_per_unit = excluded.pieces_per_unit
+               set product_id = excluded.product_id, pieces_per_unit = excluded.pieces_per_unit,
+                   matched_by_system = false, match_reason = null
             """
         ),
         {
@@ -387,6 +464,33 @@ def map_listing(
             "product_id": product_id,
             "pieces": pieces_per_unit,
         },
+    )
+
+
+def map_listing_by_system(
+    session: Session, row: dict[str, Any], product_id: UUID, reason: str
+) -> bool:
+    """DEC-106: only a listing nobody matched yet. False = it was matched meanwhile."""
+    return (
+        session.execute(
+            text(
+                """
+                insert into public.marketplace_listing_map
+                       (marketplace, listing_id, sku, product_id, matched_by_system, match_reason)
+                values (:marketplace, :listing_id, :sku, :product_id, true, :reason)
+                on conflict (marketplace, listing_id, sku) do nothing
+                returning product_id
+                """
+            ),
+            {
+                "marketplace": row["marketplace"],
+                "listing_id": row["listing_id"],
+                "sku": row["sku"],
+                "product_id": product_id,
+                "reason": reason,
+            },
+        ).first()
+        is not None
     )
 
 

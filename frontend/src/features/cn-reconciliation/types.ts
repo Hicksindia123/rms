@@ -176,6 +176,38 @@ export interface ReturnMatch {
   cn_no: string | null;
 }
 
+// --- match products (DEC-106) ------------------------------------------------------------------
+export interface ListingRow {
+  marketplace: Marketplace;
+  listing_id: string;
+  sku: string;
+  product_title: string;
+  units_sold: number;
+  product_id: string | null;
+  product_text: string | null;
+  pieces_per_unit: number | null;
+  matched_by_system: boolean;
+  match_reason: string | null;
+  system_can_match: boolean;
+  suggested_id: string | null;
+  suggested_text: string | null;
+}
+
+export interface Listings {
+  rows: ListingRow[];
+  products: { id: string; text: string }[];
+  matched_now: number | null;
+  can_edit: boolean;
+}
+
+export interface ListingChoiceIn {
+  marketplace: Marketplace;
+  listing_id: string;
+  sku: string;
+  product_id: string;
+  pieces_per_unit: number;
+}
+
 // --- refund CN preparation ---------------------------------------------------------------------
 export interface SourceRow extends TaxAmounts {
   id: string;

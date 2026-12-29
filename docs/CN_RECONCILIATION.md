@@ -128,6 +128,14 @@ with an explanation: it has no refund amounts and no tax split.
 - A *Return Cancellation* cancels the refund it belongs to, so that refund gives no credit.
 - Rows whose GST or total does not fit are imported with a warning, which appears on the CN Preparation Sheet.
 
+### Match Products (DEC-106)
+
+E-Commerce Refund CN → **Match Products** lists every Amazon and Flipkart listing of the imported reports.
+The button matches the listings with clear evidence: one model number that RMS has, or at least 3 returns
+that the gate always recorded as the same product. E-Commerce Accounts matches the others by hand, once
+per listing. Each match shows who made it and why, and later returns of the listing use it. The rules are
+in `backend/app/modules/marketplace/listing_match.py`, the spellings in the setting `marketplace.listing_match`.
+
 ## 4. GP Sheet
 
 The Google Sheet already used by Party Invoice Finder (tab *Item wise*).
