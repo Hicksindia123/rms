@@ -131,4 +131,70 @@ describe('MatchProductsPage', () => {
     render(<MatchProductsPage onBack={vi.fn()} />);
     expect((await screen.findAllByText('No report imported yet')).length).toBeGreaterThan(0);
   });
+
+  it('shows what a mapping sheet would match, then saves only the ticked rows', async () => {
+    vi.spyOn(listingsApi, 'list').mockResolvedValue(page([row(), VAGUE]));
+    const base = { marketplace: 'FLIPKART' as const, sheet_name: 'NEB', pieces_per_unit: 1 };
+    const read = vi
+      .spyOn(listingsApi, 'previewSheet')
+      .mockRejectedValueOnce(
+        new ApiError(422, 'MAPPING_SHEET_INVALID', 'The sheet has no rows', null, 'r'),
+      )
+      .mockResolvedValueOnce({
+        rows_read: 31061,
+        already_matched: 4,
+        new: [
+          {
+            ...base,
+            listing_id: 'L1',
+            sku: 'NEB-1',
+            product_title: 'Nebulizer One',
+            product_id: 'p-1',
+            product_text: 'ITM-1 - NEB-1',
+            other_suggestion: null,
+          },
+          {
+            ...base,
+            listing_id: 'L2',
+            sku: 'AM-10',
+            product_title: 'Mattress Ten',
+            product_id: 'p-1',
+            product_text: 'ITM-1 - NEB-1',
+            other_suggestion: 'ITM-2 - AM-08',
+          },
+        ],
+        different: [],
+        problems: [
+          {
+            ...base,
+            listing_id: 'L3',
+            sku: 'COMBO',
+            product_title: 'Combo',
+            reason: 'RMS has no product named "A + B"',
+          },
+        ],
+        not_imported: ['Walking stick'],
+      });
+    const save = vi
+      .spyOn(listingsApi, 'saveSheet')
+      .mockResolvedValue(page([DONE, VAGUE], { matched_now: 1 }));
+    render(<MatchProductsPage onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Upload mapping sheet' }));
+    const dialog = await screen.findByRole('dialog');
+    const file = within(dialog).getByLabelText('Mapping sheet file');
+    const csv = new File(['x'], 'map.csv');
+    fireEvent.change(file, { target: { files: [csv] } });
+    expect(await within(dialog).findByText('The sheet has no rows')).toBeInTheDocument();
+    fireEvent.change(file, { target: { files: [csv] } });
+    expect(await within(dialog).findByText('2 new matches found')).toBeInTheDocument();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(within(dialog).getByText(/31,061 rows read/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/no product named/)).toBeInTheDocument();
+    // The doubtful row is not ticked by itself.
+    const boxes = within(dialog).getAllByRole('checkbox');
+    expect(boxes.map((b) => (b as HTMLInputElement).checked)).toEqual([true, false]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save 1 match' }));
+    expect(await screen.findByText('1 matched from the mapping sheet.')).toBeInTheDocument();
+    expect(save.mock.calls[0]?.[0].map((r) => r.listing_id)).toEqual(['L1']);
+  });
 });

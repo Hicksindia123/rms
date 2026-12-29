@@ -79,7 +79,10 @@ from app.modules.ecommerce_returns.schemas import (
     PortalCheckQueueOut,
     PortalCheckRowOut,
     ProductLookupOut,
+    RecordedAnswerOut,
     RecordedItemOut,
+    ReportAnswerOut,
+    ReportCheckOut,
     ResolutionIn,
     ReturnCreateIn,
     ReturnItemOut,
@@ -94,6 +97,7 @@ from app.modules.ecommerce_returns.schemas import (
     VoidIn,
 )
 from app.modules.ecommerce_settlement.service import EcommerceSettlementService
+from app.modules.marketplace.service import MarketplaceService
 from app.shared.storage import Bucket, StorageService
 
 log = structlog.get_logger(__name__)
@@ -106,6 +110,7 @@ SET_QC_ROUTING = "ECOM_QC_ROUTING"
 SET_RESPONSE = "ECOM_TICKET_RESPONSE"
 SET_STATUS = "ECOM_RETURN_STATUS"
 SET_RESOLUTION = "ECOM_PORTAL_RESOLUTION"  # DEC-76
+REPORT_CHECK_LIMIT = 5000  # DEC-108: waiting returns looked at in one run
 
 COMPANY_PRODUCT = "COMPANY_PRODUCT"
 TICKET_RAISE = "TICKET_RAISE"
@@ -1050,11 +1055,88 @@ class EcommerceReturnService:
         with self._uow.transaction(actor.id) as session:
             resolutions = [OptionOut(**o) for o in repo.options(session, SET_RESOLUTION)]
             rows = repo.portal_check_queue(session, limit=LIST_LIMIT)
-            products = _item_briefs(session, [r["return_id"] for r in rows])
+            ids = [r["return_id"] for r in rows]
+            products = _item_briefs(session, ids)
+            items = repo.items_for_returns(session, ids)
+            answers = MarketplaceService.report_answers(session, rows, items)
+        labels = {o.code: o.label for o in resolutions}
         return PortalCheckQueueOut(
             resolution_options=resolutions,
-            rows=[PortalCheckRowOut(**r, items=products[r["return_id"]]) for r in rows],
+            rows=[
+                PortalCheckRowOut(
+                    **r,
+                    items=products[r["return_id"]],
+                    payment_type=answers[r["return_id"]].payment_type,
+                    report_proven=answers[r["return_id"]].proven,
+                    report_answers=[
+                        ReportAnswerOut(
+                            status=a.status,
+                            resolution_label=labels.get(a.status) or labels.get(a.likely or ""),
+                            proven=a.proven,
+                            text=a.text,
+                        )
+                        for a in answers[r["return_id"]].items.values()
+                    ],
+                )
+                for r in rows
+            ],
         )
+
+    def check_from_reports(self, actor: CurrentUser, idem: IdempotencyKey) -> IdempotentResult:
+        """DEC-108: record the answer of every waiting return the imported reports prove."""
+        with self._uow.transaction(actor.id) as session:
+            return run_idempotent(
+                session,
+                idem,
+                actor.id,
+                lambda: (200, self._record_from_reports(session, actor).model_dump(mode="json")),
+            )
+
+    def check_after_import(self, actor: CurrentUser) -> None:
+        """DEC-108: the same right after an import (setting marketplace.portal_check)."""
+        with self._uow.transaction(actor.id) as session:
+            if MarketplaceService.checks_after_import(session):
+                self._record_from_reports(session, actor)
+
+    def _record_from_reports(self, session: Session, actor: CurrentUser) -> ReportCheckOut:
+        labels = _labels(session, SET_RESOLUTION)
+        waiting = repo.portal_check_queue(session, limit=REPORT_CHECK_LIMIT)
+        items: dict[UUID, Rows] = {}
+        for i in repo.items_for_returns(session, [r["return_id"] for r in waiting]):
+            items.setdefault(i["return_id"], []).append(i)
+        answers = MarketplaceService.report_answers(
+            session, waiting, [i for lines in items.values() for i in lines]
+        )
+        recorded: list[RecordedAnswerOut] = []
+        for row in waiting:
+            found = answers[row["return_id"]]
+            if not found.proven or any(a.status not in labels for a in found.items.values()):
+                continue
+            ret = repo.get_return(session, row["return_id"], for_update=True)
+            if not ret or ret["status"] != "IN_CHECKING":
+                continue  # recorded by a person meanwhile
+            resolved: Rows = [
+                {
+                    "item_id": i["id"],
+                    "line_no": i["line_no"],
+                    "code": found.items[i["id"]].status,
+                    "label": labels[found.items[i["id"]].status],
+                    "qty": i["qty"],
+                }
+                for i in items[row["return_id"]]
+            ]
+            note = "; ".join(dict.fromkeys(a.text for a in found.items.values()))[:200]
+            self._record_resolution(session, actor, ret, resolved, note, source="REPORT")
+            recorded.append(
+                RecordedAnswerOut(
+                    return_id=ret["id"],
+                    return_no=ret["return_no"],
+                    order_id=ret["order_id"],
+                    resolution_labels=list(dict.fromkeys(str(x["label"]) for x in resolved)),
+                )
+            )
+        log.info("ecommerce_portal_checked_from_reports", checked=len(waiting), done=len(recorded))
+        return ReportCheckOut(checked=len(waiting), recorded=recorded)
 
     def portal_check(
         self, actor: CurrentUser, return_id: UUID, payload: ResolutionIn, idem: IdempotencyKey
@@ -1119,6 +1201,8 @@ class EcommerceReturnService:
         ret: dict[str, Any],
         resolved: Rows,
         note: str | None,
+        *,
+        source: str = "PERSON",
     ) -> None:
         note = (note or "").strip() or None
         for line in resolved:
@@ -1138,6 +1222,7 @@ class EcommerceReturnService:
                     for x in resolved
                 ],
                 "note": note,
+                "source": source,
             },
         )
         log.info("ecommerce_resolution_recorded", return_id=str(ret["id"]), products=len(resolved))

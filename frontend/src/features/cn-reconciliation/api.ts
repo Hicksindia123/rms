@@ -15,6 +15,8 @@ import type {
   ReturnMatch,
   ReviewList,
   ReviewSheet,
+  SheetChoiceIn,
+  SheetPreview,
 } from './types';
 
 const id = encodeURIComponent;
@@ -120,6 +122,15 @@ export const listingsApi = {
     apiRequest<Listings>(`${LISTINGS}/auto-match`, { method: 'POST', idempotencyKey }),
   choose: (body: ListingChoiceIn, idempotencyKey: string) =>
     apiRequest<Listings>(LISTINGS, { method: 'PUT', body, idempotencyKey }),
+  /** Reads the mapping sheet; saves nothing. */
+  previewSheet: (file: File) =>
+    apiRequest<SheetPreview>(`${LISTINGS}/sheet`, { method: 'POST', file }),
+  saveSheet: (rows: SheetChoiceIn[], idempotencyKey: string) =>
+    apiRequest<Listings>(`${LISTINGS}/sheet/save`, {
+      method: 'POST',
+      body: { rows },
+      idempotencyKey,
+    }),
 };
 
 export const cnOverviewApi = {

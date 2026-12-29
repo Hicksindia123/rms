@@ -29,6 +29,7 @@ export const MATCH_STATUS: Record<MatchStatus, Look> = {
   CONFIRMED: ['Verified by Accounts', 'success'],
   ISSUED: ['CN issued', 'success'],
   REFUND_PENDING: ['Refund not in report yet', 'info'],
+  REPLACEMENT_SENT: ['Replacement sent, no refund', 'warning'],
   ORDER_NOT_FOUND: ['Order not in reports', 'danger'],
   ITEM_NOT_MATCHED: ['Product not matched', 'danger'],
   AMBIGUOUS: ['More than one refund', 'warning'],

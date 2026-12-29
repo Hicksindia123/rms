@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Link2, RefreshCw, Wand2 } from 'lucide-react';
+import { ArrowLeft, FileUp, Link2, RefreshCw, Wand2 } from 'lucide-react';
 
 import { DataView, PageHeader } from '@/components/erp';
 import {
@@ -17,6 +17,7 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 
 import { listingsApi } from './api';
+import { MappingSheetDialog } from './MappingSheetDialog';
 import type { ListingRow, Listings } from './types';
 
 type Show = 'OPEN' | 'MATCHED';
@@ -27,6 +28,7 @@ export function MatchProductsPage({ onBack }: { onBack: () => void }) {
   const query = useApiQuery<Listings>(listingsApi.list);
   const [show, setShow] = useState<Show>('OPEN');
   const [opened, setOpened] = useState<ListingRow | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -114,15 +116,30 @@ export function MatchProductsPage({ onBack }: { onBack: () => void }) {
         icon={<Link2 size={20} aria-hidden="true" />}
         subtitle="Which RMS product each Amazon / Flipkart listing is. A listing is matched once; its later returns are then recognised by themselves."
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-[44px]"
-            leftIcon={<RefreshCw size={16} aria-hidden="true" />}
-            onClick={query.reload}
-          >
-            Refresh
-          </Button>
+          <>
+            {data?.can_edit && data.rows.length > 0 ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-[44px]"
+                leftIcon={<FileUp size={16} aria-hidden="true" />}
+                onClick={() => {
+                  setSheetOpen(true);
+                }}
+              >
+                Upload mapping sheet
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-[44px]"
+              leftIcon={<RefreshCw size={16} aria-hidden="true" />}
+              onClick={query.reload}
+            >
+              Refresh
+            </Button>
+          </>
         }
       />
       {query.error ? (
@@ -224,6 +241,19 @@ export function MatchProductsPage({ onBack }: { onBack: () => void }) {
           />
         </>
       )}
+      {sheetOpen ? (
+        <MappingSheetDialog
+          onClose={() => {
+            setSheetOpen(false);
+          }}
+          onSaved={(next) => {
+            query.setData(next);
+            setError(null);
+            setDone(`${String(next.matched_now ?? 0)} matched from the mapping sheet.`);
+            setSheetOpen(false);
+          }}
+        />
+      ) : null}
       {opened && data ? (
         <ChooseDialog
           row={opened}

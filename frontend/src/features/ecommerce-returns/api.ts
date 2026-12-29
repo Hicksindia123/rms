@@ -11,6 +11,7 @@ import type {
   MediaUpload,
   OrderMatch,
   PortalCheckQueue,
+  ReportCheckResult,
   ProductLookup,
   ResolutionIn,
   FollowUpIn,
@@ -101,6 +102,11 @@ export const ecomApi = {
       idempotencyKey,
     }),
   portalChecks: () => apiRequest<PortalCheckQueue>('/ecommerce-tickets/portal-checks'),
+  portalCheckFromReports: (idempotencyKey: string) =>
+    apiRequest<ReportCheckResult>('/ecommerce-tickets/portal-checks/from-reports', {
+      method: 'POST',
+      idempotencyKey,
+    }),
   portalCheck: (returnId: string, body: ResolutionIn, idempotencyKey: string) =>
     apiRequest<EcomReturn>(`/ecommerce-tickets/portal-checks/${encodeURIComponent(returnId)}`, {
       method: 'POST',

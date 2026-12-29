@@ -30,6 +30,7 @@ from app.modules.ecommerce_settlement.schemas import (
     RiRepairBackIn,
 )
 from app.modules.ecommerce_settlement.service import EcommerceSettlementService
+from app.modules.marketplace.router import SizedBody
 from app.modules.marketplace.schemas import (
     IssueRefundCnIn,
     ListingChoiceIn,
@@ -37,6 +38,8 @@ from app.modules.marketplace.schemas import (
     ListingsOut,
     MatchChoiceIn,
     PreparationOut,
+    SheetPreviewOut,
+    SheetSaveIn,
 )
 
 router = APIRouter(prefix="/ecommerce-settlement", tags=["ecommerce-settlement"])
@@ -199,6 +202,21 @@ def choose_listing(
 ) -> JSONResponse:
     """A person matches one listing, or corrects its match. `Idempotency-Key` required."""
     return EcommerceSettlementService(uow).choose_listing(user, payload, idem).to_response()
+
+
+@router.post("/listings/sheet", response_model=SheetPreviewOut)
+def preview_sheet(content: SizedBody, user: AccountsUser, uow: UowDep) -> SheetPreviewOut:
+    """Read a mapping sheet (CSV, raw request body) and show what it would match. Saves nothing."""
+    return EcommerceSettlementService(uow).preview_sheet(user, content)
+
+
+@router.post("/listings/sheet/save", response_model=ListingsOut)
+def save_sheet(
+    payload: SheetSaveIn, user: AccountsUser, uow: UowDep, idem: IdempotencyKeyDep
+) -> JSONResponse:
+    """Save the confirmed rows of a mapping sheet. An existing match never changes.
+    `Idempotency-Key` required."""
+    return EcommerceSettlementService(uow).save_sheet(user, payload, idem).to_response()
 
 
 @router.post("/refunds/{return_id}/credit-note", response_model=PreparationOut)

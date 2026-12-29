@@ -75,6 +75,7 @@ class Row:
     flags: list[str]
     source: dict[str, str]
     content_hash: str = ""
+    payment_type: str | None = None  # information only: not part of the content hash (DEC-108)
 
     def record(self) -> dict[str, Any]:
         out = asdict(self)
@@ -162,6 +163,7 @@ def _finish(row: Row, stated_total: Decimal | None) -> Row:
             raise RowError("The product id and SKU are missing")
     body = row.record()
     body.pop("content_hash")
+    body.pop("payment_type")
     row.content_hash = hashlib.sha256(
         json.dumps(body, sort_keys=True, default=str).encode()
     ).hexdigest()
@@ -218,6 +220,10 @@ FLIPKART_COLUMNS = (
 )
 
 
+FLIPKART_PAYMENT = "Order Type"
+_F_PAYMENT = {"prepaid": "PREPAID", "postpaid": "POSTPAID", "partpaid": "PART_PAID"}
+
+
 def flipkart_row(cells: Cells, source_row: int) -> Row:
     sub_type = _clean(cells.get("Event Sub Type"))
     event = _F_EVENTS.get(sub_type.lower())
@@ -264,6 +270,7 @@ def flipkart_row(cells: Cells, source_row: int) -> Row:
         total_value=Decimal(0),
         flags=[],
         source={c: v for c in FLIPKART_COLUMNS if (v := _clean(cells.get(c)))},
+        payment_type=_F_PAYMENT.get(_clean(cells.get(FLIPKART_PAYMENT)).lower()),
     )
     return _finish(row, _amount(cells, "Buyer Invoice Amount"))
 
@@ -310,6 +317,18 @@ AMAZON_COLUMNS = (
     "Credit Note No",
     "Credit Note Date",
 )
+
+
+AMAZON_PAYMENT = "Payment Method Code"
+
+
+def _amazon_payment(cells: Cells, event: str) -> str | None:
+    """COD = paid on delivery. A replacement is not paid; "...POA" codes are not explained by
+    Amazon's report, so they stay unknown."""
+    code = _clean(cells.get(AMAZON_PAYMENT)).upper()
+    if not code or event == "FREE_REPLACEMENT" or "POA" in code:
+        return None
+    return "POSTPAID" if code == "COD" else "PREPAID"
 
 
 def amazon_row(cells: Cells, source_row: int) -> Row:
@@ -375,6 +394,7 @@ def amazon_row(cells: Cells, source_row: int) -> Row:
         total_value=Decimal(0),
         flags=[],
         source={c: v for c in AMAZON_COLUMNS if (v := _clean(cells.get(c)))},
+        payment_type=_amazon_payment(cells, event),
     )
     return _finish(row, _amount(cells, "Invoice Amount"))
 
@@ -404,6 +424,7 @@ def _collect(
     needed: Iterable[str],
     lines: Iterator[tuple[int, Iterable[Any]]],
     parse: Callable[[Cells, int], Row],
+    optional: str,
 ) -> Report:
     wanted = {name: header.index(name) for name in needed if name in header}
     missing = [name for name in needed if name not in wanted]
@@ -411,6 +432,8 @@ def _collect(
         raise ReportError(
             "This is not the expected report; missing column(s): " + ", ".join(missing[:8])
         )
+    if optional in header:
+        wanted[optional] = header.index(optional)
     report = Report(kind)
     seen: dict[str, Row] = {}
     clash: set[str] = set()
@@ -469,7 +492,9 @@ def parse_flipkart(content: bytes) -> Report:
         lines = enumerate(sheet.iter_rows(values_only=True), start=1)
         first = next(lines, None)
         header = [_clean(v) for v in first[1]] if first else []
-        return _collect("FLIPKART_SALES", header, FLIPKART_COLUMNS, lines, flipkart_row)
+        return _collect(
+            "FLIPKART_SALES", header, FLIPKART_COLUMNS, lines, flipkart_row, FLIPKART_PAYMENT
+        )
     finally:
         book.close()
 
@@ -502,6 +527,7 @@ def parse_amazon(content: bytes) -> Report:
             AMAZON_COLUMNS,
             ((n, values) for n, values in enumerate(reader, start=2)),
             amazon_row,
+            AMAZON_PAYMENT,
         )
     except csv.Error as exc:
         raise ReportError("The report is not a readable .csv file") from exc

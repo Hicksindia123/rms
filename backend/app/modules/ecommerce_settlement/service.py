@@ -71,6 +71,8 @@ from app.modules.marketplace.schemas import (
     ListingsOut,
     MatchChoiceIn,
     PreparationOut,
+    SheetPreviewOut,
+    SheetSaveIn,
 )
 from app.modules.marketplace.service import MarketplaceService
 
@@ -622,6 +624,18 @@ class EcommerceSettlementService:
     ) -> IdempotentResult:
         return self._command(
             actor, idem, 200, lambda session: MarketplaceService.choose_listing(session, payload)
+        )
+
+    def preview_sheet(self, actor: CurrentUser, content: bytes) -> SheetPreviewOut:
+        sheet = MarketplaceService.read_mapping_sheet(content)  # outside the transaction
+        with self._uow.transaction(actor.id) as session:
+            return MarketplaceService.preview_sheet(session, sheet)
+
+    def save_sheet(
+        self, actor: CurrentUser, payload: SheetSaveIn, idem: IdempotencyKey
+    ) -> IdempotentResult:
+        return self._command(
+            actor, idem, 200, lambda session: MarketplaceService.save_sheet(session, payload)
         )
 
     def issue_refund_cn(

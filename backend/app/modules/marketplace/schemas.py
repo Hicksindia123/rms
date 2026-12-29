@@ -86,6 +86,7 @@ class SourceRowOut(Amounts):
     sku: str
     product_title: str
     qty: int
+    payment_type: str | None = None  # DEC-108: PREPAID / POSTPAID / PART_PAID
     # The confirmed RMS product of the listing (None = not confirmed yet).
     product_id: UUID | None
     product_text: str | None
@@ -221,6 +222,51 @@ class ListingChoiceIn(ListingMapIn):
     marketplace: Literal["AMAZON", "FLIPKART"]
     listing_id: str = Field(min_length=1, max_length=200)
     sku: str = Field(max_length=300)
+
+
+class SheetListingOut(BaseModel):
+    marketplace: str
+    listing_id: str
+    sku: str
+    product_title: str
+    sheet_name: str  # the product as written in the sheet
+
+
+class SheetMatchOut(SheetListingOut):
+    product_id: UUID
+    product_text: str
+    pieces_per_unit: int
+    # RMS itself would suggest another product: look twice.
+    other_suggestion: str | None
+
+
+class SheetDifferenceOut(SheetListingOut):
+    product_text: str  # what the sheet says
+    current_text: str  # the match RMS keeps
+
+
+class SheetProblemOut(SheetListingOut):
+    reason: str
+
+
+class SheetPreviewOut(BaseModel):
+    """What a mapping sheet would do. Nothing is saved yet (DEC-107)."""
+
+    rows_read: int
+    new: list[SheetMatchOut]
+    different: list[SheetDifferenceOut]
+    problems: list[SheetProblemOut]
+    already_matched: int
+    not_imported: list[str]
+
+
+class SheetChoiceIn(ListingChoiceIn):
+    sheet_name: str = Field(max_length=300)
+
+
+class SheetSaveIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rows: list[SheetChoiceIn] = Field(min_length=1, max_length=2000)
 
 
 class IssueRefundCnIn(BaseModel):

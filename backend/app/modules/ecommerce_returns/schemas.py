@@ -324,6 +324,15 @@ class FollowUpIn(BaseModel):
     next_follow_up_on: date | None = None
 
 
+class ReportAnswerOut(BaseModel):
+    """The answer of the reports for one product (in the order of `items`)."""
+
+    status: str
+    resolution_label: str | None  # proven, or what it looks like so far
+    proven: bool
+    text: str
+
+
 class PortalCheckRowOut(BaseModel):
     return_id: UUID
     return_no: str
@@ -333,8 +342,26 @@ class PortalCheckRowOut(BaseModel):
     items: list[ItemBriefOut]
     qty: int
     submitted_at: datetime | None
+    # DEC-108: what the imported reports say.
+    payment_type: str | None  # PREPAID / POSTPAID / PART_PAID, None = not in the reports
+    report_proven: bool  # every product has a proven answer: "Record from the reports" takes it
+    report_answers: list[ReportAnswerOut]
 
 
 class PortalCheckQueueOut(BaseModel):
     resolution_options: list[OptionOut]
     rows: list[PortalCheckRowOut]
+
+
+class RecordedAnswerOut(BaseModel):
+    return_id: UUID
+    return_no: str
+    order_id: str
+    resolution_labels: list[str]
+
+
+class ReportCheckOut(BaseModel):
+    """DEC-108: result of recording the proven answers."""
+
+    checked: int
+    recorded: list[RecordedAnswerOut]

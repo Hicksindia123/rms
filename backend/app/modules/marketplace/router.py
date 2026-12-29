@@ -18,6 +18,7 @@ from app.core.errors import ValidationFailed
 from app.core.idempotency import IdempotencyKeyDep
 from app.core.permissions import EffectivePermissionsDep, require
 from app.core.security import CurrentUser
+from app.modules.ecommerce_returns.service import EcommerceReturnService
 from app.modules.marketplace.adapters import MAX_FILE_BYTES
 from app.modules.marketplace.schemas import (
     ImportBatchOut,
@@ -67,7 +68,7 @@ def issues(batch_id: UUID, user: ViewUser, uow: UowDep) -> ImportIssuesOut:
     return MarketplaceService(uow).issues(user, batch_id)
 
 
-async def _limited_body(request: Request) -> bytes:
+async def limited_body(request: Request) -> bytes:
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > MAX_FILE_BYTES:
         raise ValidationFailed(
@@ -84,7 +85,7 @@ async def _limited_body(request: Request) -> bytes:
 
 
 # First dependency of the upload: a too large file is refused before anything else reads it.
-SizedBody = Annotated[bytes, Depends(_limited_body)]
+SizedBody = Annotated[bytes, Depends(limited_body)]
 
 
 @router.post("/{marketplace}", status_code=201, response_model=ImportBatchOut)
@@ -93,12 +94,15 @@ async def import_report(
     user: ImportUser,
     content: SizedBody,
     uow: UowDep,
+    perms: EffectivePermissionsDep,
     idem: IdempotencyKeyDep,
     file_name: Annotated[str, Query(min_length=1, max_length=300)],
 ) -> JSONResponse:
     """Import one report: Flipkart Sales Report (.xlsx) or Amazon MTR B2C / B2B (.zip / .csv).
-    `Idempotency-Key` required."""
+    Then the portal checks the reports prove are recorded (DEC-108). `Idempotency-Key` required."""
     result = await run_in_threadpool(
         MarketplaceService(uow).import_report, user, marketplace, file_name.strip(), content, idem
     )
+    if perms.allows("ecommerce_tickets", "edit"):
+        await run_in_threadpool(EcommerceReturnService(uow).check_after_import, user)
     return result.to_response()

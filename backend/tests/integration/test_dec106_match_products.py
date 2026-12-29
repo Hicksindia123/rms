@@ -184,3 +184,103 @@ async def test_a_broken_setting_is_reported(
         )
         res = await client.get(LISTINGS, headers=_h(team.accounts))
         assert res.status_code == 409 and res.json()["error"]["code"] == "SETTING_INVALID"
+
+
+SHEET = f"{LISTINGS}/sheet"
+
+
+async def test_mapping_sheet_preview_then_save(
+    client: AsyncClient,  # noqa: F811
+    team: Team,  # noqa: F811
+    model: dict[str, Any],
+    db_conn: Connection,
+) -> None:
+    """DEC-107: reading saves nothing; saving takes the confirmed rows, never an existing match."""
+    await _upload(client, team.exec, "FLIPKART", flipkart_file([fk(**CLEAR), fk(**VAGUE)]))
+    sheet = (
+        "Matched SKU's,Flipkart's SKU\n"
+        + 'Zqx 777 Test Device,"""""""Hicks Test Device"""""""\n' * 3
+        + "NO SUCH PRODUCT,blue\nZQX-777 TEST DEVICE,Never imported\n"
+    ).encode()
+    res = await client.post(SHEET, content=sheet, headers=_h(team.accounts))
+    assert res.status_code == 200, res.text
+    seen = res.json()
+    assert (seen["rows_read"], seen["already_matched"]) == (5, 0)
+    assert [(r["sku"], r["product_id"]) for r in seen["new"]] == [("zqx 777_spy", str(model["id"]))]
+    assert [r["sku"] for r in seen["problems"]] == ["BLUE"]
+    assert seen["new"][0]["other_suggestion"] is None
+    assert seen["not_imported"] == ["Never imported"]
+    assert (await _rows(client, team.accounts))["zqx 777_spy"]["product_id"] is None
+
+    fields = ("marketplace", "listing_id", "sku", "product_id", "pieces_per_unit", "sheet_name")
+    body = {"rows": [{k: r[k] for k in fields} for r in seen["new"]]}
+    idem = _key()
+    for _ in range(2):  # double click
+        res = await client.post(f"{SHEET}/save", json=body, headers=_h(team.accounts, idem))
+        assert res.status_code == 200, res.text
+        assert res.json()["matched_now"] == 1
+    row = (await _rows(client, team.accounts))["zqx 777_spy"]
+    assert row["matched_by_system"] is False
+    assert row["match_reason"] == "Mapping sheet: Zqx 777 Test Device"
+
+    other = fetch_all(
+        as_admin(db_conn),
+        "select id from public.products where is_active and id <> :p order by code limit 1",
+        p=model["id"],
+    )[0]["id"]
+    body["rows"][0]["product_id"] = str(other)
+    res = await client.post(f"{SHEET}/save", json=body, headers=_h(team.accounts, _key()))
+    assert res.json()["matched_now"] == 0
+    assert (await _rows(client, team.accounts))["zqx 777_spy"]["product_id"] == str(model["id"])
+    again = (await client.post(SHEET, content=sheet, headers=_h(team.accounts))).json()
+    assert again["new"] == [] and again["already_matched"] == 1
+
+    body["rows"][0]["listing_id"] = "NOPE"
+    res = await client.post(f"{SHEET}/save", json=body, headers=_h(team.accounts, _key()))
+    assert res.json()["error"]["code"] == "LISTING_NOT_FOUND"
+
+
+async def test_mapping_sheet_refusals(
+    client: AsyncClient,  # noqa: F811
+    team: Team,  # noqa: F811
+    db_conn: Connection,
+) -> None:
+    good = b"Matched SKU's,Flipkart's SKU\nA,B\n"
+    for token in (team.exec, team.mgmt, team.gate):
+        assert (await client.post(SHEET, content=good, headers=_h(token))).status_code == 403
+        res = await client.post(f"{SHEET}/save", json={"rows": []}, headers=_h(token, _key()))
+        assert res.status_code == 403
+    res = await client.post(SHEET, content=b"x,y\n1,2\n", headers=_h(team.accounts))
+    assert res.status_code == 422 and res.json()["error"]["code"] == "MAPPING_SHEET_INVALID"
+    as_admin(db_conn).execute(
+        text(
+            "update public.system_settings set value = '[1]' where key = 'marketplace.sheet_names'"
+        )
+    )
+    res = await client.post(SHEET, content=good, headers=_h(team.accounts))
+    assert res.json()["error"]["code"] == "SETTING_INVALID"
+
+
+async def test_mapping_sheet_marks_a_doubtful_row(
+    client: AsyncClient,  # noqa: F811
+    team: Team,  # noqa: F811
+    model: dict[str, Any],
+    db_conn: Connection,
+) -> None:
+    """The listing carries the model number of another product than the sheet names."""
+    await _upload(client, team.exec, "FLIPKART", flipkart_file([fk(**CLEAR)]))
+    other = fetch_all(
+        as_admin(db_conn),
+        "select code, name from public.products where is_active and id <> :p"
+        " and name in (select name from public.products group by name having count(*) = 1)"
+        " and code !~ ',' and name !~ '[,\"]' order by code limit 1",
+        p=model["id"],
+    )[0]
+    for head, value, doubt in (
+        ("Product", other["name"], True),
+        ("RMS item code", other["code"], False),  # a code is a decision
+    ):
+        sheet = f"{head},SKU\n{value},zqx 777_spy\n".encode()
+        res = await client.post(SHEET, content=sheet, headers=_h(team.accounts))
+        row = res.json()["new"][0]
+        assert (row["other_suggestion"] is not None) is doubt, res.text

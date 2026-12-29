@@ -13,6 +13,7 @@ import hashlib
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from multiprocessing import get_context
@@ -27,7 +28,9 @@ from app.core.errors import Conflict, NotFound, ServiceUnavailable, ValidationFa
 from app.core.idempotency import IdempotencyKey, IdempotentResult, run_idempotent
 from app.core.security import CurrentUser
 from app.modules.marketplace import listing_match as lm
+from app.modules.marketplace import mapping_sheet as ms
 from app.modules.marketplace import matching as m
+from app.modules.marketplace import report_answer as ra
 from app.modules.marketplace import repository as repo
 from app.modules.marketplace.adapters import MAX_FILE_BYTES, Report, ReportError, parse
 from app.modules.marketplace.schemas import (
@@ -49,6 +52,11 @@ from app.modules.marketplace.schemas import (
     ProductChoiceOut,
     ReturnMatchesOut,
     ReturnMatchOut,
+    SheetDifferenceOut,
+    SheetMatchOut,
+    SheetPreviewOut,
+    SheetProblemOut,
+    SheetSaveIn,
     SourceRowOut,
 )
 
@@ -58,6 +66,7 @@ MARKETPLACES = ("AMAZON", "FLIPKART")
 HISTORY_LIMIT = 200
 ISSUE_LIMIT = 1000
 LIST_LIMIT = 500
+SHEET_TITLES = 100  # titles listed as "not imported"
 OPEN_STATUSES = ("PENDING_UNBOXING", "UNBOXED")
 _INLINE_BYTES = 512 * 1024  # small files are read in place; large ones in their own process
 
@@ -65,6 +74,7 @@ _BLOCKERS = {
     m.ORDER_NOT_FOUND: "the order is not in the imported reports; import the report of that month",
     m.ITEM_NOT_MATCHED: "no listing of the order is confirmed as this product",
     m.REFUND_PENDING: "the sale is imported, but the marketplace has not reported a refund yet",
+    m.REPLACEMENT_SENT: "Flipkart sent a replacement for this return, so it is no refund; check it",
     m.AMBIGUOUS: "several refunds fit; choose the right one",
     m.QTY_DIFFERS: "the refunded quantity of the marketplace differs from the return",
     m.NO_REPORT: "sold on the website: enter the value from the invoice",
@@ -73,6 +83,21 @@ _FLAG_TEXT = {
     "TAX_MISMATCH": "the GST amount does not fit the GST rate of the report",
     "TOTAL_DIFFERS": "taxable value + GST differs from the invoice total of the report",
 }
+
+
+DEFAULT_WAIT_DAYS = 10
+
+
+@dataclass(frozen=True, slots=True)
+class ReportAnswers:
+    """DEC-108: the answers of the reports for one return, by return item."""
+
+    payment_type: str | None
+    items: dict[UUID, ra.Answer]
+
+    @property
+    def proven(self) -> bool:
+        return bool(self.items) and all(a.proven for a in self.items.values())
 
 
 def read_report(marketplace: str, content: bytes) -> Report:
@@ -129,6 +154,7 @@ class MarketplaceService:
         known = repo.existing(session, marketplace, [r.row_key for r in report.rows])
         new: list[dict[str, Any]] = []
         changed: list[dict[str, Any]] = []
+        payment: list[dict[str, Any]] = []
         issues = [
             {
                 "source_row": f.source_row,
@@ -145,6 +171,8 @@ class MarketplaceService:
                 new.append(r.record())
                 continue
             if old["content_hash"] == r.content_hash:
+                if r.payment_type and old["payment_type"] is None:
+                    payment.append({"row_key": r.row_key, "payment_type": r.payment_type})
                 continue
             if old["locked"]:
                 locked += 1
@@ -187,6 +215,7 @@ class MarketplaceService:
         )
         repo.insert_rows(session, marketplace, batch_id, new)
         repo.update_rows(session, marketplace, batch_id, changed)
+        repo.fill_payment_types(session, marketplace, payment)
         repo.insert_issues(session, batch_id, issues)
         log.info("marketplace_imported", batch_id=str(batch_id), marketplace=marketplace, **counts)
         return batch_id
@@ -213,6 +242,55 @@ class MarketplaceService:
             issues=[ImportIssueOut(**r) for r in found[:ISSUE_LIMIT]],
             truncated=len(found) > ISSUE_LIMIT,
         )
+
+    # ================================================================ portal check (DEC-108) ==
+    @staticmethod
+    def checks_after_import(session: Session) -> bool:
+        return repo.portal_check_setting(session).get("after_import") is True
+
+    @staticmethod
+    def report_answers(
+        session: Session, returns: list[dict[str, Any]], items: list[dict[str, Any]]
+    ) -> dict[UUID, ReportAnswers]:
+        """Service-to-service: what the reports say about each product of the returns.
+        `returns`: return_id, platform_code, order_id, entry_date; `items`: id, return_id,
+        product_id, qty."""
+        wait = repo.portal_check_setting(session).get("wait_days")
+        wait_days = wait if type(wait) is int and wait >= 0 else DEFAULT_WAIT_DAYS
+        periods: dict[str, list[tuple[date, date]]] = defaultdict(list)
+        for p in repo.import_periods(session):
+            periods[p["marketplace"]].append((p["first_event"], p["last_event"]))
+        rows: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+        for row in repo.order_rows(
+            session, sorted({(r["platform_code"], r["order_id"]) for r in returns})
+        ):
+            rows[(row["marketplace"], row["order_id"])].append(row)
+        of: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
+        for i in items:
+            of[i["return_id"]].append(i)
+        out: dict[UUID, ReportAnswers] = {}
+        for r in returns:
+            mine = rows[(r["platform_code"], r["order_id"])]
+            paid = sorted(
+                (x for x in mine if x["payment_type"]),
+                key=lambda x: (x["order_date"] or x["event_date"], x["item_ref"]),
+            )
+            out[r["return_id"]] = ReportAnswers(
+                payment_type=paid[0]["payment_type"] if paid else None,
+                items={
+                    i["id"]: ra.answer(
+                        platform_has_report=r["platform_code"] in MARKETPLACES,
+                        product_id=i["product_id"],
+                        qty=int(i["qty"]),
+                        entry_date=r["entry_date"],
+                        rows=mine,
+                        covered=ra.coverage(periods[r["platform_code"]]),
+                        wait_days=wait_days,
+                    )
+                    for i in of[r["return_id"]]
+                },
+            )
+        return out
 
     # ================================================================ matching ================
     def return_matches(
@@ -578,6 +656,95 @@ class MarketplaceService:
         repo.map_listing(session, key, payload.product_id, payload.pieces_per_unit)
         log.info("marketplace_listing_confirmed", product_id=str(payload.product_id))
         return cls.listings(session, can_edit=True)
+
+    # --- DEC-107: the mapping sheet ---------------------------------------------------------------
+    @staticmethod
+    def read_mapping_sheet(content: bytes) -> ms.Sheet:
+        try:
+            return ms.read_sheet(content)
+        except ms.SheetError as exc:
+            raise ValidationFailed(str(exc), code="MAPPING_SHEET_INVALID") from exc
+
+    @classmethod
+    def preview_sheet(cls, session: Session, sheet: ms.Sheet) -> SheetPreviewOut:
+        names = repo.sheet_names(session) or {}
+        if not isinstance(names, dict) or not all(isinstance(v, str) for v in names.values()):
+            log.error("sheet_names_setting_invalid", value=names)
+            raise Conflict(
+                "System setting marketplace.sheet_names is not valid",
+                code="SETTING_INVALID",
+                details={"key": "marketplace.sheet_names"},
+            )
+        listings = repo.listings(session)
+        products = repo.active_products(session)
+        texts = {p["id"]: f"{p['code']} - {p['name']}" for p in products}
+        current = {(r["marketplace"], r["listing_id"], r["sku"]): r for r in listings}
+        proposals = dict(zip(current, cls._proposals(session, listings, products), strict=True))
+        found = ms.compare(sheet, listings, products, names)
+
+        def other(row: dict[str, Any]) -> str | None:
+            if row["settled"]:
+                return None
+            own = proposals[(row["marketplace"], row["listing_id"], row["sku"])]
+            if own is None or own.product_id is None or own.product_id == row["product_id"]:
+                return None
+            return texts[own.product_id]
+
+        return SheetPreviewOut(
+            rows_read=sheet.rows_read,
+            new=[
+                SheetMatchOut(
+                    **{k: v for k, v in r.items() if k != "settled"},
+                    product_text=texts[r["product_id"]],
+                    other_suggestion=other(r),
+                )
+                for r in found.new
+            ],
+            different=[
+                SheetDifferenceOut.model_validate(
+                    {
+                        **r,
+                        "product_text": texts[r["product_id"]],
+                        "current_text": current[(r["marketplace"], r["listing_id"], r["sku"])][
+                            "product_text"
+                        ],
+                    }
+                )
+                for r in found.different
+            ],
+            problems=[SheetProblemOut(**r) for r in found.problems],
+            already_matched=found.already_matched,
+            not_imported=found.not_imported[:SHEET_TITLES],
+        )
+
+    @classmethod
+    def save_sheet(cls, session: Session, payload: SheetSaveIn) -> ListingsOut:
+        """The rows a person confirmed. A listing matched meanwhile keeps its match."""
+        known = {(r["marketplace"], r["listing_id"], r["sku"]) for r in repo.listings(session)}
+        products = {p["id"] for p in repo.active_products(session)}
+        for r in payload.rows:
+            if (r.marketplace, r.listing_id, r.sku) not in known:
+                raise NotFound(
+                    f"Listing {r.sku or r.listing_id} is not in the imported reports",
+                    code="LISTING_NOT_FOUND",
+                )
+            if r.product_id not in products:
+                raise NotFound(
+                    f"The product of {r.sku or r.listing_id} is not active in RMS",
+                    code="PRODUCT_NOT_FOUND",
+                )
+        saved = sum(
+            repo.map_listing_from_sheet(
+                session,
+                {"marketplace": r.marketplace, "listing_id": r.listing_id, "sku": r.sku},
+                r.product_id,
+                r.pieces_per_unit,
+                f"Mapping sheet: {r.sheet_name}"[:300],
+            )
+            for r in payload.rows
+        )
+        log.info("mapping_sheet_saved", saved=saved, rows=len(payload.rows))
+        return cls.listings(session, can_edit=True, matched_now=saved)
 
     @staticmethod
     def issue(session: Session, sheet: PreparationOut, payload: IssueRefundCnIn) -> None:

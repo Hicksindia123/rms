@@ -33,6 +33,7 @@ from app.modules.ecommerce_returns.schemas import (
     OrderMatchOut,
     PortalCheckQueueOut,
     ProductLookupOut,
+    ReportCheckOut,
     ResolutionIn,
     ReturnCreateIn,
     ReturnListOut,
@@ -239,6 +240,15 @@ def close_ticket(
 def portal_checks(user: TicketViewUser, uow: UowDep) -> PortalCheckQueueOut:
     """Returns without a ticket waiting for the executive's portal check (oldest first)."""
     return EcommerceReturnService(uow).portal_queue(user)
+
+
+@tickets_router.post("/portal-checks/from-reports", response_model=ReportCheckOut)
+def portal_check_from_reports(
+    user: TicketUser, uow: UowDep, idem: IdempotencyKeyDep
+) -> JSONResponse:
+    """DEC-108: record Refund / Free Replacement for every waiting return the imported Amazon and
+    Flipkart reports prove. `Idempotency-Key` required."""
+    return EcommerceReturnService(uow).check_from_reports(user, idem).to_response()
 
 
 @tickets_router.post("/portal-checks/{return_id}", response_model=ReturnOut)

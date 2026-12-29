@@ -13,7 +13,8 @@ Management and developers.
 1. The **E-Commerce Executive** uploads the monthly reports under **Marketplace Import**. Amazon and Flipkart are
    two separate uploads. The page shows the row statistics, the rows that were not read, and which refunded returns
    the reports cover. It shows no amounts of returns.
-2. The Executive records the portal result of a return. **Refund** sends the order to E-Commerce Accounts. A free
+2. RMS records the portal result of every return the reports prove (section 3, DEC-108); the Executive records the
+   others. **Refund** sends the order to E-Commerce Accounts. A free
    replacement never gets there.
 3. **E-Commerce Accounts** opens the order under **E-Commerce Refund CN**. The **CN Preparation Sheet** shows the
    order, every record the marketplace reported for it, the calculation per item, warnings and what is missing.
@@ -29,6 +30,7 @@ Management and developers.
 | Refund matched | The refund records hold exactly the returned pieces | Yes |
 | Verified by Accounts | Chosen or typed by Accounts, with a reason | Yes |
 | Refund not in report yet | The sale is imported, the refund is not | No |
+| Replacement sent, no refund | Flipkart sent a replacement for this return (DEC-108) | No, verify |
 | Order not in reports | No imported report has the order ID | No |
 | Product not matched | The order is there, but no listing is confirmed as this product | No |
 | More than one refund | Several refunds fit | No, choose one |
@@ -93,6 +95,7 @@ with an explanation: it has no refund amounts and no tax split.
 | Item reference | Shipment Item Id |
 | Listing, SKU, title, HSN | Asin, Sku, Item Description, Hsn/sac |
 | Quantity | Quantity |
+| Payment type | Payment Method Code: COD = postpaid, other codes = prepaid, codes with POA = not known |
 | Invoice | Invoice Number, Invoice Date, Invoice Amount |
 | Amazon's credit note | Credit Note No, Credit Note Date |
 | Taxable value | Tax Exclusive Gross |
@@ -117,6 +120,7 @@ with an explanation: it has no refund amounts and no tax split.
 | Order ID, item reference | Order ID, Order Item ID |
 | Listing, SKU, title, HSN | FSN, SKU (without the prefix `SKU:`), Product Title/Description, HSN Code |
 | Quantity | Item Quantity |
+| Payment type | Order Type (Prepaid, Postpaid, PartPaid) |
 | Invoice, or Flipkart's credit note for a return | Buyer Invoice ID, Buyer Invoice Date, Buyer Invoice Amount |
 | Taxable value | Taxable Value (Final Invoice Amount -Taxes) |
 | GST | IGST, CGST and SGST/UTGST: Rate and Amount |
@@ -128,6 +132,23 @@ with an explanation: it has no refund amounts and no tax split.
 - A *Return Cancellation* cancels the refund it belongs to, so that refund gives no credit.
 - Rows whose GST or total does not fit are imported with a warning, which appears on the CN Preparation Sheet.
 
+### Refund or Free Replacement (DEC-108)
+
+**Portal Check** shows for every waiting return what the reports say, and records the proven answers after an import
+or with **Record from the reports**. The rules are in `backend/app/modules/marketplace/report_answer.py`.
+
+| Report | Answer |
+|---|---|
+| Flipkart: returned, and no replacement in the next 10 days of reports | Refund |
+| Flipkart: returned, and the same listing ordered again under the order ID on the day of the return | Free Replacement, once the reports reach the gate entry date |
+| Amazon: a Refund row | Refund |
+| Amazon: a FreeReplacement row for this order ID | Free Replacement |
+| Anything else | None; the card says what is missing |
+
+The reports must follow each other without missing days. The waiting days and the recording after an import are in
+the setting `marketplace.portal_check`. Reports imported before DEC-108 have no payment type: import the same file
+once more to fill it.
+
 ### Match Products (DEC-106)
 
 E-Commerce Refund CN → **Match Products** lists every Amazon and Flipkart listing of the imported reports.
@@ -135,6 +156,11 @@ The button matches the listings with clear evidence: one model number that RMS h
 that the gate always recorded as the same product. E-Commerce Accounts matches the others by hand, once
 per listing. Each match shows who made it and why, and later returns of the listing use it. The rules are
 in `backend/app/modules/marketplace/listing_match.py`, the spellings in the setting `marketplace.listing_match`.
+
+**Upload mapping sheet (DEC-107)** on the same page reads a CSV with the columns `Matched SKU's` (RMS product)
+and `Flipkart's SKU` (title or SKU of the listing), optionally `RMS item code` and `Pieces`. It shows the new
+matches, saves only the ticked ones and never changes an existing match. Names that differ from RMS are in the
+setting `marketplace.sheet_names`.
 
 ## 4. GP Sheet
 

@@ -43,6 +43,7 @@ _COLUMNS = {
     "total_value": "numeric",
     "flags": "text[]",
     "source": "jsonb",
+    "payment_type": "text",
 }
 _NAMES = ", ".join(_COLUMNS)
 _RECORD = ", ".join(f"{n} {t}" for n, t in _COLUMNS.items())
@@ -86,7 +87,7 @@ def existing(session: Session, marketplace: str, keys: list[str]) -> dict[str, d
         for r in _all(
             session,
             """
-            select t.row_key, t.content_hash,
+            select t.row_key, t.content_hash, t.payment_type,
                    exists (select 1 from public.ecommerce_refund_cn_lines l
                             where l.transaction_id = t.id) as locked
               from public.marketplace_transactions t
@@ -149,6 +150,40 @@ def update_rows(
             ),
             {"m": marketplace, "batch": batch_id, "rows": json.dumps(part, default=str)},
         )
+
+
+def fill_payment_types(session: Session, marketplace: str, rows: list[dict[str, Any]]) -> None:
+    """DEC-108: rows imported before the payment type was read."""
+    for part in _chunks(rows):
+        session.execute(
+            text(
+                """
+                update public.marketplace_transactions t set payment_type = x.payment_type
+                  from jsonb_to_recordset(cast(:rows as jsonb))
+                       as x(row_key text, payment_type text)
+                 where t.marketplace = :m and t.row_key = x.row_key and t.payment_type is null
+                """
+            ),
+            {"m": marketplace, "rows": json.dumps(part)},
+        )
+
+
+def import_periods(session: Session) -> list[dict[str, Any]]:
+    """First and last event date of every import that held rows."""
+    return _all(
+        session,
+        """
+        select distinct marketplace, first_event, last_event from public.marketplace_import_batches
+         where first_event is not null and last_event is not null
+        """,
+    )
+
+
+def portal_check_setting(session: Session) -> dict[str, Any]:
+    value = session.execute(
+        text("select value from public.system_settings where key = 'marketplace.portal_check'")
+    ).scalar()
+    return value if isinstance(value, dict) else {}
 
 
 def insert_issues(session: Session, batch_id: UUID, issues: list[dict[str, Any]]) -> None:
@@ -303,6 +338,7 @@ def order_rows(session: Session, orders: list[tuple[str, str]]) -> list[dict[str
                t.marketplace_cn_no, t.marketplace_cn_date, t.ship_state, t.gross_amount,
                t.seller_discount, t.platform_discount, t.shipping_amount, t.taxable_value,
                t.gst_pct, t.cgst_amount, t.sgst_amount, t.igst_amount, t.total_value, t.flags,
+               t.payment_type,
                m.product_id, p.code || ' - ' || p.name as product_text,
                t.qty * m.pieces_per_unit as pieces,
                rms_private.marketplace_pieces_used(t.id) as used
@@ -380,6 +416,7 @@ def listings(session: Session) -> list[dict[str, Any]]:
           from (select {_LISTING},
                        (array_agg(t.product_title order by t.event_date desc, t.id))[1]
                          as product_title,
+                       array_agg(distinct t.product_title) as titles,
                        coalesce(sum(t.qty) filter (where t.event_type = 'SALE'), 0) as units_sold
                   from public.marketplace_transactions t group by {_LISTING}) x
           left join public.marketplace_listing_map m
@@ -433,6 +470,12 @@ def returned_by_listing(session: Session) -> list[dict[str, Any]]:
     )
 
 
+def sheet_names(session: Session) -> Any:
+    return session.execute(
+        text("select value from public.system_settings where key = 'marketplace.sheet_names'")
+    ).scalar()
+
+
 def match_rules(session: Session) -> Any:
     return session.execute(
         text("select value from public.system_settings where key = 'marketplace.listing_match'")
@@ -464,6 +507,34 @@ def map_listing(
             "product_id": product_id,
             "pieces": pieces_per_unit,
         },
+    )
+
+
+def map_listing_from_sheet(
+    session: Session, row: dict[str, Any], product_id: UUID, pieces_per_unit: int, reason: str
+) -> bool:
+    """DEC-107: a person saved the mapping sheet. False = the listing was already matched."""
+    return (
+        session.execute(
+            text(
+                """
+                insert into public.marketplace_listing_map
+                       (marketplace, listing_id, sku, product_id, pieces_per_unit, match_reason)
+                values (:marketplace, :listing_id, :sku, :product_id, :pieces, :reason)
+                on conflict (marketplace, listing_id, sku) do nothing
+                returning product_id
+                """
+            ),
+            {
+                "marketplace": row["marketplace"],
+                "listing_id": row["listing_id"],
+                "sku": row["sku"],
+                "product_id": product_id,
+                "pieces": pieces_per_unit,
+                "reason": reason,
+            },
+        ).first()
+        is not None
     )
 
 

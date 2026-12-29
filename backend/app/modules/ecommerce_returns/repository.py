@@ -282,8 +282,8 @@ def portal_check_queue(session: Session, *, limit: int) -> list[dict[str, Any]]:
     return _all(
         session,
         """
-        select r.id as return_id, r.return_no, r.entry_date, r.platform_label, r.order_id, r.qty,
-               r.submitted_at
+        select r.id as return_id, r.return_no, r.entry_date, r.platform_code, r.platform_label,
+               r.order_id, r.qty, r.submitted_at
           from public.ecommerce_returns r
          where r.status = 'IN_CHECKING'
          order by r.submitted_at, r.created_at

@@ -265,6 +265,27 @@ export interface PortalCheckRow {
   items: ItemBrief[];
   qty: number;
   submitted_at: string | null;
+  /** DEC-108: what the imported Amazon / Flipkart reports say. */
+  payment_type: 'PREPAID' | 'POSTPAID' | 'PART_PAID' | null;
+  report_proven: boolean;
+  report_answers: ReportAnswer[];
+}
+
+export interface ReportAnswer {
+  status: string;
+  resolution_label: string | null;
+  proven: boolean;
+  text: string;
+}
+
+export interface ReportCheckResult {
+  checked: number;
+  recorded: {
+    return_id: string;
+    return_no: string;
+    order_id: string;
+    resolution_labels: string[];
+  }[];
 }
 
 export interface PortalCheckQueue {

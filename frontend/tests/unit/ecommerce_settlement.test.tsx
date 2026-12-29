@@ -146,6 +146,9 @@ describe('E-Commerce Executive (DEC-76)', () => {
               items: [{ item_id: 'i-2', line_no: 1, product_text: 'Thermometer', qty: 1 }],
               qty: 1,
               submitted_at: '2026-11-26T08:00:00Z',
+              payment_type: null,
+              report_proven: false,
+              report_answers: [],
             },
           ],
         });
@@ -189,6 +192,9 @@ describe('E-Commerce Executive (DEC-76)', () => {
               ],
               qty: 3,
               submitted_at: null,
+              payment_type: null,
+              report_proven: false,
+              report_answers: [],
             },
           ],
         });
@@ -225,6 +231,72 @@ describe('E-Commerce Executive (DEC-76)', () => {
       );
     });
     Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it('records the answers the reports prove and says why the others wait (DEC-108)', async () => {
+    const base = {
+      entry_date: '2026-12-28',
+      platform_label: 'Flipkart',
+      qty: 1,
+      submitted_at: null,
+      items: [{ item_id: 'i', line_no: 1, product_text: 'Thermometer', qty: 1 }],
+    };
+    let done = false;
+    const waiting = {
+      ...base,
+      return_id: 'w',
+      return_no: 'ECR/2',
+      order_id: 'OD2',
+      payment_type: null,
+      report_proven: false,
+      report_answers: [
+        {
+          status: 'WAIT_FOR_REPORT',
+          resolution_label: 'Free Replacement',
+          proven: false,
+          text: 'Import the reports up to 28 Dec 2026',
+        },
+      ],
+    };
+    const proven = {
+      ...base,
+      return_id: 'p',
+      return_no: 'ECR/1',
+      order_id: 'OD1',
+      payment_type: 'POSTPAID',
+      report_proven: true,
+      report_answers: [
+        { status: 'REFUND', resolution_label: 'Refund', proven: true, text: 'returned on 28 Nov' },
+      ],
+    };
+    apiRequest.mockImplementation((_path, options) => {
+      if (options?.method === 'POST') {
+        done = true;
+        return Promise.resolve({
+          checked: 2,
+          recorded: [
+            { return_id: 'p', return_no: 'ECR/1', order_id: 'OD1', resolution_labels: ['Refund'] },
+          ],
+        });
+      }
+      return Promise.resolve({
+        resolution_options: RESOLUTIONS,
+        rows: done ? [waiting] : [proven, waiting],
+      });
+    });
+    render(<PortalCheckPage canEdit onOpen={vi.fn()} />);
+    const card = within(await screen.findByTestId('portal-ECR/1'));
+    expect(card.getByText('Postpaid')).toBeTruthy();
+    expect(screen.getByText(/Probably Free Replacement/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Record 1 from the reports' }));
+    expect(await screen.findByText('ECR/1 · OD1: Refund')).toBeTruthy();
+    expect(apiRequest).toHaveBeenCalledWith(
+      '/ecommerce-tickets/portal-checks/from-reports',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /from the reports/ })).toBeNull();
+    });
   });
 
   it('hides the portal check action without ecommerce_tickets.edit', async () => {

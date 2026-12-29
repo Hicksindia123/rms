@@ -19,6 +19,7 @@ ITEM_NOT_MATCHED = "ITEM_NOT_MATCHED"
 REFUND_PENDING = "REFUND_PENDING"
 AMBIGUOUS = "AMBIGUOUS"
 QTY_DIFFERS = "QTY_DIFFERS"
+REPLACEMENT_SENT = "REPLACEMENT_SENT"  # DEC-108: the return was replaced, not refunded
 NO_REPORT = "NO_REPORT"  # sold outside Amazon / Flipkart: no report exists
 READY = frozenset({MATCHED, CONFIRMED})
 
@@ -89,6 +90,33 @@ def drop_cancelled_refunds(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [r for r in rows if r["id"] not in dropped]
 
 
+def replacements(rows: list[dict[str, Any]]) -> dict[UUID, str]:
+    """Flipkart: refund row id -> item_ref of the replacement sent for it (one for one)."""
+    live = drop_cancelled_refunds(rows)
+    cancelled = {r["item_ref"] for r in rows if r["event_type"] == "CANCELLATION"}
+    sales = [r for r in live if r["event_type"] == "SALE"]
+    out: dict[UUID, str] = {}
+    for refund in sorted(
+        (r for r in live if r["event_type"] == "REFUND"),
+        key=lambda r: (r["event_date"], r["item_ref"]),
+    ):
+        for s in sorted(sales, key=lambda r: r["item_ref"]):
+            if (
+                s["marketplace"] == "FLIPKART"
+                and s["item_ref"] != refund["item_ref"]
+                and s["item_ref"] not in cancelled
+                and s["item_ref"] not in out.values()
+                and (s["listing_id"], s["sku"]) == (refund["listing_id"], refund["sku"])
+                and s["qty"] == refund["qty"]
+                and refund["order_date"] is not None
+                and s["order_date"] == refund["event_date"]
+                and s["order_date"] > refund["order_date"]
+            ):
+                out[refund["id"]] = s["item_ref"]
+                break
+    return out
+
+
 def _allocate(rows: list[dict[str, Any]], qty: int, reason: str | None) -> list[Use]:
     out: list[Use] = []
     left = qty
@@ -137,6 +165,10 @@ def match_item(
     refunds = [r for r in mine if r["event_type"] == "REFUND" and r["free"] > 0]
     if not refunds:
         return ItemMatch(REFUND_PENDING)
+    replaced = replacements(mine)
+    refunds = [r for r in refunds if r["id"] not in replaced]
+    if not refunds:
+        return ItemMatch(REPLACEMENT_SENT)
     if sum(r["free"] for r in refunds) == qty:
         return ItemMatch(MATCHED, _allocate(refunds, qty, None))
     if len(refunds) == 1:

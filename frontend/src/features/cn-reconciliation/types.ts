@@ -158,6 +158,7 @@ export type MatchStatus =
   | 'ORDER_NOT_FOUND'
   | 'ITEM_NOT_MATCHED'
   | 'REFUND_PENDING'
+  | 'REPLACEMENT_SENT'
   | 'AMBIGUOUS'
   | 'QTY_DIFFERS'
   | 'NO_REPORT'
@@ -206,6 +207,32 @@ export interface ListingChoiceIn {
   sku: string;
   product_id: string;
   pieces_per_unit: number;
+}
+
+// --- mapping sheet (DEC-107) -------------------------------------------------------------------
+interface SheetListing {
+  marketplace: Marketplace;
+  listing_id: string;
+  sku: string;
+  product_title: string;
+  sheet_name: string;
+}
+export interface SheetMatch extends SheetListing {
+  product_id: string;
+  product_text: string;
+  pieces_per_unit: number;
+  other_suggestion: string | null;
+}
+export interface SheetPreview {
+  rows_read: number;
+  new: SheetMatch[];
+  different: (SheetListing & { product_text: string; current_text: string })[];
+  problems: (SheetListing & { reason: string })[];
+  already_matched: number;
+  not_imported: string[];
+}
+export interface SheetChoiceIn extends ListingChoiceIn {
+  sheet_name: string;
 }
 
 // --- refund CN preparation ---------------------------------------------------------------------

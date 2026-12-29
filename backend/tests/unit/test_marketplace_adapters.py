@@ -17,6 +17,8 @@ from app.modules.marketplace.adapters import (
     AMAZON_COLUMNS,
     FLIPKART_COLUMNS,
     ReportError,
+    amazon_row,
+    flipkart_row,
     parse_amazon,
     parse_flipkart,
 )
@@ -255,8 +257,13 @@ P1, P2 = uuid.uuid4(), uuid.uuid4()
 def tx(event: str, *, product: uuid.UUID | None = P1, pieces: int = 1, **over: Any) -> Any:
     return {
         "id": uuid.uuid4(),
+        "marketplace": "FLIPKART",
         "event_type": event,
         "item_ref": "A",
+        "listing_id": "L",
+        "sku": "S",
+        "qty": 1,
+        "order_date": date(2026, 9, 20),
         "event_date": date(2026, 10, 1),
         "product_id": product,
         "pieces": pieces if product else None,
@@ -335,3 +342,28 @@ def test_confirmed_choices() -> None:
         choice(manual_taxable=Decimal("99.99"), manual_gst_pct=Decimal(5), is_inter_state=False),
     )
     assert manual.uses[0].total == Decimal("104.99")  # 99.99 + 2.50 + 2.50
+
+
+def test_payment_type_is_read_and_is_not_part_of_the_content_hash() -> None:
+    def flipkart(value: str) -> Any:
+        return flipkart_row({**fk(), "Order Type": value}, 2)
+
+    assert [flipkart(v).payment_type for v in ("Prepaid", "Postpaid", "PartPaid", "nodata")] == [
+        "PREPAID",
+        "POSTPAID",
+        "PART_PAID",
+        None,
+    ]
+    assert flipkart("Prepaid").content_hash == flipkart_row(fk(), 2).content_hash
+
+    def amazon(value: str, kind: str = "Shipment") -> str | None:
+        cells = {**az(), "Payment Method Code": value, "Transaction Type": kind}
+        return amazon_row(cells, 2).payment_type
+
+    assert [amazon(v) for v in ("COD", "CC", "Installments_POA", "")] == [
+        "POSTPAID",
+        "PREPAID",
+        None,
+        None,
+    ]
+    assert amazon("GC", "FreeReplacement") is None
