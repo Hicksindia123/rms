@@ -4,7 +4,7 @@ How RMS prepares and issues Credit Notes for offline goods slips (from the GP Sh
 (from the Amazon and Flipkart reports), and how they relate to the Challan. For Accounts, the E-Commerce team,
 Management and developers.
 
-**Status:** built and tested on a separate test system. Not released (see section 11).
+**Status:** live on the own server since 2026-12-29 (see section 11).
 
 ## 1. The two workflows
 
@@ -256,27 +256,24 @@ Run on 2026-12-29 on a separate test database, port and API. Nothing ran against
 - `test_p6_store_acknowledgement.py`: `test_report_discrepancy_keeps_the_slip_open`
 
 **Not tested:** the Playwright end-to-end suite (two of its files were updated for the new screens but not run, because it needs a
-second full Supabase stack), the automatic refresh against the live Google Sheet, physical phones, and the update of the
-production server. `ruff check .` still reports 50 older findings in test files. `src/lib/api/schema.d.ts` was already out of date
+second full Supabase stack), the automatic refresh against the live Google Sheet, and physical phones. `ruff check .` still reports 50 older findings in test files. `src/lib/api/schema.d.ts` was already out of date
 and was not regenerated.
 
 ## 11. Release
 
-Not done. It changes the production database, so it needs a maintenance window approved by the owner. About a minute of
-downtime is needed for the restart; the image build before it does not stop the server.
+Released to the own server on 2026-12-29, about 14:00, together with DEC-103 and DEC-105.
 
-1. Agree the window with Accounts, and ask them to finish or save open Accounts entries.
-2. Commit the branch `feat/dec104-credit-notes`, merge it into the release branch and check it out in `D:\PROJECTS\RMS`.
-3. Back up: `deploy/own-server/rms.ps1 backup`. Check that the dump file exists.
-4. `deploy/own-server/rms.ps1 update`: builds the images, applies the two migrations and restarts. There is no setting to
-   add to `.env`.
-5. Check: log in as Accounts, E-Commerce Executive, E-Commerce Accounts and Management. Open the new screens. After an
-   hour, the CN Review Sheet must show a new "last checked" time for the GP Sheet.
-6. The Executive uploads the Amazon and Flipkart reports of the months that open returns belong to.
+- The three migrations were first applied to a disposable copy of the production database, which was then deleted.
+- Backup before the release: `backups/own-server/20261229-135809`. Previous images: `rms-own/api:before-dec104`,
+  `rms-own/web:before-dec104`.
+- After the release the number of returns, items, files, users, products and parties was the same as in the backup. The first
+  automatic GP refresh loaded 30,914 lines.
+- **GST:** 21,425 of these lines have no recognisable GST %. For them Accounts types the GST % of the invoice, with a reason.
+- `rms.ps1 update` needs the Supabase CLI, which was not installed on the server PC.
 
 **Going back:** the previous code does not work with the new database rules (a Credit Note can no longer be typed in
-Accounts Entry). To go back, restore the backup of step 3 together with the previous code. Work entered after the backup
-is lost, so check step 5 before users return.
+Accounts Entry). To go back, restore the backup above together with the previous code. Work entered after the backup
+is lost, so decide quickly.
 
 ## 12. Business rules to confirm
 
