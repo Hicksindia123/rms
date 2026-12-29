@@ -207,6 +207,58 @@ describe('E-Commerce gate entry (DEC-73)', () => {
     expect(await screen.findByText('offline')).toBeTruthy();
   });
 
+  it('takes the same order id again only with a different item (DEC-105)', async () => {
+    await renderForm();
+    apiRequest.mockImplementation((path) => {
+      if (path === '/ecommerce-returns/lookups/products')
+        return Promise.resolve([
+          { id: 'p-1', code: 'T1', name: 'Thermometer' },
+          { id: 'p-2', code: 'B1', name: 'BP Monitor' },
+        ]);
+      if (path.startsWith('/ecommerce-returns/order-check'))
+        return Promise.resolve([
+          {
+            id: 'r-1',
+            return_no: 'ECR/1',
+            entry_date: '2026-11-20',
+            platform_label: 'Amazon',
+            status: 'IN_CHECKING',
+            status_label: 'In Checking',
+            recorded_items: [{ product_id: 'p-1', name: 'Thermometer' }],
+          },
+        ]);
+      if (path === '/ecommerce-returns') return Promise.reject(new Error('offline'));
+      return Promise.resolve([]);
+    });
+    const line = within(screen.getByTestId('ecom-item-1'));
+    const pick = async (name: RegExp) => {
+      fireEvent.focus(line.getByLabelText('Product'));
+      fireEvent.click(await line.findByRole('option', { name }));
+    };
+    const order = screen.getByLabelText(/Order ID/);
+    fireEvent.change(screen.getByLabelText(/Platform/), { target: { value: 'AMAZON' } });
+    fireEvent.change(order, { target: { value: 'OD123' } });
+    fireEvent.blur(order);
+    const note = await screen.findByTestId('order-repeat-warning');
+    expect(note).toHaveTextContent('ECR/1');
+    expect(note).toHaveTextContent('Thermometer');
+    expect(note).toHaveTextContent('You can record this order again for a different item.');
+    fireEvent.click(screen.getByLabelText('Ticket Raise'));
+    fireEvent.click(line.getByLabelText('Company Product'));
+    await pick(/Thermometer/);
+    fireEvent.click(screen.getByTestId('ecom-record'));
+    expect(await screen.findByText(/already recorded for this order in ECR\/1/)).toBeTruthy();
+    expect(apiRequest).not.toHaveBeenCalledWith('/ecommerce-returns', expect.anything());
+
+    // Another order id: the earlier answer no longer counts.
+    fireEvent.change(order, { target: { value: 'OD124' } });
+    expect(screen.queryByTestId('order-repeat-warning')).toBeNull();
+    fireEvent.click(screen.getByTestId('ecom-record'));
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith('/ecommerce-returns', expect.anything());
+    });
+  });
+
   it('records several products of one order id in one return (DEC-91)', async () => {
     await renderForm();
     apiRequest.mockImplementation((path) => {

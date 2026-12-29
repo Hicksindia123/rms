@@ -72,6 +72,11 @@ class ProductLookupOut(BaseModel):
     name: str
 
 
+class RecordedItemOut(BaseModel):
+    product_id: UUID | None
+    name: str
+
+
 class OrderMatchOut(BaseModel):
     id: UUID
     return_no: str
@@ -79,6 +84,8 @@ class OrderMatchOut(BaseModel):
     platform_label: str
     status: ReturnStatus
     status_label: str
+    # DEC-105: items that cannot be recorded again for this order (none of a DRAFT / VOIDED return).
+    recorded_items: list[RecordedItemOut]
 
 
 # --- create / media ----------------------------------------------------------------------------

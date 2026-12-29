@@ -10,6 +10,7 @@ import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from itertools import count
 from typing import Any
 
 import pytest
@@ -58,6 +59,9 @@ async def client(
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         yield c
     limiter.reset()
+
+
+_ORDER_SEQ = count(1)
 
 
 @dataclass
@@ -128,7 +132,7 @@ def _payload(product: dict[str, Any] | None = None, **over: Any) -> dict[str, An
     base: dict[str, Any] = {
         "entry_date": date.today().isoformat(),
         "platform_code": "AMAZON",
-        "order_id": "408-1234567-7654321",
+        "order_id": f"408-1234567-{next(_ORDER_SEQ):07d}",  # one order per entry (DEC-105)
         "items": [_item(product, **item)],
         "qc_routing_code": "TICKET_RAISE",
         "video": {"mime_type": "video/mp4", "size_bytes": 5 * MB, "file_name": "open.mp4"},
@@ -552,8 +556,68 @@ async def test_order_check_lists_earlier_returns(client: AsyncClient, actors: Ac
             "rows"
         ][0]["return_no"]
     ]
-    # Repeats are allowed (DEC-73 Q2).
+    # Not submitted yet: nothing is recorded, so the entry can be made again (DEC-105).
+    assert res.json()[0]["recorded_items"] == []
     assert (await _create(client, actors.gate, _payload(order_id="OD12345ABC"))).status_code == 201
+
+
+async def test_same_order_again_only_with_a_different_item(
+    client: AsyncClient, actors: Actors, product: dict[str, Any]
+) -> None:
+    """DEC-105: a second packet of the same order is a second return, for another item."""
+
+    def entry(order: str, item: dict[str, Any]) -> dict[str, Any]:
+        return _payload(order_id=order, items=[item], video=None)
+
+    async def submit(rid: str) -> Any:
+        return await client.post(f"{BASE}/{rid}/submit", headers=_h(actors.gate, _key()))
+
+    mine = _item(product)
+    other = _item(None, different_product_desc="Weighing  scale")
+    drafts = []
+    for _ in range(2):  # two drafts of the same item: only the first one can be submitted
+        res = await _create(client, actors.gate, entry("OD-SPLIT-1", mine))
+        assert res.status_code == 201, res.text
+        drafts.append(res.json()["ecommerce_return"])
+    assert (await submit(drafts[0]["id"])).status_code == 200
+    res = await submit(drafts[1]["id"])
+    assert (res.status_code, res.json()["error"]["code"]) == (409, "ECOM_ITEM_ALREADY_RECORDED")
+
+    # The same item is refused at entry too (whatever the case of the order id), another is not.
+    res = await _create(client, actors.gate, entry("od-split-1", mine))
+    assert res.status_code == 422
+    assert drafts[0]["return_no"] in res.json()["error"]["details"]["items.0.product_id"][0]
+    res = await _create(client, actors.gate, entry("OD-SPLIT-1", other))
+    assert res.status_code == 201, res.text
+    second = res.json()["ecommerce_return"]
+    assert (await submit(second["id"])).status_code == 200
+    other["different_product_desc"] = "weighing scale "
+    res = await _create(client, actors.gate, entry("OD-SPLIT-1", other))
+    assert res.status_code == 422, res.text
+    assert "items.0.different_product_desc" in res.json()["error"]["details"]
+
+    # Another order, or the other platform, is not affected.
+    assert (await _create(client, actors.gate, entry("OD-SPLIT-2", mine))).status_code == 201
+    flip = {**entry("OD-SPLIT-1", mine), "platform_code": "FLIPKART"}
+    assert (await _create(client, actors.gate, flip)).status_code == 201
+
+    params = {"platform_code": "AMAZON", "order_id": "OD-SPLIT-1"}
+    res = await client.get(f"{BASE}/order-check", params=params, headers=_h(actors.gate))
+    items = {m["return_no"]: [i["product_id"] for i in m["recorded_items"]] for m in res.json()}
+    assert items == {
+        drafts[0]["return_no"]: [str(product["id"])],
+        drafts[1]["return_no"]: [],
+        second["return_no"]: [None],
+    }
+
+    # A voided entry frees its item.
+    res = await client.post(
+        f"{BASE}/{drafts[0]['id']}/void",
+        json={"reason": "Recorded by mistake"},
+        headers=_h(actors.mgmt, _key()),
+    )
+    assert res.status_code == 200, res.text
+    assert (await submit(drafts[1]["id"])).status_code == 200
 
 
 # --- DB guards (service bypassed) -------------------------------------------------------------

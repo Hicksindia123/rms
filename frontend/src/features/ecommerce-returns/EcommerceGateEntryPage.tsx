@@ -158,6 +158,7 @@ function EcomForm({
   const [images, setImages] = useState<File[]>([]);
   const [errors, setErrors] = useState<Errors>({});
   const [matches, setMatches] = useState<OrderMatch[]>([]);
+  const orderAsked = useRef('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -194,11 +195,15 @@ function EcomForm({
       setMatches([]);
       return;
     }
+    const asked = `${platform}:${id}`;
+    orderAsked.current = asked;
     ecomApi
       .orderCheck(platform, id)
-      .then(setMatches)
+      .then((rows) => {
+        if (orderAsked.current === asked) setMatches(rows);
+      })
       .catch((err: unknown) => {
-        // A warning only; the server still accepts repeats (DEC-73 Q2). Log and carry on.
+        // Early help only; the server checks the items again (DEC-105). Log and carry on.
         console.error('Order ID check failed', err);
         setMatches([]);
       });
@@ -225,6 +230,14 @@ function EcomForm({
           )
         )
           e[`${at}.product_id`] = 'This product is already in the list; change its qty instead';
+        else {
+          const earlier = matches.find((m) =>
+            m.recorded_items.some((r) => r.product_id === it.productId),
+          );
+          if (earlier)
+            e[`${at}.product_id`] =
+              `This item is already recorded for this order in ${earlier.return_no}`;
+        }
       }
       if (it.type === 'DIFFERENT_PRODUCT' && it.differentDesc.trim().length < 3)
         e[`${at}.different_product_desc`] = 'Enter the name of the item found in the packet';
@@ -513,6 +526,7 @@ function EcomForm({
           disabled={busy}
           onChange={(e) => {
             setPlatform(e.target.value);
+            orderAsked.current = '';
             setMatches([]);
           }}
         />
@@ -531,6 +545,8 @@ function EcomForm({
           disabled={busy}
           onChange={(e) => {
             setOrderId(e.target.value);
+            orderAsked.current = ''; // an answer for the earlier order id no longer counts
+            setMatches([]);
           }}
           onBlur={checkOrder}
         />
@@ -545,9 +561,12 @@ function EcomForm({
               This order already has{' '}
               {matches.length === 1 ? 'a return' : `${String(matches.length)} returns`}:{' '}
               {matches
-                .map((m) => `${m.return_no} (${formatDate(m.entry_date)}, ${m.status_label})`)
+                .map((m) => {
+                  const names = m.recorded_items.map((r) => r.name).join(', ');
+                  return `${m.return_no} (${formatDate(m.entry_date)}, ${m.status_label}${names ? `: ${names}` : ''})`;
+                })
                 .join('; ')}
-              . You can still record another one.
+              . You can record this order again for a different item.
             </span>
           </div>
         ) : null}

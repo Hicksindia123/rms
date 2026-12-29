@@ -79,6 +79,7 @@ from app.modules.ecommerce_returns.schemas import (
     PortalCheckQueueOut,
     PortalCheckRowOut,
     ProductLookupOut,
+    RecordedItemOut,
     ResolutionIn,
     ReturnCreateIn,
     ReturnItemOut,
@@ -327,11 +328,24 @@ class EcommerceReturnService:
     def order_check(
         self, actor: CurrentUser, platform_code: str, order_id: str
     ) -> list[OrderMatchOut]:
-        """DEC-73 Q2: repeats are allowed; the form warns with the earlier entries."""
+        """DEC-73 Q2 / DEC-105: the order's earlier returns. Another return is allowed for a
+        different item; the form shows which items are already recorded."""
         with self._uow.transaction(actor.id) as session:
             labels = _labels(session, SET_STATUS)
             rows = repo.returns_for_order(session, platform_code, order_id.strip())
-        return [OrderMatchOut(**r, status_label=labels.get(r["status"], r["status"])) for r in rows]
+            items = repo.recorded_items(session, platform_code, order_id.strip())
+        return [
+            OrderMatchOut(
+                **r,
+                status_label=labels.get(r["status"], r["status"]),
+                recorded_items=[
+                    RecordedItemOut(product_id=i["product_id"], name=i["name"])
+                    for i in items
+                    if i["return_id"] == r["id"]
+                ],
+            )
+            for r in rows
+        ]
 
     def get(self, actor: CurrentUser, return_id: UUID) -> ReturnOut:
         with self._uow.transaction(actor.id) as session:
@@ -489,6 +503,24 @@ class EcommerceReturnService:
                     "qty": item.qty,
                 }
             )
+
+        # DEC-105: the same order again only with a different item (the DB checks it on submit).
+        recorded = {
+            r["item_key"]: r["return_no"]
+            for r in repo.recorded_items(session, payload.platform_code, order_id)
+        }
+        for n, line in enumerate(lines if recorded else []):
+            desc = line["different_product_desc"]
+            if line["product_id"] is None and not desc:
+                continue  # already reported above
+            earlier = recorded.get(repo.item_key(session, line["product_id"], desc))
+            if earlier:
+                field = "product_id" if line["product_id"] else "different_product_desc"
+                fail(
+                    f"items.{n}.{field}",
+                    f"This item is already recorded for this order in {earlier}; "
+                    "record the order again only with a different item",
+                )
 
         routings = _labels(session, SET_QC_ROUTING)
         if payload.qc_routing_code not in routings:

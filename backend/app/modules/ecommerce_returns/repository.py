@@ -222,6 +222,33 @@ def returns_for_order(
     )
 
 
+def recorded_items(session: Session, platform_code: str, order_id: str) -> list[dict[str, Any]]:
+    """DEC-105: items of the order's submitted returns (a DRAFT or VOIDED return does not count)."""
+    return _all(
+        session,
+        """
+        select r.id as return_id, r.return_no, i.product_id,
+               coalesce(i.product_name_snapshot, i.different_product_desc) as name,
+               rms_private.ecom_item_key(i.product_id, i.different_product_desc) as item_key
+          from public.ecommerce_returns r
+          join public.ecommerce_return_items i on i.return_id = r.id
+         where r.platform_code = :platform and upper(r.order_id) = upper(:order_id)
+           and r.status not in ('DRAFT', 'VOIDED')
+         order by r.created_at, i.line_no
+        """,
+        {"platform": platform_code, "order_id": order_id},
+    )
+
+
+def item_key(session: Session, product_id: UUID | None, desc: str | None) -> str:
+    return str(
+        session.execute(
+            text("select rms_private.ecom_item_key(cast(:p as uuid), cast(:d as text))"),
+            {"p": product_id, "d": desc},
+        ).scalar_one()
+    )
+
+
 def set_return_submitted(session: Session, return_id: UUID, *, status: str, by: UUID) -> None:
     session.execute(
         text(

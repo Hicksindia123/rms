@@ -12,6 +12,7 @@ from httpx import AsyncClient
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError
 
+from app.modules.ecommerce_returns import repository as returns_repo
 from tests.conftest import JwtFactory
 from tests.integration.conftest import UserFactory, as_admin, fetch_all
 from tests.integration.test_ecommerce_returns import (
@@ -283,12 +284,18 @@ async def test_refund_to_credit_note_and_next_order_matches_by_itself(
 
 
 async def test_multi_product_partial_and_ambiguous_refunds(
+    monkeypatch: pytest.MonkeyPatch,
     client: AsyncClient,  # noqa: F811
     storage: FakeStorage,  # noqa: F811
     team: Team,  # noqa: F811
     product: dict[str, Any],  # noqa: F811
     db_conn: Connection,
 ) -> None:
+    # The last part credits the same item from two returns, as entered before DEC-105.
+    monkeypatch.setattr(returns_repo, "recorded_items", lambda *_: [])
+    as_admin(db_conn).execute(
+        text("alter table public.ecommerce_returns disable trigger ecommerce_returns_item_once")
+    )
     other = fetch_all(
         as_admin(db_conn),
         "select id from public.products where is_active and id <> :p order by code desc limit 1",
@@ -355,7 +362,8 @@ async def test_multi_product_partial_and_ambiguous_refunds(
     )
     assert res.status_code == 200, res.text
 
-    # A second return of the same order gets the rest, and only the rest.
+    # A second return of the same order gets the rest, and only the rest. The same item twice is
+    # refused since DEC-105; this is an entry made before that rule (see the start of the test).
     second = await _portal_return(
         client,
         storage,

@@ -60,6 +60,8 @@ export interface OrderMatch {
   platform_label: string;
   status: ReturnStatus;
   status_label: string;
+  /** DEC-105: items that cannot be recorded again for this order. */
+  recorded_items: { product_id: string | null; name: string }[];
 }
 
 export interface MediaIn {
