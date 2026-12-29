@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, ReactNode } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,6 +26,7 @@ import {
   Select,
   useConfirm,
 } from '@/components/ui';
+import { MediaAttachButton } from '@/components/erp';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/useAuth';
 import { StatusChip } from '@/features/goods-slips/display';
@@ -409,9 +410,6 @@ function VideoPicker({
   maxBytes: number;
   onFiles: (files: File[], boxNo: number) => void;
 }) {
-  const recordRef = useRef<HTMLInputElement>(null);
-  const chooseRef = useRef<HTMLInputElement>(null);
-
   // Compute set of boxes that already have a video attached
   const recordedBoxSet = useMemo(() => {
     return new Set(
@@ -436,10 +434,7 @@ function VideoPicker({
   const boxNo = picked ?? String(firstUnrecorded);
   const [error, setError] = useState<string | null>(null);
 
-  const onChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = '';
-    if (files.length === 0) return;
+  const onPicked = (files: File[]) => {
     const problem = tooLarge(files, maxBytes);
     setError(problem);
     if (problem) return;
@@ -536,45 +531,20 @@ function VideoPicker({
         />
       </div>
 
+      {/* DEC-103: Attach → Camera (record now) or Gallery / Files. */}
       <div className="picker__buttons">
-        <Button
-          type="button"
+        <MediaAttachButton
+          kind="video"
           variant="primary"
-          leftIcon={<Video size={16} aria-hidden="true" />}
-          onClick={() => recordRef.current?.click()}
-          data-testid="record-video"
-        >
-          Record video for carton {boxNo}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          leftIcon={<FileUp size={16} aria-hidden="true" />}
-          onClick={() => chooseRef.current?.click()}
-        >
-          Choose file for carton {boxNo}
-        </Button>
+          label={`Attach video for carton ${boxNo}`}
+          accept={VIDEO_ACCEPT}
+          maxBytes={maxBytes}
+          onFiles={onPicked}
+          buttonTestId="record-video"
+          cameraTestId="video-camera-input"
+          fileTestId="video-file-input"
+        />
       </div>
-
-      {/* capture="environment" opens the phone's rear-camera recorder. */}
-      <input
-        ref={recordRef}
-        type="file"
-        accept="video/*"
-        capture="environment"
-        hidden
-        onChange={onChange}
-        aria-label={`Record video for carton ${boxNo}`}
-      />
-      <input
-        ref={chooseRef}
-        type="file"
-        accept={VIDEO_ACCEPT}
-        hidden
-        onChange={onChange}
-        data-testid="video-file-input"
-        aria-label={`Choose video file for carton ${boxNo}`}
-      />
       {error ? (
         <p role="alert" className="form-control__error">
           {error}

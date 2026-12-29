@@ -1,6 +1,6 @@
 /**
  * DEC-73: E-Commerce Return gate entry (config-driven options, conditional product fields,
- * no package-opening video (DEC-90), 50 MB image total) and the Ticket Handler queue (SLA flag,
+ * optional package-opening video (DEC-103), 50 MB image total) and the Ticket Handler queue (SLA flag,
  * actions). Rendered from backend-shaped payloads; only the HTTP layer is mocked.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -103,10 +103,43 @@ describe('E-Commerce gate entry (DEC-73)', () => {
     expect(screen.getByLabelText('Product')).toBeTruthy();
   });
 
-  it('has no package-opening video field (DEC-90)', async () => {
+  it('takes an optional package video next to the images (DEC-103)', async () => {
     await renderForm();
-    expect(document.getElementById('ecom-video')).toBeNull();
-    expect(screen.queryByText(/Package Opening Video/)).toBeNull();
+    expect(screen.getByText(/Package Opening Video \(optional\)/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Platform/), { target: { value: 'AMAZON' } });
+    fireEvent.change(screen.getByLabelText(/Order ID/), { target: { value: 'OD-1' } });
+    fireEvent.click(screen.getByLabelText('Different Product'));
+    fireEvent.change(screen.getByLabelText(/Different Product Name/), {
+      target: { value: 'Toy car' },
+    });
+    fireEvent.click(screen.getByLabelText('Ticket Raise'));
+    const gallery = document.getElementById('ecom-video') as HTMLInputElement;
+    // A wrong type is refused before anything is sent.
+    fireEvent.change(gallery, { target: { files: [file('a.webm', 'video/webm', MB)] } });
+    fireEvent.click(screen.getByTestId('ecom-record'));
+    expect(await screen.findByText(/Choose a video file/)).toBeTruthy();
+    expect(apiRequest).not.toHaveBeenCalledWith('/ecommerce-returns', expect.anything());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove a.webm' }));
+    // The phone's camera input feeds the same list.
+    fireEvent.change(screen.getByTestId('ecom-video-camera-input'), {
+      target: { files: [file('VID_1.mp4', 'video/mp4', 9 * MB)] },
+    });
+    fireEvent.change(screen.getByTestId('ecom-images-camera-input'), {
+      target: { files: [file('IMG_1.jpg', 'image/jpeg', MB)] },
+    });
+    apiRequest.mockImplementation((path) =>
+      path === '/ecommerce-returns' ? Promise.reject(new Error('offline')) : Promise.resolve([]),
+    );
+    fireEvent.click(screen.getByTestId('ecom-record'));
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith('/ecommerce-returns', expect.anything());
+    });
+    const call = apiRequest.mock.calls.find((c) => c[0] === '/ecommerce-returns');
+    expect(call?.[1]?.body).toMatchObject({
+      video: { mime_type: 'video/mp4', size_bytes: 9 * MB, file_name: 'VID_1.mp4' },
+      images: [{ mime_type: 'image/jpeg', size_bytes: MB, file_name: 'IMG_1.jpg' }],
+    });
   });
 
   it('blocks submit until the required fields are valid', async () => {

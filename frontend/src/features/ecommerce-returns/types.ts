@@ -81,7 +81,7 @@ export interface CreatePayload {
   /** DEC-91: every product of the order id, in one return. */
   items: ItemIn[];
   qc_routing_code: QcRoutingCode;
-  /** DEC-90: the gate entry no longer sends a package-opening video. */
+  /** Optional package-opening video (DEC-90, DEC-103). */
   video?: MediaIn | null;
   images: MediaIn[];
 }

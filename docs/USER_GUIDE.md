@@ -78,6 +78,8 @@ Allowed: no Accounts entry).
 1. Menu → **Gate Entry** (or **+ New**).
 2. **Return Type**: Offline or E-Commerce. For Offline enter the **Gate Entry Date** and **Gate Entry
    No.** (the number is unique in the financial year).
+   E-Commerce opens its own form; there **Attach video** (package opening) and **Attach images** are
+   optional, each from the **Camera** or **Gallery / Files**.
 3. **State → Station → Party**: pick the state, then the station, then search the party.
 4. **Cartons**: how many cartons arrived.
 5. **Received Through**: Courier (courier name + docket no.), Transport (transport name) or By Hand.
@@ -97,10 +99,12 @@ Allowed: no Accounts entry).
 
 ### 3.1 Carton Opening (Step 2a)
 1. Menu → **Carton Opening** → open the GS → **Start**.
-2. Record or upload **one video per carton**. The checklist shows "Carton videos 1 of 2 · carton 2
+2. **Attach video for carton N** → **Camera** (record now) or **Gallery / Files**: **one video per
+   carton**. On a computer wait for the red **REC** sign before you open the carton, then **Stop
+   recording** → **Use this video**. The checklist shows "Carton videos 1 of 2 · carton 2
    missing" until every carton has its video.
 3. Optional: if a document is found inside a carton, choose its type (Invoice, GST Debit Note, Hand
-   Written Slip), take its photo and tap **Save document**. If the gate recorded "No Documents From
+   Written Slip), **Attach photo** (Camera or Gallery / Files) and tap **Save document**. If the gate recorded "No Documents From
    Party", this document clears that tag.
 4. **Next** is enabled once every carton has a video. It opens the item screen.
 

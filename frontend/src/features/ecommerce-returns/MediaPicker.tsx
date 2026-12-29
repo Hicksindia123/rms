@@ -1,6 +1,7 @@
-import React, { useRef } from 'react';
-import { FileVideo, Image as ImageIcon, Trash2, Upload } from 'lucide-react';
+import React from 'react';
+import { FileVideo, Image as ImageIcon, Trash2 } from 'lucide-react';
 
+import { MediaAttachButton } from '@/components/erp';
 import { Button } from '@/components/ui';
 
 import { formatBytes } from './uploads';
@@ -13,6 +14,8 @@ interface Props {
   /** Accepted MIME types + extensions (from the form config). */
   accept: string;
   multiple?: boolean;
+  /** Largest single file: a camera recording stops before it. */
+  maxBytes?: number | undefined;
   files: File[];
   onChange: (files: File[]) => void;
   error?: string | null | undefined;
@@ -21,9 +24,8 @@ interface Props {
 }
 
 /**
- * DEC-73: file picker for the E-Commerce gate form. Gallery / file upload ONLY: the input has no
- * `capture` attribute, so the browser offers the gallery or file manager instead of opening the
- * camera directly (the package-opening video is recorded beforehand).
+ * File picker of the E-Commerce gate form (DEC-73). DEC-103 (user request 2026-12-29): Attach offers
+ * the camera as well as the gallery; before, it was gallery only.
  */
 export const MediaPicker: React.FC<Props> = ({
   id,
@@ -32,37 +34,26 @@ export const MediaPicker: React.FC<Props> = ({
   kind,
   accept,
   multiple = false,
+  maxBytes,
   files,
   onChange,
   error,
   helper,
   disabled = false,
 }) => {
-  const input = useRef<HTMLInputElement>(null);
   const Icon = kind === 'video' ? FileVideo : ImageIcon;
   const total = files.reduce((n, f) => n + f.size, 0);
   return (
-    <div className="space-y-2" data-testid={`picker-${id}`}>
+    <div
+      className="space-y-2"
+      role="group"
+      aria-labelledby={`${id}-label`}
+      data-testid={`picker-${id}`}
+    >
       <span id={`${id}-label`} className="form-control__label">
         {label}
         {required ? <span className="text-danger-fg"> *</span> : null}
       </span>
-      <input
-        ref={input}
-        id={id}
-        type="file"
-        accept={accept}
-        multiple={multiple}
-        className="sr-only"
-        aria-labelledby={`${id}-label`}
-        disabled={disabled}
-        onChange={(e) => {
-          const picked = Array.from(e.target.files ?? []);
-          e.target.value = '';
-          if (picked.length === 0) return;
-          onChange(multiple ? [...files, ...picked] : picked.slice(0, 1));
-        }}
-      />
       {files.length > 0 ? (
         <ul className="m-0 list-none space-y-2 p-0">
           {files.map((f, i) => (
@@ -90,20 +81,26 @@ export const MediaPicker: React.FC<Props> = ({
         </ul>
       ) : null}
       {multiple || files.length === 0 ? (
-        <Button
-          type="button"
-          variant="outline"
+        <MediaAttachButton
+          kind={kind}
+          label={
+            kind === 'video'
+              ? 'Attach video'
+              : files.length === 0
+                ? 'Attach images'
+                : 'Add more images'
+          }
+          accept={accept}
+          multiple={multiple}
+          maxBytes={maxBytes}
           className="min-h-[44px] w-full sm:w-auto"
           disabled={disabled}
-          onClick={() => input.current?.click()}
-        >
-          <Upload className="h-4 w-4" aria-hidden="true" />
-          {files.length === 0
-            ? kind === 'video'
-              ? 'Choose video from gallery / files'
-              : 'Choose images'
-            : 'Add more images'}
-        </Button>
+          fileInputId={id}
+          cameraTestId={`${id}-camera-input`}
+          onFiles={(picked) => {
+            onChange(multiple ? [...files, ...picked] : picked.slice(0, 1));
+          }}
+        />
       ) : null}
       {multiple && files.length > 0 ? (
         <p className="form-control__helper">Total {formatBytes(total)}</p>

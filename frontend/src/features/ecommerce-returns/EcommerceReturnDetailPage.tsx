@@ -6,9 +6,9 @@
  * Admin / Management can void it with a reason until RI receives it.
  */
 import React, { useCallback, useRef, useState } from 'react';
-import { ArrowLeft, Eye, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Eye, RefreshCw, Trash2 } from 'lucide-react';
 
-import { PageHeader } from '@/components/erp';
+import { MediaAttachButton, PageHeader } from '@/components/erp';
 import { Button, CopyButton, ErrorState, LoadingState, Modal, Textarea } from '@/components/ui';
 import type { ErrorLike } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -462,39 +462,29 @@ function FinishDraft({ ret, onChanged }: { ret: EcomReturn; onChanged: (r: EcomR
       setProgress(null);
     }
   };
-  const pickAndUpload = (kind: MediaKind, pending: Media | null) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    if (cfg.data) {
-      const rule = kind === 'PACKAGE_VIDEO' ? cfg.data.video : cfg.data.images;
-      input.accept = [...rule.mime_types, ...rule.extensions.map((e) => `.${e}`)].join(',');
+  const uploadFile = (kind: MediaKind, pending: Media, files: File[]) => {
+    const file = files[0];
+    if (!file || !cfg.data) return;
+    const c = cfg.data;
+    const problem = kind === 'PACKAGE_VIDEO' ? checkVideo(file, c) : checkImages([file], c);
+    if (problem) {
+      setError({ message: problem });
+      return;
     }
-    input.onchange = () => {
-      const file = input.files?.[0];
-      if (!file || !cfg.data) return;
-      const c = cfg.data;
-      const problem = kind === 'PACKAGE_VIDEO' ? checkVideo(file, c) : checkImages([file], c);
-      if (problem) {
-        setError({ message: problem });
-        return;
-      }
-      void run(async () => {
-        const rule = kind === 'PACKAGE_VIDEO' ? c.video : c.images;
-        const meta = { mime_type: mimeOf(file, rule), size_bytes: file.size, file_name: file.name };
-        // The same file again for a waiting row (same size and type), otherwise a new row.
-        const sameFile =
-          pending !== null &&
-          pending.size_bytes === file.size &&
-          pending.mime_type === meta.mime_type;
-        if (pending && !sameFile) await ecomApi.discard(ret.id, pending.id);
-        const ticket = sameFile
-          ? await ecomApi.uploadUrl(ret.id, pending.id)
-          : await ecomApi.addMedia(ret.id, kind, meta);
-        await uploadAndConfirm(ret.id, ticket, file, setProgress);
-      });
-    };
-    input.click();
+    void run(async () => {
+      const rule = kind === 'PACKAGE_VIDEO' ? c.video : c.images;
+      const meta = { mime_type: mimeOf(file, rule), size_bytes: file.size, file_name: file.name };
+      // The same file again for a waiting row (same size and type), otherwise a new row.
+      const sameFile = pending.size_bytes === file.size && pending.mime_type === meta.mime_type;
+      if (!sameFile) await ecomApi.discard(ret.id, pending.id);
+      const ticket = sameFile
+        ? await ecomApi.uploadUrl(ret.id, pending.id)
+        : await ecomApi.addMedia(ret.id, kind, meta);
+      await uploadAndConfirm(ret.id, ticket, file, setProgress);
+    });
   };
+  const ruleFor = (kind: MediaKind) =>
+    kind === 'PACKAGE_VIDEO' ? cfg.data?.video : cfg.data?.images;
 
   const pending = ret.media.filter((m) => m.status === 'PENDING_UPLOAD');
 
@@ -515,17 +505,20 @@ function FinishDraft({ ret, onChanged }: { ret: EcomReturn; onChanged: (r: EcomR
               {m.kind === 'PACKAGE_VIDEO' ? 'Video' : 'Image'} waiting: {m.file_name ?? ''} (
               {formatBytes(m.size_bytes)})
             </span>
-            <Button
-              type="button"
-              variant="outline"
+            <MediaAttachButton
+              kind={m.kind === 'PACKAGE_VIDEO' ? 'video' : 'image'}
+              label={m.kind === 'PACKAGE_VIDEO' ? 'Attach video' : 'Attach image'}
+              accept={[
+                ...(ruleFor(m.kind)?.mime_types ?? []),
+                ...(ruleFor(m.kind)?.extensions ?? []).map((e) => `.${e}`),
+              ].join(',')}
+              maxBytes={m.kind === 'PACKAGE_VIDEO' ? cfg.data?.video.max_bytes : undefined}
               className="min-h-[44px]"
               disabled={busy || !cfg.data}
-              onClick={() => {
-                pickAndUpload(m.kind, m);
+              onFiles={(files) => {
+                uploadFile(m.kind, m, files);
               }}
-            >
-              <Upload className="h-4 w-4" aria-hidden="true" /> Choose file
-            </Button>
+            />
             <Button
               type="button"
               variant="ghost"

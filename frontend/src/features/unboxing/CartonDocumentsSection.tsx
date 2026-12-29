@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import type { ChangeEvent } from 'react';
-import { Camera, FilePlus2, FileUp, RefreshCw, Trash2 } from 'lucide-react';
+import { FilePlus2, RefreshCw, Trash2 } from 'lucide-react';
 
+import { MediaAttachButton } from '@/components/erp';
 import { Button, Callout, Select } from '@/components/ui';
 import type { GateDocument, GateDocumentType } from '@/features/goods-slips/api';
 import { GateDocumentsList } from '@/features/goods-slips/GateDocumentsList';
@@ -51,8 +51,6 @@ export function CartonDocumentsSection({
   const [failed, setFailed] = useState<PendingFile[]>([]);
   const [removing, setRemoving] = useState(false);
   const key = useRef<string | null>(null);
-  const cameraRef = useRef<HTMLInputElement>(null);
-  const chooseRef = useRef<HTMLInputElement>(null);
 
   const gateRows = documents.filter((d) => d.source_step !== CARTON_STAGE);
   const cartonDoc = documents.find((d) => d.doc_source === CARTON_SOURCE) ?? null;
@@ -62,10 +60,7 @@ export function CartonDocumentsSection({
   const tooBig = files.find((f) => f.size > maxBytes);
   const typeError = fieldErrors['documents.0.doc_type_code']?.[0];
 
-  const onPick = async (e: ChangeEvent<HTMLInputElement>) => {
-    const picked = Array.from(e.target.files ?? []);
-    e.target.value = '';
-    if (picked.length === 0) return;
+  const onPick = async (picked: File[]) => {
     setPreparing(true);
     setPickError(null);
     try {
@@ -146,52 +141,23 @@ export function CartonDocumentsSection({
           *
         </span>
       </span>
+      {/* DEC-103: Attach → Camera or Gallery / Files. */}
       <div className="picker__buttons">
-        <Button
-          type="button"
+        <MediaAttachButton
+          kind="image"
           variant="secondary"
+          label="Attach photo"
+          accept={GATE_DOC_ACCEPT}
+          multiple
           isLoading={preparing}
           disabled={busy}
-          leftIcon={<Camera size={16} aria-hidden="true" />}
-          onClick={() => cameraRef.current?.click()}
-        >
-          Take photo
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy || preparing}
-          leftIcon={<FileUp size={16} aria-hidden="true" />}
-          onClick={() => chooseRef.current?.click()}
-        >
-          Choose files
-        </Button>
+          onFiles={(picked) => {
+            void onPick(picked);
+          }}
+          cameraTestId="carton-doc-camera-input"
+          fileTestId="carton-doc-file-input"
+        />
       </div>
-      {/* capture="environment" opens the phone's rear camera. */}
-      <input
-        ref={cameraRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        hidden
-        data-testid="carton-doc-camera-input"
-        aria-label="Take a photo of the carton document"
-        onChange={(e) => {
-          void onPick(e);
-        }}
-      />
-      <input
-        ref={chooseRef}
-        type="file"
-        accept={GATE_DOC_ACCEPT}
-        multiple
-        hidden
-        data-testid="carton-doc-file-input"
-        aria-label="Choose photos of the carton document"
-        onChange={(e) => {
-          void onPick(e);
-        }}
-      />
       {files.length > 0 ? (
         <ul className="gate-doc__files" aria-label="Photos to upload">
           {files.map((f, i) => (

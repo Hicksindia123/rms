@@ -5,7 +5,7 @@ import { apiAvailable, asUser, expectNoHorizontalOverflow } from './support/stac
 /**
  * DEC-73 against the REAL local stack (API + Supabase Storage), at 360 px (phone) and 1280 px
  * (desktop). The E-Commerce gate user records a return (Ticket Raise) with an image (real signed
- * upload + confirm; DEC-90: no package-opening video); the Ticket Handler raises the ticket, records a
+ * upload + confirm; the package-opening video is optional, DEC-103); the Ticket Handler raises the ticket, records a
  * Claim Received response and closes it with the portal resolution (DEC-76: the return then waits
  * for the RI receipt, DEC-102). A second return (no ticket) waits for the executive's portal check. No console
  * errors, no horizontal scroll. The settlement (refund CN, RI ledger): ecommerce_settlement_flow.spec.ts.
@@ -41,7 +41,7 @@ test.describe('E-Commerce Return gate entry → platform ticket', () => {
       await gate.page.setViewportSize({ width: vp.width, height: vp.height });
       await expect(gate.page.getByTestId('ecom-gate-entry')).toBeVisible();
       await expect(gate.page.getByTestId('return-type-OFFLINE_RETURN')).toHaveCount(0);
-      await expect(gate.page.locator('#ecom-video')).toHaveCount(0);
+      await expect(gate.page.locator('#ecom-video')).toHaveCount(1); // DEC-103: optional
       await expectNoHorizontalOverflow(gate.page);
 
       await gate.page.getByLabel(/Platform/).selectOption({ label: 'Amazon' });

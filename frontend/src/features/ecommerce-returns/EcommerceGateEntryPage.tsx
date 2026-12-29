@@ -3,7 +3,8 @@
  * limits and file limits come from GET /ecommerce-returns/form-config; the server re-checks
  * everything. Flow: record (DRAFT, number) → upload each file to its signed URL and confirm →
  * submit (QC status decides: ticket queued with its SLA, or In Checking).
- * DEC-90: no package-opening video is taken here; only optional images.
+ * DEC-103: an optional package-opening video (camera or gallery) and optional images. The video is
+ * not needed to submit (DEC-90).
  * DEC-91: one order id can hold several products ("Add another product"); all of them are recorded
  * in this one return, for every platform.
  */
@@ -41,7 +42,7 @@ import {
   type ProductTypeCode,
   type QcRoutingCode,
 } from './types';
-import { checkImages, formatBytes, mimeOf, uploadAndConfirm } from './uploads';
+import { checkImages, checkVideo, formatBytes, mimeOf, uploadAndConfirm } from './uploads';
 
 interface Props {
   /** Switch to the offline gate form; omitted when the user cannot record offline returns. */
@@ -153,6 +154,7 @@ function EcomForm({
   const [items, setItems] = useState<ItemDraft[]>(() => [newItem(0)]);
   const nextItemKey = useRef(1);
   const [routing, setRouting] = useState<QcRoutingCode | ''>('');
+  const [video, setVideo] = useState<File | null>(null);
   const [images, setImages] = useState<File[]>([]);
   const [errors, setErrors] = useState<Errors>({});
   const [matches, setMatches] = useState<OrderMatch[]>([]);
@@ -175,6 +177,9 @@ function EcomForm({
     );
   };
   const pieces = items.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
+  const videoAccept = [...cfg.video.mime_types, ...cfg.video.extensions.map((e) => `.${e}`)].join(
+    ',',
+  );
   const imageAccept = [...cfg.images.mime_types, ...cfg.images.extensions.map((e) => `.${e}`)].join(
     ',',
   );
@@ -227,6 +232,8 @@ function EcomForm({
       if (!Number.isInteger(n) || n < 1) e[`${at}.qty`] = 'Enter a whole number, at least 1';
     });
     if (!routing) e.qc_routing_code = 'Choose the QC status';
+    const v = video ? checkVideo(video, cfg) : null;
+    if (v) e.video = v;
     const i = checkImages(images, cfg);
     if (i) e.images = i;
     return e;
@@ -292,6 +299,15 @@ function EcomForm({
         qty: Number(it.qty),
       })),
       qc_routing_code: routing as QcRoutingCode,
+      ...(video
+        ? {
+            video: {
+              mime_type: mimeOf(video, cfg.video),
+              size_bytes: video.size,
+              file_name: video.name,
+            },
+          }
+        : {}),
       images: images.map((f) => ({
         mime_type: mimeOf(f, cfg.images),
         size_bytes: f.size,
@@ -301,9 +317,10 @@ function EcomForm({
     setBusy(true);
     try {
       const created = await ecomApi.create(payload, createKey.current);
-      // DEC-90: no package-opening video at the gate; the uploads are the images, in order.
+      // The server answers with one upload per declared file: the video first, then the images.
+      const files = video ? [video, ...images] : images;
       const uploads: UploadItem[] = created.uploads.flatMap((ticket, i) => {
-        const file = images[i];
+        const file = files[i];
         return file ? [{ ticket, file, state: 'waiting' as const, percent: 0, error: null }] : [];
       });
       const first: Draft = { ret: created.ecommerce_return, items: uploads };
@@ -340,7 +357,7 @@ function EcomForm({
     }
   };
 
-  const removeImage = async (index: number) => {
+  const removeFile = async (index: number) => {
     if (!draft) return;
     const it = draft.items[index];
     if (!it) return;
@@ -352,7 +369,7 @@ function EcomForm({
         items: draft.items.map((x, j) => (j === index ? { ...x, state: 'removed' } : x)),
       });
     } catch (err) {
-      console.error('Removing the image failed', err);
+      console.error('Removing the file failed', err);
       setFailure(toApiError(err));
     } finally {
       setBusy(false);
@@ -389,14 +406,14 @@ function EcomForm({
                   `${String(it.percent)}%`
                 )}
               </span>
-              {it.state === 'failed' && it.ticket.media.kind === 'IMAGE' ? (
+              {it.state === 'failed' ? (
                 <Button
                   type="button"
                   variant="ghost"
                   className="min-h-[44px]"
                   disabled={busy}
                   onClick={() => {
-                    void removeImage(i);
+                    void removeFile(i);
                   }}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" /> Remove
@@ -610,6 +627,21 @@ function EcomForm({
           }}
         />
       </div>
+
+      <MediaPicker
+        id="ecom-video"
+        label="Package Opening Video (optional)"
+        kind="video"
+        accept={videoAccept}
+        maxBytes={cfg.video.max_bytes}
+        files={video ? [video] : []}
+        onChange={(files) => {
+          setVideo(files[0] ?? null);
+        }}
+        error={errors.video}
+        helper={`One video (${cfg.video.extensions.map((e) => `.${e}`).join(', ')}), up to ${formatBytes(cfg.video.max_bytes)}.`}
+        disabled={busy}
+      />
 
       <MediaPicker
         id="ecom-images"
