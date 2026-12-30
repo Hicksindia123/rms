@@ -524,8 +524,10 @@ def status_rows(
                cast(i.return_qty->>r.return_ref as integer) * m.pieces_per_unit as pieces,
                exists (select 1 from public.marketplace_order_items s
                         where s.marketplace = 'FLIPKART' and s.order_id = i.order_id
-                          and s.item_ref <> i.item_ref and s.sku = i.sku
-                          and s.listing_id = i.listing_id and s.qty > 0) as replacement_sent
+                          and s.item_ref <> i.item_ref and s.qty > 0
+                          and (r.return_result = 'EXCHANGE'  -- another listing is sent (DEC-114)
+                               or (s.sku = i.sku and s.listing_id = i.listing_id))
+                      ) as replacement_sent
           from item i
           join public.marketplace_return_items r
             on r.marketplace = 'FLIPKART' and r.item_ref = i.item_ref

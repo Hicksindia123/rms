@@ -6,7 +6,8 @@ with the E-Commerce Executive, because a recorded answer can never be changed.
 Flipkart: the Returns Report states it.
 * courier return   = never delivered             -> GENERAL_RETURN (also when Flipkart ships again)
 * customer return  = returned after the delivery -> REFUND, or FREE_REPLACEMENT when a replacement
-                     item of the order is on its way; an exchange for another product stays open.
+                     item of the order is on its way. An exchange for another product is a
+                     FREE_REPLACEMENT too (user decision, DEC-114).
 The Sales Report alone proves nothing: it books a second shipment after a failed delivery and a
 replacement in the same way.
 
@@ -112,7 +113,7 @@ def _category(r: dict[str, Any]) -> str | None:
         return GENERAL_RETURN
     if r["return_result"] == fs.REFUND:
         return REFUND
-    if r["return_result"] == fs.REPLACE and r["replacement_sent"]:
+    if r["return_result"] in (fs.REPLACE, fs.EXCHANGE) and r["replacement_sent"]:
         return FREE_REPLACEMENT
     return None
 
@@ -125,8 +126,6 @@ def _flipkart(sold: Rows, returns: Rows, qty: int) -> Answer:
             on = _day(max(r["event_date"] for r in back))
             return Answer(WAIT_FOR_REPORT, f"Returned on {on}. Import the Flipkart Returns Report")
         return Answer(NO_REFUND_YET, "Sold, but no return is reported yet")
-    if any(r["return_result"] == fs.EXCHANGE for r in found):
-        return Answer(UNCLEAR, "Flipkart exchanged it for another product; decide it by hand")
     kinds = {_category(r) for r in found}
     if None in kinds:
         return Answer(UNCLEAR, "A replacement was agreed, but none was sent; check the portal")

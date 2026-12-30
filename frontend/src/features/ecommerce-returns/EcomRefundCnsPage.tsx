@@ -71,7 +71,7 @@ export const EcomRefundCnsPage: React.FC<Props> = ({ onOpen, onMatchProducts }) 
       <PageHeader
         title="E-Commerce Refund CN"
         icon={<FileText size={20} aria-hidden="true" />}
-        subtitle="Orders marked Refund or General Return, checked against the imported marketplace reports. One credit note per order; free replacements need none."
+        subtitle="Orders marked Refund, checked against the imported marketplace reports. One credit note per order; free replacements and general returns need none."
         actions={
           <>
             <Button

@@ -2,7 +2,8 @@
 
 Only the executive's portal resolution decides the money:
 * FREE_REPLACEMENT  nothing further (no credit note, ever);
-* GENERAL_RETURN    like REFUND while the setting ecommerce_general_return_cn is on (DEC-113);
+* GENERAL_RETURN    no credit note, no refund stands against it (DEC-114); the setting
+                    ecommerce_general_return_cn could switch it on;
 * REFUND            E-Commerce Accounts issues ONE credit note per order (qty = the executive's
                     refund qty) as soon as the resolution is recorded - it does not wait for the
                     goods.

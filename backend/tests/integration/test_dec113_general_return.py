@@ -44,6 +44,8 @@ def _orders(**over: Any) -> bytes:
     again = {"quantity": "2", "order_item_status": "DELIVERED"}
     for k in ("courier", "replace"):  # both have a second item: only the return type tells
         rows.append(order(ITEM[k][:-1] + "9", OD[k], "2026-09-08", **again))
+    # an exchange sends another listing
+    rows.append(order(ITEM["exchange"][:-1] + "9", OD["exchange"], "2026-09-08", sku="SKU:OTHER"))
     return status_file(rows, "Orders")
 
 
@@ -97,7 +99,7 @@ async def test_the_two_reports_answer_the_portal_check(
     gate = await _gate(client, storage, team, model)
     first = await _upload(client, team.exec, "FLIPKART", _orders())
     assert first.status_code == 201, first.text
-    assert first.json()["report_kind"] == "FLIPKART_ORDERS" and _counts(first.json())[1] == 7
+    assert first.json()["report_kind"] == "FLIPKART_ORDERS" and _counts(first.json())[1] == 8
     # A listing known from the Orders Report only is on the Match Products page.
     matched = await client.post(f"{LISTINGS}/auto-match", headers=_h(team.accounts, _key()))
     assert matched.status_code == 200, matched.text
@@ -109,7 +111,7 @@ async def test_the_two_reports_answer_the_portal_check(
         assert {o["code"]: o["needs_cn"] for o in body["resolution_options"]} == {
             "FREE_REPLACEMENT": False,
             "REFUND": True,
-            "GENERAL_RETURN": True,
+            "GENERAL_RETURN": False,  # DEC-114
         }
         return {r["order_id"]: r for r in body["rows"]}
 
@@ -132,10 +134,10 @@ async def test_the_two_reports_answer_the_portal_check(
         OD["courier"]: ("GENERAL_RETURN", 2),
         OD["refund"]: ("REFUND", 2),
         OD["replace"]: ("FREE_REPLACEMENT", 2),
+        OD["exchange"]: ("FREE_REPLACEMENT", 2),
     }
     left = await queue()
-    assert set(OD.values()) & set(left) == {OD["exchange"], OD["open"]}
-    assert left[OD["exchange"]]["report_answers"][0]["status"] == "UNCLEAR"
+    assert set(OD.values()) & set(left) == {OD["open"]}
     waiting = left[OD["open"]]["report_answers"][0]
     assert (waiting["status"], waiting["resolution_label"]) == ("WAIT_FOR_REPORT", "General Return")
 
@@ -156,9 +158,9 @@ async def test_the_two_reports_answer_the_portal_check(
     )[0]
     assert [answers[f"{k}_qty"] for k in ("refund", "replacement", "general", "open", "cn")] == [
         2,
-        2,
         4,
-        2,
+        4,
+        0,
         0,
     ]
 
@@ -177,8 +179,8 @@ async def test_the_setting_decides_the_credit_note(
         " where key = 'ecommerce_general_return_cn'"
     )
     done = await _portal_return(client, storage, team, product, ("GENERAL_RETURN", 2), qty=2)
-    if not credited:
-        as_admin(db_conn).execute(text(switch), {"v": "false"})
+    if credited:  # off by default (DEC-114)
+        as_admin(db_conn).execute(text(switch), {"v": "true"})
 
     async def listed(state: str) -> list[str]:
         res = await client.get(

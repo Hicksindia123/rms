@@ -82,7 +82,8 @@ def ask(
         (back("CUSTOMER", "REFUND"), ra.REFUND),
         (back("CUSTOMER", "REPLACE", replacement_sent=True), ra.FREE_REPLACEMENT),
         (back("CUSTOMER", "REPLACE"), ra.UNCLEAR),  # agreed, but nothing was sent
-        (back("CUSTOMER", "EXCHANGE", replacement_sent=True), ra.UNCLEAR),
+        (back("CUSTOMER", "EXCHANGE", replacement_sent=True), ra.FREE_REPLACEMENT),  # DEC-114
+        (back("CUSTOMER", "EXCHANGE"), ra.UNCLEAR),
         (back(return_status="OPEN", completed_on=None), ra.WAIT_FOR_REPORT),
         (back(return_status="CANCELLED"), ra.NO_REFUND_YET),
         (back(pieces=None), ra.WAIT_FOR_REPORT),  # the Orders Report tells the quantity

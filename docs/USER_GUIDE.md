@@ -483,11 +483,12 @@ ticket for it.
 **Refund, Free Replacement or General Return (DEC-113).** In **Marketplace Import** upload Flipkart's **Orders
 Report** first, then the **Returns Report**. RMS records the answer of every return the files prove:
 
-- **General Return:** the parcel was never delivered and came back (also when Flipkart ships it again).
-- **Refund:** the customer returned it and gets the money back.
-- **Free Replacement:** the customer returned it and a new piece was sent.
+- **General Return:** the parcel was never delivered and came back (also when Flipkart ships it again). No Credit Note.
+- **Refund:** the customer returned it and gets the money back. Accounts issues the Credit Note.
+- **Free Replacement:** the customer returned it and a new piece, or another
+  product in exchange, was sent. No Credit Note.
 
-The others stay in **Portal Check** with the reason, for example an exchange or another quantity. The Sales
+The others stay in **Portal Check** with the reason, for example another quantity. The Sales
 Report is still needed: it gives the amounts of the Credit Notes.
 
 **Check gate entries (Admin, DEC-112).** On **E-Commerce Returns** the Super Admin presses **Check gate
