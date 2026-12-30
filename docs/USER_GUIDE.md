@@ -480,6 +480,27 @@ has reached and whose turn it is; open a date for its items, quantities and the 
 listed on the date under **Kept with E-Commerce Executive**, and the Executive raises the platform
 ticket for it.
 
+**Refund, Free Replacement or General Return (DEC-113).** In **Marketplace Import** upload Flipkart's **Orders
+Report** first, then the **Returns Report**. RMS records the answer of every return the files prove:
+
+- **General Return:** the parcel was never delivered and came back (also when Flipkart ships it again).
+- **Refund:** the customer returned it and gets the money back.
+- **Free Replacement:** the customer returned it and a new piece was sent.
+
+The others stay in **Portal Check** with the reason, for example an exchange or another quantity. The Sales
+Report is still needed: it gives the amounts of the Credit Notes.
+
+**Check gate entries (Admin, DEC-112).** On **E-Commerce Returns** the Super Admin presses **Check gate
+entries**. RMS compares every entry with the uploaded Amazon and Flipkart reports: platform, Order ID,
+product, quantity and date.
+
+- **Please check:** the entry does not fit the report. The reason is shown, for a typing mistake also the
+  likely Order ID. A set sold as one listing but recorded as two products appears here too.
+- **Not checked yet:** the uploaded reports do not hold the order yet. Upload newer reports, check again.
+
+The check changes nothing. To correct an entry, void it and record it again. This is possible only until
+its date is issued to the Technician.
+
 Damaged pieces are booked to wastage. Vendor pieces are held; RMS has no further vendor step yet.
 
 ## 9. Dispatch Team Guide

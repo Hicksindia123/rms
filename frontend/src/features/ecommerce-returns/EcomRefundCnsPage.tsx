@@ -71,7 +71,7 @@ export const EcomRefundCnsPage: React.FC<Props> = ({ onOpen, onMatchProducts }) 
       <PageHeader
         title="E-Commerce Refund CN"
         icon={<FileText size={20} aria-hidden="true" />}
-        subtitle="Orders the E-Commerce Executive marked Refund, checked against the imported marketplace reports. One credit note per order; free replacements need none."
+        subtitle="Orders marked Refund or General Return, checked against the imported marketplace reports. One credit note per order; free replacements need none."
         actions={
           <>
             <Button
@@ -139,7 +139,7 @@ export const EcomRefundCnsPage: React.FC<Props> = ({ onOpen, onMatchProducts }) 
         }}
         rowLabel={(r) => `Open the CN Preparation Sheet of ${r.return_no}`}
         emptyTitle={state === 'PENDING' ? 'No credit note to issue' : 'No credit note issued yet'}
-        emptyHint="Orders appear here when the E-Commerce Executive records a Refund."
+        emptyHint="Orders appear here when the E-Commerce Executive records an answer that needs a credit note."
         columns={[
           {
             key: 'order',

@@ -49,6 +49,8 @@ export const REPORT_LABEL: Record<string, string> = {
   AMAZON_MTR_B2C: 'Amazon MTR · B2C',
   AMAZON_MTR_B2B: 'Amazon MTR · B2B',
   FLIPKART_SALES: 'Flipkart Sales Report',
+  FLIPKART_ORDERS: 'Flipkart Orders Report',
+  FLIPKART_RETURNS: 'Flipkart Returns Report',
 };
 
 export const REVIEW_WARNING: Record<string, string> = {

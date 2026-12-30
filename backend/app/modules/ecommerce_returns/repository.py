@@ -48,6 +48,21 @@ def options(session: Session, set_code: str) -> list[dict[str, Any]]:
     )
 
 
+def resolution_options(session: Session, set_code: str) -> list[dict[str, Any]]:
+    """The portal answers and whether each needs a credit note (one rule, in the database)."""
+    return _all(
+        session,
+        """
+        select oi.code, oi.label, rms_private.ecom_item_needs_cn(oi.code, null) as needs_cn
+          from public.option_items oi
+          join public.option_sets os on os.id = oi.option_set_id
+         where os.code = :set_code and oi.is_active
+         order by oi.sort_order, oi.label
+        """,
+        {"set_code": set_code},
+    )
+
+
 def next_return_no(session: Session, on_date: date) -> str:
     return str(
         session.execute(
@@ -202,6 +217,20 @@ def list_returns(
          limit :limit
         """,  # noqa: S608 - constant fragments only
         {"q": q, "status": status, "limit": limit},
+    )
+
+
+def returns_to_check(session: Session) -> list[dict[str, Any]]:
+    """DEC-112: every gate entry that counts (not voided), newest first."""
+    return _all(
+        session,
+        f"""
+        select {_RETURN_COLUMNS}
+          from public.ecommerce_returns r
+          left join public.profiles cp on cp.id = r.created_by
+         where r.status <> 'VOIDED'
+         order by r.entry_date desc, r.return_no desc
+        """,  # noqa: S608 - constant fragments only
     )
 
 

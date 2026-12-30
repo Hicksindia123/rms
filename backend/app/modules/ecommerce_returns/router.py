@@ -7,6 +7,7 @@ Permissions (checked here and again by the DB triggers):
 * ecommerce_tickets.view / .edit: E-Commerce Executive (role TICKET_HANDLER) queue / raise,
   follow up, respond, close with the portal resolution; portal check of returns without a ticket
   (DEC-76)
+* ecommerce_entry_check.view: Admin, check of the gate entries (DEC-112)
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from app.modules.ecommerce_returns.schemas import (
     ConfirmMediaIn,
     CreateOut,
     DownloadOut,
+    EntryCheckOut,
     FollowUpIn,
     FormConfigOut,
     MediaIn,
@@ -54,6 +56,7 @@ CreateUser = Annotated[CurrentUser, Depends(require("ecommerce_returns", "create
 VoidUser = Annotated[CurrentUser, Depends(require("ecommerce_returns", "delete"))]
 TicketViewUser = Annotated[CurrentUser, Depends(require("ecommerce_tickets", "view"))]
 TicketUser = Annotated[CurrentUser, Depends(require("ecommerce_tickets", "edit"))]
+EntryCheckUser = Annotated[CurrentUser, Depends(require("ecommerce_entry_check", "view"))]
 StorageDep = Annotated[StorageService, Depends(get_storage)]
 
 
@@ -163,6 +166,13 @@ def list_returns(
 @router.get("/media/{media_id}/download-url", response_model=DownloadOut)
 def download_url(media_id: UUID, user: ViewUser, uow: UowDep, storage: StorageDep) -> DownloadOut:
     return EcommerceReturnService(uow, storage).download_url(user, media_id)
+
+
+@router.get("/entry-check", response_model=EntryCheckOut)
+def entry_check(user: EntryCheckUser, uow: UowDep) -> EntryCheckOut:
+    """DEC-112: were the gate entries typed correctly? Compared with the imported marketplace
+    reports: platform, order id, product, quantity, date. Read only."""
+    return EcommerceReturnService(uow).check_entries(user)
 
 
 @router.get("/{return_id}", response_model=ReturnOut)

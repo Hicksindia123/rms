@@ -169,11 +169,12 @@ def fill_payment_types(session: Session, marketplace: str, rows: list[dict[str, 
 
 
 def import_periods(session: Session) -> list[dict[str, Any]]:
-    """First and last event date of every import that held rows."""
+    """First and last day of every import that held rows (Orders Report: order dates)."""
     return _all(
         session,
         """
-        select distinct marketplace, first_event, last_event from public.marketplace_import_batches
+        select distinct marketplace, report_kind, first_event, last_event
+          from public.marketplace_import_batches
          where first_event is not null and last_event is not null
         """,
     )
@@ -239,7 +240,8 @@ select r.id as return_id, r.return_no, r.entry_date, r.platform_code, r.platform
        r.status, r.resolved_at, r.resolution_note, rms_private.ecom_refund_qty(r.id) as refund_qty,
        (select string_agg({_PRODUCT_TEXT} || ' x ' || i.resolution_qty, ', ' order by i.line_no)
           from public.ecommerce_return_items i
-         where i.return_id = r.id and i.resolution_code = 'REFUND') as products,
+         where i.return_id = r.id
+            and rms_private.ecom_item_needs_cn(i.resolution_code, i.return_id)) as products,
        c.cn_no, c.cn_date, c.cn_value, c.remarks, c.created_at as cn_created_at,
        p.full_name as cn_created_by_name
   from public.ecommerce_returns r
@@ -302,9 +304,10 @@ def refund_items(session: Session, return_ids: list[UUID]) -> list[dict[str, Any
         f"""
         select i.id as item_id, i.return_id, i.line_no, i.product_id,
                {_PRODUCT_TEXT} as product_text, i.qty as returned_qty,
-               i.resolution_qty as refund_qty
+               i.resolution_qty as refund_qty, i.resolution_code
           from public.ecommerce_return_items i
-         where i.return_id = any(:ids) and i.resolution_code = 'REFUND' and i.resolution_qty > 0
+         where i.return_id = any(:ids) and i.resolution_qty > 0
+           and rms_private.ecom_item_needs_cn(i.resolution_code, i.return_id)
          order by i.return_id, i.line_no
         """,  # noqa: S608 - constant fragment
         {"ids": return_ids},
@@ -352,6 +355,187 @@ def order_rows(session: Session, orders: list[tuple[str, str]]) -> list[dict[str
         """,
         {"markets": [o[0] for o in orders], "orders": [o[1] for o in orders]},
     )
+
+
+# --- gate entry check (DEC-112) ------------------------------------------------------------------
+def entry_check_setting(session: Session) -> dict[str, Any]:
+    value = session.execute(
+        text("select value from public.system_settings where key = 'ecommerce_entry_check'")
+    ).scalar()
+    return value if isinstance(value, dict) else {}
+
+
+def orders_in_reports(session: Session, order_ids: list[str]) -> list[dict[str, Any]]:
+    """Which of these order ids the reports hold, with what was sold."""
+    if not order_ids:
+        return []
+    return _all(
+        session,
+        """
+        select x.marketplace, x.order_id, max(x.product_title) as product_title
+          from (select t.marketplace, t.order_id, t.product_title
+                  from public.marketplace_transactions t
+                 where t.marketplace = any(array['AMAZON', 'FLIPKART']) and t.order_id = any(:ids)
+                union all
+                select o.marketplace, o.order_id, o.product_title
+                  from public.marketplace_order_items o
+                 where o.marketplace = 'FLIPKART' and o.order_id = any(:ids)) x
+         group by x.marketplace, x.order_id
+         order by x.marketplace, x.order_id
+        """,
+        {"ids": order_ids},
+    )
+
+
+def neighbour_dates(session: Session, order_ids: list[str]) -> dict[str, tuple[date, date]]:
+    """Flipkart: order dates of the orders with the next lower and the next higher order number
+    (from the 4th character on). An id with no neighbour on one side is left out."""
+    if not order_ids:
+        return {}
+    near = """
+        select o.order_date as d from public.marketplace_order_items o
+         where o.marketplace = 'FLIPKART' and substr(o.order_id, 4) {op} substr(w.id, 4)
+         order by substr(o.order_id, 4) {way} limit 1
+    """
+    rows = _all(
+        session,
+        f"""
+        select w.id, lo.d as low, hi.d as high
+          from unnest(cast(:ids as text[])) w(id)
+          cross join lateral ({near.format(op="<", way="desc")}) lo
+          cross join lateral ({near.format(op=">", way="asc")}) hi
+        """,  # noqa: S608 - constant fragments only
+        {"ids": order_ids},
+    )
+    return {r["id"]: (r["low"], r["high"]) for r in rows}
+
+
+# --- Flipkart Orders Report and Returns Report (DEC-113) -----------------------------------------
+_STATUS_COLUMNS = {
+    "FLIPKART_ORDERS": (
+        "marketplace_order_items",
+        "item_ref",
+        {
+            "item_ref": "text",
+            "order_id": "text",
+            "listing_id": "text",
+            "sku": "text",
+            "product_title": "text",
+            "order_date": "date",
+            "qty": "integer",
+            "item_status": "text",
+            "dispatched_on": "date",
+            "delivered_on": "date",
+            "return_qty": "jsonb",
+        },
+    ),
+    "FLIPKART_RETURNS": (
+        "marketplace_return_items",
+        "return_ref",
+        {
+            "return_ref": "text",
+            "item_ref": "text",
+            "return_type": "text",
+            "return_result": "text",
+            "return_status": "text",
+            "reason": "text",
+            "sku": "text",
+            "product_title": "text",
+            "approved_on": "date",
+            "completed_on": "date",
+        },
+    ),
+}
+
+
+def existing_status(session: Session, kind: str, keys: list[str]) -> dict[str, dict[str, Any]]:
+    table, key, columns = _STATUS_COLUMNS[kind]
+    out: dict[str, dict[str, Any]] = {}
+    for part in _chunks(keys):
+        for row in _all(
+            session,
+            f"select {', '.join(columns)} from public.{table}"  # noqa: S608 - constants
+            f" where marketplace = 'FLIPKART' and {key} = any(:keys)",
+            {"keys": part},
+        ):
+            out[row[key]] = row
+    return out
+
+
+def save_status(session: Session, kind: str, batch_id: UUID, rows: list[dict[str, Any]]) -> None:
+    """Insert, or bring the stored state up to date."""
+    table, key, columns = _STATUS_COLUMNS[kind]
+    names = ", ".join(columns)
+    record = ", ".join(f"{n} {t}" for n, t in columns.items())
+    fixed = {key, "item_ref", "order_id"}
+    changes = ", ".join(f"{n} = excluded.{n}" for n in columns if n not in fixed)
+    for part in _chunks(rows):
+        session.execute(
+            text(
+                f"""
+                insert into public.{table} (marketplace, {names}, first_batch_id, last_batch_id)
+                select 'FLIPKART', {names}, :batch, :batch
+                  from jsonb_to_recordset(cast(:rows as jsonb)) as x({record})
+                on conflict (marketplace, {key}) do update
+                   set {changes}, last_batch_id = excluded.last_batch_id
+                """  # noqa: S608 - constants
+            ),
+            {"batch": batch_id, "rows": json.dumps(part, default=str)},
+        )
+
+
+def status_rows(
+    session: Session, order_ids: list[str]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The items of the Flipkart orders and their returns, with the confirmed product."""
+    if not order_ids:
+        return [], []
+    orders = _all(
+        session,
+        """
+        select o.order_id, o.item_ref, o.listing_id, o.sku, o.product_title, o.order_date, o.qty,
+               o.item_status, 'SALE' as event_type, m.product_id,
+               p.code || ' - ' || p.name as product_text, o.qty * m.pieces_per_unit as pieces
+          from public.marketplace_order_items o
+          left join public.marketplace_listing_map m
+            on m.marketplace = o.marketplace and m.listing_id = o.listing_id and m.sku = o.sku
+          left join public.products p on p.id = m.product_id
+         where o.marketplace = 'FLIPKART' and o.order_id = any(:ids)
+         order by o.order_date, o.item_ref
+        """,
+        {"ids": order_ids},
+    )
+    returns = _all(
+        session,
+        """
+        with item as (
+          select o.item_ref, o.order_id, o.listing_id, o.sku, o.return_qty
+            from public.marketplace_order_items o
+           where o.marketplace = 'FLIPKART' and o.order_id = any(:ids)
+          union all
+          select distinct on (t.item_ref) t.item_ref, t.order_id, t.listing_id, t.sku, '{}'::jsonb
+            from public.marketplace_transactions t
+           where t.marketplace = 'FLIPKART' and t.order_id = any(:ids)
+             and not exists (select 1 from public.marketplace_order_items o
+                              where o.marketplace = t.marketplace and o.item_ref = t.item_ref)
+        )
+        select i.order_id, r.return_ref, r.item_ref, r.return_type, r.return_result,
+               r.return_status, r.reason, r.approved_on, r.completed_on, m.product_id,
+               cast(i.return_qty->>r.return_ref as integer) * m.pieces_per_unit as pieces,
+               exists (select 1 from public.marketplace_order_items s
+                        where s.marketplace = 'FLIPKART' and s.order_id = i.order_id
+                          and s.item_ref <> i.item_ref and s.sku = i.sku
+                          and s.listing_id = i.listing_id and s.qty > 0) as replacement_sent
+          from item i
+          join public.marketplace_return_items r
+            on r.marketplace = 'FLIPKART' and r.item_ref = i.item_ref
+          left join public.marketplace_listing_map m
+            on m.marketplace = 'FLIPKART' and m.listing_id = i.listing_id and m.sku = i.sku
+         order by r.approved_on, r.return_ref
+        """,
+        {"ids": order_ids},
+    )
+    return orders, returns
 
 
 def issued_lines(session: Session, return_id: UUID) -> list[dict[str, Any]]:
@@ -414,11 +598,18 @@ def listings(session: Session) -> list[dict[str, Any]]:
         select x.*, m.product_id, p.code || ' - ' || p.name as product_text, m.pieces_per_unit,
                coalesce(m.matched_by_system, false) as matched_by_system, m.match_reason
           from (select {_LISTING},
-                       (array_agg(t.product_title order by t.event_date desc, t.id))[1]
-                         as product_title,
+                       (array_agg(t.product_title order by t.day desc, t.id))[1] as product_title,
                        array_agg(distinct t.product_title) as titles,
-                       coalesce(sum(t.qty) filter (where t.event_type = 'SALE'), 0) as units_sold
-                  from public.marketplace_transactions t group by {_LISTING}) x
+                       greatest(sum(t.sold), sum(t.ordered)) as units_sold
+                  from (select marketplace, listing_id, sku, product_title, event_date as day,
+                               id::text as id, 0 as ordered,
+                               case when event_type = 'SALE' then qty else 0 end as sold
+                          from public.marketplace_transactions
+                        union all  -- DEC-113: a listing may be in the Orders Report first
+                        select marketplace, listing_id, sku, product_title, order_date,
+                               item_ref, qty, 0
+                          from public.marketplace_order_items) t
+                 group by {_LISTING}) x
           left join public.marketplace_listing_map m
             on m.marketplace = x.marketplace and m.listing_id = x.listing_id and m.sku = x.sku
           left join public.products p on p.id = m.product_id
@@ -457,7 +648,11 @@ def returned_by_listing(session: Session) -> list[dict[str, Any]]:
         with orders as (
           select r.id, t.marketplace, min(t.listing_id) as listing_id, min(t.sku) as sku
             from public.ecommerce_returns r
-            join public.marketplace_transactions t
+            join (select marketplace, order_id, listing_id, sku
+                    from public.marketplace_transactions
+                  union
+                  select marketplace, order_id, listing_id, sku
+                    from public.marketplace_order_items) t
               on t.marketplace = r.platform_code and t.order_id = r.order_id
            where r.status not in ('DRAFT', 'VOIDED')
            group by r.id, t.marketplace having count(distinct ({_LISTING})) = 1)

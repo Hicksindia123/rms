@@ -1,8 +1,8 @@
 /**
  * DEC-76: the E-Commerce Executive's portal resolution (what the portal shows for the order id:
- * Free Replacement / Refund, from the ECOM_PORTAL_RESOLUTION option set) with its qty and a short
- * note. Used when closing a platform ticket and in the Portal Check queue. A refund becomes "Qty
- * Issue CN" on the action sheet; a free replacement never gets a credit note.
+ * Free Replacement / Refund / General Return, from the ECOM_PORTAL_RESOLUTION option set) with its
+ * qty and a short note. Used when closing a platform ticket and in the Portal Check queue. The
+ * backend tells which answer needs a credit note (DEC-113); a free replacement never gets one.
  * DEC-91: an order can hold several products; each one gets its own resolution and qty, and all of
  * them are saved together.
  */
@@ -11,8 +11,7 @@ import React, { useRef, useState } from 'react';
 import { Button, ErrorState, Input, Modal, RadioGroup, Textarea } from '@/components/ui';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 
-import type { ItemBrief, Option, ResolutionIn } from './types';
-import { REFUND } from './types';
+import type { ItemBrief, ResolutionIn, ResolutionOption } from './types';
 
 interface Line {
   code: string;
@@ -22,7 +21,7 @@ interface Line {
 interface Props {
   title: string;
   intro?: React.ReactNode;
-  options: Option[];
+  options: ResolutionOption[];
   items: ItemBrief[];
   submitLabel: string;
   onSubmit: (body: ResolutionIn, idempotencyKey: string) => Promise<unknown>;
@@ -174,7 +173,7 @@ function ResolutionLine({
   item: ItemBrief;
   line: Line;
   several: boolean;
-  options: Option[];
+  options: ResolutionOption[];
   onChange: (patch: Partial<Line>) => void;
 }) {
   const n = Number(line.qty);
@@ -219,7 +218,7 @@ function ResolutionLine({
           }}
         />
         <p className="m-0 mt-1 text-xs text-foreground-muted">
-          {line.code === REFUND
+          {options.find((o) => o.code === line.code)?.needs_cn
             ? `Accounts issues a credit note for ${String(Number.isInteger(n) ? n : 0)} pc(s).`
             : line.code
               ? 'No credit note for this product.'

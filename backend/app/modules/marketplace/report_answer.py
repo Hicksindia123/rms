@@ -1,16 +1,18 @@
-"""DEC-108: what the imported marketplace reports say about a returned order (pure functions).
+"""What the imported marketplace reports say about a returned order (DEC-108, DEC-113; pure).
 
-The answer is Refund or Free Replacement only when the reports prove it; every other case names what
-is missing and stays with the E-Commerce Executive, because a recorded answer can never be changed.
+There is an answer only when the reports prove it; every other case names what is missing and stays
+with the E-Commerce Executive, because a recorded answer can never be changed.
 
-Flipkart has no "replacement" value. It books the returned item as Return and sends the replacement
-under the SAME order id as a new Order Item ID of the same listing whose Order Date is the day of
-that return (871 of the 888 such orders in the reports of April 2025 to December 2026). The sale row
-of the replacement followed the return by 0 to 10 days, so a return counts as a refund only when the
-reports cover `wait_days` after it.
+Flipkart: the Returns Report states it.
+* courier return   = never delivered             -> GENERAL_RETURN (also when Flipkart ships again)
+* customer return  = returned after the delivery -> REFUND, or FREE_REPLACEMENT when a replacement
+                     item of the order is on its way; an exchange for another product stays open.
+The Sales Report alone proves nothing: it books a second shipment after a failed delivery and a
+replacement in the same way.
 
-Amazon states Refund and FreeReplacement itself. A replacement has its own order id there; the
-original order is not linked to it, so an order with only a shipment is never decided.
+Amazon states Refund and FreeReplacement itself; it does not tell an undelivered parcel. A
+replacement has its own order id there; the original order is not linked to it, so an order with
+only a shipment is never decided.
 """
 
 from __future__ import annotations
@@ -21,10 +23,12 @@ from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
-from app.modules.marketplace.matching import drop_cancelled_refunds, replacements
+from app.modules.marketplace import flipkart_status as fs
+from app.modules.marketplace.matching import drop_cancelled_refunds
 
 REFUND = "REFUND"
 FREE_REPLACEMENT = "FREE_REPLACEMENT"
+GENERAL_RETURN = "GENERAL_RETURN"
 
 # why there is no answer
 NO_REPORT = "NO_REPORT"
@@ -35,18 +39,19 @@ WAIT_FOR_REPORT = "WAIT_FOR_REPORT"
 QTY_DIFFERS = "QTY_DIFFERS"
 UNCLEAR = "UNCLEAR"
 
+Rows = list[dict[str, Any]]
 Covered = Callable[[date, date], bool]  # do the imported reports cover every day of the period?
 
 
 @dataclass(frozen=True, slots=True)
 class Answer:
-    status: str  # REFUND / FREE_REPLACEMENT = proven; anything else = not decided
+    status: str  # REFUND / FREE_REPLACEMENT / GENERAL_RETURN = proven; anything else = not decided
     text: str
-    likely: str | None = None  # what it looks like while a report is still missing
+    likely: str | None = None  # what it looks like while something is still missing
 
     @property
     def proven(self) -> bool:
-        return self.status in (REFUND, FREE_REPLACEMENT)
+        return self.status in (REFUND, FREE_REPLACEMENT, GENERAL_RETURN)
 
 
 def _day(d: date) -> str:
@@ -55,94 +60,102 @@ def _day(d: date) -> str:
 
 def answer(
     *,
+    platform: str,
     platform_has_report: bool,
     product_id: UUID | None,
     qty: int,
-    entry_date: date,
-    rows: list[dict[str, Any]],
-    covered: Covered,
-    wait_days: int,
+    rows: Rows,
+    orders: Rows,
+    returns: Rows,
 ) -> Answer:
-    """`rows`: every row of the order (repository.order_rows)."""
+    """`rows`: every tax report row of the order (repository.order_rows); `orders`, `returns`: its
+    items in the Orders Report and the Returns Report (repository.status_rows)."""
     if not platform_has_report:
         return Answer(NO_REPORT, "No report exists for this platform")
-    if not rows:
+    known = [*rows, *orders]
+    if not known:
         return Answer(ORDER_NOT_FOUND, "The order is not in the imported reports")
-    mine = [r for r in rows if product_id is not None and r["product_id"] == product_id]
-    if not mine:
+
+    def mine(source: Rows) -> Rows:
+        return [r for r in source if product_id is not None and r["product_id"] == product_id]
+
+    if not mine(known):
         return Answer(ITEM_NOT_MATCHED, "The order is there, but not with this product")
+    if platform == "AMAZON":
+        return _amazon(mine(rows), qty)
+    return _flipkart(mine(rows), mine(returns), qty)
+
+
+def _amazon(mine: Rows, qty: int) -> Answer:
     refunds = [
         r
         for r in drop_cancelled_refunds(mine)
         if r["event_type"] == "REFUND" and r["pieces"] > r["used"]
     ]
-    pieces = sum(r["pieces"] - r["used"] for r in refunds)
-
-    if mine[0]["marketplace"] == "AMAZON":
-        free = [r for r in mine if r["event_type"] == "FREE_REPLACEMENT"]
-        if free and refunds:
-            return Answer(UNCLEAR, "The report shows a refund and a free replacement")
-        if free:
-            if sum(r["pieces"] for r in free) != qty:
-                return Answer(QTY_DIFFERS, "The report shows another quantity", FREE_REPLACEMENT)
-            return Answer(FREE_REPLACEMENT, "Amazon report: this order is a free replacement")
-        if not refunds:
-            return Answer(NO_REFUND_YET, "Sold, but the report shows no refund")
-        if pieces != qty:
-            return Answer(QTY_DIFFERS, "The report shows another quantity", REFUND)
-        return Answer(
-            REFUND, f"Amazon report: refund on {_day(max(r['event_date'] for r in refunds))}"
-        )
-
-    if not refunds:
-        return Answer(NO_REFUND_YET, "Sold, but the report shows no return")
-    sent = replacements(mine)
-    replaced = [r for r in refunds if r["id"] in sent]
-    last = max(r["event_date"] for r in refunds)
-    if replaced:
-        if len(replaced) != len(refunds):
-            return Answer(
-                UNCLEAR, "A replacement was sent, and there is another return for the product"
-            )
-        if pieces != qty:
+    free = [r for r in mine if r["event_type"] == "FREE_REPLACEMENT"]
+    if free and refunds:
+        return Answer(UNCLEAR, "The report shows a refund and a free replacement")
+    if free:
+        if sum(r["pieces"] for r in free) != qty:
             return Answer(QTY_DIFFERS, "The report shows another quantity", FREE_REPLACEMENT)
-        # The parcel could be the replacement coming back: its return must be visible if it exists.
-        if not covered(last, entry_date):
-            return Answer(
-                WAIT_FOR_REPORT,
-                f"A replacement was sent for the return of {_day(last)}. "
-                f"Import the reports up to {_day(entry_date)}",
-                FREE_REPLACEMENT,
-            )
-        return Answer(
-            FREE_REPLACEMENT, f"Flipkart report: returned on {_day(last)}, replacement sent"
-        )
-    # The same product was ordered again under this order id, but not on the day of the return.
-    if any(
-        r["event_type"] == "SALE"
-        and r["order_date"] is not None
-        and all(f["order_date"] is not None and r["order_date"] > f["order_date"] for f in refunds)
-        for r in mine
-    ):
-        return Answer(UNCLEAR, "The product was sent again under this order; check the portal")
-    if pieces != qty:
+        return Answer(FREE_REPLACEMENT, "Amazon report: this order is a free replacement")
+    if not refunds:
+        return Answer(NO_REFUND_YET, "Sold, but the report shows no refund")
+    if sum(r["pieces"] - r["used"] for r in refunds) != qty:
         return Answer(QTY_DIFFERS, "The report shows another quantity", REFUND)
-    until = last + timedelta(days=wait_days)
-    if not covered(last, until):
+    last = max(r["event_date"] for r in refunds)
+    return Answer(REFUND, f"Amazon report: refund on {_day(last)}")
+
+
+def _category(r: dict[str, Any]) -> str | None:
+    if r["return_type"] == fs.COURIER:
+        return GENERAL_RETURN
+    if r["return_result"] == fs.REFUND:
+        return REFUND
+    if r["return_result"] == fs.REPLACE and r["replacement_sent"]:
+        return FREE_REPLACEMENT
+    return None
+
+
+def _flipkart(sold: Rows, returns: Rows, qty: int) -> Answer:
+    found = [r for r in returns if r["return_status"] != fs.CANCELLED]
+    if not found:
+        back = [r for r in drop_cancelled_refunds(sold) if r["event_type"] == "REFUND"]
+        if back:
+            on = _day(max(r["event_date"] for r in back))
+            return Answer(WAIT_FOR_REPORT, f"Returned on {on}. Import the Flipkart Returns Report")
+        return Answer(NO_REFUND_YET, "Sold, but no return is reported yet")
+    if any(r["return_result"] == fs.EXCHANGE for r in found):
+        return Answer(UNCLEAR, "Flipkart exchanged it for another product; decide it by hand")
+    kinds = {_category(r) for r in found}
+    if None in kinds:
+        return Answer(UNCLEAR, "A replacement was agreed, but none was sent; check the portal")
+    if len(kinds) > 1:
+        return Answer(UNCLEAR, "Flipkart shows several returns of this product; check the portal")
+    kind = kinds.pop()
+    done = [r for r in found if r["return_status"] == fs.COMPLETED]
+    if not done:
+        return Answer(WAIT_FOR_REPORT, "Flipkart has not marked it as returned to us yet", kind)
+    if any(r["pieces"] is None for r in done):
+        return Answer(WAIT_FOR_REPORT, "Import the Flipkart Orders Report for the quantity", kind)
+    pieces = [int(r["pieces"]) for r in done]
+    # Two shipments that came back on different days are two parcels; each may be this one.
+    apart = len({r["completed_on"] for r in done}) == len(done)
+    if qty != sum(pieces) and not (apart and qty in pieces):
         return Answer(
-            WAIT_FOR_REPORT,
-            f"Returned on {_day(last)}; a replacement could still follow. "
-            f"Import the reports up to {_day(until)}",
-            REFUND,
+            QTY_DIFFERS, f"Flipkart: {sum(pieces)} returned, {qty} recorded at the gate", kind
         )
-    return Answer(
-        REFUND,
-        f"Flipkart report: returned on {_day(last)}, no replacement up to {_day(until)}",
-    )
+    last = max(r["completed_on"] or r["approved_on"] for r in done)
+    what = {
+        GENERAL_RETURN: "not delivered, came back",
+        REFUND: "returned by the customer, refund,",
+        FREE_REPLACEMENT: "returned by the customer, replacement sent,",
+    }[str(kind)]
+    return Answer(str(kind), f"Flipkart report: {what} on {_day(last)}")
 
 
 def coverage(periods: list[tuple[date, date]]) -> Covered:
-    """`periods`: first and last event date of each imported report."""
+    """`periods`: first and last day of each imported report."""
 
     def covered(start: date, end: date) -> bool:
         day = start

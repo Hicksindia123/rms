@@ -49,8 +49,8 @@ class DayOut(BaseModel):
     held_qty: int  # different products, kept by the Executive (DEC-111)
     platform_qty: dict[str, int]
     drafts: int  # gate entries of the date not finished yet
-    unanswered: int  # returns without Refund / Free Replacement
-    cn_open: int  # refunds without their Credit Note
+    unanswered: int  # returns without their portal answer
+    cn_open: int  # returns that need a Credit Note and have none
     can_act: bool  # the signed-in user does the next step
 
 
@@ -76,6 +76,7 @@ class LineOut(BaseModel):
     store_note: str | None = None
     refund_qty: int
     replacement_qty: int
+    general_qty: int  # DEC-113: never delivered, came back
     open_qty: int  # not answered yet
     cn_qty: int  # stored once adjusted, else the Credit Notes issued so far
     adjust_qty: int | None = None  # > 0 add at 0 value, < 0 remove

@@ -48,6 +48,8 @@ BUSINESS_TABLES = [
     "marketplace_import_batches",
     "marketplace_import_issues",
     "marketplace_transactions",
+    "marketplace_order_items",
+    "marketplace_return_items",
     "marketplace_transaction_history",
     "marketplace_listing_map",
     "ecommerce_refund_cn_choices",

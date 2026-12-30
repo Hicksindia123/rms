@@ -264,7 +264,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
           <h2 className="m-0 text-base font-semibold">Settlement</h2>
           {r.settlement.refund_qty > 0 ? (
             <p className="m-0" data-testid="ecom-refund-cn">
-              Refund {r.settlement.refund_qty} pc(s):{' '}
+              {r.settlement.refund_qty} pc(s):{' '}
               {r.settlement.credit_note ? (
                 <>
                   credit note <strong>{r.settlement.credit_note.cn_no}</strong> ·{' '}
@@ -279,7 +279,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
               )}
             </p>
           ) : (
-            <p className="m-0">Free replacement: no credit note.</p>
+            <p className="m-0">No credit note is needed.</p>
           )}
         </section>
       ) : null}

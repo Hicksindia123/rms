@@ -136,9 +136,11 @@ def match_item(
     qty: int,
     rows: list[dict[str, Any]],
     choice: dict[str, Any] | None,
+    shipped_again: bool = False,
 ) -> ItemMatch:
     """`rows`: every row of the order, with product_id / pieces from the confirmed listing map
-    (None = not confirmed) and `used` = pieces already credited."""
+    (None = not confirmed) and `used` = pieces already credited. `shipped_again`: a General Return
+    (DEC-113); a second shipment has its own sale and does not replace the credit of the first."""
     if choice is not None and choice["manual_taxable"] is not None:
         gst = Decimal(choice["manual_gst_pct"])
         amounts = manual_amounts(
@@ -165,7 +167,7 @@ def match_item(
     refunds = [r for r in mine if r["event_type"] == "REFUND" and r["free"] > 0]
     if not refunds:
         return ItemMatch(REFUND_PENDING)
-    replaced = replacements(mine)
+    replaced = {} if shipped_again else replacements(mine)
     refunds = [r for r in refunds if r["id"] not in replaced]
     if not refunds:
         return ItemMatch(REPLACEMENT_SENT)

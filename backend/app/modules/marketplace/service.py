@@ -10,6 +10,7 @@ the amounts shown are recalculated and written by rms_private.issue_ecom_refund_
 from __future__ import annotations
 
 import hashlib
+import re
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
@@ -27,6 +28,8 @@ from app.core.db import UnitOfWork
 from app.core.errors import Conflict, NotFound, ServiceUnavailable, ValidationFailed
 from app.core.idempotency import IdempotencyKey, IdempotentResult, run_idempotent
 from app.core.security import CurrentUser
+from app.modules.marketplace import entry_check as ec
+from app.modules.marketplace import flipkart_status as fs
 from app.modules.marketplace import listing_match as lm
 from app.modules.marketplace import mapping_sheet as ms
 from app.modules.marketplace import matching as m
@@ -62,7 +65,8 @@ from app.modules.marketplace.schemas import (
 
 log = structlog.get_logger(__name__)
 
-MARKETPLACES = ("AMAZON", "FLIPKART")
+FLIPKART = "FLIPKART"
+MARKETPLACES = ("AMAZON", FLIPKART)
 HISTORY_LIMIT = 200
 ISSUE_LIMIT = 1000
 LIST_LIMIT = 500
@@ -85,9 +89,6 @@ _FLAG_TEXT = {
 }
 
 
-DEFAULT_WAIT_DAYS = 10
-
-
 @dataclass(frozen=True, slots=True)
 class ReportAnswers:
     """DEC-108: the answers of the reports for one return, by return item."""
@@ -100,7 +101,7 @@ class ReportAnswers:
         return bool(self.items) and all(a.proven for a in self.items.values())
 
 
-def read_report(marketplace: str, content: bytes) -> Report:
+def read_report(marketplace: str, content: bytes) -> Report | fs.StatusReport:
     """A 35,000-row workbook takes a while: parsing it in its own process keeps the API free."""
     if len(content) <= _INLINE_BYTES:
         return parse(marketplace, content)
@@ -139,7 +140,10 @@ class MarketplaceService:
 
             def command() -> tuple[int, ImportBatchOut]:
                 repo.lock_import(session, marketplace)
-                batch_id = self._store(session, marketplace, file_name, content, report)
+                if isinstance(report, fs.StatusReport):
+                    batch_id = self._store_status(session, marketplace, file_name, content, report)
+                else:
+                    batch_id = self._store(session, marketplace, file_name, content, report)
                 row = repo.batch(session, batch_id)
                 if row is None:  # inserted above in this transaction: cannot happen
                     raise Conflict("The import was not stored", code="IMPORT_NOT_STORED")
@@ -220,6 +224,56 @@ class MarketplaceService:
         log.info("marketplace_imported", batch_id=str(batch_id), marketplace=marketplace, **counts)
         return batch_id
 
+    @staticmethod
+    def _store_status(
+        session: Session, marketplace: str, file_name: str, content: bytes, report: fs.StatusReport
+    ) -> UUID:
+        """DEC-113: Orders Report / Returns Report. The newest state of every record is kept."""
+        key = "item_ref" if report.kind == fs.ORDERS else "return_ref"
+        known = repo.existing_status(session, report.kind, [r[key] for r in report.records])
+        new = [r for r in report.records if r[key] not in known]
+        changed = [
+            r
+            for r in report.records
+            if (old := known.get(r[key])) and old != r and fs.is_newer(report.kind, old, r)
+        ]
+        counts = {
+            "rows_total": report.total,
+            "rows_new": len(new),
+            "rows_updated": len(changed),
+            "rows_locked": 0,
+            "rows_failed": len(report.failed),
+        }
+        batch_id = repo.insert_batch(
+            session,
+            {
+                "marketplace": marketplace,
+                "report_kind": report.kind,
+                "file_name": file_name,
+                "file_sha256": hashlib.sha256(content).hexdigest(),
+                **counts,
+                "rows_duplicate": report.total - len(new) - len(changed) - len(report.failed),
+                "first_event": min(report.days, default=None),
+                "last_event": max(report.days, default=None),
+            },
+        )
+        repo.save_status(session, report.kind, batch_id, [*new, *changed])
+        repo.insert_issues(
+            session,
+            batch_id,
+            [
+                {
+                    "source_row": f.source_row,
+                    "kind": "FAILED",
+                    "order_id": f.order_id,
+                    "reason": f.reason,
+                }
+                for f in report.failed
+            ],
+        )
+        log.info("marketplace_imported", batch_id=str(batch_id), marketplace=marketplace, **counts)
+        return batch_id
+
     def history(
         self, user: CurrentUser, marketplace: str | None, *, can_import: bool
     ) -> ImportHistoryOut:
@@ -253,23 +307,24 @@ class MarketplaceService:
         session: Session, returns: list[dict[str, Any]], items: list[dict[str, Any]]
     ) -> dict[UUID, ReportAnswers]:
         """Service-to-service: what the reports say about each product of the returns.
-        `returns`: return_id, platform_code, order_id, entry_date; `items`: id, return_id,
-        product_id, qty."""
-        wait = repo.portal_check_setting(session).get("wait_days")
-        wait_days = wait if type(wait) is int and wait >= 0 else DEFAULT_WAIT_DAYS
-        periods: dict[str, list[tuple[date, date]]] = defaultdict(list)
-        for p in repo.import_periods(session):
-            periods[p["marketplace"]].append((p["first_event"], p["last_event"]))
+        `returns`: return_id, platform_code, order_id; `items`: id, return_id, product_id, qty."""
         rows: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
         for row in repo.order_rows(
             session, sorted({(r["platform_code"], r["order_id"]) for r in returns})
         ):
             rows[(row["marketplace"], row["order_id"])].append(row)
+        orders: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        back: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        numbers = sorted({r["order_id"] for r in returns if r["platform_code"] == FLIPKART})
+        for target, found in zip((orders, back), repo.status_rows(session, numbers), strict=True):
+            for row in found:
+                target[row["order_id"]].append(row)
         of: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
         for i in items:
             of[i["return_id"]].append(i)
         out: dict[UUID, ReportAnswers] = {}
         for r in returns:
+            flipkart = r["platform_code"] == FLIPKART
             mine = rows[(r["platform_code"], r["order_id"])]
             paid = sorted(
                 (x for x in mine if x["payment_type"]),
@@ -279,18 +334,110 @@ class MarketplaceService:
                 payment_type=paid[0]["payment_type"] if paid else None,
                 items={
                     i["id"]: ra.answer(
+                        platform=r["platform_code"],
                         platform_has_report=r["platform_code"] in MARKETPLACES,
                         product_id=i["product_id"],
                         qty=int(i["qty"]),
-                        entry_date=r["entry_date"],
                         rows=mine,
-                        covered=ra.coverage(periods[r["platform_code"]]),
-                        wait_days=wait_days,
+                        orders=orders[r["order_id"]] if flipkart else [],
+                        returns=back[r["order_id"]] if flipkart else [],
                     )
                     for i in of[r["return_id"]]
                 },
             )
         return out
+
+    # ================================================================ gate entries (DEC-112) ==
+    @staticmethod
+    def report_ends(session: Session) -> dict[str, date]:
+        """Last day of the imported reports per marketplace."""
+        out: dict[str, date] = {}
+        for p in repo.import_periods(session):
+            if p["report_kind"] == fs.RETURNS:
+                continue  # its days are return days
+            known = out.get(p["marketplace"], p["last_event"])
+            out[p["marketplace"]] = max(known, p["last_event"])
+        return out
+
+    @staticmethod
+    def entry_findings(
+        session: Session,
+        returns: list[dict[str, Any]],
+        items: list[dict[str, Any]],
+        labels: dict[str, str],
+    ) -> dict[UUID, list[ec.Finding]]:
+        """Service-to-service: what is wrong with the gate entries, or could not be checked.
+        `returns`: id, platform_code, order_id, entry_date; `items`: return_id, product_id,
+        product_text, qty."""
+        setting = repo.entry_check_setting(session)
+        formats = setting.get("order_id_formats")
+        try:
+            if not isinstance(formats, dict):
+                raise ValueError("order_id_formats is required")
+            for pattern in formats.values():
+                re.compile(pattern)
+        except (ValueError, TypeError, re.error) as exc:
+            log.error("ecommerce_entry_check_setting_invalid", error=str(exc), value=setting)
+            raise ServiceUnavailable(
+                "System setting ecommerce_entry_check is not valid",
+                code="SETTING_INVALID",
+                details={"key": "ecommerce_entry_check"},
+            ) from exc
+        periods = repo.import_periods(session)
+        with_report = {p["marketplace"] for p in periods}
+
+        found: dict[tuple[str, str], ec.Lookup] = defaultdict(ec.Lookup)
+        keys = sorted({(r["platform_code"], r["order_id"]) for r in returns})
+        for row in repo.order_rows(session, keys):
+            found[(row["marketplace"], row["order_id"])].rows.append(row)
+        # The Orders Report lists every item with its pieces: it wins over the tax report rows.
+        flipkart = sorted({o for p, o in keys if p == FLIPKART})
+        listed: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for row in repo.status_rows(session, flipkart)[0]:
+            listed[row["order_id"]].append(row)
+        for order_id, lines in listed.items():
+            found[(FLIPKART, order_id)].rows = lines
+        missing = [k for k in keys if not found[k].rows]
+        typed = {k: ec.variants(k[1]) for k in missing}
+        near = {
+            (r["marketplace"], r["order_id"]): r
+            for r in repo.orders_in_reports(
+                session, sorted({k[1] for k in missing}.union(*typed.values()))
+            )
+        }
+        for key in missing:
+            platform, order_id = key
+            found[key].elsewhere = next((m for m in MARKETPLACES if (m, order_id) in near), None)
+            found[key].similar = [
+                near[(platform, v)] for v in sorted(typed[key]) if (platform, v) in near
+            ]
+        # A Flipkart order number tells its order day, and the Orders Report holds every order of
+        # its days. (The Sales Report does not: it lists an order once it is invoiced.)
+        numbers = [o for p, o in missing if p == FLIPKART and ec.fits(p, o, formats) is not False]
+        covered = ra.coverage(
+            [(p["first_event"], p["last_event"]) for p in periods if p["report_kind"] == fs.ORDERS]
+        )
+        for order_id, (low, high) in repo.neighbour_dates(session, numbers).items():
+            hit = found[(FLIPKART, order_id)]
+            hit.ordered_on = high
+            hit.due = covered(min(low, high), max(low, high))
+
+        of: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
+        for i in items:
+            of[i["return_id"]].append(i)
+        return {
+            r["id"]: ec.check(
+                platform_code=r["platform_code"],
+                order_id=r["order_id"],
+                entry_date=r["entry_date"],
+                items=of[r["id"]],
+                found=found[(r["platform_code"], r["order_id"])],
+                formats=formats,
+                labels=labels,
+                has_report=r["platform_code"] in with_report,
+            )
+            for r in returns
+        }
 
     # ================================================================ matching ================
     def return_matches(
@@ -373,6 +520,7 @@ class MarketplaceService:
                         qty=int(i["refund_qty"]),
                         rows=by_order[(r["platform_code"], r["order_id"])],
                         choice=chosen.get(i["item_id"]),
+                        shipped_again=i["resolution_code"] == ra.GENERAL_RETURN,
                     ),
                 )
                 for i in items[r["return_id"]]

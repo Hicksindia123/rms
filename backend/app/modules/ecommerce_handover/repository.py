@@ -146,6 +146,7 @@ def lines(session: Session, entry_date: date, handover_id: UUID | None) -> list[
                l.vendor_qty, l.store_received_qty, l.store_note, l.adjust_qty,
                coalesce(a.refund_qty, 0) as refund_qty,
                coalesce(a.replacement_qty, 0) as replacement_qty,
+               coalesce(a.general_qty, 0) as general_qty,
                coalesce(a.open_qty, 0) as open_qty,
                coalesce(l.cn_qty, a.cn_qty, 0) as cn_qty
           from ({source}) l

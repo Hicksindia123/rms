@@ -383,6 +383,11 @@ const EcommerceReturnsPage = lazy(() =>
     default: m.EcommerceReturnsPage,
   })),
 );
+const EntryCheckPage = lazy(() =>
+  import('@/features/ecommerce-returns/EntryCheckPage').then((m) => ({
+    default: m.EntryCheckPage,
+  })),
+);
 const EcommerceReturnDetailPage = lazy(() =>
   import('@/features/ecommerce-returns/EcommerceReturnDetailPage').then((m) => ({
     default: m.EcommerceReturnDetailPage,
@@ -1501,6 +1506,22 @@ export function AppRoutes({
                 hint="You do not have permission to record E-Commerce Returns."
               />
             )
+          ) : second === 'check' ? (
+            can('ecommerce_entry_check', 'view') || isSuperAdmin ? (
+              <EntryCheckPage
+                onOpen={(id: string) => {
+                  navigate(`/ecom-returns/${id}`);
+                }}
+                onBack={() => {
+                  navigate('/ecom-returns');
+                }}
+              />
+            ) : (
+              <EmptyState
+                title="Access Restricted"
+                hint="Only the Admin can check the gate entries."
+              />
+            )
           ) : can('ecommerce_returns', 'view') || isSuperAdmin ? (
             second ? (
               <EcommerceReturnDetailPage
@@ -1521,6 +1542,13 @@ export function AppRoutes({
                   can('ecommerce_returns', 'create') || isSuperAdmin
                     ? () => {
                         navigate('/ecom-returns/new');
+                      }
+                    : undefined
+                }
+                onCheck={
+                  can('ecommerce_entry_check', 'view') || isSuperAdmin
+                    ? () => {
+                        navigate('/ecom-returns/check');
                       }
                     : undefined
                 }

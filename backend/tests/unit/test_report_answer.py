@@ -1,4 +1,4 @@
-"""DEC-108: Refund / Free Replacement from the reports, only when they prove it."""
+"""DEC-108, DEC-113: the portal answer from the reports, only when they prove it."""
 
 from __future__ import annotations
 
@@ -12,7 +12,10 @@ from app.modules.marketplace import matching as m
 from app.modules.marketplace import report_answer as ra
 
 P = uuid.UUID(int=1)
-GATE = date(2026, 12, 15)
+
+
+def d(day: int) -> date:
+    return date(2026, 12, day)
 
 
 def row(event: str, item: str, ordered: date, on: date, **over: Any) -> dict[str, Any]:
@@ -33,8 +36,18 @@ def row(event: str, item: str, ordered: date, on: date, **over: Any) -> dict[str
     }
 
 
-def d(day: int) -> date:
-    return date(2026, 12, day)
+def back(kind: str = "COURIER", result: str = "REFUND", **over: Any) -> dict[str, Any]:
+    return {
+        "return_type": kind,
+        "return_result": result,
+        "return_status": "COMPLETED",
+        "approved_on": d(7),
+        "completed_on": d(9),
+        "product_id": P,
+        "pieces": 1,
+        "replacement_sent": False,
+        **over,
+    }
 
 
 SOLD = row("SALE", "100", d(1), d(2))
@@ -43,67 +56,86 @@ SENT = row("SALE", "101", d(8), d(9))  # new item, ordered on the day of the ret
 
 
 def ask(
-    rows: list[dict[str, Any]], until: date = date(2026, 12, 31), qty: int = 1, **over: Any
+    rows: list[dict[str, Any]],
+    returns: list[dict[str, Any]] | None = None,
+    qty: int = 1,
+    **over: Any,
 ) -> ra.Answer:
     base: dict[str, Any] = {
+        "platform": "FLIPKART",
         "platform_has_report": True,
         "product_id": P,
         "qty": qty,
-        "entry_date": GATE,
         "rows": rows,
-        "covered": ra.coverage([(d(1), until)]),
-        "wait_days": 10,
+        "orders": [],
+        "returns": returns or [],
     }
     return ra.answer(**{**base, **over})
 
 
-def test_refund_only_after_the_waiting_days() -> None:
-    early = ask([SOLD, BACK], d(17))
-    assert (early.status, early.likely, early.proven) == (ra.WAIT_FOR_REPORT, "REFUND", False)
-    assert "18 Dec 2026" in early.text
-    assert ask([SOLD, BACK], d(18)).status == ra.REFUND
-
-
-def test_replacement_needs_the_reports_up_to_the_gate_entry() -> None:
-    early = ask([SOLD, BACK, SENT], d(14))
-    assert (early.status, early.likely) == (ra.WAIT_FOR_REPORT, "FREE_REPLACEMENT")
-    assert ask([SOLD, BACK, SENT], d(15)).status == ra.FREE_REPLACEMENT
-
-
 @pytest.mark.parametrize(
-    ("rows", "status"),
+    ("record", "status"),
     [
-        ([], ra.ORDER_NOT_FOUND),
-        ([SOLD], ra.NO_REFUND_YET),
-        ([SOLD, BACK, row("REFUND_CANCELLED", "100", d(1), d(9))], ra.NO_REFUND_YET),
-        ([SOLD, BACK, SENT, row("REFUND", "101", d(8), d(14))], ra.UNCLEAR),
-        # sent again, but not on the day of the return
-        ([SOLD, BACK, row("SALE", "101", d(10), d(11))], ra.UNCLEAR),
-        # the replacement was cancelled, so it is no replacement: a person looks
-        ([SOLD, BACK, SENT, row("CANCELLATION", "101", d(8), d(9))], ra.UNCLEAR),
-        # another product of the order is no replacement
-        ([SOLD, BACK, {**SENT, "sku": "X", "product_id": uuid.UUID(int=2)}], ra.REFUND),
-        ([{**SOLD, "product_id": None}, {**BACK, "product_id": None}], ra.ITEM_NOT_MATCHED),
+        (back(), ra.GENERAL_RETURN),
+        # sent again after the failed delivery: still a parcel that was never delivered
+        (back("COURIER", "RESHIP", replacement_sent=True), ra.GENERAL_RETURN),
+        (back("CUSTOMER", "REFUND"), ra.REFUND),
+        (back("CUSTOMER", "REPLACE", replacement_sent=True), ra.FREE_REPLACEMENT),
+        (back("CUSTOMER", "REPLACE"), ra.UNCLEAR),  # agreed, but nothing was sent
+        (back("CUSTOMER", "EXCHANGE", replacement_sent=True), ra.UNCLEAR),
+        (back(return_status="OPEN", completed_on=None), ra.WAIT_FOR_REPORT),
+        (back(return_status="CANCELLED"), ra.NO_REFUND_YET),
+        (back(pieces=None), ra.WAIT_FOR_REPORT),  # the Orders Report tells the quantity
     ],
 )
-def test_unclear_cases_stay_open(rows: list[dict[str, Any]], status: str) -> None:
-    assert ask(rows).status == status
+def test_the_returns_report_decides(record: dict[str, Any], status: str) -> None:
+    got = ask([SOLD], [record])
+    assert got.status == status
+    assert got.proven == (status in ("GENERAL_RETURN", "REFUND", "FREE_REPLACEMENT"))
+
+
+def test_the_sales_report_alone_never_decides() -> None:
+    """A second shipment after a failed delivery looks exactly like a replacement there."""
+    for rows in ([SOLD, BACK], [SOLD, BACK, SENT]):
+        got = ask(rows)
+        assert got.status == ra.WAIT_FOR_REPORT and "Returns Report" in got.text
+    assert ask([SOLD]).status == ra.NO_REFUND_YET
+    assert ask([]).status == ra.ORDER_NOT_FOUND
+
+
+def test_the_orders_report_alone_makes_the_order_known() -> None:
+    assert ask([], [back()], orders=[SOLD]).status == ra.GENERAL_RETURN
+    assert ask([], [back()], orders=[{**SOLD, "product_id": None}]).status == ra.ITEM_NOT_MATCHED
+
+
+def test_several_returns_of_one_product() -> None:
+    other = back("CUSTOMER", "REFUND", completed_on=d(20))
+    assert ask([SOLD], [back(), other]).status == ra.UNCLEAR
+    assert ask([SOLD], [back(), back()], qty=2).status == ra.GENERAL_RETURN
+    # two pieces came back on the same day, one is recorded
+    assert ask([SOLD], [back(), back()]).status == ra.QTY_DIFFERS
+    # shipped twice and never delivered: two parcels on two days
+    assert ask([SOLD], [back(), back(completed_on=d(20))]).status == ra.GENERAL_RETURN
 
 
 def test_quantity_platform_and_unknown_product() -> None:
-    assert ask([SOLD, BACK], qty=2).status == ra.QTY_DIFFERS
-    assert ask([SOLD, BACK], platform_has_report=False).status == ra.NO_REPORT
-    assert ask([SOLD, BACK], product_id=None).status == ra.ITEM_NOT_MATCHED
+    assert ask([SOLD], [back()], qty=2).status == ra.QTY_DIFFERS
+    assert ask([SOLD], [back()], platform_has_report=False).status == ra.NO_REPORT
+    assert ask([SOLD], [back()], product_id=None).status == ra.ITEM_NOT_MATCHED
 
 
 def test_amazon_states_the_answer_itself() -> None:
     def az(event: str) -> dict[str, Any]:
         return row(event, "9", d(1), d(8), marketplace="AMAZON")
 
-    assert ask([az("SALE"), az("REFUND")], d(8)).status == ra.REFUND
-    assert ask([az("FREE_REPLACEMENT")], d(8)).status == ra.FREE_REPLACEMENT
-    assert ask([az("SALE")]).status == ra.NO_REFUND_YET
-    assert ask([az("REFUND"), az("FREE_REPLACEMENT")]).status == ra.UNCLEAR
+    def said(*events: str, qty: int = 1) -> str:
+        return ask([az(e) for e in events], qty=qty, platform="AMAZON").status
+
+    assert said("SALE", "REFUND") == ra.REFUND
+    assert said("FREE_REPLACEMENT") == ra.FREE_REPLACEMENT
+    assert said("SALE") == ra.NO_REFUND_YET
+    assert said("REFUND", "FREE_REPLACEMENT") == ra.UNCLEAR
+    assert said("REFUND", qty=2) == ra.QTY_DIFFERS
 
 
 def test_a_gap_between_two_reports_is_not_covered() -> None:
@@ -114,7 +146,7 @@ def test_a_gap_between_two_reports_is_not_covered() -> None:
 
 
 def test_a_replaced_return_gives_no_credit_note() -> None:
-    def match(rows: list[dict[str, Any]]) -> str:
+    def match(rows: list[dict[str, Any]], **over: Any) -> str:
         money = dict.fromkeys(m.AMOUNTS, 0) | {"gst_pct": 0}
         return m.match_item(
             platform_has_report=True,
@@ -122,9 +154,12 @@ def test_a_replaced_return_gives_no_credit_note() -> None:
             qty=1,
             rows=[r | money for r in rows],
             choice=None,
+            **over,
         ).status
 
     assert match([SOLD, BACK]) == m.MATCHED
     assert match([SOLD, BACK, SENT]) == m.REPLACEMENT_SENT
     # the replacement came back too and was refunded: exactly that refund counts
     assert match([SOLD, BACK, SENT, row("REFUND", "101", d(8), d(14))]) == m.MATCHED
+    # a General Return: the second shipment is a new sale, the first one is credited
+    assert match([SOLD, BACK, SENT], shipped_again=True) == m.MATCHED

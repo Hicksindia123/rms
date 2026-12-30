@@ -1,7 +1,7 @@
 /**
  * DEC-76: Portal Check queue of the E-Commerce Executive. Returns recorded without a ticket wait
  * here (oldest first); the executive searches the order id on the platform portal and records
- * whether it shows a Free Replacement or a Refund, with the qty and a short note. The return then
+ * whether it shows a Free Replacement, a Refund or a General Return, with the qty and a short note. The return then
  * waits for the unboxing user. DEC-91: an order can hold several products, each recorded on its own;
  * DEC-108: "Record from the reports" records every return whose answer the imported
  * reports prove; each card shows what they say. "Copy Order ID" copies the order id for the portal search. DEC-51: any executive may work any return.

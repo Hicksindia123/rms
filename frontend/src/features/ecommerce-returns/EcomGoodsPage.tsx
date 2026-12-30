@@ -22,7 +22,7 @@ const platforms = (d: Day) =>
 const open = (d: Day) =>
   [
     d.drafts ? `${String(d.drafts)} gate entry not finished` : '',
-    d.unanswered ? `${String(d.unanswered)} without Refund / Replacement` : '',
+    d.unanswered ? `${String(d.unanswered)} without portal check` : '',
     d.cn_open ? `${String(d.cn_open)} Credit Note pending` : '',
     d.held_qty ? `${String(d.held_qty)} different product, with E-Commerce Executive` : '',
   ].filter(Boolean);

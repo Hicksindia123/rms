@@ -2,6 +2,7 @@
 
 Only the executive's portal resolution decides the money:
 * FREE_REPLACEMENT  nothing further (no credit note, ever);
+* GENERAL_RETURN    like REFUND while the setting ecommerce_general_return_cn is on (DEC-113);
 * REFUND            E-Commerce Accounts issues ONE credit note per order (qty = the executive's
                     refund qty) as soon as the resolution is recorded - it does not wait for the
                     goods.
@@ -49,7 +50,6 @@ from app.modules.marketplace.service import MarketplaceService
 log = structlog.get_logger(__name__)
 
 SET_RETURN_STATUS = "ECOM_RETURN_STATUS"
-REFUND = "REFUND"  # the only resolution that needs a credit note (user spec 2026-11-26 / 12-28)
 
 
 def _labels(session: Session, set_code: str) -> dict[str, str]:

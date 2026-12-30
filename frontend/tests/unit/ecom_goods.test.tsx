@@ -52,6 +52,7 @@ const line = (extra: Partial<DayLine>): DayLine => ({
   store_note: null,
   refund_qty: 2,
   replacement_qty: 1,
+  general_qty: 0,
   open_qty: 2,
   cn_qty: 2,
   adjust_qty: null,

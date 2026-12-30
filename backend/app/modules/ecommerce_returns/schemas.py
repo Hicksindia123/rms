@@ -37,6 +37,10 @@ class OptionOut(BaseModel):
     label: str
 
 
+class ResolutionOptionOut(OptionOut):
+    needs_cn: bool  # Accounts issues a credit note for it (DEC-113: setting for a General Return)
+
+
 class VideoRuleOut(BaseModel):
     mime_types: list[str]
     extensions: list[str]
@@ -301,7 +305,7 @@ class TicketRowOut(BaseModel):
 
 class TicketQueueOut(BaseModel):
     response_options: list[OptionOut]
-    resolution_options: list[OptionOut]
+    resolution_options: list[ResolutionOptionOut]
     rows: list[TicketRowOut]
 
 
@@ -357,8 +361,40 @@ class PortalCheckRowOut(BaseModel):
 
 
 class PortalCheckQueueOut(BaseModel):
-    resolution_options: list[OptionOut]
+    resolution_options: list[ResolutionOptionOut]
     rows: list[PortalCheckRowOut]
+
+
+class EntryFindingOut(BaseModel):
+    code: str
+    problem: bool  # False = could not be checked
+    text: str
+
+
+class EntryCheckRowOut(BaseModel):
+    return_id: UUID
+    return_no: str
+    entry_date: date
+    platform_label: str
+    order_id: str
+    created_by_name: str | None
+    items: list[ItemBriefOut]
+    findings: list[EntryFindingOut]
+
+
+class EntryReportOut(BaseModel):
+    platform_label: str
+    last_day: date | None  # None = no report imported
+
+
+class EntryCheckOut(BaseModel):
+    """DEC-112: the gate entries compared with the imported reports."""
+
+    checked: int
+    correct: int
+    reports: list[EntryReportOut]
+    problems: list[EntryCheckRowOut]
+    not_checked: list[EntryCheckRowOut]
 
 
 class RecordedAnswerOut(BaseModel):

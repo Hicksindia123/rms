@@ -31,7 +31,7 @@ const SOURCES: { code: Marketplace; name: string; accept: string; hint: string }
     code: 'FLIPKART',
     name: 'Flipkart',
     accept: '.xlsx',
-    hint: 'Sales Report (.xlsx) as downloaded. A full month takes about half a minute.',
+    hint: 'Orders Report, Returns Report or Sales Report (.xlsx) as downloaded; RMS sees which one it is. Upload Orders first, then Returns: they answer the portal check. The Sales Report gives the credit note amounts.',
   },
 ];
 

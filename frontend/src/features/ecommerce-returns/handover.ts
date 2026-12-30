@@ -56,6 +56,7 @@ export interface DayLine {
   store_note: string | null;
   refund_qty: number;
   replacement_qty: number;
+  general_qty: number;
   open_qty: number;
   cn_qty: number;
   adjust_qty: number | null;

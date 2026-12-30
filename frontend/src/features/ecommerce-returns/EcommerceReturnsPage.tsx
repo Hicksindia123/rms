@@ -1,6 +1,6 @@
 /** DEC-73: every E-Commerce Return, newest first; search by number, order id, platform, product. */
 import React, { useCallback, useState } from 'react';
-import { ChevronRight, Plus, RefreshCw, Search } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, Plus, RefreshCw, Search } from 'lucide-react';
 
 import { PageHeader } from '@/components/erp';
 import { Button, EmptyState, ErrorState, Input, LoadingState, Select } from '@/components/ui';
@@ -16,9 +16,11 @@ interface Props {
   onOpen: (id: string) => void;
   /** Shown when the user may record e-commerce returns. */
   onNew?: (() => void) | undefined;
+  /** DEC-112: shown to the Admin; opens the check of the gate entries. */
+  onCheck?: (() => void) | undefined;
 }
 
-export const EcommerceReturnsPage: React.FC<Props> = ({ onOpen, onNew }) => {
+export const EcommerceReturnsPage: React.FC<Props> = ({ onOpen, onNew, onCheck }) => {
   const [term, setTerm] = useState('');
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<ReturnStatus | ''>('');
@@ -40,6 +42,11 @@ export const EcommerceReturnsPage: React.FC<Props> = ({ onOpen, onNew }) => {
             <Button type="button" variant="outline" className="min-h-[44px]" onClick={query.reload}>
               <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh
             </Button>
+            {onCheck ? (
+              <Button type="button" variant="outline" className="min-h-[44px]" onClick={onCheck}>
+                <ClipboardCheck className="h-4 w-4" aria-hidden="true" /> Check gate entries
+              </Button>
+            ) : null}
             {onNew ? (
               <Button type="button" className="min-h-[44px]" onClick={onNew}>
                 <Plus className="h-4 w-4" aria-hidden="true" /> New

@@ -1,6 +1,7 @@
 """DEC-104: read one marketplace report into the common structure (pure functions, no database).
 
-* FLIPKART "Sales Report" (.xlsx): one row per order item event.
+* FLIPKART "Sales Report" (.xlsx): one row per order item event. The Orders Report and the Returns
+  Report are read by flipkart_status.py (DEC-113).
 * AMAZON "Merchant Tax Report" B2C / B2B (.zip or .csv): one row per shipment / refund / cancel.
 
 Rules
@@ -23,9 +24,12 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any, BinaryIO
+from typing import TYPE_CHECKING, Any, BinaryIO
 
 from openpyxl import load_workbook
+
+if TYPE_CHECKING:
+    from app.modules.marketplace.flipkart_status import StatusReport
 
 MAX_FILE_BYTES = 40 * 1024 * 1024
 MAX_UNPACKED_BYTES = 600 * 1024 * 1024
@@ -478,15 +482,24 @@ def _collect(
     return report
 
 
-def parse_flipkart(content: bytes) -> Report:
+def parse_flipkart(content: bytes) -> Report | StatusReport:
+    """Sales Report, Orders Report or Returns Report, told apart by the sheet (DEC-113)."""
+    from app.modules.marketplace import flipkart_status as fs
+
     _open_zip(content).close()
     try:
         book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
     except (KeyError, ValueError, OSError, zipfile.BadZipFile) as exc:
         raise ReportError("The file is not a readable Excel workbook (.xlsx)") from exc
     try:
+        for name, kind in ((fs.ORDERS_SHEET, fs.ORDERS), (fs.RETURNS_SHEET, fs.RETURNS)):
+            if name in book.sheetnames:
+                return fs.parse_status_sheet(book[name], kind)
         if FLIPKART_SHEET not in book.sheetnames:
-            raise ReportError(f"The workbook has no sheet '{FLIPKART_SHEET}'")
+            raise ReportError(
+                f"The workbook has no sheet '{FLIPKART_SHEET}', '{fs.ORDERS_SHEET}' or "
+                f"'{fs.RETURNS_SHEET}'"
+            )
         sheet: Any = book[FLIPKART_SHEET]
         sheet.reset_dimensions()  # Flipkart declares a wrong size: without this no row is read
         lines = enumerate(sheet.iter_rows(values_only=True), start=1)
@@ -533,12 +546,12 @@ def parse_amazon(content: bytes) -> Report:
         raise ReportError("The report is not a readable .csv file") from exc
 
 
-PARSERS: dict[str, Callable[[bytes], Report]] = {
+PARSERS: dict[str, Callable[[bytes], Report | StatusReport]] = {
     "AMAZON": parse_amazon,
     "FLIPKART": parse_flipkart,
 }
 
 
-def parse(marketplace: str, content: bytes) -> Report:
+def parse(marketplace: str, content: bytes) -> Report | StatusReport:
     """Top-level so that it can run in a separate process (large workbooks)."""
     return PARSERS[marketplace](content)

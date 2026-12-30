@@ -4,6 +4,7 @@ import type {
   CreatePayload,
   CreateResult,
   EcomReturn,
+  EntryCheck,
   FormConfig,
   Media,
   MediaIn,
@@ -60,6 +61,8 @@ export const ecomApi = {
 
   list: (q: string, status: ReturnStatus | '') =>
     apiRequest<ReturnList>(base, { query: { q: q.trim() || null, status: status || null } }),
+  /** DEC-112: the gate entries compared with the imported reports (Admin). */
+  entryCheck: () => apiRequest<EntryCheck>(`${base}/entry-check`),
   get: (id: string) => apiRequest<EcomReturn>(one(id)),
   downloadUrl: (mediaId: string) =>
     apiRequest<{ url: string; expires_in: number; mime_type: string }>(

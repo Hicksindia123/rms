@@ -27,6 +27,11 @@ export interface Option {
   label: string;
 }
 
+/** DEC-113: a portal answer and whether Accounts issues a credit note for it. */
+export interface ResolutionOption extends Option {
+  needs_cn: boolean;
+}
+
 export interface FormConfig {
   return_types: Option[];
   platforms: Option[];
@@ -231,7 +236,7 @@ export interface TicketRow {
 
 export interface TicketQueue {
   response_options: Option[];
-  resolution_options: Option[];
+  resolution_options: ResolutionOption[];
   rows: TicketRow[];
 }
 
@@ -242,9 +247,6 @@ export interface TicketResponseIn {
 }
 
 // --- DEC-76: E-Commerce settlement (mirrors backend app/modules/ecommerce_settlement/schemas.py) ---
-
-/** The only portal resolution that needs a credit note (stable code, rule e). */
-export const REFUND = 'REFUND';
 
 /** DEC-91: every product of the order gets its own resolution, all in one step. */
 export interface ResolutionIn {
@@ -279,6 +281,32 @@ export interface ReportAnswer {
   text: string;
 }
 
+/** DEC-112: `problem` false = the reports cannot tell yet. */
+export interface EntryFinding {
+  code: string;
+  problem: boolean;
+  text: string;
+}
+
+export interface EntryCheckRow {
+  return_id: string;
+  return_no: string;
+  entry_date: string;
+  platform_label: string;
+  order_id: string;
+  created_by_name: string | null;
+  items: ItemBrief[];
+  findings: EntryFinding[];
+}
+
+export interface EntryCheck {
+  checked: number;
+  correct: number;
+  reports: { platform_label: string; last_day: string | null }[];
+  problems: EntryCheckRow[];
+  not_checked: EntryCheckRow[];
+}
+
 export interface ReportCheckResult {
   checked: number;
   recorded: {
@@ -290,7 +318,7 @@ export interface ReportCheckResult {
 }
 
 export interface PortalCheckQueue {
-  resolution_options: Option[];
+  resolution_options: ResolutionOption[];
   rows: PortalCheckRow[];
 }
 

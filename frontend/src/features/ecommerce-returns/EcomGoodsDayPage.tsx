@@ -174,7 +174,7 @@ export const EcomGoodsDayPage: React.FC<{ date: string; onBack: () => void }> = 
     day.status === 'AT_GATE' && day.drafts > 0
       ? `${String(day.drafts)} gate entry of this date is not finished. The Gate User submits it, or Management voids it; then the date can be issued.`
       : day.status === 'STORE_RECEIVED' && (day.unanswered > 0 || day.cn_open > 0)
-        ? `${String(day.unanswered)} return(s) wait for Refund / Free Replacement and ${String(day.cn_open)} refund(s) for their Credit Note. The quantities below are provisional until then.`
+        ? `${String(day.unanswered)} return(s) wait for the portal check and ${String(day.cn_open)} for their Credit Note. The quantities below are provisional until then.`
         : null;
 
   const run = async () => {
@@ -608,12 +608,14 @@ function Items({
   } else {
     cols.push({
       key: 'answer',
-      head: 'Refund / Replacement / Open',
-      cell: (l) => `${String(l.refund_qty)} / ${String(l.replacement_qty)} / ${String(l.open_qty)}`,
+      head: 'Refund / Replacement / General / Open',
+      cell: (l) =>
+        [l.refund_qty, l.replacement_qty, l.general_qty, l.open_qty].map(String).join(' / '),
       total: (rows) =>
         [
           sum(rows.map((l) => l.refund_qty)),
           sum(rows.map((l) => l.replacement_qty)),
+          sum(rows.map((l) => l.general_qty)),
           sum(rows.map((l) => l.open_qty)),
         ].join(' / '),
     });

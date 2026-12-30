@@ -17,7 +17,7 @@ select is(
   -- refresh) are not audited row by row; their import row (who, when, source, hash, counts) is.
   -- DEC-104: gp_refresh_state (one bookkeeping row, updated every interval) and the marketplace rows
   -- (~35k per month; the import batch is audited, earlier values are in the history table).
-  array['audit_log','config_change_log','gp_refresh_state','invoice_finder_lines','invoice_finder_parties','item_field_profile_versions','job_runs','marketplace_import_issues','marketplace_transaction_history','marketplace_transactions','notification_deliveries','notification_events','number_series_counters','qr_cartons','qr_units','registration_otps','registration_sessions','saved_views','system_guard_events','user_activity'],
+  array['audit_log','config_change_log','gp_refresh_state','invoice_finder_lines','invoice_finder_parties','item_field_profile_versions','job_runs','marketplace_import_issues','marketplace_order_items','marketplace_return_items','marketplace_transaction_history','marketplace_transactions','notification_deliveries','notification_events','number_series_counters','qr_cartons','qr_units','registration_otps','registration_sessions','saved_views','system_guard_events','user_activity'],
   'audit_row trigger is attached to every business and config table');
 
 select is(

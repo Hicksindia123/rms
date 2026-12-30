@@ -5,8 +5,9 @@ The goods of ONE date (every platform) move together, never in parts:
   Store RI issues the good pieces -> Store user counts them in -> E-Commerce Accounts compares them
   with the Credit Notes of the date.
 * More in the store than credited: the difference is added at 0 value. Less: it is removed.
-* The Refund / Free Replacement answer runs side by side and never holds the goods; only the last
-  step waits until every return of the date is answered and every refund has its Credit Note.
+* The portal answer (DEC-113: Refund / Free Replacement / General Return) runs side by side and
+  never holds the goods; only the last step waits until every return of the date is answered and
+  every one that needs a Credit Note has it.
 * RMS stock follows the real pieces (rms_move_stock); the adjustment is for the accounts books and
   moves no stock, because a Credit Note never moved RMS stock.
 * Only our products are handed over. A different product stays with the E-Commerce Executive, who
@@ -317,8 +318,8 @@ class EcommerceHandoverService:
             if row is None or row["unanswered"] or row["cn_open"]:
                 waiting = row or {"unanswered": 0, "cn_open": 0}
                 raise Conflict(
-                    f"{waiting['unanswered']} return(s) of this date wait for Refund / Free "
-                    f"Replacement and {waiting['cn_open']} refund(s) for their Credit Note",
+                    f"{waiting['unanswered']} return(s) of this date wait for the portal check "
+                    f"and {waiting['cn_open']} for their Credit Note",
                     code="ECOM_DATE_OPEN",
                     details={k: waiting[k] for k in ("unanswered", "cn_open")},
                 )

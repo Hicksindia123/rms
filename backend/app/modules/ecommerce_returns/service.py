@@ -67,6 +67,10 @@ from app.modules.ecommerce_returns.schemas import (
     ConfirmMediaIn,
     CreateOut,
     DownloadOut,
+    EntryCheckOut,
+    EntryCheckRowOut,
+    EntryFindingOut,
+    EntryReportOut,
     EventOut,
     FollowUpIn,
     FormConfigOut,
@@ -85,6 +89,7 @@ from app.modules.ecommerce_returns.schemas import (
     ReportAnswerOut,
     ReportCheckOut,
     ResolutionIn,
+    ResolutionOptionOut,
     ReturnCreateIn,
     ReturnHandoverOut,
     ReturnItemOut,
@@ -99,7 +104,7 @@ from app.modules.ecommerce_returns.schemas import (
     VoidIn,
 )
 from app.modules.ecommerce_settlement.service import EcommerceSettlementService
-from app.modules.marketplace.service import MarketplaceService
+from app.modules.marketplace.service import MARKETPLACES, MarketplaceService
 from app.shared.storage import Bucket, StorageService
 
 log = structlog.get_logger(__name__)
@@ -396,7 +401,9 @@ class EcommerceReturnService:
         with self._uow.transaction(actor.id) as session:
             labels = _labels(session, SET_STATUS)
             responses = [OptionOut(**o) for o in repo.options(session, SET_RESPONSE)]
-            resolutions = [OptionOut(**o) for o in repo.options(session, SET_RESOLUTION)]
+            resolutions = [
+                ResolutionOptionOut(**o) for o in repo.resolution_options(session, SET_RESOLUTION)
+            ]
             rows = repo.ticket_queue(session, state=state, limit=LIST_LIMIT)
             products = _item_briefs(session, [r["return_id"] for r in rows])
         return TicketQueueOut(
@@ -1060,7 +1067,9 @@ class EcommerceReturnService:
     # ================================================================ portal check (DEC-76) ===
     def portal_queue(self, actor: CurrentUser) -> PortalCheckQueueOut:
         with self._uow.transaction(actor.id) as session:
-            resolutions = [OptionOut(**o) for o in repo.options(session, SET_RESOLUTION)]
+            resolutions = [
+                ResolutionOptionOut(**o) for o in repo.resolution_options(session, SET_RESOLUTION)
+            ]
             rows = repo.portal_check_queue(session, limit=LIST_LIMIT)
             ids = [r["return_id"] for r in rows]
             products = _item_briefs(session, ids)
@@ -1087,6 +1096,63 @@ class EcommerceReturnService:
                 )
                 for r in rows
             ],
+        )
+
+    def check_entries(self, actor: CurrentUser) -> EntryCheckOut:
+        """DEC-112: every gate entry compared with the imported reports. Nothing is changed."""
+        with self._uow.transaction(actor.id) as session:
+            labels = _labels(session, SET_PLATFORM)
+            returns = repo.returns_to_check(session)
+            items = [
+                {**i, "product_text": _product_text(i)}
+                for i in repo.items_for_returns(session, [r["id"] for r in returns])
+            ]
+            findings = MarketplaceService.entry_findings(session, returns, items, labels)
+            ends = MarketplaceService.report_ends(session)
+        briefs: dict[UUID, list[ItemBriefOut]] = {r["id"]: [] for r in returns}
+        for i in items:
+            briefs[i["return_id"]].append(
+                ItemBriefOut(
+                    item_id=i["id"],
+                    line_no=i["line_no"],
+                    product_text=i["product_text"],
+                    qty=i["qty"],
+                )
+            )
+        rows = [
+            EntryCheckRowOut(
+                return_id=r["id"],
+                return_no=r["return_no"],
+                entry_date=r["entry_date"],
+                platform_label=r["platform_label"],
+                order_id=r["order_id"],
+                created_by_name=r["created_by_name"],
+                items=briefs[r["id"]],
+                findings=[
+                    EntryFindingOut(code=f.code, problem=f.problem, text=f.text)
+                    for f in findings[r["id"]]
+                ],
+            )
+            for r in returns
+            if findings[r["id"]]
+        ]
+        problems = [r for r in rows if any(f.problem for f in r.findings)]
+        open_rows = [r for r in rows if not any(f.problem for f in r.findings)]
+        log.info(
+            "ecommerce_entries_checked",
+            checked=len(returns),
+            problems=len(problems),
+            not_checked=len(open_rows),
+        )
+        return EntryCheckOut(
+            checked=len(returns),
+            correct=len(returns) - len(rows),
+            reports=[
+                EntryReportOut(platform_label=labels.get(m, m), last_day=ends.get(m))
+                for m in MARKETPLACES
+            ],
+            problems=problems,
+            not_checked=open_rows,
         )
 
     def check_from_reports(self, actor: CurrentUser, idem: IdempotencyKey) -> IdempotentResult:
@@ -1176,7 +1242,7 @@ class EcommerceReturnService:
                 errors[f"lines.{n}.item_id"] = ["Not a product of this order, or listed twice"]
                 continue
             if line.resolution_code not in labels:
-                errors[f"lines.{n}.resolution_code"] = ["Choose Free Replacement or Refund"]
+                errors[f"lines.{n}.resolution_code"] = [f"Choose {' / '.join(labels.values())}"]
             if line.resolution_qty > item["qty"]:
                 errors[f"lines.{n}.resolution_qty"] = [f"At most the {item['qty']} received"]
             resolved.append(
