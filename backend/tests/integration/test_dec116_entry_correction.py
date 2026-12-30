@@ -157,6 +157,19 @@ async def test_an_order_item_is_still_recorded_once(
     second = await _waiting(client, storage, team, product, order_id="ONCE-2")
     res = await _correct(client, admin, second, order_id="once-1")
     assert res.status_code == 422 and first["return_no"] in res.text
+    # DEC-119: unless the Admin confirms that it was another packet of that order; both entries can
+    # be corrected afterwards without a new confirmation.
+    third = await _waiting(client, storage, team, product, order_id="ONCE-3")
+    packet = {**_body(third)["items"][0], "another_packet": True}
+    res = await _correct(client, admin, third, order_id="ONCE-1", items=[packet])
+    assert res.status_code == 200, res.text
+    assert res.json()["items"][0]["another_packet"] is True
+    for entry in (first, res.json()):
+        ours = {**_body(entry)["items"][0], "qty": 7}
+        res = await _correct(client, admin, entry, items=[ours])
+        assert res.status_code == 200, res.text
+        assert res.json()["items"][0]["another_packet"] is (entry is not first)
+        _commit_checks(as_admin(db_conn))
     # the database refuses it as well
     conn = as_admin(db_conn)
     admin_id = fetch_all(conn, "select id from public.profiles where full_name = 'Admin'")[0]["id"]

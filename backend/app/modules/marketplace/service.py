@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import defaultdict
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
@@ -339,6 +340,7 @@ class MarketplaceService:
         for i in items:
             of[i["return_id"]].append(i)
         free = repo.free_items(session, [r["return_id"] for r in returns])
+        packets = MarketplaceService._packets(session, returns)
         out: dict[UUID, ReportAnswers] = {}
         for r in returns:
             flipkart = r["platform_code"] == FLIPKART
@@ -358,6 +360,10 @@ class MarketplaceService:
                         rows=mine,
                         orders=orders[r["order_id"]] if flipkart else [],
                         returns=back[r["order_id"]] if flipkart else [],
+                        others=sum(int(p["qty"]) for p in packets(r["return_id"], i["product_id"])),
+                        others_open=MarketplaceService._uncredited(
+                            packets(r["return_id"], i["product_id"])
+                        ),
                     )
                     for i in of[r["return_id"]]
                 },
@@ -368,6 +374,34 @@ class MarketplaceService:
                     main = answers[part["main_item_id"]]
                     answers[i["id"]] = ra.free_item(main, int(i["qty"]), part["pieces"])
         return out
+
+    @staticmethod
+    def _packets(
+        session: Session, returns: list[dict[str, Any]]
+    ) -> Callable[[UUID, UUID | None], list[dict[str, Any]]]:
+        """DEC-119: the same product in the other returns of the same order.
+        `returns`: return_id, platform_code, order_id."""
+        order = {r["return_id"]: (r["platform_code"], r["order_id"]) for r in returns}
+        found: dict[tuple[str, str, UUID], list[dict[str, Any]]] = defaultdict(list)
+        for p in repo.packets(session, sorted(set(order.values()))):
+            found[(p["platform_code"], p["order_id"], p["product_id"])].append(p)
+
+        def others(return_id: UUID, product_id: UUID | None) -> list[dict[str, Any]]:
+            if product_id is None:
+                return []
+            same = found.get((*order[return_id], product_id), [])
+            return [p for p in same if p["return_id"] != return_id]
+
+        return others
+
+    @staticmethod
+    def _uncredited(packets: list[dict[str, Any]]) -> int:
+        """Their pieces that a refund of the report can still belong to."""
+        return sum(
+            int(p["qty"])
+            for p in packets
+            if not p["credited"] and p["resolution_code"] != ra.FREE_REPLACEMENT
+        )
 
     # ================================================================ gate entries (DEC-112) ==
     @staticmethod
@@ -445,10 +479,14 @@ class MarketplaceService:
             hit.due = covered(min(low, high), max(low, high))
 
         free = repo.free_items(session, [r["id"] for r in returns])
+        packets = MarketplaceService._packets(
+            session, [{**r, "return_id": r["id"]} for r in returns]
+        )
         of: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
         for i in items:
             pieces = free[i["id"]]["pieces"] if i["id"] in free else None
-            of[i["return_id"]].append({**i, "free_pieces": pieces})
+            others = packets(i["return_id"], i["product_id"])
+            of[i["return_id"]].append({**i, "free_pieces": pieces, "other_packets": others})
         return {
             r["id"]: ec.check(
                 platform_code=r["platform_code"],
@@ -533,6 +571,7 @@ class MarketplaceService:
         items: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
         for i in repo.refund_items(session, ids):
             items[i["return_id"]].append(i)
+        packets = MarketplaceService._packets(session, returns)
         out: dict[UUID, list[tuple[dict[str, Any], m.ItemMatch]]] = {}
         for r in returns:
             out[r["return_id"]] = [
@@ -545,6 +584,9 @@ class MarketplaceService:
                         rows=by_order[(r["platform_code"], r["order_id"])],
                         choice=chosen.get(i["item_id"]),
                         shipped_again=i["resolution_code"] == ra.GENERAL_RETURN,
+                        others=MarketplaceService._uncredited(
+                            packets(r["return_id"], i["product_id"])
+                        ),
                     ),
                 )
                 for i in items[r["return_id"]]

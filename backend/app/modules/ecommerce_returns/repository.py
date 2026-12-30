@@ -134,10 +134,12 @@ def insert_item(session: Session, return_id: UUID, line_no: int, fields: dict[st
             """
             insert into public.ecommerce_return_items
               (return_id, line_no, product_type_code, product_type_label, product_id,
-               product_code_snapshot, product_name_snapshot, different_product_desc, qty)
+               product_code_snapshot, product_name_snapshot, different_product_desc, qty,
+               another_packet)
             values
               (:return_id, :line_no, :product_type_code, :product_type_label, :product_id,
-               :product_code_snapshot, :product_name_snapshot, :different_product_desc, :qty)
+               :product_code_snapshot, :product_name_snapshot, :different_product_desc, :qty,
+               :another_packet)
             """
         ),
         {"return_id": return_id, "line_no": line_no, **fields},
@@ -153,7 +155,7 @@ def items_for_returns(session: Session, return_ids: list[UUID]) -> list[dict[str
         select i.id, i.return_id, i.line_no, i.product_type_code, i.product_type_label,
                i.product_id, i.product_code_snapshot as product_code,
                i.product_name_snapshot as product_name, i.different_product_desc, i.qty,
-               i.resolution_code, i.resolution_label, i.resolution_qty
+               i.another_packet, i.resolution_code, i.resolution_label, i.resolution_qty
           from public.ecommerce_return_items i
          where i.return_id = any(:ids)
          order by i.return_id, i.line_no
@@ -203,6 +205,27 @@ def correct_item(session: Session, item_id: UUID, fields: dict[str, Any]) -> Non
             """
         ),
         {"id": item_id, **fields},
+    )
+
+
+def mark_packet(session: Session, return_id: UUID, line: dict[str, Any]) -> None:
+    """DEC-119: a correction can turn an entry into another packet of an order, or back."""
+    session.execute(
+        text(
+            """
+            update public.ecommerce_return_items
+               set another_packet = :another_packet
+             where return_id = :return_id and another_packet <> :another_packet
+               and product_id is not distinct from cast(:product_id as uuid)
+               and different_product_desc is not distinct from cast(:desc as text)
+            """
+        ),
+        {
+            "return_id": return_id,
+            "another_packet": line["another_packet"],
+            "product_id": line["product_id"],
+            "desc": line["different_product_desc"],
+        },
     )
 
 

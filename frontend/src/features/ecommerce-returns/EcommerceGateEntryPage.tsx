@@ -20,7 +20,14 @@ import { formatDate, formatDateTime } from '@/features/goods-slips/format';
 import { CHOICE_OPTION, CHOICE_STRIP } from './choiceStrip';
 
 import { ecomApi } from './api';
-import { newItem, type Errors, type ItemDraft } from './itemDraft';
+import {
+  earlierEntries,
+  newItem,
+  patchItem,
+  toItemIn,
+  type Errors,
+  type ItemDraft,
+} from './itemDraft';
 import { ItemFields } from './ItemFields';
 import { MediaPicker } from './MediaPicker';
 import { OrderItems } from './OrderItems';
@@ -33,7 +40,6 @@ import {
   type FormConfig,
   type MediaUpload,
   type OrderMatch,
-  type ProductTypeCode,
   type QcRoutingCode,
 } from './types';
 import { checkImages, checkVideo, formatBytes, mimeOf, uploadAndConfirm } from './uploads';
@@ -143,7 +149,7 @@ function EcomForm({
 
   const orderPattern = useMemo(() => new RegExp(cfg.order_id_pattern), [cfg.order_id_pattern]);
   const setItem = (key: number, patch: Partial<ItemDraft>) => {
-    setItems((prev) => prev.map((it) => (it.key === key ? { ...it, ...patch } : it)));
+    setItems((prev) => prev.map((it) => (it.key === key ? patchItem(it, patch) : it)));
   };
   const removeItem = (key: number) => {
     setItems((prev) => prev.filter((it) => it.key !== key));
@@ -178,7 +184,7 @@ function EcomForm({
         if (orderAsked.current === asked) setMatches(rows);
       })
       .catch((err: unknown) => {
-        // Early help only; the server checks the items again (DEC-105). Log and carry on.
+        // Early help only; the server checks the items again (DEC-119). Log and carry on.
         console.error('Order ID check failed', err);
         setMatches([]);
       });
@@ -205,14 +211,8 @@ function EcomForm({
           )
         )
           e[`${at}.product_id`] = 'This product is already in the list; change its qty instead';
-        else {
-          const earlier = matches.find((m) =>
-            m.recorded_items.some((r) => r.product_id === it.productId),
-          );
-          if (earlier)
-            e[`${at}.product_id`] =
-              `This item is already recorded for this order in ${earlier.return_no}`;
-        }
+        else if (earlierEntries(it, matches) && !it.anotherPacket)
+          e[`${at}.another_packet`] = 'Tick the box if this is another packet';
       }
       if (it.type === 'DIFFERENT_PRODUCT' && it.differentDesc.trim().length < 3)
         e[`${at}.different_product_desc`] = 'Enter the name of the item found in the packet';
@@ -279,13 +279,7 @@ function EcomForm({
       entry_date: entryDate,
       platform_code: platform,
       order_id: orderId.trim(),
-      items: items.map((it) => ({
-        product_type_code: it.type as ProductTypeCode,
-        // Only the field of the chosen product type is sent.
-        product_id: it.type === 'COMPANY_PRODUCT' ? it.productId : null,
-        different_product_desc: it.type === 'DIFFERENT_PRODUCT' ? it.differentDesc.trim() : null,
-        qty: Number(it.qty),
-      })),
+      items: items.map(toItemIn),
       qc_routing_code: routing as QcRoutingCode,
       ...(video
         ? {
@@ -503,6 +497,7 @@ function EcomForm({
             setPlatform(e.target.value);
             orderAsked.current = '';
             setMatches([]);
+            setItems((prev) => prev.map((it) => ({ ...it, anotherPacket: false })));
           }}
         />
       </div>
@@ -522,6 +517,7 @@ function EcomForm({
             setOrderId(e.target.value);
             orderAsked.current = ''; // an answer for the earlier order id no longer counts
             setMatches([]);
+            setItems((prev) => prev.map((it) => ({ ...it, anotherPacket: false })));
           }}
           onBlur={checkOrder}
         />
@@ -541,7 +537,8 @@ function EcomForm({
                   return `${m.return_no} (${formatDate(m.entry_date)}, ${m.status_label}${names ? `: ${names}` : ''})`;
                 })
                 .join('; ')}
-              . You can record this order again for a different item.
+              . You can record this order again for a different item, or for another packet of the
+              same item.
             </span>
           </div>
         ) : null}
@@ -566,6 +563,7 @@ function EcomForm({
             errors={errors}
             disabled={busy}
             loadProducts={loadProducts}
+            earlier={earlierEntries(it, matches)}
             onChange={(patch) => {
               setItem(it.key, patch);
             }}

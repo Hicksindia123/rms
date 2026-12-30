@@ -207,7 +207,7 @@ describe('E-Commerce gate entry (DEC-73)', () => {
     expect(await screen.findByText('offline')).toBeTruthy();
   });
 
-  it('takes the same order id again only with a different item (DEC-105)', async () => {
+  it('takes the same item of an order again only as another packet (DEC-119)', async () => {
     await renderForm();
     apiRequest.mockImplementation((path) => {
       if (path === '/ecommerce-returns/lookups/products')
@@ -242,13 +242,34 @@ describe('E-Commerce gate entry (DEC-73)', () => {
     const note = await screen.findByTestId('order-repeat-warning');
     expect(note).toHaveTextContent('ECR/1');
     expect(note).toHaveTextContent('Thermometer');
-    expect(note).toHaveTextContent('You can record this order again for a different item.');
+    expect(note).toHaveTextContent('or for another packet of the same item.');
     fireEvent.click(screen.getByLabelText('Ticket Raise'));
     fireEvent.click(line.getByLabelText('Company Product'));
     await pick(/Thermometer/);
     fireEvent.click(screen.getByTestId('ecom-record'));
     expect(await screen.findByText(/already recorded for this order in ECR\/1/)).toBeTruthy();
+    expect(screen.getByText('Tick the box if this is another packet')).toBeTruthy();
     expect(apiRequest).not.toHaveBeenCalledWith('/ecommerce-returns', expect.anything());
+
+    const packet = () => line.getByLabelText('This is another packet of the same order');
+    fireEvent.click(packet());
+    expect(screen.queryByText('Tick the box if this is another packet')).toBeNull();
+    fireEvent.click(screen.getByTestId('ecom-record'));
+    await waitFor(() => {
+      expect(apiRequest).toHaveBeenCalledWith('/ecommerce-returns', expect.anything());
+    });
+    const sent = apiRequest.mock.calls.find(([p]) => p === '/ecommerce-returns')?.[1]?.body as {
+      items: { product_id: string; another_packet: boolean }[];
+    };
+    expect(sent.items[0]).toMatchObject({ product_id: 'p-1', another_packet: true });
+    await screen.findByText('offline');
+
+    // The confirmation counts only for the item it was given for.
+    await pick(/BP Monitor/);
+    expect(line.queryByLabelText('This is another packet of the same order')).toBeNull();
+    await pick(/Thermometer/);
+    expect(packet()).not.toBeChecked();
+    apiRequest.mockClear();
 
     // Another order id: the earlier answer no longer counts.
     fireEvent.change(order, { target: { value: 'OD124' } });

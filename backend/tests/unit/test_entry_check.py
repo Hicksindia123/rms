@@ -89,6 +89,10 @@ def test_product_quantity_and_date() -> None:
     assert _check(found=ec.Lookup(rows=[_row(OTHER)])) == [ec.WRONG_PRODUCT]
     two = [{"product_id": P, "product_text": "Mine", "qty": 2}]
     assert _check(items=two, found=ec.Lookup(rows=[_row()])) == [ec.MORE_THAN_SOLD]
+    # DEC-119: the packets of one item count together
+    packet = {**two[0], "qty": 1, "other_packets": [{"return_no": "ECR/1", "qty": 1}]}
+    assert _check(items=[packet], found=ec.Lookup(rows=[_row()])) == [ec.MORE_THAN_SOLD]
+    assert _check(items=[packet], found=ec.Lookup(rows=[_row(), _row()])) == []
     # a replacement was sent as well: both pieces can come back
     assert _check(items=two, found=ec.Lookup(rows=[_row(), _row()])) == []
     # a return row alone (the sale is in an older report) proves no quantity

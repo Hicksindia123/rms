@@ -88,7 +88,8 @@ def check(
     has_report: bool,
 ) -> list[Finding]:
     """`items`: product_id, product_text, qty (a different product has no product_id and is not
-    compared: the gate already recorded that the parcel held something else)."""
+    compared: the gate already recorded that the parcel held something else), other_packets
+    (DEC-119: return_no and qty of the same item in other packets of the order)."""
     if found.rows:
         return _check_found(items, entry_date, found.rows)
     mine = labels.get(platform_code, platform_code)
@@ -175,11 +176,16 @@ def _check_found(
                 )
             continue
         sold = sum(r["pieces"] for r in mine if r["event_type"] in _SOLD)
-        if sold and item["qty"] > sold:
+        packets = item.get("other_packets") or []
+        total = item["qty"] + sum(p["qty"] for p in packets)
+        if sold and total > sold:
+            also = ", ".join(p["return_no"] for p in packets)
             out.append(
                 Finding(
                     MORE_THAN_SOLD,
-                    f"Recorded {item['qty']} of {item['product_text']}, the report shows {sold}",
+                    f"Recorded {total} of {item['product_text']}"
+                    + (f" together with {also}" if also else "")
+                    + f", the report shows {sold}",
                 )
             )
     return out

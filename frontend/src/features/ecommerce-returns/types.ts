@@ -65,7 +65,7 @@ export interface OrderMatch {
   platform_label: string;
   status: ReturnStatus;
   status_label: string;
-  /** DEC-105: items that cannot be recorded again for this order. */
+  /** DEC-119: recorded again only as another packet of the order. */
   recorded_items: { product_id: string | null; name: string }[];
 }
 
@@ -81,6 +81,8 @@ export interface ItemIn {
   product_id: string | null;
   different_product_desc: string | null;
   qty: number;
+  /** DEC-119: the same item of the order was recorded before; this is another packet. */
+  another_packet: boolean;
 }
 
 export interface CreatePayload {
@@ -152,6 +154,7 @@ export interface ReturnItem {
   different_product_desc: string | null;
   product_text: string;
   qty: number;
+  another_packet: boolean;
   resolution_code: string | null;
   resolution_label: string | null;
   resolution_qty: number | null;

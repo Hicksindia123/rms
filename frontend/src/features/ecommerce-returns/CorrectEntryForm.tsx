@@ -3,7 +3,7 @@
  * quantity, with a reason. The server checks everything again and keeps old and new values in the
  * history.
  */
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 
 import { PageHeader } from '@/components/erp';
@@ -21,9 +21,16 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 
 import { ecomApi } from './api';
-import { newItem, type Errors, type ItemDraft } from './itemDraft';
+import {
+  earlierEntries,
+  newItem,
+  patchItem,
+  toItemIn,
+  type Errors,
+  type ItemDraft,
+} from './itemDraft';
 import { ItemFields } from './ItemFields';
-import type { EcomReturn, FormConfig, ProductTypeCode } from './types';
+import type { EcomReturn, FormConfig, OrderMatch } from './types';
 
 interface Props {
   ret: EcomReturn;
@@ -48,6 +55,7 @@ export const CorrectEntryForm: React.FC<Props> = ({ ret, onCancel, onDone }) => 
       productName: i.product_name ?? undefined,
       differentDesc: i.different_product_desc ?? '',
       qty: String(i.qty),
+      anotherPacket: i.another_packet,
     })),
   );
   const nextKey = useRef(Math.max(...ret.items.map((i) => i.line_no)) + 1);
@@ -57,6 +65,43 @@ export const CorrectEntryForm: React.FC<Props> = ({ ret, onCancel, onDone }) => 
   const [busy, setBusy] = useState(false);
   const key = useRef(newIdempotencyKey());
 
+  // DEC-119: the other entries of the order, to ask for the packet confirmation.
+  const [checked, setChecked] = useState<{ order: string; rows: OrderMatch[] } | null>(null);
+  const order = `${platform}:${orderId.trim()}`;
+  const matches = checked?.order === order ? checked.rows : []; // never those of another order
+  const sameOrder = platform === ret.platform_code && orderId.trim() === ret.order_id;
+  useEffect(() => {
+    let current = true;
+    const id = orderId.trim();
+    if (id.length < 3) return undefined;
+    const timer = window.setTimeout(() => {
+      ecomApi
+        .orderCheck(platform, id)
+        .then((rows) => {
+          if (current)
+            setChecked({ order: `${platform}:${id}`, rows: rows.filter((r) => r.id !== ret.id) });
+        })
+        .catch((err: unknown) => {
+          // Early help only; the server checks the items again. Log and carry on.
+          console.error('Order ID check failed', err);
+        });
+    }, 400);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [platform, orderId, ret.id]);
+  /** An item that this entry already holds for this order needs no new confirmation. */
+  const earlier = (it: ItemDraft) =>
+    sameOrder &&
+    ret.items.some((i) =>
+      it.type === 'COMPANY_PRODUCT'
+        ? i.product_id === it.productId
+        : i.product_id === null && i.different_product_desc === it.differentDesc.trim(),
+    )
+      ? null
+      : earlierEntries(it, matches);
+
   const save = async () => {
     const found: Errors = {};
     items.forEach((it, i) => {
@@ -64,6 +109,8 @@ export const CorrectEntryForm: React.FC<Props> = ({ ret, onCancel, onDone }) => 
       if (!it.type) found[`${at}.product_type_code`] = 'Choose the product type';
       if (it.type === 'COMPANY_PRODUCT' && !it.productId)
         found[`${at}.product_id`] = 'Choose the product';
+      if (earlier(it) && !it.anotherPacket)
+        found[`${at}.another_packet`] = 'Tick the box if this is another packet';
       const n = Number(it.qty);
       if (!Number.isInteger(n) || n < 1) found[`${at}.qty`] = 'Enter a whole number, at least 1';
     });
@@ -82,13 +129,7 @@ export const CorrectEntryForm: React.FC<Props> = ({ ret, onCancel, onDone }) => 
             entry_date: date,
             platform_code: platform,
             order_id: orderId.trim(),
-            items: items.map((it) => ({
-              product_type_code: it.type as ProductTypeCode,
-              product_id: it.type === 'COMPANY_PRODUCT' ? it.productId : null,
-              different_product_desc:
-                it.type === 'DIFFERENT_PRODUCT' ? it.differentDesc.trim() : null,
-              qty: Number(it.qty),
-            })),
+            items: items.map(toItemIn),
             reason: reason.trim(),
           },
           key.current,
@@ -193,10 +234,12 @@ export const CorrectEntryForm: React.FC<Props> = ({ ret, onCancel, onDone }) => 
             item={it}
             cfg={c}
             errors={errors}
-            disabled={busy || issued}
+            disabled={busy}
+            fixed={issued}
             loadProducts={loadProducts}
+            earlier={earlier(it)}
             onChange={(patch) => {
-              setItems((prev) => prev.map((x) => (x.key === it.key ? { ...x, ...patch } : x)));
+              setItems((prev) => prev.map((x) => (x.key === it.key ? patchItem(x, patch) : x)));
             }}
             onRemove={
               items.length > 1 && !issued

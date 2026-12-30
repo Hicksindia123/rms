@@ -68,9 +68,13 @@ def answer(
     rows: Rows,
     orders: Rows,
     returns: Rows,
+    others: int = 0,
+    others_open: int = 0,
 ) -> Answer:
     """`rows`: every tax report row of the order (repository.order_rows); `orders`, `returns`: its
-    items in the Orders Report and the Returns Report (repository.status_rows)."""
+    items in the Orders Report and the Returns Report (repository.status_rows).
+    DEC-119, pieces of the same item in other packets of the order: `others` = all of them,
+    `others_open` = those that a refund of the report can still belong to."""
     if not platform_has_report:
         return Answer(NO_REPORT, "No report exists for this platform")
     known = [*rows, *orders]
@@ -83,8 +87,8 @@ def answer(
     if not mine(known):
         return Answer(ITEM_NOT_MATCHED, "The order is there, but not with this product")
     if platform == "AMAZON":
-        return _amazon(mine(rows), qty)
-    return _flipkart(mine(rows), mine(returns), qty)
+        return _amazon(mine(rows), qty, others, others_open)
+    return _flipkart(mine(rows), mine(returns), qty, others)
 
 
 def free_item(main: Answer, qty: int, pieces: int) -> Answer:
@@ -96,7 +100,7 @@ def free_item(main: Answer, qty: int, pieces: int) -> Answer:
     return main
 
 
-def _amazon(mine: Rows, qty: int) -> Answer:
+def _amazon(mine: Rows, qty: int, others: int, others_open: int) -> Answer:
     refunds = [
         r
         for r in drop_cancelled_refunds(mine)
@@ -106,12 +110,12 @@ def _amazon(mine: Rows, qty: int) -> Answer:
     if free and refunds:
         return Answer(UNCLEAR, "The report shows a refund and a free replacement")
     if free:
-        if sum(r["pieces"] for r in free) != qty:
+        if sum(r["pieces"] for r in free) != qty + others:
             return Answer(QTY_DIFFERS, "The report shows another quantity", FREE_REPLACEMENT)
         return Answer(FREE_REPLACEMENT, "Amazon report: this order is a free replacement")
     if not refunds:
         return Answer(NO_REFUND_YET, "Sold, but the report shows no refund")
-    if sum(r["pieces"] - r["used"] for r in refunds) != qty:
+    if sum(r["pieces"] - r["used"] for r in refunds) != qty + others_open:
         return Answer(QTY_DIFFERS, "The report shows another quantity", REFUND)
     last = max(r["event_date"] for r in refunds)
     return Answer(REFUND, f"Amazon report: refund on {_day(last)}")
@@ -127,7 +131,7 @@ def _category(r: dict[str, Any]) -> str | None:
     return None
 
 
-def _flipkart(sold: Rows, returns: Rows, qty: int) -> Answer:
+def _flipkart(sold: Rows, returns: Rows, qty: int, others: int) -> Answer:
     found = [r for r in returns if r["return_status"] != fs.CANCELLED]
     if not found:
         back = [r for r in drop_cancelled_refunds(sold) if r["event_type"] == "REFUND"]
@@ -149,10 +153,12 @@ def _flipkart(sold: Rows, returns: Rows, qty: int) -> Answer:
     pieces = [int(r["pieces"]) for r in done]
     # Two shipments that came back on different days are two parcels; each may be this one.
     apart = len({r["completed_on"] for r in done}) == len(done)
-    if qty != sum(pieces) and not (apart and qty in pieces):
-        return Answer(
-            QTY_DIFFERS, f"Flipkart: {sum(pieces)} returned, {qty} recorded at the gate", kind
-        )
+    total = qty + others
+    if total != sum(pieces) and not (apart and qty in pieces and total < sum(pieces)):
+        text = f"Flipkart: {sum(pieces)} returned, {total} recorded at the gate"
+        if total < sum(pieces):
+            text += "; another packet may still come"
+        return Answer(QTY_DIFFERS, text, kind)
     last = max(r["completed_on"] or r["approved_on"] for r in done)
     what = {
         GENERAL_RETURN: "not delivered, came back",

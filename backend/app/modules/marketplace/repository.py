@@ -342,6 +342,25 @@ def lock_return(session: Session, return_id: UUID) -> None:
     )
 
 
+def packets(session: Session, keys: list[tuple[str, str]]) -> list[dict[str, Any]]:
+    """DEC-119: every recorded product of the orders, to count the packets of one item together."""
+    return _all(
+        session,
+        """
+        select r.id as return_id, r.return_no, r.platform_code, r.order_id, i.product_id, i.qty,
+               i.resolution_code,
+               exists (select 1 from public.ecommerce_refund_credit_notes c
+                        where c.return_id = r.id) as credited
+          from public.ecommerce_returns r
+          join public.ecommerce_return_items i on i.return_id = r.id
+         where r.order_id = any(cast(:orders as text[])) and i.product_id is not null
+           and r.status not in ('DRAFT', 'VOIDED')
+         order by r.created_at
+        """,
+        {"orders": sorted({order_id for _, order_id in keys})},
+    )
+
+
 def refund_items(session: Session, return_ids: list[UUID]) -> list[dict[str, Any]]:
     return _all(
         session,

@@ -345,8 +345,8 @@ class EcommerceReturnService:
     def order_check(
         self, actor: CurrentUser, platform_code: str, order_id: str
     ) -> list[OrderMatchOut]:
-        """DEC-73 Q2 / DEC-105: the order's earlier returns. Another return is allowed for a
-        different item; the form shows which items are already recorded."""
+        """DEC-73 Q2 / DEC-105 / DEC-119: the order's earlier returns. Another return is allowed
+        for a different item, or for another packet of the same item; the form shows both."""
         with self._uow.transaction(actor.id) as session:
             labels = _labels(session, SET_STATUS)
             rows = repo.returns_for_order(session, platform_code, order_id.strip())
@@ -572,9 +572,11 @@ class EcommerceReturnService:
         *,
         own: UUID | None = None,
         kept: dict[UUID, dict[str, Any]] | None = None,
+        packets: dict[str, bool] | None = None,
     ) -> Rows:
         """The products as they are stored. `own`, `kept` (DEC-116): the return being corrected and
-        its present products, which stay even when they are no longer active."""
+        its present products, which stay even when they are no longer active. `packets`: the present
+        packet marks (DEC-119) by item, when platform and order stay as they are."""
         # DEC-91: every product of the order is checked; errors name their line (items.<n>.<field>).
         product_types = _labels(session, SET_PRODUCT_TYPE)
         lines: list[dict[str, Any]] = []
@@ -619,10 +621,12 @@ class EcommerceReturnService:
                     "product_name_snapshot": product["name"] if product else None,
                     "different_product_desc": desc,
                     "qty": item.qty,
+                    "another_packet": False,
                 }
             )
 
-        # DEC-105: the same order again only with a different item (the DB checks it on submit).
+        # DEC-105 / DEC-119: the same item of an order again only as another packet, which the user
+        # confirms (the DB checks it on submit).
         recorded = {
             r["item_key"]: r["return_no"]
             for r in repo.recorded_items(session, platform_code, order_id)
@@ -632,13 +636,18 @@ class EcommerceReturnService:
             desc = line["different_product_desc"]
             if line["product_id"] is None and not desc:
                 continue  # already reported above
-            earlier = recorded.get(repo.item_key(session, line["product_id"], desc))
-            if earlier:
-                field = "product_id" if line["product_id"] else "different_product_desc"
+            item_key = repo.item_key(session, line["product_id"], desc)
+            if item_key not in recorded:
+                continue
+            if packets is not None and item_key in packets:
+                line["another_packet"] = packets[item_key]
+            elif items[n].another_packet:
+                line["another_packet"] = True
+            else:
                 fail(
-                    f"items.{n}.{field}",
-                    f"This item is already recorded for this order in {earlier}; "
-                    "record the order again only with a different item",
+                    f"items.{n}.another_packet",
+                    f"This item is already recorded for this order in {recorded[item_key]}. "
+                    "Tick the box if this is another packet",
                 )
         return lines
 
@@ -949,8 +958,22 @@ class EcommerceReturnService:
             for i in old
             if i["product_id"]
         }
+        same_order = (payload.platform_code, order_id) == (ret["platform_code"], ret["order_id"])
+        packets = {
+            repo.item_key(session, i["product_id"], i["different_product_desc"]): i[
+                "another_packet"
+            ]
+            for i in old
+        }
         lines = self._checked_items(
-            session, payload.items, payload.platform_code, order_id, fail, own=return_id, kept=kept
+            session,
+            payload.items,
+            payload.platform_code,
+            order_id,
+            fail,
+            own=return_id,
+            kept=kept,
+            packets=packets if same_order else None,
         )
         if errors:
             raise ValidationFailed(
@@ -1010,6 +1033,8 @@ class EcommerceReturnService:
             repo.clear_item_resolutions(session, return_id)
         if items_changed:
             self._replace_items(session, return_id, old, lines)
+        for line in lines:
+            repo.mark_packet(session, return_id, line)
         repo.correct_return(
             session,
             return_id,

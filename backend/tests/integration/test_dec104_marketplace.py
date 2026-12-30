@@ -400,6 +400,47 @@ async def test_multi_product_partial_and_ambiguous_refunds(
     assert sheet["totals"]["total_value"] == "112.00"
 
 
+async def test_two_packets_of_one_item_share_one_refund(
+    client: AsyncClient,  # noqa: F811
+    storage: FakeStorage,  # noqa: F811
+    team: Team,  # noqa: F811
+    product: dict[str, Any],  # noqa: F811
+    db_conn: Connection,
+) -> None:
+    """DEC-119: the report refunds two pieces at once, the gate received them in two packets."""
+    order = "404-1111111-1111111"
+    await _upload(client, team.exec, "AMAZON", amazon_file([az_refund(Quantity="2")]))
+    first = await _portal_return(
+        client, storage, team, product, ("REFUND", 1), qty=1, order_id=order
+    )
+    sheet = await _sheet(client, team.accounts, first["id"])
+    await _confirm(client, team.accounts, first["id"], sheet["rows"][0]["id"], product["id"])
+    sheet = await _sheet(client, team.accounts, first["id"])
+    assert sheet["items"][0]["match_status"] == "QTY_DIFFERS"  # the other piece is not here yet
+
+    second = await _portal_return(
+        client, storage, team, product, ("REFUND", 1), qty=1, order_id=order, another_packet=True
+    )
+    for n, ret in enumerate((first, second), start=1):
+        sheet = await _sheet(client, team.accounts, ret["id"])
+        assert sheet["items"][0]["match_status"] == "MATCHED"
+        assert sheet["totals"]["total_value"] == "105.00"
+        res = await client.post(
+            f"{SETTLE}/refunds/{ret['id']}/credit-note",
+            json=_cn("105.00", f"ECN-119-{n}"),
+            headers=_h(team.accounts, _key()),
+        )
+        assert res.status_code in (200, 201), res.text
+
+    # A third packet finds nothing left to credit.
+    third = await _portal_return(
+        client, storage, team, product, ("REFUND", 1), qty=1, order_id=order, another_packet=True
+    )
+    sheet = await _sheet(client, team.accounts, third["id"])
+    assert sheet["items"][0]["match_status"] == "REFUND_PENDING"
+    assert sheet["totals"] is None
+
+
 async def test_locked_function_refuses_what_the_service_refuses(
     client: AsyncClient,  # noqa: F811
     storage: FakeStorage,  # noqa: F811

@@ -498,6 +498,11 @@ Note numbers, or type the first one and press **Number all**; an order without a
 them together. An issued Credit Note cannot be changed. **Not ready** orders name the reason, mostly a missing
 newer Sales Report.
 
+**Several packets of one order (DEC-119).** Record every packet on the day it arrives, with the same Order ID.
+If the same item is recorded already, RMS shows where and asks you to tick **This is another packet of the same
+order**. Do not tick it if you are not sure: it may be the same packet typed twice. Accounts issue one Credit
+Note per packet, each for its own pieces.
+
 **Check gate entries (Admin, DEC-112).** On **E-Commerce Returns** the Super Admin presses **Check gate
 entries**. RMS compares every entry with the uploaded Amazon and Flipkart reports: platform, Order ID,
 product, quantity and date.

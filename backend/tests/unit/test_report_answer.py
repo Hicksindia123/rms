@@ -164,3 +164,27 @@ def test_a_replaced_return_gives_no_credit_note() -> None:
     assert match([SOLD, BACK, SENT, row("REFUND", "101", d(8), d(14))]) == m.MATCHED
     # a General Return: the second shipment is a new sale, the first one is credited
     assert match([SOLD, BACK, SENT], shipped_again=True) == m.MATCHED
+
+
+def test_packets_of_one_item_are_counted_together() -> None:
+    """DEC-119: `others` = pieces of the same item in other packets of the order."""
+    two = [back("CUSTOMER", "REFUND", pieces=2)]
+    waiting = ask([SOLD], two)
+    assert waiting.status == ra.QTY_DIFFERS and "another packet may still come" in waiting.text
+    assert ask([SOLD], two, others=1).status == ra.REFUND
+    # Flipkart confirmed one piece so far: it cannot prove two entries
+    one = [back("CUSTOMER", "REFUND")]
+    assert ask([SOLD], one, others=1).status == ra.QTY_DIFFERS
+    assert ask([SOLD], [*one, *one], others=1).status == ra.REFUND
+
+    def az(event: str, **over: Any) -> dict[str, Any]:
+        return row(event, "9", d(1), d(8), marketplace="AMAZON", pieces=2, **over)
+
+    def amazon(rows: list[dict[str, Any]], **over: Any) -> str:
+        return ask(rows, platform="AMAZON", **over).status
+
+    assert amazon([az("REFUND")]) == ra.QTY_DIFFERS
+    assert amazon([az("REFUND")], others=1, others_open=1) == ra.REFUND
+    # the other packet is credited already: its piece is used up
+    assert amazon([az("REFUND", used=1)], others=1, others_open=0) == ra.REFUND
+    assert amazon([az("FREE_REPLACEMENT")], others=1, others_open=0) == ra.FREE_REPLACEMENT

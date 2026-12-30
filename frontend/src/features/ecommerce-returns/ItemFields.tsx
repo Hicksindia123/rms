@@ -1,7 +1,7 @@
 /** DEC-91: one product of an order in a form: the gate entry and its correction (DEC-116). */
 import { Trash2 } from 'lucide-react';
 
-import { AsyncCombobox, Button, Input, RadioGroup } from '@/components/ui';
+import { AsyncCombobox, Button, Checkbox, Input, RadioGroup } from '@/components/ui';
 import type { ComboboxOption } from '@/components/ui';
 
 import type { Errors, ItemDraft } from './itemDraft';
@@ -15,6 +15,8 @@ export function ItemFields({
   errors,
   disabled,
   loadProducts,
+  earlier = null,
+  fixed = false,
   onChange,
   onRemove,
 }: {
@@ -24,6 +26,10 @@ export function ItemFields({
   errors: Errors;
   disabled: boolean;
   loadProducts: (q: string) => Promise<ComboboxOption[]>;
+  /** DEC-119: where this item of the order is recorded already. */
+  earlier?: string | null;
+  /** The goods are issued: only the packet confirmation can still change. */
+  fixed?: boolean;
   onChange: (patch: Partial<ItemDraft>) => void;
   onRemove?: (() => void) | undefined;
 }) {
@@ -48,7 +54,7 @@ export function ItemFields({
             type="button"
             variant="ghost"
             className="min-h-[44px]"
-            disabled={disabled}
+            disabled={disabled || fixed}
             aria-label={`Remove ${title}`}
             leftIcon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
             onClick={onRemove}
@@ -68,7 +74,7 @@ export function ItemFields({
           value={item.type}
           options={cfg.product_types.map((o) => ({ value: o.code, label: o.label }))}
           error={error('product_type_code')}
-          disabled={disabled}
+          disabled={disabled || fixed}
           onChange={(v) => {
             onChange({ type: v as ProductTypeCode });
           }}
@@ -89,7 +95,7 @@ export function ItemFields({
             selectedLabel={item.productName}
             loadOptions={loadProducts}
             error={error('product_id')}
-            disabled={disabled}
+            disabled={disabled || fixed}
             onChange={(v) => {
               onChange({ productId: v });
             }}
@@ -108,7 +114,7 @@ export function ItemFields({
             value={item.differentDesc}
             placeholder="Name of the item found in the packet"
             error={error('different_product_desc')}
-            disabled={disabled}
+            disabled={disabled || fixed}
             onChange={(e) => {
               onChange({ differentDesc: e.target.value });
             }}
@@ -128,12 +134,36 @@ export function ItemFields({
           step={1}
           value={item.qty}
           error={error('qty')}
-          disabled={disabled}
+          disabled={disabled || fixed}
           onChange={(e) => {
             onChange({ qty: e.target.value });
           }}
         />
       </div>
+
+      {earlier || error('another_packet') ? (
+        <div
+          className="rounded-lg border border-warning-border bg-warning-soft p-3"
+          data-testid={`ecom-item-${String(index + 1)}-packet`}
+        >
+          {earlier ? (
+            <p className="m-0 mb-1 text-sm text-warning-fg">
+              This item is already recorded for this order in {earlier}.
+            </p>
+          ) : null}
+          <Checkbox
+            id={id('another-packet')}
+            className="min-h-[44px] items-center"
+            label="This is another packet of the same order"
+            checked={item.anotherPacket}
+            error={item.anotherPacket ? undefined : error('another_packet')}
+            disabled={disabled}
+            onChange={(e) => {
+              onChange({ anotherPacket: e.target.checked });
+            }}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

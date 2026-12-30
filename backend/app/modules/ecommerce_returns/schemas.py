@@ -110,6 +110,8 @@ class ReturnItemIn(BaseModel):
     product_id: UUID | None = None
     different_product_desc: str | None = Field(default=None, max_length=500)
     qty: int = Field(ge=1, le=100000)
+    # DEC-119: the same item of this order was recorded before; this is another packet.
+    another_packet: bool = False
 
 
 class ReturnCreateIn(BaseModel):
@@ -197,6 +199,7 @@ class ReturnItemOut(BaseModel):
     different_product_desc: str | None
     product_text: str
     qty: int
+    another_packet: bool
     resolution_code: str | None
     resolution_label: str | None
     resolution_qty: int | None

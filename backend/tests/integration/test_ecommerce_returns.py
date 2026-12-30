@@ -29,7 +29,7 @@ from tests.integration.test_unboxing import FakeStorage
 MB = 1024 * 1024
 BASE = "/api/v1/ecommerce-returns"
 TICKETS = "/api/v1/ecommerce-tickets"
-ITEM_FIELDS = ("product_type_code", "product_id", "different_product_desc", "qty")
+ITEM_FIELDS = ("product_type_code", "product_id", "different_product_desc", "qty", "another_packet")
 
 
 def _res(ret: dict[str, Any], code: str, qty: int, note: str | None = None) -> dict[str, Any]:
@@ -586,7 +586,7 @@ async def test_same_order_again_only_with_a_different_item(
     # The same item is refused at entry too (whatever the case of the order id), another is not.
     res = await _create(client, actors.gate, entry("od-split-1", mine))
     assert res.status_code == 422
-    assert drafts[0]["return_no"] in res.json()["error"]["details"]["items.0.product_id"][0]
+    assert drafts[0]["return_no"] in res.json()["error"]["details"]["items.0.another_packet"][0]
     res = await _create(client, actors.gate, entry("OD-SPLIT-1", other))
     assert res.status_code == 201, res.text
     second = res.json()["ecommerce_return"]
@@ -594,7 +594,7 @@ async def test_same_order_again_only_with_a_different_item(
     other["different_product_desc"] = "weighing scale "
     res = await _create(client, actors.gate, entry("OD-SPLIT-1", other))
     assert res.status_code == 422, res.text
-    assert "items.0.different_product_desc" in res.json()["error"]["details"]
+    assert "items.0.another_packet" in res.json()["error"]["details"]
 
     # Another order, or the other platform, is not affected.
     assert (await _create(client, actors.gate, entry("OD-SPLIT-2", mine))).status_code == 201
@@ -618,6 +618,46 @@ async def test_same_order_again_only_with_a_different_item(
     )
     assert res.status_code == 200, res.text
     assert (await submit(drafts[1]["id"])).status_code == 200
+
+
+async def test_same_item_again_only_as_another_packet(
+    client: AsyncClient,
+    storage: FakeStorage,
+    actors: Actors,
+    product: dict[str, Any],
+    db_conn: Connection,
+) -> None:
+    """DEC-119: two pieces of one item arrive in two packets on different days."""
+
+    async def record(order: str, day: date, **item: Any) -> dict[str, Any]:
+        body = _payload(
+            order_id=order,
+            items=[_item(product, qty=1, **item)],
+            entry_date=day.isoformat(),
+            video=None,
+        )
+        res = await _create(client, actors.gate, body)
+        assert res.status_code == 201, res.text
+        rid = res.json()["ecommerce_return"]["id"]
+        res = await client.post(f"{BASE}/{rid}/submit", headers=_h(actors.gate, _key()))
+        assert res.status_code == 200, res.text
+        return dict(res.json())
+
+    today = date.today()
+    # A mark without an earlier entry means nothing and is not stored.
+    first = await record("OD-PACKET-1", today - timedelta(days=1), another_packet=True)
+    assert first["items"][0]["another_packet"] is False
+    second = await record("OD-PACKET-1", today, another_packet=True)
+    assert second["items"][0]["another_packet"] is True
+    assert second["return_no"] != first["return_no"]
+    third = await record("od-packet-1", today, another_packet=True)
+    assert third["items"][0]["another_packet"] is True
+
+    with pytest.raises(DBAPIError, match="ECOM_RETURN_IMMUTABLE"), db_conn.begin_nested():
+        db_conn.execute(
+            text("update ecommerce_return_items set another_packet = false where return_id = :r"),
+            {"r": second["id"]},
+        )
 
 
 # --- DB guards (service bypassed) -------------------------------------------------------------
