@@ -233,13 +233,13 @@ SAMPLE_DATA_REGISTRY: dict[str, dict[str, Any]] = {
         ],
     },
     # Phase P5 (DEC-65): server-side PDF of the Intermediate Store transfer slip.
+    # DEC-110: one Transfer Slip with a part for every Intermediate Store.
     "TRANSFER_SLIP": {
         "sample_data": {
             "is_sample_preview": True,
-            "slip_no": "TRF/OP/2026-27/0001",
-            "store_name": "Intermediate Store OP",
+            "sheet_no": "TS/2026-27/0001",
             "generated_at": "21-11-2026 11:30",
-            "generated_by": "Replacement Manager (SAMPLE PREVIEW)",
+            "generated_by": "Intermediate Store RI (SAMPLE PREVIEW)",
             "goods_slips": [
                 {
                     "gs_no": "GS/2026-27/00042",
@@ -250,37 +250,110 @@ SAMPLE_DATA_REGISTRY: dict[str, dict[str, Any]] = {
                     "received_date": "18-11-2026",
                 }
             ],
-            "relevant": [
-                {
-                    "line_no": 1,
-                    "product_code": "EO-01",
-                    "product_name": "Enclosed Oval Thermometer",
-                    "condition": "Broken body",
-                    "qty": 4,
-                }
+            "stores": [
+                {"store_name": "Intermediate Store RI", "qty": 2, "acknowledged_by": None},
+                {"store_name": "Intermediate Store DT", "qty": 4, "acknowledged_by": None},
             ],
-            "others": [
-                {
-                    "line_no": 2,
-                    "product_name": "Digital Thermometer",
-                    "condition": "Not working",
-                    "qty": 2,
-                    "store_name": "Intermediate Store DT",
-                }
-            ],
-            "relevant_qty": 4,
-            "grand_total_qty": 6,
+            "total_qty": 6,
         },
         "data_dictionary": [
-            {"field": "slip_no", "description": "Transfer Slip number (series TRANSFER_SLIP)"},
-            {"field": "store_name", "description": "Intermediate Store the slip is addressed to"},
-            {"field": "generated_at", "description": "When the RM generated the slip"},
-            {"field": "generated_by", "description": "Replacement Manager who generated it"},
-            {"field": "goods_slips", "description": "GS block per goods slip on the slip"},
-            {"field": "relevant", "description": "Items for this store, per GS (with subtotal)"},
-            {"field": "others", "description": "Other items of these GSs (greyed, other store)"},
-            {"field": "relevant_qty", "description": "Total relevant qty (this store)"},
-            {"field": "grand_total_qty", "description": "All items of the included GSs"},
+            {"field": "sheet_no", "description": "Transfer Slip number (series TRANSFER_SLIP)"},
+            {"field": "generated_at", "description": "When the slip was generated"},
+            {"field": "generated_by", "description": "Who generated it"},
+            {"field": "goods_slips", "description": "The goods slips on the slip"},
+            {
+                "field": "stores",
+                "description": "One table and one signature per Intermediate Store: its own items",
+            },
+            {"field": "total_qty", "description": "All items on the slip"},
+        ],
+    },
+    # DEC-109: the documents of one date of E-Commerce goods.
+    "ECOM_GOODS_LIST": {
+        "sample_data": {
+            "is_sample_preview": True,
+            "handover_no": "EGH/2026-27/0001",
+            "entry_date": "28-12-2026",
+            "items": [
+                {
+                    "product_code": "DT-01",
+                    "product_name": "Digital Thermometer (SAMPLE PREVIEW)",
+                    "platform_qty": {"Amazon": 4, "Flipkart": 9},
+                    "qty": 13,
+                }
+            ],
+        },
+        "data_dictionary": [
+            {"field": "handover_no", "description": "Number of the date (series ECOM_HANDOVER)"},
+            {"field": "entry_date", "description": "Date the goods were received at the gate"},
+            {"field": "items", "description": "Items of the date with qty per marketplace"},
+        ],
+    },
+    "ECOM_TECHNICIAN_SLIP": {
+        "sample_data": {
+            "is_sample_preview": True,
+            "handover_no": "EGH/2026-27/0001",
+            "entry_date": "28-12-2026",
+            "items": [
+                {
+                    "product_code": "DT-01",
+                    "product_name": "Digital Thermometer (SAMPLE PREVIEW)",
+                    "qty": 13,
+                    "received": 13,
+                    "good": 10,
+                    "damaged": 2,
+                    "vendor": 1,
+                }
+            ],
+        },
+        "data_dictionary": [
+            {"field": "handover_no", "description": "Number of the date (series ECOM_HANDOVER)"},
+            {"field": "entry_date", "description": "Date the goods were received at the gate"},
+            {"field": "items", "description": "Issued, received, good, damaged, vendor per item"},
+        ],
+    },
+    "ECOM_STORE_SLIP": {
+        "sample_data": {
+            "is_sample_preview": True,
+            "handover_no": "EGH/2026-27/0001",
+            "entry_date": "28-12-2026",
+            "items": [
+                {
+                    "product_code": "DT-01",
+                    "product_name": "Digital Thermometer (SAMPLE PREVIEW)",
+                    "issued": 10,
+                    "received": 10,
+                    "damaged": 2,
+                    "vendor": 1,
+                }
+            ],
+        },
+        "data_dictionary": [
+            {"field": "handover_no", "description": "Number of the date (series ECOM_HANDOVER)"},
+            {"field": "entry_date", "description": "Date the goods were received at the gate"},
+            {"field": "items", "description": "Pieces issued to and received by the store"},
+        ],
+    },
+    "ECOM_ADJUSTMENT_SLIP": {
+        "sample_data": {
+            "is_sample_preview": True,
+            "handover_no": "EGH/2026-27/0001",
+            "entry_date": "28-12-2026",
+            "items": [
+                {
+                    "product_code": "DT-01",
+                    "product_name": "Digital Thermometer (SAMPLE PREVIEW)",
+                    "received": 10,
+                    "cn_qty": 8,
+                    "add_at_zero_value": 2,
+                    "remove": 0,
+                }
+            ],
+        },
+        "data_dictionary": [
+            {"field": "handover_no", "description": "Number of the date (series ECOM_HANDOVER)"},
+            {"field": "entry_date", "description": "Date the goods were received at the gate"},
+            {"field": "items", "description": "Store count against the Credit Note qty"},
         ],
     },
     "TRANSFER_NOTE": {

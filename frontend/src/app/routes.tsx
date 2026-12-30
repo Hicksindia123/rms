@@ -426,14 +426,14 @@ const PortalCheckPage = lazy(() =>
     default: m.PortalCheckPage,
   })),
 );
-const EcomRiReceiptsPage = lazy(() =>
-  import('@/features/ecommerce-returns/EcomRiReceiptsPage').then((m) => ({
-    default: m.EcomRiReceiptsPage,
+const EcomGoodsPage = lazy(() =>
+  import('@/features/ecommerce-returns/EcomGoodsPage').then((m) => ({
+    default: m.EcomGoodsPage,
   })),
 );
-const EcomRiLedgerPage = lazy(() =>
-  import('@/features/ecommerce-returns/EcomRiLedgerPage').then((m) => ({
-    default: m.EcomRiLedgerPage,
+const EcomGoodsDayPage = lazy(() =>
+  import('@/features/ecommerce-returns/EcomGoodsDayPage').then((m) => ({
+    default: m.EcomGoodsDayPage,
   })),
 );
 const MarketplaceImportPage = lazy(() =>
@@ -1576,43 +1576,33 @@ export function AppRoutes({
           )}
         </RequireAuth>
       )}
-      {activeTab === 'ecom-ri-receipts' && (
+      {activeTab === 'ecom-handover' && (
         <RequireAuth
           onSignIn={() => {
             setActiveTab('login');
           }}
         >
-          {can('ecommerce_ri', 'view') || isSuperAdmin ? (
-            <EcomRiReceiptsPage
-              canEdit={can('ecommerce_ri', 'create') || isSuperAdmin}
-              onOpen={(id: string) => {
-                navigate(`/ecom-returns/${id}`);
-              }}
-            />
+          {can('ecommerce_handover', 'view') || isSuperAdmin ? (
+            // DEC-109: the goods of one date, from the gate to the Accounts adjustment.
+            second ? (
+              <EcomGoodsDayPage
+                key={second}
+                date={second}
+                onBack={() => {
+                  navigate('/ecom-handover');
+                }}
+              />
+            ) : (
+              <EcomGoodsPage
+                onOpen={(date: string) => {
+                  navigate(`/ecom-handover/${date}`);
+                }}
+              />
+            )
           ) : (
             <EmptyState
               title="Access Restricted"
-              hint="You do not have permission to view the E-Commerce Receipt."
-            />
-          )}
-        </RequireAuth>
-      )}
-      {activeTab === 'ecom-ri-ledger' && (
-        <RequireAuth
-          onSignIn={() => {
-            setActiveTab('login');
-          }}
-        >
-          {can('ecommerce_ri', 'view') || isSuperAdmin ? (
-            <EcomRiLedgerPage
-              onOpen={(id: string) => {
-                navigate(`/ecom-returns/${id}`);
-              }}
-            />
-          ) : (
-            <EmptyState
-              title="Access Restricted"
-              hint="You do not have permission to view the E-Commerce Ledger."
+              hint="You do not have permission to view the E-Commerce Goods."
             />
           )}
         </RequireAuth>

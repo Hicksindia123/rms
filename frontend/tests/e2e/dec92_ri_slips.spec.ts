@@ -26,6 +26,7 @@ const WIDTHS = [
 
 interface Slip {
   id: string;
+  sheet_no: string;
   slip_no: string;
   store: { code: string };
 }
@@ -143,9 +144,10 @@ test.describe('DEC-92 RI generates and acknowledges own transfer slips', () => {
         const ri = await asUser(browser, USERS.ristore, '/transfer-slips/acknowledge');
         await ri.page.setViewportSize({ width: vp.width, height: vp.height });
         const list = ri.page.getByTestId('slip-list');
-        await expect(list.getByText(slip.slip_no)).toBeVisible({ timeout: 20_000 });
+        const sheet = list.getByTestId('slip-sheet').filter({ hasText: slip.sheet_no });
+        await expect(sheet).toBeVisible({ timeout: 20_000 });
         await expectNoHorizontalOverflow(ri.page);
-        await list.getByText(slip.slip_no).click();
+        await sheet.getByRole('button', { name: /Intermediate Store RI/ }).click();
         const ack = ri.page.getByRole('button', { name: /Acknowledge receipt/ });
         expect((await ack.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
         await ack.click();

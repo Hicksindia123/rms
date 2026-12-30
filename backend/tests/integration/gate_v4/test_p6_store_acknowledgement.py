@@ -188,7 +188,9 @@ async def test_store_acknowledges_its_slip_in_full(
     assert {dt["id"], op["id"]} <= {s["id"] for s in all_slips["items"]}
     pdf = await client.get(f"/api/v1/transfer-slips/{dt['id']}/pdf", headers=_auth(dt_user))
     assert pdf.status_code == 200
-    assert "Acknowledged" in _pdf_text(pdf.content)
+    words = _pdf_text(pdf.content)
+    assert "by Dinesh DT Store" in words  # DEC-110: the receipt of each store on the one slip
+    assert "by Om OP Store" in words
 
 
 async def test_generic_custody_accept_and_cancel_are_refused(

@@ -244,12 +244,24 @@ _QUEUES: dict[str, str] = {
                null::text as station_name, s.id as target_id, s.created_at as since
           from public.ecommerce_action_sheets s
          where s.status = 'PENDING_ACCOUNTS'""",
-    # DEC-102: returns the executive finished, waiting for Intermediate Store RI's receipt.
-    "ECOM_RI_RECEIPT": """
-        select r.id as gs_id, r.return_no as gs_no, r.platform_label as party_name,
-               'Order ' || r.order_id as station_name, r.id as target_id, r.resolved_at as since
-          from public.ecommerce_returns r
-         where r.status = 'PENDING_UNBOXING'""",
+    # DEC-109: dates whose next step (Executive, Technician, RI, Store, Accounts) is the user's.
+    # gs_no carries the date (YYYY-MM-DD); the screen of the date opens from it.
+    "ECOM_HANDOVER": """
+        select q.id as gs_id, to_char(q.entry_date, 'YYYY-MM-DD') as gs_no,
+               q.handover_no as party_name, q.qty || ' pc' as station_name, q.id as target_id,
+               q.since
+          from (select h.id, h.entry_date, h.handover_no, h.qty, h.status,
+                       coalesce(h.store_received_at, h.store_issued_at, h.categorised_at,
+                                h.received_at, h.issued_at) as since
+                  from public.ecommerce_handovers h where h.status <> 'ADJUSTED'
+                union all
+                select (array_agg(r.id order by r.created_at))[1], r.entry_date, null,
+                       sum(r.qty)::int, 'AT_GATE', min(r.created_at)
+                  from public.ecommerce_returns r
+                 where r.handover_id is null and r.unboxed_at is null
+                   and r.status not in ('DRAFT', 'VOIDED', 'CLOSED')
+                 group by r.entry_date) q
+         where rms_private.ecom_handover_may(cast(:uid as uuid), q.status)""",
     # DEC-102: refunded orders without their credit note (E-Commerce Accounts).
     "ECOM_REFUND_CN": """
         select r.id as gs_id, r.return_no as gs_no, r.platform_label as party_name,

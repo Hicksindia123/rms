@@ -13,10 +13,8 @@ import { apiAvailable, asUser, expectNoHorizontalOverflow } from './support/stac
  *     closes it with "Refund 2" / "Free Replacement 1" per product; Portal Check of B: "Free Replacement 1".
  *  3. E-Commerce Accounts (ECOM_ACCOUNTS): A's refund is there at once; issues its credit note
  *     (DEC-102: one per order, before the goods). B (free replacement) never appears.
- *  4. Intermediate Store RI (DEC-102): receives A and B (A: 2 of our pieces into the E-Commerce
- *     ledger, the different item wastage; B: wastage). In the E-Commerce Ledger RI sends 1 piece
- *     of A to repair (Repackaging), records it back OK, and issues both pieces to the store.
- *  5. A and B are CLOSED; the detail shows the credit note and the ledger movements.
+ *  4. Intermediate Store RI (DEC-109) sees the goods of the date in aggregate.
+ *  5. The detail of A shows the credit note and that its goods are not issued yet.
  * No console errors, no horizontal scroll at either width.
  */
 const GATE = 'ecomgate@rms.local';
@@ -177,73 +175,34 @@ test.describe('E-Commerce settlement: executive → accounts (refund CN) → RI 
       await cnDialog.getByRole('button', { name: /^Issue CN for/ }).click();
       await expect(acc.page.getByTestId('refund-cn-done')).toContainText(`CN-${stamp}`);
 
-      // 4. Intermediate Store RI receives this run's two orders.
-      const ri = await asUser(browser, RI, '/ecom-ri-receipts');
+      // 4. DEC-109: the goods of today in aggregate. They are not issued here: a date is issued
+      // once, and the other width of this spec still records returns on it. The steps themselves are
+      // covered by backend/tests/integration/test_dec109_ecommerce_handover.py.
+      const ri = await asUser(browser, RI, '/ecom-handover');
       await size(ri.page);
-      const orderCardA = ri.page.getByTestId(`ri-order-${returnA}`);
-      await expect(orderCardA).toBeVisible();
-      await expect(orderCardA).toContainText('Not our product');
-      await expect(ri.page.getByTestId(`ri-order-${returnB}`)).toContainText('Not our product');
-      await ri.page.getByRole('checkbox', { name: `Select ${returnA}` }).check();
-      await ri.page.getByRole('checkbox', { name: `Select ${returnB}` }).check();
+      await expect(ri.page.getByTestId('ecom-goods')).toContainText('To be issued to Technician');
+      await expectNoHorizontalOverflow(ri.page);
+      await ri.page
+        .getByRole('button', { name: /^Open the goods of/ })
+        .first()
+        .click();
+      await expect(ri.page.getByTestId('ecom-goods-line').first()).toBeVisible();
+      await expect(ri.page.getByTestId('ecom-goods-next')).toHaveCount(0); // not RI's turn
       await ri.page.screenshot({
-        path: `test-results/dec102/${vp.name}-ri-receipt.png`,
+        path: `test-results/dec109/${vp.name}-goods.png`,
         fullPage: true,
       });
-      await expectNoHorizontalOverflow(ri.page);
-      await ri.page.getByTestId('ri-receive').click();
-      await ri.page.getByRole('alertdialog').getByRole('button', { name: 'Receive' }).click();
-      await expect(ri.page.getByTestId('ri-receipt-done')).toContainText('2 return(s) received');
-
-      // The E-Commerce Ledger: repair one piece, take it back, issue both to the store.
-      await ri.page.goto('/#/ecom-ri-ledger');
-      const line = ri.page.getByTestId(`ri-line-${returnA}`);
-      await expect(line).toBeVisible();
-      await expect(line.getByTestId('ri-at')).toHaveText('At RI 2');
-      await expectNoHorizontalOverflow(ri.page);
-      await ri.page.screenshot({
-        path: `test-results/dec102/${vp.name}-ri-ledger.png`,
-        fullPage: true,
-      });
-      await line.getByRole('button', { name: 'Send to repair' }).click();
-      let dlg = ri.page.getByRole('dialog');
-      await dlg.getByLabel('Repair department').selectOption({ label: 'Department: Repackaging' });
-      await dlg.getByRole('spinbutton', { name: 'Pieces' }).fill('1');
-      await ri.page.screenshot({
-        path: `test-results/dec102/${vp.name}-ri-repair.png`,
-        fullPage: true,
-      });
-      await expectNoHorizontalOverflow(ri.page);
-      await dlg.getByRole('button', { name: 'Save' }).click();
-      await expect(ri.page.getByTestId('ri-ledger-done')).toContainText('Send to repair');
-      await expect(line.getByTestId('ri-at')).toHaveText('At RI 1');
-      await line.getByRole('button', { name: 'Back from Department: Repackaging' }).click();
-      dlg = ri.page.getByRole('dialog');
-      await expect(dlg.getByRole('spinbutton', { name: 'Repaired pieces' })).toHaveValue('1');
-      await dlg.getByRole('button', { name: 'Save' }).click();
-      await expect(line.getByTestId('ri-at')).toHaveText('At RI 2');
-      await line.getByRole('button', { name: 'Issue to store' }).click();
-      await ri.page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
-      await expect(ri.page.getByTestId('ri-ledger-done')).toContainText('Issue to store');
-      await expect(line).toHaveCount(0);
       await expectNoHorizontalOverflow(ri.page);
 
-      // 5. Both returns are closed; the detail shows the credit note and the ledger.
+      // 5. The detail shows the credit note; the return closes with the goods of its date.
       await acc.page.goto('/#/ecom-returns');
       await acc.page.getByRole('button', { name: new RegExp(returnA) }).click();
       const detail = acc.page.getByTestId('ecom-return-detail');
-      await expect(detail).toContainText('Closed');
+      await expect(detail).toContainText('Decision Recorded');
       await expect(detail.getByTestId('ecom-refund-cn')).toContainText(`CN-${stamp}`);
-      await expect(detail.getByTestId('ecom-settlement')).toContainText('Issued to store 2');
-      await acc.page.screenshot({
-        path: `test-results/dec102/${vp.name}-detail.png`,
-        fullPage: true,
-      });
+      await expect(detail.getByTestId('ecom-return-goods')).toContainText('not issued');
       await expect(detail.getByTestId('ecom-products')).toContainText('Products (2)');
       await expectNoHorizontalOverflow(acc.page);
-      await acc.page.goto('/#/ecom-returns');
-      await acc.page.getByRole('button', { name: new RegExp(returnB) }).click();
-      await expect(acc.page.getByTestId('ecom-return-detail')).toContainText('Closed');
 
       for (const [who, s] of [
         ['gate', gate],

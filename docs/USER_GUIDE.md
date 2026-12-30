@@ -149,12 +149,14 @@ Menu → **Container Register**: count each DMT bin, tick the confirmation and s
 ### 4.2 Generating transfer slips
 1. On **Pending Transfer Slip**, tick one goods slip, several, or all of them. **View items** shows a
    goods slip's items.
-2. Tap **Generate Transfer Slip**. The confirmation shows one slip per Intermediate Store, for example
-   "DT · 2 GS · 7 pc". Confirm.
+2. Tap **Generate Transfer Slip**. RMS makes **one single slip** (DEC-110) with one number, e.g.
+   `TS/2026-27/0001`. It has a separate table and signature box for each Intermediate Store. The
+   confirmation shows the goods of each store, for example "DT · 2 GS · 7 pc". Confirm.
 3. There are two stores. **Intermediate Store User 2** gets Digital, Enclosed Oval (including XL) and
    Prismatic thermometers. **RI** gets every other item. The mapping is set in Administration →
    Intermediate Stores.
-4. A slip addressed to your own store (RI) can be acknowledged by you (§5.1).
+4. Each store user sees and acknowledges only their own part of the slip. You acknowledge the RI part
+   (§5.1).
 5. Tab **Generated slips**: open a slip to see its lines, subtotals and the grand total. **Download
    PDF** prints it.
 
@@ -448,7 +450,7 @@ is posted, saved or sent, and the Google Sheet is never changed.
 
 ---
 
-## 8a. E-Commerce Returns after the gate (DEC-102)
+## 8a. E-Commerce Returns after the gate (DEC-102, DEC-109)
 
 Only the **E-Commerce Executive's** decision (from the portal or the platform ticket) matters:
 
@@ -460,18 +462,21 @@ Only the **E-Commerce Executive's** decision (from the portal or the platform ti
 **E-Commerce Accounts** · Menu → **E-Commerce Refund CN** → *CN to issue* → **Issue credit note**
 (CN No., CN date (not later than today), CN value, remarks). *CN issued* lists what was done.
 
-**Intermediate Store RI** handles every e-commerce piece:
-1. Menu → **E-Commerce Receipt**: the returns the executive finished. Tick the orders you physically
-   have and **Receive**. Every piece of our products enters your **E-Commerce Ledger**; a product
-   that is not ours (different product) is booked as wastage.
-2. Menu → **E-Commerce Ledger**: per item the pieces **At RI**, at repair, issued and wastage, and
-   one card per return line with the actions:
-   - **Send to repair** (choose the department, e.g. Technician / Repair or Repackaging);
-   - **Back from <department>**: repaired (OK) pieces come back to RI, scrap goes to wastage;
-   - **Issue to store** (to the Main Store);
-   - **Wastage**.
-3. A return is **Closed** when none of its pieces is left at RI or at repair and, for a refund, its
-   credit note is issued. Management sees the ledger and the refunds read-only.
+**The goods move date by date (DEC-109).** All returns gate-entered on one date (Amazon and Flipkart
+together) are one lot and are never split. Menu → **E-Commerce Goods** lists every date with the step it
+has reached and whose turn it is; open a date for its items, quantities and the full history.
+
+| Step | Who | What |
+|---|---|---|
+| 1 | **Gate** | Records the returns of the day. |
+| 2 | **E-Commerce Executive** | Prints the **Goods List**, then **Issue to Technician**. A return still in draft blocks its date: finish or void it first. After issuing, no return can be added to that date. |
+| 3 | **Technician** | Counts and receives the goods. A count that differs from the list needs a reason. |
+| 4 | **Technician** | Splits the received quantity of every item into **Good / Ok**, **Damaged / Wastage** and **Send To Vendor**. |
+| 5 | **Intermediate Store RI** | Issues the Good / Ok pieces to the store. |
+| 6 | **Store user** (Main Store) | Enters the quantity actually received; the stock is added. The **Store Slip** then prints with the Actual quantity. |
+| 7 | **E-Commerce Accounts** | Compares the actual quantity with the credit notes of that date. More than the credit notes: add the difference to the inventory at 0 value. Less: remove it. RMS shows and prints the difference; the entry itself is made in the accounts books. |
+
+Damaged pieces are booked to wastage. Vendor pieces are held; RMS has no further vendor step yet.
 
 ## 9. Dispatch Team Guide
 

@@ -52,6 +52,9 @@ BUSINESS_TABLES = [
     "marketplace_listing_map",
     "ecommerce_refund_cn_choices",
     "ecommerce_refund_cn_lines",
+    # DEC-109
+    "ecommerce_handovers",
+    "ecommerce_handover_lines",
 ]
 
 # Local default anon key from Supabase start

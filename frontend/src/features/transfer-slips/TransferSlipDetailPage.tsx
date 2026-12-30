@@ -1,5 +1,6 @@
 /**
- * Phase P5 (DEC-65, Q20): on-screen view of a transfer slip, the same content as its A4 PDF:
+ * Phase P5 (DEC-65, Q20): on-screen view of one store's part of a transfer slip (DEC-110: the
+ * PDF is the whole slip with every store's items):
  * header, a block per goods slip, the items for this store per GS with a subtotal, the other items
  * of these GSs greyed + struck through with the store they belong to, and the totals.
  *
@@ -90,7 +91,7 @@ const AcknowledgeModal: React.FC<{
     <Modal
       isOpen
       onClose={onClose}
-      title={ack ? `Acknowledge ${slip.slip_no}` : `Report discrepancy · ${slip.slip_no}`}
+      title={ack ? `Acknowledge ${slip.sheet_no}` : `Report discrepancy · ${slip.sheet_no}`}
       footer={
         <>
           <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
@@ -111,7 +112,7 @@ const AcknowledgeModal: React.FC<{
       <div className="grid gap-3 text-sm">
         {ack ? (
           <p className="m-0 text-ink-700">
-            You confirm that <strong>{slip.store.name}</strong> received all{' '}
+            You confirm that <strong>{slip.store.name}</strong> received all its{' '}
             <strong>{slip.relevant_qty} pc</strong> of this slip ({slip.gs_count} goods slip
             {slip.gs_count === 1 ? '' : 's'}). The goods move into the store; this cannot be undone.
             If anything is missing or different, cancel and report a discrepancy instead.
@@ -237,7 +238,7 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
             sticky
             back={{ label: backLabel, onClick: onBack }}
             icon={<FileText size={20} />}
-            title={<span className="break-all font-mono">{slip.slip_no}</span>}
+            title={<span className="break-all font-mono">{slip.sheet_no}</span>}
             subtitle={`${slip.store.name} · ${formatDateTime(slip.generated_at)} · ${
               slip.generated_by_name ?? '—'
             }`}
@@ -475,7 +476,7 @@ export const TransferSlipDetailPage: React.FC<Props> = ({
             setSlip(updated);
             setNotice(
               dialog === 'acknowledge'
-                ? `${updated.slip_no} acknowledged. The goods are now in ${updated.store.name}.`
+                ? `${updated.sheet_no} acknowledged. The goods are now in ${updated.store.name}.`
                 : 'Discrepancy reported to the Intermediate Store RI, the Admin and Management.',
             );
             setDialog(null);

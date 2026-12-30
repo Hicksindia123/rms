@@ -60,6 +60,7 @@ from app.modules.attachments.service import (
     TUS_CHUNK_SIZE,
     signed_url_ttl,
 )
+from app.modules.ecommerce_handover.service import EcommerceHandoverService
 from app.modules.ecommerce_returns import repository as repo
 from app.modules.ecommerce_returns.schemas import (
     MAX_ITEMS,
@@ -85,6 +86,7 @@ from app.modules.ecommerce_returns.schemas import (
     ReportCheckOut,
     ResolutionIn,
     ReturnCreateIn,
+    ReturnHandoverOut,
     ReturnItemOut,
     ReturnListOut,
     ReturnOut,
@@ -452,6 +454,11 @@ class EcommerceReturnService:
         min_date = _min_entry_date(session, today)
         if min_date is not None and payload.entry_date < min_date:
             fail("entry_date", f"The date can be at most {(today - min_date).days} days back")
+        if EcommerceHandoverService.is_handed_over(session, payload.entry_date):  # DEC-109
+            fail(
+                "entry_date",
+                "The goods of this date are already issued to the Technician; use another date",
+            )
 
         platforms = _labels(session, SET_PLATFORM)
         if payload.platform_code not in platforms:
@@ -1273,6 +1280,7 @@ class EcommerceReturnService:
         labels = _labels(session, SET_STATUS)
         ticket = repo.ticket_for_return(session, return_id)
         now = datetime.now(UTC)
+        handover = EcommerceHandoverService.for_return(session, return_id)
         return ReturnOut(
             **{
                 k: ret[k]
@@ -1306,7 +1314,10 @@ class EcommerceReturnService:
                 for i in repo.items_for_returns(session, [return_id])
             ],
             status_label=labels.get(ret["status"], ret["status"]),
-            settlement=EcommerceSettlementService.settlement_for_return(session, return_id),
+            settlement=EcommerceSettlementService.settlement_for_return(session, return_id)
+            if ret["resolved_at"]
+            else None,
+            handover=ReturnHandoverOut(**handover) if handover else None,
             media=[_media_out(m) for m in repo.media_for_return(session, return_id)],
             ticket=_ticket_out(ticket, now) if ticket else None,
             events=[EventOut(**e) for e in repo.events_for_return(session, return_id)],

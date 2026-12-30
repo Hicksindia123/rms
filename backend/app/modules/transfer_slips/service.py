@@ -3,12 +3,13 @@
 The Replacement Executive (DEC-86; was the RM) selects 1..N goods slips whose categorisation is
 locked (status PENDING_TRANSFER_SLIP, DEC-64) and generates, in ONE transaction with an
 Idempotency-Key (G-16),
-**one slip per Intermediate Store** that has lines on them: lines are grouped by the store of their
-product (DEC-61, `store_for_product`), so a GS spanning 3 stores is on 3 slips, and each slip covers
-every selected GS that has lines for its store. Each slip is backed by one custody transfer
+**one Transfer Slip for all Intermediate Stores** (DEC-110: one number, one paper). It has one part
+per store that has lines on it: lines are grouped by the store of their product (DEC-61,
+`store_for_product`). A part (a `transfer_slips` row) is what its store receives, on its own: it
+covers every selected GS that has lines for the store and is backed by one custody transfer
 INWARD_STAGING → TRANSIT → the store's location (G-09: stock enters TRANSIT only through a custody
-transfer); the store acknowledges it in P6. Every slip also lists the other items of its GSs
-greyed, with the store they belong to.
+transfer); the store acknowledges it in P6. On screen a part also lists the other items of its
+GSs greyed, with the store they belong to; the paper shows every store's items and signature.
 
 "Send Edit Request" (reason) notifies Management + Super Admin and keeps the GS off the slips until
 the request is resolved (edited, or rejected with a note). When Super Admin / Management edit a GS
@@ -134,6 +135,7 @@ def _store_ref(row: dict[str, Any]) -> StoreRefOut | None:
 def _summary(row: dict[str, Any]) -> SlipSummaryOut:
     return SlipSummaryOut(
         id=row["id"],
+        sheet_no=row["sheet_no"],
         slip_no=row["slip_no"],
         store=StoreRefOut(id=row["store_id"], code=row["store_code"], name=row["store_name"]),
         status=row["status"],
@@ -401,7 +403,14 @@ class TransferSlipService:
     def _detail(
         self, session: Session, user: CurrentUser, perms: EffectivePermissions, slip_id: UUID
     ) -> SlipDetailOut:
-        row = self._visible_slip(session, user, perms, slip_id)
+        return self._slip_out(
+            session, user, perms, self._visible_slip(session, user, perms, slip_id)
+        )
+
+    def _slip_out(
+        self, session: Session, user: CurrentUser, perms: EffectivePermissions, row: dict[str, Any]
+    ) -> SlipDetailOut:
+        slip_id = row["id"]
         base = _summary(row)
         may_ack = (
             row["status"] == "GENERATED"
@@ -455,24 +464,27 @@ class TransferSlipService:
         """A4 PDF of the slip (Q20), rendered from its stored snapshots: the same slip always
         gives the same bytes (deterministic renderer)."""
         with self._uow.transaction(user.id) as session:
-            detail = self._detail(session, user, perms, slip_id)
-            row = repo.get_slip(session, slip_id)
+            chosen = self._visible_slip(session, user, perms, slip_id)
             template = repo.published_template(session)
-            if not template or not row:
+            if not template:
                 raise Conflict(
                     "No published TRANSFER_SLIP print template", code="TEMPLATE_NOT_PUBLISHED"
                 )
-            doc = self._slip_document(session, template, detail, row)
-            pdf = render_slip_pdf(doc)
-            log.info("transfer_slip_pdf", slip_no=detail.slip_no, size=len(pdf))
-            filename = detail.slip_no.replace("/", "-") + ".pdf"
-            return filename, pdf
+            # DEC-110: the paper always holds every store's part, whoever prints it.
+            parts = [
+                self._slip_out(session, user, perms, part)
+                for pid in repo.slip_ids_of_sheet(session, chosen["sheet_no"])
+                if (part := repo.get_slip(session, pid)) is not None
+            ]
+            pdf = render_slip_pdf(self._slip_document(session, template, parts, chosen))
+            log.info("transfer_slip_pdf", sheet_no=chosen["sheet_no"], size=len(pdf))
+            return chosen["sheet_no"].replace("/", "-") + ".pdf", pdf
 
     def _slip_document(
         self,
         session: Session,
         template: dict[str, Any],
-        d: SlipDetailOut,
+        parts: list[SlipDetailOut],
         row: dict[str, Any],
     ) -> SlipDocument:
         layout: dict[str, Any] = template["layout"] or {}
@@ -485,138 +497,110 @@ class TransferSlipService:
 
         tz = _tz(session)
         fmt = _date_fmt(session)
-        generated = _fmt(d.generated_at, f"{fmt} %H:%M", tz)
-        content = row.get("content") or {}
-        generated_by = str(content.get("generated_by_name") or d.generated_by_name or "")
+        generated = _fmt(row["generated_at"], f"{fmt} %H:%M", tz)
+        generated_by = str(
+            (row.get("content") or {}).get("generated_by_name") or row["generated_by_name"] or ""
+        )
+        live = [p for p in parts if p.status != "VOIDED"]
 
+        def receipt(p: SlipDetailOut) -> str:
+            if p.status == "VOIDED":
+                return "Void"
+            if p.acknowledged_at is None:
+                return "Not received yet"
+            return (
+                f"{_fmt(p.acknowledged_at, f'{fmt} %H:%M', tz)} by {p.acknowledged_by_name or ''}"
+            )
+
+        gs = {g.gs_id: g for p in parts for g in p.goods_slips}
+        gs_order = sorted(gs.values(), key=lambda g: g.gs_no)
         sections = [
             SlipSection(
                 title("header", "Transfer Slip"),
                 [
-                    SlipField("Transfer Slip No.", d.slip_no),
-                    SlipField("Intermediate Store", d.store.name),
+                    SlipField("Transfer Slip No.", row["sheet_no"]),
                     SlipField("Date", generated),
                     SlipField("Generated by", generated_by),
-                    *([SlipField("Status", d.status)] if d.status != "GENERATED" else []),
-                    *(
-                        [
-                            SlipField(
-                                "Acknowledged",
-                                f"{d.acknowledged_by_name or ''} · "
-                                f"{_fmt(d.acknowledged_at, f'{fmt} %H:%M', tz)}",
-                            )
-                        ]
-                        if d.acknowledged_at
-                        else []
-                    ),
+                    SlipField("Total quantity", str(sum(p.relevant_qty for p in live))),
+                ],
+            ),
+            SlipSection(
+                "Received by the stores",
+                [SlipField(p.store.name, receipt(p)) for p in parts],
+            ),
+        ]
+        tables = [
+            SlipTable(
+                title=title("goods_slips", "Goods Slip"),
+                columns=[
+                    SlipColumn("GS No.", 1.3),
+                    SlipColumn("Party", 2.2),
+                    SlipColumn("Station / State", 1.7),
+                    SlipColumn("Cartons", 0.7, "right"),
+                    SlipColumn("Received", 0.9),
+                ],
+                rows=[
+                    [
+                        g.gs_no,
+                        g.party_name or "",
+                        " / ".join(x for x in (g.station_name, g.state_name) if x),
+                        "" if g.cartons is None else str(g.cartons),
+                        _fmt(g.received_date, fmt, tz),
+                    ]
+                    for g in gs_order
                 ],
             )
         ]
-        gs_title = title("goods_slips", "Goods Slip")
-        for g in d.goods_slips:
-            sections.append(
-                SlipSection(
-                    f"{gs_title} {g.gs_no}",
-                    [
-                        SlipField("Party", g.party_name or ""),
-                        SlipField(
-                            "Station / State",
-                            " / ".join(x for x in (g.station_name, g.state_name) if x),
-                        ),
-                        SlipField("Cartons", "" if g.cartons is None else str(g.cartons)),
-                        SlipField("Received", _fmt(g.received_date, fmt, tz)),
-                    ],
-                )
-            )
-
-        columns = [
-            SlipColumn("#", 0.4, "right"),
-            SlipColumn("Code", 0.9),
-            SlipColumn("Product", 2.2),
-            SlipColumn("Condition", 1.3),
-            SlipColumn("Qty", 0.6, "right"),
-        ]
-        tables: list[SlipTable] = []
-        rel_title = title("relevant", "Items for this store")
-        gs_by_id = {g.gs_id: g for g in d.goods_slips}
-        for g in d.goods_slips:
-            rel = [ln for ln in d.lines if ln.is_relevant and ln.gs_id == g.gs_id]
-            if not rel:
-                continue
+        for p in parts:
+            void = p.status == "VOIDED"
             tables.append(
                 SlipTable(
-                    title=f"{rel_title} · {g.gs_no} · {g.party_name or ''}".rstrip(" ·"),
-                    columns=columns,
+                    title=f"{p.store.name}: {p.relevant_qty} pc{' (VOID)' if void else ''}",
+                    columns=[
+                        SlipColumn("GS No.", 1.3),
+                        SlipColumn("Code", 0.9),
+                        SlipColumn("Product", 2.3),
+                        SlipColumn("Condition", 1.5),
+                        SlipColumn("Qty", 0.6, "right"),
+                    ],
                     rows=[
                         [
-                            str(ln.line_no),
+                            gs[ln.gs_id].gs_no,
                             ln.product_code or "",
                             ln.product_name,
                             ln.bucket_label or "",
                             str(ln.qty),
                         ]
-                        for ln in rel
+                        for ln in sorted(
+                            (x for x in p.lines if x.is_relevant),
+                            key=lambda x: (gs[x.gs_id].gs_no, x.line_no),
+                        )
                     ],
-                    total_row=["", "", f"Subtotal {g.gs_no}", "", str(g.relevant_qty)],
+                    total_row=None if void else ["", "", "Total", "", str(p.relevant_qty)],
+                    muted=void,
                 )
             )
-        others = [ln for ln in d.lines if not ln.is_relevant]
-        if others:
-            tables.append(
-                SlipTable(
-                    title=title("others", "Other items of these goods slips (other stores)"),
-                    columns=[
-                        SlipColumn("GS", 1.1),
-                        SlipColumn("#", 0.4, "right"),
-                        SlipColumn("Product", 2.0),
-                        SlipColumn("Condition", 1.2),
-                        SlipColumn("Qty", 0.5, "right"),
-                        SlipColumn("Store", 1.2),
-                    ],
-                    rows=[
-                        [
-                            gs_by_id[ln.gs_id].gs_no if ln.gs_id in gs_by_id else "",
-                            str(ln.line_no),
-                            ln.product_name,
-                            ln.bucket_label or "",
-                            str(ln.qty),
-                            ln.belongs_store_name,
-                        ]
-                        for ln in others
-                    ],
-                    muted=True,
-                )
-            )
-        tables.append(
-            SlipTable(
-                title=title("totals", "Totals"),
-                columns=[SlipColumn("", 3.0), SlipColumn("Qty", 1.0, "right")],
-                rows=[
-                    ["Total relevant qty (this store)", str(d.relevant_qty)],
-                    ["Grand total (all items of included GSs)", str(d.grand_total_qty)],
-                ],
-            )
-        )
+        # The first block signs for the handover, the second one is repeated for every store.
+        blocks = [b for b in layout.get("signature_blocks", []) if isinstance(b, dict)]
         signatures = [
-            SlipSignature(
-                label=str(block.get("label", "")),
-                role=str(block.get("role", "")),
-                name=generated_by if i == 0 else None,
-            )
-            for i, block in enumerate(layout.get("signature_blocks", []))
-            if isinstance(block, dict)
+            SlipSignature(str(b.get("label", "")), str(b.get("role", "")), generated_by)
+            for b in blocks[:1]
+        ] + [
+            SlipSignature(str(b.get("label", "")), p.store.name, p.acknowledged_by_name)
+            for b in blocks[1:2]
+            for p in live
         ]
         return SlipDocument(
             title=str(layout.get("header_title") or template.get("name") or ""),
             subtitle=str(layout.get("header_subtitle") or template.get("name") or ""),
-            document_ref=f"{d.slip_no} · {d.store.name}",
+            document_ref=str(row["sheet_no"]),
+            document_date=_fmt(row["generated_at"], fmt, tz),
             sections=sections,
             tables=tables,
             signatures=signatures,
             signatures_title=title("signatures", "Signatures"),
             footer_text=str(layout.get("footer_text") or ""),
             generated_text=f"Generated {generated} by {generated_by}",
-            brand_color=str(repo.get_setting(session, "branding_primary_color") or ""),
             paper_size=str(layout.get("paper_size") or "A4"),
             orientation=str(layout.get("orientation") or "portrait"),
             logo=template_logo(session, layout),
@@ -779,14 +763,14 @@ class TransferSlipService:
 
         today = datetime.now(tz).date()
         slip_ids: list[UUID] = []
-        for store_id in sorted(
-            by_store, key=lambda s: (stores[s]["sort_order"], stores[s]["code"])
-        ):
+        in_order = sorted(by_store, key=lambda s: (stores[s]["sort_order"], stores[s]["code"]))
+        sheet_no = repo.next_sheet_no(session, today, stores[in_order[0]]["code"])  # DEC-110
+        for store_id in in_order:
             store = stores[store_id]
             rel_items = by_store[store_id]
             rel_ids = {i["id"] for i in rel_items}
             slip_gs = sorted({i["gs_id"] for i in rel_items}, key=lambda g: headers[g]["gs_no"])
-            slip_no = repo.next_slip_no(session, today, store["code"])
+            slip_no = f"{sheet_no}/{store['code']}"
             transfer_id = custody_service.initiate_transfer(
                 session,
                 actor=user,
@@ -808,6 +792,7 @@ class TransferSlipService:
             grand_total = sum(int(ln.item["received_qty"]) for ln in gs_lines)
             slip_id = repo.insert_slip(
                 session,
+                sheet_no=sheet_no,
                 slip_no=slip_no,
                 store_id=store_id,
                 custody_transfer_id=transfer_id,

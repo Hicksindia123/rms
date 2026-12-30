@@ -15,7 +15,7 @@ This map shows the offline-return flow as it is built today. It was written befo
 | 1 | Gate entry | Gate User (`GATE_INWARD`) | `modules/goods_slips` | `features/goods-slips` | GATE_CREATED |
 | 2 | Unboxing (carton video) | Replacement Executive (`INWARD_VERIFIER`) | `modules/unboxing` | `features/unboxing` | UNBOXING |
 | 3 | Item addition, counting, RO / CSR choice, categorisation, **lock** (stock booked to Inward Staging) | Executive | `modules/itemization` (`/categorisation/lock`) | `features/itemization` | PENDING_TRANSFER_SLIP |
-| 4 | Transfer slips, one per store (multi-GS), generate / void | **Executive** (DEC-86) | `modules/transfer_slips` | `features/transfer-slips` | TRANSFER_SLIP_GENERATED |
+| 4 | Transfer slips: one slip with a part per store (DEC-110, multi-GS), generate / void | **Executive** (DEC-86) | `modules/transfer_slips` | `features/transfer-slips` | TRANSFER_SLIP_GENERATED |
 | 5 | Slip acknowledgement / discrepancy | Store role of the slip's store | `transfer_slips` `/acknowledge` | same | STORE_ACKNOWLEDGED |
 | 6 | Store department routing (plan + issue in one tx) | Store user | `modules/department_routing` (`/store/gs/{id}/route`) | `features/department-routing` | STORE_PROCESSING |
 | 7 | Receiving back in heads (several heads per line, qty each, weight for mercury) | **Store user** (no Technician / Production step) | `department_routing` `/store/routings/{id}/receive` | same | (per store READY_FOR_ANALYSIS) |

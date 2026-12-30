@@ -58,7 +58,8 @@ function pendingGs(id: string, extra: Record<string, unknown> = {}) {
 
 const slipSummary = (id: string, store: typeof DT, qty: number) => ({
   id,
-  slip_no: `TRF/${store.code}/2026-27/0001`,
+  sheet_no: 'TS/2026-27/0001',
+  slip_no: `TS/2026-27/0001/${store.code}`,
   store,
   status: 'GENERATED',
   gs_count: 1,
@@ -78,7 +79,7 @@ afterEach(() => {
 });
 
 describe('TransferSlipsPage (DEC-65)', () => {
-  it('selects all except GSs with an open edit request and generates one slip per store', async () => {
+  it('selects all except GSs with an open edit request and generates one slip for all stores (DEC-110)', async () => {
     const blocked = pendingGs('3', {
       open_edit_request: {
         id: 'r1',
@@ -118,10 +119,10 @@ describe('TransferSlipsPage (DEC-65)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Generate Transfer Slip/ }));
     const dialog = await screen.findByRole('dialog');
-    // Plan: one slip per store across the selected GSs.
+    // Plan: what each store receives on the one slip.
     expect(within(dialog).getByText('2 GS · 6 pc')).toBeTruthy();
     expect(within(dialog).getByText('2 GS · 4 pc')).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Generate 2 slip(s)' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Generate slip' }));
 
     await waitFor(() => {
       expect(screen.getByTestId('generated-slips')).toBeTruthy();
@@ -131,7 +132,12 @@ describe('TransferSlipsPage (DEC-65)', () => {
       body: { gs_ids: ['1', '2'] },
       idempotencyKey: 'web-test-key',
     });
-    expect(screen.getByText('TRF/DT/2026-27/0001')).toBeTruthy();
+    // One number and one PDF, with both stores on it.
+    expect(screen.getAllByText('TS/2026-27/0001')).toHaveLength(1);
+    const sheet = within(screen.getByTestId('slip-sheet'));
+    expect(sheet.getAllByRole('button', { name: 'PDF' })).toHaveLength(1);
+    expect(sheet.getByText(DT.name)).toBeTruthy();
+    expect(sheet.getByText(OP.name)).toBeTruthy();
   });
 
   it('shows the error with the request id and keeps the selection', async () => {
@@ -143,7 +149,7 @@ describe('TransferSlipsPage (DEC-65)', () => {
     render(<TransferSlipsPage canGenerate onOpenGs={vi.fn()} onOpenSlip={vi.fn()} />);
     fireEvent.click(await screen.findByLabelText('Select GS/2026-27/1'));
     fireEvent.click(screen.getByRole('button', { name: /Generate Transfer Slip/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Generate 2 slip(s)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Generate slip' }));
     expect(await screen.findByText('Store mapping missing (Request ID: req-123)')).toBeTruthy();
     expect(screen.getByText('1 goods slip(s) selected')).toBeTruthy();
   });

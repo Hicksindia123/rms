@@ -1,9 +1,9 @@
 /**
  * DEC-73 / DEC-76 / DEC-102: one E-Commerce Return: gate data, files (view), platform ticket with
- * SLA and follow-ups, the E-Commerce Executive's portal resolution, the refund credit note, the
- * pieces in Intermediate Store RI's E-Commerce ledger (repair, issued to store, wastage) and the
- * history. A DRAFT (upload not finished) can be completed here by the E-Commerce gate user; Super
- * Admin / Management can void it with a reason until RI receives it.
+ * SLA and follow-ups, the E-Commerce Executive's portal resolution, the refund credit note, where
+ * the goods of its date stand (DEC-109) and the history. A DRAFT (upload not finished) can be
+ * completed here by the E-Commerce gate user; Super Admin / Management can void it with a reason
+ * until the goods of its date are issued.
  */
 import React, { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, Eye, RefreshCw, Trash2 } from 'lucide-react';
@@ -17,7 +17,7 @@ import { formatDate, formatDateTime } from '@/features/goods-slips/format';
 
 import { ecomApi } from './api';
 import { EcomStatusChip, SlaChip } from './SlaChip';
-import type { EcomReturn, FormConfig, ItemSettlement, Media, MediaKind } from './types';
+import type { EcomReturn, FormConfig, Media, MediaKind } from './types';
 import { checkImages, checkVideo, formatBytes, mimeOf, uploadAndConfirm } from './uploads';
 
 interface Props {
@@ -95,7 +95,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
             <Button type="button" variant="outline" className="min-h-[44px]" onClick={query.reload}>
               <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh
             </Button>
-            {canVoid && r.status !== 'CLOSED' && r.status !== 'VOIDED' && r.status !== 'UNBOXED' ? (
+            {canVoid && !r.handover && !['CLOSED', 'VOIDED', 'UNBOXED'].includes(r.status) ? (
               <Button
                 type="button"
                 variant="danger"
@@ -121,9 +121,19 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
           Waiting for the E-Commerce Executive to check the portal (Free Replacement / Refund).
         </p>
       ) : null}
-      {r.status === 'PENDING_UNBOXING' ? (
-        <p className="rounded-lg border border-warning-border bg-warning-soft p-3 text-sm text-warning-fg">
-          Waiting for Intermediate Store RI to receive the pieces.
+      {r.status !== 'VOIDED' && r.status !== 'DRAFT' ? (
+        <p
+          className="rounded-lg border border-border-strong bg-surface p-3 text-sm"
+          data-testid="ecom-return-goods"
+        >
+          Goods of {formatDate(r.entry_date)}:{' '}
+          {r.handover ? (
+            <>
+              <strong>{r.handover.status_label}</strong> · {r.handover.handover_no}
+            </>
+          ) : (
+            <strong>not issued to the Technician yet</strong>
+          )}
         </p>
       ) : null}
 
@@ -269,28 +279,6 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
           ) : (
             <p className="m-0">Free replacement: no credit note.</p>
           )}
-          {r.settlement.received_at ? (
-            <>
-              <p className="m-0 text-xs text-foreground-muted">
-                Received by Intermediate Store RI {formatDateTime(r.settlement.received_at)}
-                {r.settlement.received_by_name ? ` by ${r.settlement.received_by_name}` : ''}
-                {r.settlement.legacy_sheet_no
-                  ? ` · action sheet ${r.settlement.legacy_sheet_no}`
-                  : ''}
-              </p>
-              {r.settlement.items.map((i) => (
-                <ItemSettlementLines
-                  key={i.item_id}
-                  item={i}
-                  showProduct={(r.settlement?.items.length ?? 0) > 1}
-                />
-              ))}
-            </>
-          ) : (
-            <p className="m-0 text-xs text-foreground-muted">
-              Waiting for Intermediate Store RI to receive the pieces.
-            </p>
-          )}
         </section>
       ) : null}
 
@@ -321,50 +309,6 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
     </div>
   );
 };
-
-const MOVE_LABEL: Record<ItemSettlement['movements'][number]['kind'], string> = {
-  RECEIVED: 'Received at RI',
-  TO_REPAIR: 'To repair',
-  REPAIR_OK: 'Back from repair (OK)',
-  REPAIR_SCRAP: 'Scrap after repair',
-  ISSUED_TO_STORE: 'Issued to store',
-  WASTAGE: 'Wastage',
-};
-
-/** DEC-102: where the pieces of one product are (RI ledger), with its movements. */
-function ItemSettlementLines({
-  item,
-  showProduct,
-}: {
-  item: ItemSettlement;
-  showProduct: boolean;
-}) {
-  return (
-    <div className={showProduct ? 'space-y-1 border-t border-border pt-2' : 'space-y-1'}>
-      {showProduct ? <p className="m-0 break-words font-semibold">{item.product_text}</p> : null}
-      {item.received_qty === 0 && (item.wastage_at_receipt ?? 0) > 0 ? (
-        <p className="m-0">Not our product: {item.wastage_at_receipt} pc(s) wastage.</p>
-      ) : (
-        <p className="m-0" data-testid="ecom-item-balance">
-          At RI {item.at_ri} · At repair {item.at_repair} · Issued to store {item.issued} · Wastage{' '}
-          {item.wastage}
-        </p>
-      )}
-      {item.movements.length > 0 ? (
-        <ol className="m-0 list-none space-y-0.5 p-0 text-xs text-ink-700">
-          {item.movements.map((m) => (
-            <li key={m.id} className="break-words">
-              {formatDateTime(m.created_at)} · {MOVE_LABEL[m.kind]} {m.qty}
-              {m.location_name ? ` · ${m.location_name}` : ''}
-              {m.created_by_name ? ` · ${m.created_by_name}` : ''}
-              {m.note ? ` · “${m.note}”` : ''}
-            </li>
-          ))}
-        </ol>
-      ) : null}
-    </div>
-  );
-}
 
 function VoidModal({
   open,

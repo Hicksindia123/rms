@@ -7,30 +7,33 @@ This module only lays it out; it holds no business values (CLAUDE.md rule e).
 Output is deterministic (reportlab `invariant`): the same document data gives the same bytes, so
 the stored file's SHA-256 identifies its content.
 
-DEC-65 / Q26: an optional PNG logo is drawn left of the title block when the template has
-`show_logo` on (the owning service passes the bytes); a table can be printed greyed with
-strike-through (`SlipTable.muted`, used for the "other stores" section of a Transfer Slip).
+DEC-109 (user request 2026-12-30): every document is black on white, so it reads the same from any
+black and white printer or photocopy. Rules, weight and size carry the structure, never colour:
+the only tint is a light grey under table headings, and nothing is said by a tint alone. Text is
+at least 8.5 pt and never lighter than dark grey. Only the logo keeps its own colours.
 
-DEC-70 (Q17): an optional one-line approval stamp (`SlipDocument.stamp`, the text comes from the
-owning service) is drawn in a framed box below the header sections.
+DEC-65 / Q26: an optional logo is drawn when the template has `show_logo` on (the owning service
+passes the bytes); a table can be printed struck through (`SlipTable.muted`, a voided part).
+DEC-70 (Q17): an optional framed one-line text (`SlipDocument.stamp`), e.g. the approval stamp.
 """
 
 from __future__ import annotations
 
 import io
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import A4, A5, landscape, portrait
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import (
+    CondPageBreak,
     Image,
     KeepTogether,
     Paragraph,
@@ -42,8 +45,10 @@ from reportlab.platypus import (
 
 Align = Literal["left", "right", "center"]
 
-_HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
-_DEFAULT_COLOR = "#0f172a"
+INK = colors.black
+SOFT_INK = colors.HexColor("#333333")  # labels, footer (contrast 12:1)
+RULE = colors.HexColor("#808080")  # thin lines between rows
+TINT = colors.HexColor("#e8e8e8")  # table headings
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +79,7 @@ class SlipTable:
     rows: Sequence[Sequence[str]]
     total_row: Sequence[str] | None = None
     empty_text: str = "No lines"
-    # DEC-65: greyed + strike-through rows (information only, e.g. another store's items).
+    # Struck through: the rows no longer count (e.g. a voided part of a slip).
     muted: bool = False
 
 
@@ -95,7 +100,8 @@ class SlipDocument:
     signatures: Sequence[SlipSignature] = field(default_factory=tuple)
     footer_text: str | None = None
     generated_text: str | None = None
-    brand_color: str = _DEFAULT_COLOR
+    # Shown under the number in the box at the top right.
+    document_date: str | None = None
     paper_size: str = "A4"
     orientation: str = "portrait"
     signatures_title: str = "Signatures"
@@ -105,18 +111,19 @@ class SlipDocument:
     stamp: str | None = None
 
 
-def _color(value: str) -> colors.Color:
-    return colors.HexColor(value if _HEX_COLOR.fullmatch(value or "") else _DEFAULT_COLOR)
-
-
 def _page_size(paper: str, orientation: str) -> tuple[float, float]:
     base = A5 if paper.upper() == "A5" else A4
     w, h = landscape(base) if orientation.lower() == "landscape" else portrait(base)
     return float(w), float(h)
 
 
+def _text(value: object) -> str:
+    """The built-in PDF fonts have no rupee sign: it would print as a black box."""
+    return escape(str(value).replace("\u20b9 ", "Rs. ").replace("\u20b9", "Rs. "))
+
+
 def _p(text: Any, style: ParagraphStyle) -> Paragraph:
-    return Paragraph(escape("" if text is None else str(text)).replace("\n", "<br/>"), style)
+    return Paragraph(_text("" if text is None else text).replace("\n", "<br/>"), style)
 
 
 def _logo_flowable(data: bytes, max_w: float, max_h: float) -> Image:
@@ -127,219 +134,277 @@ def _logo_flowable(data: bytes, max_w: float, max_h: float) -> Image:
     return Image(io.BytesIO(data), width=float(w) * scale, height=float(h) * scale)
 
 
+class _NumberedCanvas(Canvas):  # type: ignore[misc]
+    """Writes "Page x of y" once the number of pages is known."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._pages: list[dict[str, Any]] = []
+
+    def showPage(self) -> None:  # noqa: N802 - reportlab name
+        self._pages.append(dict(self.__dict__))
+        self._startPage()
+
+    def save(self) -> None:
+        for n, page in enumerate(self._pages, start=1):
+            self.__dict__.update(page)
+            self.setFont("Helvetica", 8.5)
+            self.setFillColor(SOFT_INK)
+            self.drawRightString(
+                self._pagesize[0] - MARGIN, FOOTER_Y, f"Page {n} of {len(self._pages)}"
+            )
+            super().showPage()
+        super().save()
+
+
+MARGIN = 12 * mm
+FOOTER_Y = 7 * mm
+_FLUSH = [
+    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+    ("TOPPADDING", (0, 0), (-1, -1), 0),
+    ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+]
+
+
 def render_slip_pdf(doc: SlipDocument) -> bytes:
     """Lay the slip out on A4/A5 pages and return the PDF bytes."""
-    brand = _color(doc.brand_color)
     page_w, page_h = _page_size(doc.paper_size, doc.orientation)
-    margin = 12 * mm
-    usable_w = page_w - 2 * margin
+    usable_w = page_w - 2 * MARGIN
 
-    base = getSampleStyleSheet()
-    s_title = ParagraphStyle(
-        "slip_title", parent=base["Title"], fontSize=14, leading=17, textColor=brand, spaceAfter=1
-    )
-    s_sub = ParagraphStyle(
-        "slip_sub", parent=base["Heading2"], fontSize=11.5, leading=14, alignment=TA_CENTER
-    )
-    s_ref = ParagraphStyle(
-        "slip_ref", parent=base["Normal"], fontSize=8.5, leading=11, alignment=TA_CENTER
-    )
-    s_head = ParagraphStyle(
-        "slip_head", parent=base["Heading4"], fontSize=9, leading=11, textColor=brand
-    )
-    s_label = ParagraphStyle(
-        "slip_label", parent=base["Normal"], fontSize=8, leading=10, textColor=colors.grey
-    )
-    s_value = ParagraphStyle("slip_value", parent=base["Normal"], fontSize=8.5, leading=10.5)
-    s_cell = ParagraphStyle("slip_cell", parent=base["Normal"], fontSize=8, leading=10)
-    s_cell_r = ParagraphStyle("slip_cell_r", parent=s_cell, alignment=TA_RIGHT)
-    s_cell_c = ParagraphStyle("slip_cell_c", parent=s_cell, alignment=TA_CENTER)
-    s_th = ParagraphStyle(
-        "slip_th", parent=s_cell, fontName="Helvetica-Bold", textColor=colors.white
-    )
-    cell_style = {"left": s_cell, "right": s_cell_r, "center": s_cell_c}
+    normal = getSampleStyleSheet()["Normal"]
 
-    s_muted = ParagraphStyle("slip_muted", parent=s_cell, textColor=colors.HexColor("#94a3b8"))
-    s_muted_r = ParagraphStyle("slip_muted_r", parent=s_muted, alignment=TA_RIGHT)
-    s_muted_c = ParagraphStyle("slip_muted_c", parent=s_muted, alignment=TA_CENTER)
-    muted_style = {"left": s_muted, "right": s_muted_r, "center": s_muted_c}
+    def style(name: str, size: float, *, bold: bool = False, **kw: Any) -> ParagraphStyle:
+        return ParagraphStyle(
+            f"slip_{name}",
+            parent=normal,
+            fontName="Helvetica-Bold" if bold else "Helvetica",
+            fontSize=size,
+            leading=round(size * 1.25, 1),
+            textColor=kw.pop("textColor", INK),
+            **kw,
+        )
 
-    heading: list[Any] = [
-        _p(doc.title, s_title),
-        *([_p(doc.subtitle, s_sub)] if doc.subtitle else []),
-        _p(doc.document_ref, s_ref),
+    s_company = style("company", 9.5, bold=True)
+    s_title = style("title", 17, bold=True, spaceBefore=2)
+    s_ref_label = style("ref_label", 8.5, textColor=SOFT_INK)
+    s_ref = style("ref", 11, bold=True)
+    s_head = style("head", 10.5, bold=True, spaceAfter=2)
+    # The page frame has a 6 pt padding that tables ignore: line the title up with its table.
+    s_table_head = style("table_head", 10.5, bold=True, spaceAfter=2, leftIndent=-6)
+    s_label = style("label", 8.5, textColor=SOFT_INK)
+    s_value = style("value", 9.5, bold=True)
+    s_stamp = style("stamp", 9.5, bold=True)
+    s_sign = style("sign", 9.5, bold=True)
+    s_small = style("small", 8.5)
+    s_cell = {
+        "left": style("cell", 9),
+        "right": style("cell_r", 9, alignment=TA_RIGHT),
+        "center": style("cell_c", 9, alignment=1),
+    }
+    s_bold = {
+        "left": style("bold", 9, bold=True),
+        "right": style("bold_r", 9, bold=True, alignment=TA_RIGHT),
+        "center": style("bold_c", 9, bold=True, alignment=1),
+    }
+
+    # Heading: logo, company + document name, and the number in a box.
+    ref_w = usable_w * 0.31
+    ref = Table(
+        [
+            [_p("No.", s_ref_label)],
+            [_p(doc.document_ref, s_ref)],
+            *([[_p(f"Date {doc.document_date}", s_small)]] if doc.document_date else []),
+        ],
+        colWidths=[ref_w],
+    )
+    ref.setStyle(
+        TableStyle(
+            [
+                ("BOX", (0, 0), (-1, -1), 1, INK),
+                ("TOPPADDING", (0, 0), (-1, -1), 1.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+            ]
+        )
+    )
+    names = [
+        _p(doc.title, s_company if doc.subtitle else s_title),
+        *([_p(doc.subtitle, s_title)] if doc.subtitle else []),
     ]
+    gap = 4 * mm
+    logo_w = 30 * mm if doc.logo else 0.0
+    head_cells: list[Any] = [names, ref]
+    widths = [usable_w - ref_w - (logo_w + gap if doc.logo else 0), ref_w]
     if doc.logo:
-        logo_w = 38 * mm
-        head = Table(
-            [[_logo_flowable(doc.logo, logo_w, 16 * mm), heading]],
-            colWidths=[logo_w + 3 * mm, usable_w - logo_w - 3 * mm],
+        head_cells.insert(0, _logo_flowable(doc.logo, logo_w, 16 * mm))
+        widths.insert(0, logo_w + gap)
+    head = Table([head_cells], colWidths=widths)
+    head.setStyle(
+        TableStyle(
+            [
+                *_FLUSH,
+                ("RIGHTPADDING", (-2, 0), (-2, 0), gap),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3 * mm),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("LINEBELOW", (0, 0), (-1, -1), 1.6, INK),
+            ]
         )
-        head.setStyle(
-            TableStyle(
-                [
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-                ]
-            )
-        )
-        story: list[Any] = [head, Spacer(1, 4 * mm)]
-    else:
-        story = [*heading, Spacer(1, 4 * mm)]
+    )
+    story: list[Any] = [head, Spacer(1, 4 * mm)]
 
     # Header sections, two per row.
-    blocks: list[Table] = []
-    col_w = (usable_w - 4 * mm) / 2
+    col_w = (usable_w - 6 * mm) / 2
+    blocks: list[Any] = []
     for section in doc.sections:
         rows = [[_p(section.title, s_head), ""]] + [
-            [_p(f.label, s_label), _p(f.value or "—", s_value)] for f in section.fields
+            [_p(f.label, s_label), _p(f.value or "\u2014", s_value)] for f in section.fields
         ]
-        t = Table(rows, colWidths=[col_w * 0.38, col_w * 0.62])
+        t = Table(rows, colWidths=[col_w * 0.4, col_w * 0.6])
         t.setStyle(
             TableStyle(
                 [
                     ("SPAN", (0, 0), (1, 0)),
-                    ("LINEBELOW", (0, 0), (1, 0), 0.6, brand),
+                    ("LINEBELOW", (0, 0), (1, 0), 0.8, INK),
+                    ("LINEBELOW", (0, 1), (-1, -1), 0.3, RULE),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("BOX", (0, 0), (-1, -1), 0.4, colors.lightgrey),
-                    ("TOPPADDING", (0, 0), (-1, -1), 2),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+                    ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
                 ]
             )
         )
         blocks.append(t)
     for i in range(0, len(blocks), 2):
-        pair: list[Any] = blocks[i : i + 2]
-        if len(pair) == 1:
-            pair.append("")
-        grid = Table([pair], colWidths=[col_w + 2 * mm, col_w + 2 * mm])
-        grid.setStyle(
-            TableStyle(
-                [
-                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 2 * mm),
-                ]
-            )
-        )
-        story += [grid, Spacer(1, 3 * mm)]
+        pair = [*blocks[i : i + 2], ""][:2]
+        grid = Table([[pair[0], "", pair[1]]], colWidths=[col_w, 6 * mm, col_w])
+        grid.setStyle(TableStyle([*_FLUSH, ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        story += [grid, Spacer(1, 4 * mm)]
 
-    # DEC-70: the Management e-approval stamp.
     if doc.stamp:
-        s_stamp = ParagraphStyle(
-            "slip_stamp", parent=s_value, fontName="Helvetica-Bold", textColor=brand
-        )
         box = Table([[_p(doc.stamp, s_stamp)]], colWidths=[usable_w])
         box.setStyle(
             TableStyle(
                 [
-                    ("BOX", (0, 0), (-1, -1), 1.2, brand),
-                    ("TOPPADDING", (0, 0), (-1, -1), 4),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                    ("BOX", (0, 0), (-1, -1), 1.4, INK),
+                    ("TOPPADDING", (0, 0), (-1, -1), 5),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
                 ]
             )
         )
-        story += [box, Spacer(1, 3 * mm)]
+        story += [box, Spacer(1, 4 * mm)]
 
     # Line tables.
     for table in doc.tables:
         total_weight = sum(c.weight for c in table.columns) or 1.0
         widths = [usable_w * c.weight / total_weight for c in table.columns]
-        data: list[list[Any]] = [[_p(c.header, s_th) for c in table.columns]]
-        if table.rows:
-            for row in table.rows:
-                if table.muted:
-                    data.append(
-                        [
-                            Paragraph(
-                                f"<strike>{escape(str(value))}</strike>" if value else "",
-                                muted_style[col.align],
-                            )
-                            for value, col in zip(row, table.columns, strict=True)
-                        ]
-                    )
-                    continue
+        data: list[list[Any]] = [[_p(c.header, s_bold[c.align]) for c in table.columns]]
+        for row in table.rows:
+            cells = zip(row, table.columns, strict=True)
+            if table.muted:
                 data.append(
                     [
-                        _p(value, cell_style[col.align])
-                        for value, col in zip(row, table.columns, strict=True)
+                        Paragraph(f"<strike>{_text(v)}</strike>" if v else "", s_cell[c.align])
+                        for v, c in cells
                     ]
                 )
-        else:
-            data.append([_p(table.empty_text, s_cell)] + [""] * (len(table.columns) - 1))
+            else:
+                data.append([_p(v, s_cell[c.align]) for v, c in cells])
+        if not table.rows:
+            data.append([_p(table.empty_text, s_cell["left"])] + [""] * (len(table.columns) - 1))
         if table.total_row is not None:
             data.append(
                 [
-                    Paragraph(f"<b>{escape(str(v))}</b>", cell_style[col.align])
-                    for v, col in zip(table.total_row, table.columns, strict=True)
+                    _p(v, s_bold[c.align])
+                    for v, c in zip(table.total_row, table.columns, strict=True)
                 ]
             )
         t = Table(data, colWidths=widths, repeatRows=1)
-        style: list[tuple[Any, ...]] = [
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#94a3b8") if table.muted else brand),
-            ("GRID", (0, 0), (-1, -1), 0.4, colors.lightgrey),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8fafc")]),
+        rules: list[tuple[Any, ...]] = [
+            ("BACKGROUND", (0, 0), (-1, 0), TINT),
+            ("LINEABOVE", (0, 0), (-1, 0), 1, INK),
+            ("LINEBELOW", (0, 0), (-1, 0), 1, INK),
+            ("INNERGRID", (0, 1), (-1, -1), 0.4, RULE),
+            ("LINEBELOW", (0, -1), (-1, -1), 1, INK),
+            ("LINEBEFORE", (0, 0), (0, -1), 0.4, RULE),
+            ("LINEAFTER", (-1, 0), (-1, -1), 0.4, RULE),
+            ("VALIGN", (0, 0), (-1, 0), "BOTTOM"),
+            ("VALIGN", (0, 1), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 4),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+            ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5),
         ]
         if not table.rows:
-            style.append(("SPAN", (0, 1), (-1, 1)))
+            rules.append(("SPAN", (0, 1), (-1, 1)))
         if table.total_row is not None:
-            style += [
-                ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#e2e8f0")),
-                ("LINEABOVE", (0, -1), (-1, -1), 0.8, brand),
-            ]
-        t.setStyle(TableStyle(style))
-        story += [_p(table.title, s_head), Spacer(1, 1 * mm), t, Spacer(1, 4 * mm)]
+            rules.append(("LINEABOVE", (0, -1), (-1, -1), 1, INK))
+        t.setStyle(TableStyle(rules))
+        story += [CondPageBreak(30 * mm), _p(table.title, s_table_head), t, Spacer(1, 5 * mm)]
 
-    # Signatures.
+    # Signatures: up to four in a row.
     if doc.signatures:
-        n = len(doc.signatures)
-        sig_w = usable_w / n
-        cells = [
-            [
-                Spacer(1, 12 * mm),
-                _p("_" * 28, s_cell_c),
-                Paragraph(f"<b>{escape(s.label)}</b>", s_cell_c),
-                _p(s.role, s_cell_c),
-                _p(s.name or "\u00a0", s_cell_c),  # same height for every block
+        sign_rows: list[Any] = [_p(doc.signatures_title, s_table_head)]
+        per_row = min(len(doc.signatures), 4)
+        for i in range(0, len(doc.signatures), per_row):
+            row_signs = list(doc.signatures[i : i + per_row])
+            boxes: list[Any] = [
+                [
+                    _p(s.label, s_sign),
+                    _p(s.role, s_small),
+                    Spacer(1, 13 * mm),
+                    _p(f"Name: {s.name or ''}", s_small),
+                    _p("Date:", s_small),
+                ]
+                for s in row_signs
             ]
-            for s in doc.signatures
-        ]
-        sig = Table([cells], colWidths=[sig_w] * n)
-        sig.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM")]))
-        story.append(KeepTogether([_p(doc.signatures_title, s_head), sig]))
+            boxes += [""] * (per_row - len(boxes))
+            sig = Table([boxes], colWidths=[usable_w / per_row] * per_row)
+            sig.setStyle(
+                TableStyle(
+                    [("BOX", (n, 0), (n, 0), 0.8, INK) for n in range(len(row_signs))]
+                    + [
+                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                        ("TOPPADDING", (0, 0), (-1, -1), 4),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                    ]
+                )
+            )
+            sign_rows += [sig, Spacer(1, 2 * mm)]
+        story.append(KeepTogether(sign_rows))
 
     footer = doc.footer_text or ""
-    generated = doc.generated_text or ""
-    ref = doc.document_ref
+    line = "   ".join(x for x in (doc.document_ref, doc.generated_text) if x)
 
-    def _decorate(canvas: Any, pdf: Any) -> None:
+    def _decorate(canvas: Any, _: Any) -> None:
         canvas.saveState()
-        canvas.setStrokeColor(brand)
-        canvas.setLineWidth(1.2)
-        canvas.line(margin, page_h - margin + 3 * mm, page_w - margin, page_h - margin + 3 * mm)
-        canvas.setFont("Helvetica", 7)
-        canvas.setFillColor(colors.grey)
+        canvas.setStrokeColor(INK)
+        canvas.setLineWidth(0.6)
+        canvas.line(MARGIN, FOOTER_Y + 8.5 * mm, page_w - MARGIN, FOOTER_Y + 8.5 * mm)
+        canvas.setFont("Helvetica", 8.5)
+        canvas.setFillColor(SOFT_INK)
         if footer:
-            canvas.drawString(margin, margin - 5 * mm, footer[:180])
-        canvas.drawString(margin, margin - 8.5 * mm, f"{ref}  {generated}"[:180])
-        canvas.drawRightString(page_w - margin, margin - 8.5 * mm, f"Page {pdf.page}")
+            canvas.drawString(MARGIN, FOOTER_Y + 4.5 * mm, footer[:120])
+        canvas.drawString(MARGIN, FOOTER_Y, line[:100])
         canvas.restoreState()
 
     buf = io.BytesIO()
     template = SimpleDocTemplate(
         buf,
         pagesize=(page_w, page_h),
-        leftMargin=margin,
-        rightMargin=margin,
-        topMargin=margin,
-        bottomMargin=margin + 4 * mm,
-        title=f"{doc.title} \u2013 {doc.subtitle or ''} {doc.document_ref}".strip(),
+        leftMargin=MARGIN,
+        rightMargin=MARGIN,
+        topMargin=MARGIN,
+        bottomMargin=FOOTER_Y + 11 * mm,
+        title=f"{doc.subtitle or doc.title} {doc.document_ref}".strip(),
         author="RMS",
+        subject=doc.title,
+        lang="en-IN",  # screen readers
         invariant=True,
     )
-    template.build(story, onFirstPage=_decorate, onLaterPages=_decorate)
+    template.build(
+        story, onFirstPage=_decorate, onLaterPages=_decorate, canvasmaker=_NumberedCanvas
+    )
     # Sanity: the output must be a PDF (never store anything else as GENERATED_PDF).
     out = buf.getvalue()
     if not out.startswith(b"%PDF-"):

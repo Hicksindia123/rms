@@ -87,7 +87,10 @@ class GenerateIn(BaseModel):
 
 
 class SlipSummaryOut(_Out):
+    """The part of one Intermediate Store on a Transfer Slip (DEC-110: `sheet_no` is the slip)."""
+
     id: UUID
+    sheet_no: str
     slip_no: str
     store: StoreRefOut
     status: str

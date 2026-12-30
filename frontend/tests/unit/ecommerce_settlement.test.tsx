@@ -1,8 +1,7 @@
 /**
  * DEC-76 / DEC-102: E-Commerce settlement screens: the executive's portal resolution (ticket close,
- * portal check), Intermediate Store RI's receipt and E-Commerce ledger (repair, issue to store,
- * wastage) and the refund credit note per order. Rendered from backend-shaped payloads; only the
- * HTTP layer is mocked.
+ * portal check) and the refund credit note per order. Rendered from backend-shaped payloads; only
+ * the HTTP layer is mocked. The goods: ecom_goods.test.tsx (DEC-109).
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,8 +19,6 @@ vi.mock('@/lib/api/client', () => ({
 }));
 
 import { EcomRefundCnsPage } from '@/features/ecommerce-returns/EcomRefundCnsPage';
-import { EcomRiLedgerPage } from '@/features/ecommerce-returns/EcomRiLedgerPage';
-import { EcomRiReceiptsPage } from '@/features/ecommerce-returns/EcomRiReceiptsPage';
 import { PortalCheckPage } from '@/features/ecommerce-returns/PortalCheckPage';
 import { TicketQueuePage } from '@/features/ecommerce-returns/TicketQueuePage';
 import { entryPath, itemPath } from '@/features/journey/screens';
@@ -306,186 +303,6 @@ describe('E-Commerce Executive (DEC-76)', () => {
   });
 });
 
-describe('Intermediate Store RI receipt (DEC-102)', () => {
-  const row = (over: Record<string, unknown>) => ({
-    item_id: 'i-1',
-    line_no: 1,
-    return_id: 'r-1',
-    return_no: 'ECR/2026-27/00001',
-    entry_date: '2026-12-28',
-    platform_code: 'AMAZON',
-    platform_label: 'Amazon',
-    order_id: '408-1',
-    product_text: 'DMT-101 DIGITAL THERMOMETER (ITM-1)',
-    is_company_product: true,
-    qty: 3,
-    resolution_code: 'REFUND',
-    resolution_label: 'Refund',
-    resolution_qty: 2,
-    resolution_note: null,
-    resolved_at: '2026-12-28T09:00:00Z',
-    ...over,
-  });
-  const QUEUE = {
-    store_name: 'Intermediate Store RI',
-    rows: [
-      row({}),
-      row({
-        item_id: 'i-2',
-        line_no: 2,
-        product_text: 'A toy car',
-        is_company_product: false,
-        qty: 1,
-        resolution_code: 'FREE_REPLACEMENT',
-        resolution_label: 'Free Replacement',
-        resolution_qty: 1,
-      }),
-      row({ item_id: 'i-3', return_id: 'r-2', return_no: 'ECR/2026-27/00002', order_id: '408-2' }),
-    ],
-  };
-
-  it('groups products per order and receives the selected orders', async () => {
-    apiRequest.mockImplementation((_path, options) =>
-      Promise.resolve(
-        options?.method === 'POST'
-          ? { received: ['ECR/2026-27/00001'], pieces: 3, wastage: 1 }
-          : QUEUE,
-      ),
-    );
-    render(<EcomRiReceiptsPage canEdit onOpen={vi.fn()} />);
-    const order = await screen.findByTestId('ri-order-ECR/2026-27/00001');
-    expect(within(order).getByText('A toy car')).toBeInTheDocument();
-    expect(within(order).getByText('Not our product → wastage')).toBeInTheDocument();
-    expect(within(order).getByText('Refund 2')).toBeInTheDocument();
-    const receive = screen.getByTestId('ri-receive');
-    expect(receive).toBeDisabled();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select ECR/2026-27/00001' }));
-    fireEvent.click(receive);
-    const dialog = await screen.findByRole('alertdialog');
-    expect(dialog).toHaveTextContent('3 piece(s) enter the E-Commerce ledger');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Receive' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('ri-receipt-done')).toHaveTextContent('1 return(s) received');
-    });
-    const post = apiRequest.mock.calls.find(([, o]) => o?.method === 'POST');
-    expect(post?.[0]).toBe('/ecommerce-settlement/ri/receipts');
-    expect(post?.[1]?.body).toEqual({ return_ids: ['r-1'] });
-    expect(post?.[1]?.idempotencyKey).toBe('web-test-key');
-  });
-
-  it('read-only: no selection and no receive button', async () => {
-    apiRequest.mockResolvedValue(QUEUE);
-    render(<EcomRiReceiptsPage canEdit={false} onOpen={vi.fn()} />);
-    await screen.findByTestId('ri-order-ECR/2026-27/00001');
-    expect(screen.queryByTestId('ri-receive')).toBeNull();
-    expect(screen.queryByRole('checkbox')).toBeNull();
-  });
-});
-
-describe('E-Commerce ledger at RI (DEC-102)', () => {
-  const LINE = {
-    item_id: 'i-1',
-    return_id: 'r-1',
-    return_no: 'ECR/2026-27/00001',
-    platform_label: 'Amazon',
-    order_id: '408-1',
-    product_id: 'p-1',
-    product_text: 'DMT-101 DIGITAL THERMOMETER (ITM-1)',
-    received_qty: 3,
-    at_ri: 2,
-    at_repair: 1,
-    issued: 0,
-    wastage: 0,
-    received_at: '2026-12-28T10:00:00Z',
-    repairs: [{ location_id: 'loc-rep', location_name: 'Department: Technician / Repair', qty: 1 }],
-  };
-  const LEDGER = {
-    store_name: 'Intermediate Store RI',
-    issue_location_name: 'Main Store',
-    wastage_location_name: 'Rejected Hold',
-    repair_locations: [
-      { id: 'loc-rep', code: 'DEPT_TECHNICIAN_REPAIR', name: 'Department: Technician / Repair' },
-    ],
-    can_act: true,
-    products: [
-      {
-        product_id: 'p-1',
-        product_text: LINE.product_text,
-        at_ri: 2,
-        at_repair: 1,
-        issued: 0,
-        wastage: 0,
-      },
-    ],
-    lines: [LINE],
-  };
-
-  it('shows the items and issues pieces to the store', async () => {
-    apiRequest.mockImplementation((_path, options) =>
-      Promise.resolve(options?.method === 'POST' ? { ...LINE, at_ri: 0, issued: 2 } : LEDGER),
-    );
-    render(<EcomRiLedgerPage onOpen={vi.fn()} />);
-    const products = await screen.findByTestId('ri-products');
-    expect(within(products).getByText('At RI 2')).toBeInTheDocument();
-    expect(within(products).getByText('At repair 1')).toBeInTheDocument();
-    const line = screen.getByTestId('ri-line-ECR/2026-27/00001');
-    fireEvent.click(within(line).getByRole('button', { name: 'Issue to store' }));
-    const dialog = await screen.findByTestId('ri-ledger-dialog');
-    expect(dialog).toHaveTextContent('2 pc(s) at RI');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('ri-ledger-done')).toHaveTextContent(
-        'Issue to store to Main Store',
-      );
-    });
-    const post = apiRequest.mock.calls.find(([, o]) => o?.method === 'POST');
-    expect(post?.[0]).toBe('/ecommerce-settlement/ri/lines/i-1/move');
-    expect(post?.[1]?.body).toEqual({
-      action: 'ISSUE_TO_STORE',
-      qty: 2,
-      location_id: null,
-      note: null,
-    });
-  });
-
-  it('records pieces back from repair: OK and scrap', async () => {
-    apiRequest.mockImplementation((_path, options) =>
-      Promise.resolve(options?.method === 'POST' ? { ...LINE, at_repair: 0, repairs: [] } : LEDGER),
-    );
-    render(<EcomRiLedgerPage onOpen={vi.fn()} />);
-    const line = await screen.findByTestId('ri-line-ECR/2026-27/00001');
-    fireEvent.click(
-      within(line).getByRole('button', { name: 'Back from Department: Technician / Repair' }),
-    );
-    await screen.findByTestId('ri-ledger-dialog');
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Repaired pieces' }), {
-      target: { value: '0' },
-    });
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Scrap pieces' }), {
-      target: { value: '1' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => {
-      expect(screen.getByTestId('ri-ledger-done')).toHaveTextContent('0 OK back at RI, 1 scrap');
-    });
-    const post = apiRequest.mock.calls.find(([, o]) => o?.method === 'POST');
-    expect(post?.[0]).toBe('/ecommerce-settlement/ri/lines/i-1/repair-back');
-    expect(post?.[1]?.body).toEqual({
-      location_id: 'loc-rep',
-      qty_ok: 0,
-      qty_scrap: 1,
-      note: null,
-    });
-  });
-
-  it('read-only ledger has no actions', async () => {
-    apiRequest.mockResolvedValue({ ...LEDGER, can_act: false });
-    render(<EcomRiLedgerPage onOpen={vi.fn()} />);
-    const line = await screen.findByTestId('ri-line-ECR/2026-27/00001');
-    expect(within(line).queryByRole('button', { name: 'Issue to store' })).toBeNull();
-  });
-});
-
 describe('E-Commerce refund credit note (DEC-102)', () => {
   const ROW = {
     return_id: 'r-1',
@@ -496,7 +313,7 @@ describe('E-Commerce refund credit note (DEC-102)', () => {
     entry_date: '2026-12-28',
     match_status: 'REFUND_PENDING',
     status: 'PENDING_UNBOXING',
-    status_label: 'Awaiting RI Receipt',
+    status_label: 'Decision Recorded',
     products: 'DMT-101 DIGITAL THERMOMETER (ITM-1) x 2',
     refund_qty: 2,
     resolved_at: '2026-12-28T09:00:00Z',
@@ -526,11 +343,11 @@ describe('journey screens (DEC-76 / DEC-102)', () => {
     expect(entryPath({ code: 'ECOM_PORTAL_CHECK', screen_key: 'ecom-portal-check' })).toBe(
       '/ecom-portal-check',
     );
-    expect(entryPath({ code: 'ECOM_RI_RECEIPT', screen_key: 'ecom-ri-receipts' })).toBe(
-      '/ecom-ri-receipts',
+    expect(entryPath({ code: 'ECOM_HANDOVER', screen_key: 'ecom-handover' })).toBe(
+      '/ecom-handover',
     );
-    expect(entryPath({ code: 'ECOM_RI_LEDGER', screen_key: 'ecom-ri-ledger' })).toBe(
-      '/ecom-ri-ledger',
+    expect(itemPath('ecom-handover', { gs_id: 'x', gs_no: '2026-12-28', target_id: 'x' })).toBe(
+      '/ecom-handover/2026-12-28',
     );
     expect(entryPath({ code: 'ECOM_REFUND_CN', screen_key: 'ecom-refund-cns' })).toBe(
       '/ecom-refund-cns',

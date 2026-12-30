@@ -207,6 +207,13 @@ class ItemBriefOut(BaseModel):
     qty: int
 
 
+class ReturnHandoverOut(BaseModel):
+    entry_date: date
+    handover_no: str
+    status: str
+    status_label: str
+
+
 class ReturnOut(BaseModel):
     id: UUID
     return_no: str
@@ -232,6 +239,7 @@ class ReturnOut(BaseModel):
     resolved_at: datetime | None
     resolved_by_name: str | None
     settlement: ReturnSettlementOut | None
+    handover: ReturnHandoverOut | None  # DEC-109: where the goods of its date stand
     media: list[MediaOut]
     ticket: TicketOut | None
     events: list[EventOut]

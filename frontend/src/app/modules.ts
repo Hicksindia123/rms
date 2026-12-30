@@ -56,8 +56,7 @@ const BY_ROUTE: Record<string, ModuleKey> = {
   'ecom-returns': 'ecommerce',
   'ecom-tickets': 'ecommerce',
   'ecom-portal-check': 'ecommerce',
-  'ecom-ri-receipts': 'ecommerce',
-  'ecom-ri-ledger': 'ecommerce',
+  'ecom-handover': 'ecommerce', // DEC-109
   'ecom-refund-cns': 'ecommerce',
   'marketplace-import': 'ecommerce', // DEC-104
   'cn-review': 'commercial', // DEC-104
@@ -116,6 +115,7 @@ const BY_ITEM_SCREEN: Record<string, ModuleKey> = {
   'gs-store-analysis': 'inspection',
   'gs-management-approval': 'approvals',
   'ecom-return': 'ecommerce',
+  'ecom-handover': 'ecommerce',
   'accounts-docs': 'commercial',
   'dispatch-slips': 'commercial',
 };

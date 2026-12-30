@@ -1,8 +1,8 @@
 /**
  * Phase P5 (DEC-65; DEC-92 Intermediate Store RI): the "Pending Transfer Slip" screen. Goods slips whose
  * categorisation is locked are listed with their items (read-only). The RM selects one or more
- * (or all) and generates the transfer slips: ONE slip per Intermediate Store, covering every
- * selected GS that has lines for that store. Or the RM sends an Edit Request (reason) to
+ * (or all) and generates ONE transfer slip (DEC-110) with a part per Intermediate Store: each
+ * store receives only its own part. Or the RM sends an Edit Request (reason) to
  * Management / Super Admin; that GS cannot be selected until the request is resolved.
  * The second tab lists the generated slips (history, including voided ones).
  */
@@ -33,7 +33,7 @@ import {
   Tabs,
   Textarea,
 } from '@/components/ui';
-import { PageHeader, QueueLayout, QueueList, QueueRowCard } from '@/components/erp';
+import { PageHeader, QueueLayout } from '@/components/erp';
 import { newIdempotencyKey } from '@/lib/api/client';
 import { formatDate, formatDateTime } from '@/features/goods-slips/format';
 
@@ -42,6 +42,7 @@ import {
   type PendingGs,
   type SlipStatus,
   type SlipSummary,
+  bySheet,
   slipErrorMessage,
   transferSlipsApi,
 } from './api';
@@ -595,7 +596,7 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip, onOpen
         onClose={() => {
           if (!busy) setConfirming(false);
         }}
-        title="Generate transfer slips"
+        title="Generate transfer slip"
         footer={
           <>
             <Button
@@ -615,15 +616,16 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip, onOpen
               disabled={busy}
               isLoading={busy}
             >
-              Generate {plan.length} slip(s)
+              Generate slip
             </Button>
           </>
         }
       >
         <div className="grid gap-3 text-sm">
           <p className="m-0 text-foreground-muted">
-            One slip per Intermediate Store, covering the {chosen.length} selected goods slip(s).
-            The goods move to “in transit” until the store acknowledges its slip.
+            One transfer slip for the {chosen.length} selected goods slip(s). Each Intermediate
+            Store receives only its own items below; they stay “in transit” until that store
+            acknowledges them.
           </p>
           <ul className="m-0 list-none divide-y divide-border rounded-control border border-border p-0">
             {plan.map(([code, p]) => (
@@ -644,7 +646,7 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip, onOpen
         onClose={() => {
           setResult(null);
         }}
-        title="Transfer slips generated"
+        title="Transfer slip generated"
         footer={
           <Button
             type="button"
@@ -658,46 +660,8 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip, onOpen
         }
       >
         <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm" data-testid="generated-slips">
-          {result?.slips.map((s) => (
-            <li
-              key={s.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border p-3"
-            >
-              <span className="min-w-0">
-                <span className="block break-all font-mono font-bold text-ink-950">
-                  {s.slip_no}
-                </span>
-                <span className="text-xs text-foreground-muted">
-                  {s.store.name} · {s.relevant_qty} pc · {s.gs_count} GS
-                </span>
-              </span>
-              <span className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  leftIcon={<FileText size={16} aria-hidden="true" />}
-                  onClick={() => {
-                    onOpenSlip(s.id);
-                  }}
-                >
-                  View
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  leftIcon={<FileDown size={16} aria-hidden="true" />}
-                  onClick={() => {
-                    transferSlipsApi.downloadPdf(s).catch((err: unknown) => {
-                      setGenError(slipErrorMessage(err));
-                    });
-                  }}
-                >
-                  PDF
-                </Button>
-              </span>
-            </li>
+          {bySheet(result?.slips ?? []).map(({ sheetNo, parts }) => (
+            <SheetCard key={sheetNo} sheetNo={sheetNo} parts={parts} onOpenSlip={onOpenSlip} />
           ))}
         </ul>
         {genError ? <ErrorBox message={genError} /> : null}
@@ -717,6 +681,77 @@ const PendingTab: React.FC<Props> = ({ canGenerate, onOpenGs, onOpenSlip, onOpen
         />
       ) : null}
     </div>
+  );
+};
+
+/** DEC-110: one transfer slip = one number and one PDF; each store has its own part and receipt. */
+const SheetCard: React.FC<{
+  sheetNo: string;
+  parts: SlipSummary[];
+  onOpenSlip: (id: string) => void;
+}> = ({ sheetNo, parts, onOpenSlip }) => {
+  const [error, setError] = useState<string | null>(null);
+  const first = parts[0];
+  if (!first) return null;
+  return (
+    <li
+      className="rounded-control border border-border bg-surface p-3 sm:p-4"
+      data-testid="slip-sheet"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0">
+          <span className="block break-all font-mono font-bold text-ink-950">{sheetNo}</span>
+          <span className="text-xs text-foreground-muted">
+            {formatDateTime(first.generated_at)} · {first.generated_by_name ?? '—'}
+          </span>
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          leftIcon={<FileDown size={16} aria-hidden="true" />}
+          onClick={() => {
+            setError(null);
+            transferSlipsApi.downloadPdf(first).catch((err: unknown) => {
+              setError(slipErrorMessage(err));
+            });
+          }}
+        >
+          PDF
+        </Button>
+      </div>
+      <ul
+        className="m-0 mt-2 list-none divide-y divide-border p-0"
+        aria-label={`Stores on ${sheetNo}`}
+      >
+        {parts.map((s) => (
+          <li key={s.id}>
+            <button
+              type="button"
+              className="flex min-h-[44px] w-full flex-wrap items-center justify-between gap-2 border-0 bg-transparent px-0 py-2 text-left text-sm"
+              onClick={() => {
+                onOpenSlip(s.id);
+              }}
+            >
+              <span className="min-w-0 break-words">
+                <span className="block font-semibold text-brand-700 underline underline-offset-2">
+                  {s.store.name}
+                </span>
+                <span className="text-xs text-foreground-muted">
+                  {s.relevant_qty} pc · {s.gs_nos.join(', ')}
+                </span>
+                {s.discrepancy_count > 0 ? (
+                  <span className="block text-xs font-semibold text-warning-fg">
+                    {s.discrepancy_count} discrepancy report(s)
+                  </span>
+                ) : null}
+              </span>
+              <SlipStatusBadge status={s.status} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error ? <ErrorBox message={error} /> : null}
+    </li>
   );
 };
 
@@ -797,7 +832,7 @@ export const SlipsTab: React.FC<{
                 onChange={(e) => {
                   setQ(e.target.value);
                 }}
-                placeholder="TRF/… or GS/…"
+                placeholder="TS/… or GS/…"
               />
             )}
           </Field>
@@ -824,34 +859,11 @@ export const SlipsTab: React.FC<{
         </Card>
       ) : (
         <div data-testid="slip-list">
-          <QueueList label="Transfer slips">
-            {items.map((s) => (
-              <QueueRowCard
-                key={s.id}
-                onOpen={() => {
-                  onOpenSlip(s.id);
-                }}
-                docNo={s.slip_no}
-                badges={<SlipStatusBadge status={s.status} />}
-                title={
-                  <span className="break-words">
-                    {s.store.name} · {s.gs_nos.join(', ')}
-                  </span>
-                }
-                meta={
-                  <>
-                    {s.relevant_qty} pc for the store · {s.grand_total_qty} pc in total ·{' '}
-                    {formatDateTime(s.generated_at)} · {s.generated_by_name ?? '—'}
-                    {s.discrepancy_count > 0 ? (
-                      <span className="mt-1 block font-semibold text-warning-fg">
-                        {s.discrepancy_count} discrepancy report(s)
-                      </span>
-                    ) : null}
-                  </>
-                }
-              />
+          <ul className="m-0 flex list-none flex-col gap-3 p-0" aria-label="Transfer slips">
+            {bySheet(items).map(({ sheetNo, parts }) => (
+              <SheetCard key={sheetNo} sheetNo={sheetNo} parts={parts} onOpenSlip={onOpenSlip} />
             ))}
-          </QueueList>
+          </ul>
         </div>
       )}
       {pages > 1 ? (
@@ -894,7 +906,7 @@ export const TransferSlipsPage: React.FC<Props> = (props) => {
         <PageHeader
           title="Transfer Slips"
           icon={<FileText size={20} />}
-          subtitle="Select locked goods slips and generate one transfer slip per Intermediate Store."
+          subtitle="Select locked goods slips and generate one transfer slip for all Intermediate Stores."
           actions={
             <Button
               type="button"

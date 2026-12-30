@@ -26,7 +26,8 @@ const DT = { id: 's-dt', code: 'DT', name: 'Intermediate Store DT' };
 function slip(extra: Record<string, unknown> = {}) {
   return {
     id: 't-dt',
-    slip_no: 'TRF/DT/2026-27/0001',
+    sheet_no: 'TS/2026-27/0001',
+    slip_no: 'TS/2026-27/0001/DT',
     store: DT,
     status: 'GENERATED',
     gs_count: 1,
@@ -134,7 +135,7 @@ describe('Store acknowledgement (DEC-66)', () => {
   it('reports a discrepancy only with a remark and shows the error with the request id', async () => {
     apiRequest.mockImplementation((path) =>
       path.endsWith('/discrepancies')
-        ? Promise.reject(new Error('Transfer slip TRF/DT/2026-27/0001 is void'))
+        ? Promise.reject(new Error('Transfer slip TS/2026-27/0001/DT is void'))
         : Promise.resolve(slip()),
     );
     render(<TransferSlipDetailPage slipId="t-dt" onBack={vi.fn()} onOpenGs={vi.fn()} />);
@@ -176,7 +177,7 @@ describe('Store acknowledgement (DEC-66)', () => {
     render(<StoreAcknowledgementPage onOpenSlip={open} />);
     const list = await screen.findByTestId('slip-list');
     expect(apiRequest.mock.calls[0]?.[1]).toMatchObject({ query: { status: 'GENERATED' } });
-    fireEvent.click(within(list).getByText('TRF/DT/2026-27/0001'));
+    fireEvent.click(within(list).getByRole('button', { name: /Intermediate Store DT/ }));
     await waitFor(() => {
       expect(open).toHaveBeenCalledWith('t-dt');
     });

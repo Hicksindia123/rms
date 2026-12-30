@@ -37,7 +37,8 @@ def get_setting(session: Session, key: str) -> Any:
     ).scalar()
 
 
-def next_slip_no(session: Session, on_date: date, store_code: str) -> str:
+def next_sheet_no(session: Session, on_date: date, store_code: str) -> str:
+    """DEC-110: one number per generation. The store is only used by a pattern with {STORE}."""
     return str(
         session.execute(
             text("select rms_private.next_number(:code, :d, :scope)"),
@@ -231,6 +232,7 @@ def stores_by_ids(session: Session, store_ids: Sequence[UUID]) -> list[dict[str,
 def insert_slip(
     session: Session,
     *,
+    sheet_no: str,
     slip_no: str,
     store_id: UUID,
     custody_transfer_id: UUID,
@@ -245,14 +247,15 @@ def insert_slip(
                 text(
                     """
                     insert into public.transfer_slips
-                      (slip_no, store_id, store_code_snapshot, store_name_snapshot,
+                      (sheet_no, slip_no, store_id, store_code_snapshot, store_name_snapshot,
                        custody_transfer_id, relevant_qty, grand_total_qty, template_version_no,
                        content)
-                    values (:no, :store, '', '', :ct, :rel, :grand, :tv, :content)
+                    values (:sheet, :no, :store, '', '', :ct, :rel, :grand, :tv, :content)
                     returning id
                     """
                 ).bindparams(bindparam("content", type_=JSONB)),
                 {
+                    "sheet": sheet_no,
                     "no": slip_no,
                     "store": store_id,
                     "ct": custody_transfer_id,
@@ -309,7 +312,7 @@ def insert_slip_line(session: Session, *, slip_id: UUID, line: dict[str, Any]) -
 
 
 _SLIP_SELECT = """
-    select s.id, s.slip_no, s.store_id, s.store_code_snapshot as store_code,
+    select s.id, s.sheet_no, s.slip_no, s.store_id, s.store_code_snapshot as store_code,
            s.store_name_snapshot as store_name, s.custody_transfer_id, s.status,
            s.relevant_qty, s.grand_total_qty, s.template_version_no, s.content,
            s.generated_by, gp.full_name as generated_by_name, s.generated_at,
@@ -370,18 +373,38 @@ def list_slips(
     }
     total = int(
         session.execute(
-            text("select count(*) from public.transfer_slips s" + where),  # noqa: S608
+            text("select count(distinct s.sheet_no) from public.transfer_slips s" + where),  # noqa: S608
             params,
         ).scalar_one()
     )
     rows = _rows(
         session,
-        _SLIP_SELECT
+        _SLIP_SELECT  # noqa: S608 - constant fragments, bound values
         + where
-        + " order by s.generated_at desc, s.slip_no limit :limit offset :offset",
+        # DEC-110: a page counts slips; the parts of one slip are never split over two pages
+        + " and s.sheet_no in (select s.sheet_no from public.transfer_slips s"
+        + where
+        + " group by s.sheet_no order by max(s.generated_at) desc, s.sheet_no"
+        + " limit :limit offset :offset)"
+        + " order by s.generated_at desc, s.sheet_no, s.slip_no",
         params,
     )
     return rows, total
+
+
+def slip_ids_of_sheet(session: Session, sheet_no: str) -> list[UUID]:
+    """DEC-110: the parts (one per Intermediate Store) of one printed slip."""
+    rows = session.execute(
+        text(
+            """
+            select s.id from public.transfer_slips s
+              join public.intermediate_stores st on st.id = s.store_id
+             where s.sheet_no = :no order by st.sort_order, st.code
+            """
+        ),
+        {"no": sheet_no},
+    ).scalars()
+    return [UUID(str(r)) for r in rows]
 
 
 def slip_goods_slips(session: Session, slip_id: UUID) -> list[dict[str, Any]]:

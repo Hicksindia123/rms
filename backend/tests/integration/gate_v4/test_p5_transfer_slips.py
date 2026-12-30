@@ -37,7 +37,8 @@ from tests.integration.test_unboxing import FakeStorage
 
 pytestmark = pytest.mark.gate_v4
 
-SLIP_NO = re.compile(r"^TRF/(OP|DT|RI)/\d{4}-\d{2}/\d{4}$")
+# DEC-110: the number of the one slip, and the part of a store on it.
+SHEET_NO = re.compile(r"^TS/\d{4}-\d{2}/\d{4}$")
 
 
 @pytest.fixture
@@ -228,7 +229,8 @@ async def test_one_gs_one_store_gives_one_slip(
     slips = first.json()["slips"]
     assert len(slips) == 1
     slip = slips[0]
-    assert SLIP_NO.match(slip["slip_no"]) and slip["store"]["code"] == "DT"
+    assert SHEET_NO.match(slip["sheet_no"]) and slip["store"]["code"] == "DT"
+    assert slip["slip_no"] == slip["sheet_no"] + "/DT"
     assert (slip["relevant_qty"], slip["grand_total_qty"], slip["gs_count"]) == (5, 5, 1)
     assert _status(db_conn, gs_id) == "TRANSFER_SLIP_GENERATED"
     # G-09: the goods are in TRANSIT on the slip's custody transfer, nothing left in staging.
@@ -265,10 +267,10 @@ async def test_one_gs_one_store_gives_one_slip(
     assert pdf.content.startswith(b"%PDF-") and b"/Subtype /Image" in pdf.content  # Q26 logo
     words = _pdf_text(pdf.content)
     for expected in (
-        slip["slip_no"],
+        slip["sheet_no"],
         "Intermediate Store DT",
-        "Total relevant qty",
-        "Grand total",
+        "Total quantity",
+        "Page 1 of 1",
         "Handed over by",
         "Received by",
         "Intermediate Store RI",  # DEC-92: handed over by RI
@@ -279,7 +281,7 @@ async def test_one_gs_one_store_gives_one_slip(
     assert again_pdf.content == pdf.content  # deterministic
 
 
-async def test_one_gs_three_stores_gives_three_slips(
+async def test_one_gs_three_stores_gives_one_slip_with_three_parts(
     client: AsyncClient,
     storage: FakeStorage,
     actors: Actors,
@@ -304,8 +306,24 @@ async def test_one_gs_three_stores_gives_three_slips(
         "OP": (3, 6),
         "RI": (1, 6),
     }
+    # DEC-110: one number and one paper for every store, whichever part is opened.
+    (sheet_no,) = {s["sheet_no"] for s in slips.values()}
+    papers = set()
+    for s in slips.values():
+        pdf = await client.get(f"/api/v1/transfer-slips/{s['id']}/pdf", headers=_auth(rm))
+        assert pdf.status_code == 200, pdf.text
+        papers.add(pdf.content)
+        assert sheet_no.replace("/", "-") in pdf.headers["content-disposition"]
+    (paper,) = papers
+    words = _pdf_text(paper)
+    for s in slips.values():
+        assert f"{s['store']['name']}: {s['relevant_qty']} pc" in words
+    assert words.count("Received by") >= 3  # each store signs for its own goods
+    listed = await client.get("/api/v1/transfer-slips?page_size=1", headers=_auth(rm))
+    assert {i["sheet_no"] for i in listed.json()["items"]} == {sheet_no}
+    assert len(listed.json()["items"]) == 3
     for code, s in slips.items():
-        assert s["slip_no"].startswith(f"TRF/{code}/")
+        assert s["slip_no"] == f"{sheet_no}/{code}"
         d = (await client.get(f"/api/v1/transfer-slips/{s['id']}", headers=_auth(rm))).json()
         relevant = [ln for ln in d["lines"] if ln["is_relevant"]]
         greyed = [ln for ln in d["lines"] if not ln["is_relevant"]]

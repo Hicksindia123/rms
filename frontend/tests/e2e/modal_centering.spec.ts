@@ -145,14 +145,14 @@ test.describe('Prompts are centred in the viewport at 100 % zoom (desktop + phon
       await page.getByLabel(`Select ${a.gs_no}`).check();
       await page.getByLabel(`Select ${b.gs_no}`).check();
       await page.getByRole('button', { name: /Generate Transfer Slip/ }).click();
-      const confirm = page.getByRole('dialog', { name: 'Generate transfer slips' });
+      const confirm = page.getByRole('dialog', { name: 'Generate transfer slip' });
       await expect(confirm).toBeVisible();
       await snap(page, vp.name, '01-generate-transfer-slips');
       await expectCentredDialog(page, confirm);
 
-      await confirm.getByRole('button', { name: /^Generate \d+ slip/ }).click();
-      const result = page.getByRole('dialog', { name: 'Transfer slips generated' });
-      await expect(result.getByTestId('generated-slips')).toContainText('TRF/', {
+      await confirm.getByRole('button', { name: 'Generate slip' }).click();
+      const result = page.getByRole('dialog', { name: 'Transfer slip generated' });
+      await expect(result.getByTestId('generated-slips')).toContainText('TS/', {
         timeout: 20_000,
       });
       await expect(result).toBeVisible();

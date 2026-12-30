@@ -4101,6 +4101,8 @@ select rms_private.apply_invoice_finder_gst_dec93();
 select rms_private.apply_ecommerce_ri_dec102();
 -- DEC-104: marketplace import, CN Review Sheet, CN / Challan overview (permissions + menus).
 select rms_private.apply_credit_notes_dec104();
+-- DEC-109: E-Commerce goods date-wise (Technician, RI, Store, Accounts): permissions + menu.
+select rms_private.apply_ecommerce_handover_dec109();
 
 -- DEMO:BEGIN — local development demo data. NOT for remote/production.
 -- docs/SETUP.md (Option B) strips this block (from this line to the DEMO END line).

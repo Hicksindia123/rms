@@ -79,8 +79,7 @@ const SCREEN_PATHS: Record<string, string> = {
   'ecom-returns': '/ecom-returns', // DEC-73
   'ecom-tickets': '/ecom-tickets', // DEC-73
   'ecom-portal-check': '/ecom-portal-check', // DEC-76
-  'ecom-ri-receipts': '/ecom-ri-receipts', // DEC-102
-  'ecom-ri-ledger': '/ecom-ri-ledger', // DEC-102
+  'ecom-handover': '/ecom-handover', // DEC-109
   'ecom-refund-cns': '/ecom-refund-cns', // DEC-102
   'marketplace-import': '/marketplace-import', // DEC-104
   'cn-review': '/cn-review', // DEC-104
@@ -107,7 +106,7 @@ export function entryPath(entry: { code: string; screen_key: string }): string {
 /** Where one GS of a step's queue opens ("next GS to act on"). */
 export function itemPath(
   itemScreenKey: string | null,
-  item: { gs_id: string; target_id: string },
+  item: { gs_id: string; gs_no?: string; target_id: string },
 ): string {
   switch (itemScreenKey) {
     case 'gs-unboxing':
@@ -142,6 +141,8 @@ export function itemPath(
       return `/management-approval/${item.gs_id}`;
     case 'ecom-return': // DEC-73: an E-Commerce Return (not a goods slip)
       return `/ecom-returns/${item.target_id}`;
+    case 'ecom-handover': // DEC-109: the item is a date (gs_no = YYYY-MM-DD)
+      return `/ecom-handover/${item.gs_no ?? ''}`;
     case 'transfer-slip': // DEC-66: the queue item is the slip itself
       return `/transfer-slips/${item.target_id}`;
     case 'accounts-docs':

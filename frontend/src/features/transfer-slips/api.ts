@@ -67,8 +67,10 @@ export interface PendingGs {
 
 export type SlipStatus = 'GENERATED' | 'ACKNOWLEDGED' | 'VOIDED';
 
+/** The part of one Intermediate Store on a Transfer Slip (DEC-110: `sheet_no` is the slip). */
 export interface SlipSummary {
   id: string;
+  sheet_no: string;
   slip_no: string;
   store: StoreRef;
   status: SlipStatus;
@@ -145,6 +147,13 @@ export interface GsTransferSlips {
   open_edit_request: EditRequest | null;
 }
 
+/** DEC-110: the parts of one slip together, in the order of the list. */
+export function bySheet(slips: SlipSummary[]): { sheetNo: string; parts: SlipSummary[] }[] {
+  const sheets = new Map<string, SlipSummary[]>();
+  for (const s of slips) sheets.set(s.sheet_no, [...(sheets.get(s.sheet_no) ?? []), s]);
+  return [...sheets.entries()].map(([sheetNo, parts]) => ({ sheetNo, parts }));
+}
+
 /** CLAUDE.md rule h: an error message always carries the request id when the API returned one. */
 export function slipErrorMessage(err: unknown): string {
   const e = toApiError(err);
@@ -154,7 +163,7 @@ export function slipErrorMessage(err: unknown): string {
 export const transferSlipsApi = {
   pending: () => apiRequest<PendingGs[]>('/transfer-slips/pending'),
 
-  /** One slip per Intermediate Store for the selected GSs. Stock-moving: Idempotency-Key (G-16). */
+  /** One slip for the selected GSs, with a part per Intermediate Store (DEC-110). Stock-moving: Idempotency-Key (G-16). */
   generate: (gsIds: string[], idempotencyKey: string) =>
     apiRequest<GenerateResult>('/transfer-slips', {
       method: 'POST',
@@ -175,11 +184,12 @@ export const transferSlipsApi = {
   detail: (slipId: string) =>
     apiRequest<SlipDetail>(`/transfer-slips/${encodeURIComponent(slipId)}`),
 
-  downloadPdf: (slip: { id: string; slip_no: string }) =>
+  /** The whole slip: every store's items and signature, whichever part it is opened from. */
+  downloadPdf: (slip: { id: string; sheet_no: string }) =>
     apiDownload(
       `/transfer-slips/${encodeURIComponent(slip.id)}/pdf`,
       undefined,
-      `${slip.slip_no.replace(/\//g, '-')}.pdf`,
+      `${slip.sheet_no.replace(/\//g, '-')}.pdf`,
     ),
 
   /** DEC-66: the store acknowledges the whole slip (stock TRANSIT -> store). Idempotency-Key (G-16). */

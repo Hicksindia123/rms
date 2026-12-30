@@ -28,6 +28,7 @@ const WIDTHS = [
 
 interface Slip {
   id: string;
+  sheet_no: string;
   slip_no: string;
   store: { code: string };
 }
@@ -69,12 +70,14 @@ test.describe('P6 store acknowledgement', () => {
         dt.page.getByRole('heading', { name: 'Acknowledge Transfer Slips' }),
       ).toBeVisible();
       const list = dt.page.getByTestId('slip-list');
-      await expect(list.getByText(dtSlip.slip_no)).toBeVisible({ timeout: 20_000 });
-      await expect(list.getByText(opSlip.slip_no)).toHaveCount(0);
+      const sheet = list.getByTestId('slip-sheet').filter({ hasText: dtSlip.sheet_no });
+      await expect(sheet).toBeVisible({ timeout: 20_000 });
+      expect(opSlip.sheet_no).toBe(dtSlip.sheet_no); // DEC-110: one slip ...
+      await expect(sheet.getByText(/Intermediate Store OP/)).toHaveCount(0); // ... own part only
       await expectNoHorizontalOverflow(dt.page);
       await dt.page.screenshot({ path: `test-results/p6/${vp.name}-list.png`, fullPage: true });
 
-      await list.getByText(dtSlip.slip_no).click();
+      await sheet.getByRole('button', { name: /Intermediate Store DT/ }).click();
       const detail = dt.page.getByTestId('transfer-slip-detail');
       await expect(detail.getByLabel(`${gs.gs_no} by condition`)).toBeVisible();
       await expect(dt.page.getByTestId('slip-relevant-qty')).toHaveText('3');

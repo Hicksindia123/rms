@@ -152,8 +152,7 @@ export const TAB_ROUTES: TourRoute[] = [
   tab('/ecom-returns', LOCAL.ecomgate),
   tab('/ecom-tickets', LOCAL.tickets),
   tab('/ecom-portal-check', LOCAL.tickets),
-  tab('/ecom-ri-receipts', LOCAL.ristore),
-  tab('/ecom-ri-ledger', LOCAL.ristore),
+  tab('/ecom-handover', LOCAL.ristore),
   tab('/ecom-refund-cns', LOCAL.ecomaccounts),
   // Inventory & service
   tab('/inventory', LOCAL.mainstore),

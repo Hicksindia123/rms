@@ -126,8 +126,8 @@ _FLOW_MENUS: dict[str, list[str]] = {
     "MANAGEMENT": [
         "MANAGEMENT_APPROVAL",
         "EDIT_REQUESTS",
+        "ECOM_HANDOVER",  # DEC-109
         "ECOM_REFUND_CN",  # DEC-102
-        "ECOM_RI_LEDGER",  # DEC-102
         "CN_OVERVIEW",  # DEC-104
         "DASHBOARD",
         "GS_LIST",
@@ -142,11 +142,13 @@ _FLOW_MENUS: dict[str, list[str]] = {
     "TICKET_HANDLER": [  # DEC-76, DEC-104
         "ECOM_TICKETS",
         "ECOM_PORTAL_CHECK",
+        "ECOM_HANDOVER",  # DEC-109
         "MARKETPLACE_IMPORT",
         "ECOM_RETURNS",
     ],
     "ECOM_ACCOUNTS": [  # DEC-102, DEC-93, DEC-104
         "ECOM_REFUND_CN",
+        "ECOM_HANDOVER",  # DEC-109
         "MARKETPLACE_IMPORT",
         "INVOICE_FINDER",
         "ECOM_RETURNS",
@@ -177,6 +179,9 @@ _RETIRED = {
     "ECOM_UNBOXING",
     "ECOM_STORE_RECEIPTS",
     "ECOM_ACTION_SHEETS",
+    # DEC-109: the receipt of single returns by RI.
+    "ECOM_RI_RECEIPT",
+    "ECOM_RI_LEDGER",
 }
 
 
@@ -203,9 +208,8 @@ async def test_every_store_role_has_the_store_menu(
     # DEC-92 P6: RI reads the Accounts Action Sheet.
     if role == "ISTORE_RI":
         expected.insert(expected.index("GS_LIST"), "ACCOUNTS_ACTION_SHEET")
-        # DEC-102: RI receives every E-Commerce return and keeps the E-Commerce ledger.
-        expected.insert(expected.index("STORE_ANALYSIS") + 1, "ECOM_RI_RECEIPT")
-        expected.insert(expected.index("ACCOUNTS_ACTION_SHEET"), "ECOM_RI_LEDGER")
+        # DEC-109: RI issues the E-Commerce goods of a date to the store.
+        expected.insert(expected.index("STORE_ANALYSIS") + 1, "ECOM_HANDOVER")
         expected.insert(expected.index("GS_LIST"), "ECOM_RETURNS")
     assert _codes(body) == expected
 

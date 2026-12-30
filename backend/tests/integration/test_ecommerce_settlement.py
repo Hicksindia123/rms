@@ -1,8 +1,6 @@
-"""E-Commerce settlement (DEC-76 executive step; DEC-102 user request 2026-12-28): the E-Commerce
-Executive's portal resolution decides the money (Refund -> one credit note per order by
-E-Commerce Accounts, right away; Free Replacement -> nothing), and Intermediate Store RI receives
-every piece into its E-Commerce ledger, from which it sends pieces to repair (and back), issues
-them to the store or books wastage. The DB guards behind every step.
+"""E-Commerce refund credit notes (DEC-102): the E-Commerce Executive's portal resolution decides
+the money (Refund -> one credit note per order by E-Commerce Accounts, right away; Free Replacement
+-> nothing). The goods are tested in test_dec109_ecommerce_handover.py.
 
 Uses the HTTP helpers of test_ecommerce_returns (FakeStorage uploads, Idempotency-Key headers).
 The DB is the local Supabase Postgres, rolled back per test.
@@ -141,31 +139,11 @@ async def _portal_return(
     return dict(res.json())
 
 
-def _balance(conn: Connection, return_id: str, location_id: Any) -> int:
-    rows = fetch_all(
-        as_admin(conn),
-        """
-        select coalesce(sum(b.qty), 0) as qty
-          from public.stock_balances b join public.stock_lots l on l.id = b.lot_id
-         where l.ecommerce_return_id = cast(:rid as uuid) and b.location_id = cast(:loc as uuid)
-        """,
-        rid=return_id,
-        loc=str(location_id),
-    )
-    return int(rows[0]["qty"])
-
-
 def _commit_checks(conn: Connection) -> None:
     """Fire the deferred (commit-time) constraint triggers now: the test transaction is rolled
     back, so without this they would never run."""
     conn.execute(text("set constraints all immediate"))
     conn.execute(text("set constraints all deferred"))
-
-
-def _location(conn: Connection, code: str) -> Any:
-    return fetch_all(
-        as_admin(conn), "select id from public.inventory_locations where code = :c", c=code
-    )[0]["id"]
 
 
 def _cn(cn_no: str = "ECN-1001", **over: Any) -> dict[str, Any]:
@@ -300,13 +278,12 @@ def test_db_guard_ticket_close_needs_resolution(
     users.set_actor(None)
 
 
-# --- DEC-102: refund -> credit note per order; RI receipt + ledger -----------------------------
-async def test_refund_cn_ri_receipt_ledger_repair_issue_close(
+# --- DEC-102: refund -> credit note per order ---------------------------------------------------
+async def test_refund_cn_is_issued_before_the_goods_move(
     client: AsyncClient,  # noqa: F811
     storage: FakeStorage,  # noqa: F811
     team: Team,
     product: dict[str, Any],  # noqa: F811
-    db_conn: Connection,
 ) -> None:
     ret = await _portal_return(client, storage, team, product, ("REFUND", 2), qty=3)
     rid = ret["id"]
@@ -318,7 +295,7 @@ async def test_refund_cn_ri_receipt_ledger_repair_issue_close(
     assert (row["refund_qty"], row["credit_note"], row["status_label"]) == (
         2,
         None,
-        "Awaiting RI Receipt",
+        "Decision Recorded",
     )
     assert res.json()["can_issue"]
     assert (await client.get(f"{SETTLE}/refunds", headers=_h(team.ri))).status_code == 403
@@ -338,116 +315,19 @@ async def test_refund_cn_ri_receipt_ledger_repair_issue_close(
     res = await client.post(url, json=_cn("ECN-1002"), headers=_h(team.accounts, _key()))
     assert res.status_code == 409 and res.json()["error"]["code"] == "ECOM_CN_ISSUED"
 
-    # RI receipt: only a user of the RI store.
-    queue = await client.get(f"{SETTLE}/ri/receipts", headers=_h(team.ri))
-    assert queue.status_code == 200, queue.text
-    assert [r["item_id"] for r in queue.json()["rows"] if r["return_id"] == rid] == [
-        ret["items"][0]["id"]
-    ]
-    res = await client.post(
-        f"{SETTLE}/ri/receipts", json={"return_ids": [rid]}, headers=_h(team.other_store, _key())
-    )
-    assert res.status_code == 403
-    res = await client.post(
-        f"{SETTLE}/ri/receipts", json={"return_ids": [rid]}, headers=_h(team.ri, _key())
-    )
-    assert res.status_code == 201, res.text
-    assert res.json() == {"received": [ret["return_no"]], "pieces": 3, "wastage": 0}
-    res2 = await client.post(
-        f"{SETTLE}/ri/receipts", json={"return_ids": [rid]}, headers=_h(team.ri, _key())
-    )
-    assert res2.status_code == 409 and res2.json()["error"]["code"] == "ECOM_NOT_AWAITING_RECEIPT"
-    assert _balance(db_conn, rid, team.ri_location) == 3
-    _commit_checks(db_conn)
-
-    # Ledger: the line and the per-item list.
-    ledger = (await client.get(f"{SETTLE}/ri/ledger", headers=_h(team.ri))).json()
-    assert ledger["can_act"] and ledger["issue_location_name"] == "Main Store"
-    line = next(ln for ln in ledger["lines"] if ln["return_id"] == rid)
-    assert (line["received_qty"], line["at_ri"], line["at_repair"]) == (3, 3, 0)
-    prod = next(p for p in ledger["products"] if p["product_id"] == str(product["id"]))
-    assert prod["at_ri"] >= 3
-    repair_loc = ledger["repair_locations"][0]["id"]
-    mgmt = (await client.get(f"{SETTLE}/ri/ledger", headers=_h(team.mgmt))).json()
-    assert not mgmt["can_act"]
-    item = line["item_id"]
-    move = f"{SETTLE}/ri/lines/{item}/move"
-    back = f"{SETTLE}/ri/lines/{item}/repair-back"
-
-    for body, code in (
-        ({"action": "TO_REPAIR", "qty": 4, "location_id": repair_loc}, "ECOM_RI_BALANCE"),
-        ({"action": "TO_REPAIR", "qty": 1}, "ECOM_REPAIR_LOCATION"),
-    ):
-        res = await client.post(move, json=body, headers=_h(team.ri, _key()))
-        assert res.status_code == 422, res.text
-        assert res.json()["error"]["code"] == code
-    assert (
-        await client.post(move, json={"action": "WASTAGE", "qty": 1}, headers=_h(team.mgmt, _key()))
-    ).status_code == 403
-    res = await client.post(
-        move,
-        json={"action": "TO_REPAIR", "qty": 2, "location_id": repair_loc, "note": "Not working"},
-        headers=_h(team.ri, _key()),
-    )
-    assert res.status_code == 200, res.text
-    assert (res.json()["at_ri"], res.json()["at_repair"]) == (1, 2)
-    assert res.json()["repairs"][0]["qty"] == 2
-    assert _balance(db_conn, rid, repair_loc) == 2
-    res = await client.post(
-        move, json={"action": "ISSUE_TO_STORE", "qty": 1}, headers=_h(team.ri, _key())
-    )
-    assert res.status_code == 200, res.text
-    assert _balance(db_conn, rid, _location(db_conn, "MAIN_STORE")) == 1
-
-    # Back from repair: 1 OK (to RI), 1 scrap (wastage).
-    res = await client.post(
-        back,
-        json={"location_id": repair_loc, "qty_ok": 2, "qty_scrap": 1},
-        headers=_h(team.ri, _key()),
-    )
-    assert res.status_code == 422 and res.json()["error"]["code"] == "ECOM_RI_BALANCE"
-    res = await client.post(
-        back,
-        json={"location_id": repair_loc, "qty_ok": 1, "qty_scrap": 1},
-        headers=_h(team.ri, _key()),
-    )
-    assert res.status_code == 200, res.text
-    assert (res.json()["at_ri"], res.json()["at_repair"], res.json()["wastage"]) == (1, 0, 1)
-    assert _balance(db_conn, rid, _location(db_conn, "REJECTED_HOLD")) == 1
-    assert (await _detail(client, team.mgmt, rid))["status"] == "UNBOXED"
-
-    # The last piece issued: nothing at RI, CN issued -> CLOSED.
-    res = await client.post(
-        move, json={"action": "ISSUE_TO_STORE", "qty": 1}, headers=_h(team.ri, _key())
-    )
-    assert res.status_code == 200, res.text
     detail = await _detail(client, team.mgmt, rid)
-    assert detail["status"] == "CLOSED"
-    st = detail["settlement"]
-    assert st["refund_qty"] == 2 and st["credit_note"]["cn_no"] == "ECN-1001"
-    (it,) = st["items"]
-    assert (it["received_qty"], it["at_ri"], it["issued"], it["wastage"]) == (3, 0, 2, 1)
-    assert [m["kind"] for m in it["movements"]] == [
-        "RECEIVED",
-        "TO_REPAIR",
-        "ISSUED_TO_STORE",
-        "REPAIR_OK",
-        "REPAIR_SCRAP",
-        "ISSUED_TO_STORE",
-    ]
-    codes = [e["event_code"] for e in detail["events"]]
-    assert {"CN_ISSUED", "RI_RECEIVED", "RI_TO_REPAIR", "RI_REPAIR_BACK", "CLOSED"} <= set(codes)
-    res = await client.post(move, json={"action": "WASTAGE", "qty": 1}, headers=_h(team.ri, _key()))
-    assert res.status_code == 409
-    _commit_checks(db_conn)
+    assert detail["status"] == "PENDING_UNBOXING"  # closes with the goods of its date (DEC-109)
+    assert detail["settlement"]["refund_qty"] == 2
+    assert detail["settlement"]["credit_note"]["cn_no"] == "ECN-1001"
+    assert detail["handover"] is None
+    assert "CN_ISSUED" in {e["event_code"] for e in detail["events"]}
 
 
-async def test_free_replacement_never_reaches_accounts_different_product_is_wastage(
+async def test_free_replacement_never_reaches_accounts(
     client: AsyncClient,  # noqa: F811
     storage: FakeStorage,  # noqa: F811
     team: Team,
     product: dict[str, Any],  # noqa: F811
-    db_conn: Connection,
 ) -> None:
     ret = await _ticket_return(
         client,
@@ -466,30 +346,6 @@ async def test_free_replacement_never_reaches_accounts_different_product_is_wast
     )
     assert res.status_code == 409 and res.json()["error"]["code"] == "ECOM_CN_NOT_NEEDED"
 
-    res = await client.post(
-        f"{SETTLE}/ri/receipts", json={"return_ids": [rid]}, headers=_h(team.ri, _key())
-    )
-    assert res.status_code == 201, res.text
-    assert (res.json()["pieces"], res.json()["wastage"]) == (2, 1)
-    detail = await _detail(client, team.ri, rid)
-    assert detail["status"] == "UNBOXED"
-    items = detail["settlement"]["items"]
-    assert [(i["received_qty"], i["wastage_at_receipt"], i["at_ri"]) for i in items] == [
-        (2, 0, 2),
-        (0, 1, 0),
-    ]
-    ledger = (await client.get(f"{SETTLE}/ri/ledger", headers=_h(team.ri))).json()
-    lines = [ln for ln in ledger["lines"] if ln["return_id"] == rid]
-    assert len(lines) == 1  # the different product is not stocked
-    res = await client.post(
-        f"{SETTLE}/ri/lines/{lines[0]['item_id']}/move",
-        json={"action": "ISSUE_TO_STORE", "qty": 2},
-        headers=_h(team.ri, _key()),
-    )
-    assert res.status_code == 200, res.text
-    assert (await _detail(client, team.ri, rid))["status"] == "CLOSED"  # no CN needed
-    _commit_checks(db_conn)
-
 
 async def test_work_queues_and_menus(
     client: AsyncClient,  # noqa: F811
@@ -507,17 +363,15 @@ async def test_work_queues_and_menus(
         assert entry is not None, f"{code} missing"
         return int(entry["count"] or 0)
 
-    ri0 = await count(team.ri, "ECOM_RI_RECEIPT")
     cn0 = await count(team.accounts, "ECOM_REFUND_CN")
     await _portal_return(client, storage, team, product, ("REFUND", 1), order_id="Q-1")
-    assert await count(team.ri, "ECOM_RI_RECEIPT") == ri0 + 1
     assert await count(team.accounts, "ECOM_REFUND_CN") == cn0 + 1
     mine = {e["code"] for e in await entries(team.ri)}
-    assert {"ECOM_RI_RECEIPT", "ECOM_RI_LEDGER"} <= mine
-    assert not {"ECOM_STORE_RECEIPTS", "ECOM_UNBOXING"} & mine
+    assert "ECOM_HANDOVER" in mine  # DEC-109
+    assert not {"ECOM_STORE_RECEIPTS", "ECOM_UNBOXING", "ECOM_RI_RECEIPT", "ECOM_RI_LEDGER"} & mine
 
 
-async def test_db_guards_ri_ledger_and_refund_cn(
+async def test_db_guards_refund_cn_and_retired_steps(
     client: AsyncClient,  # noqa: F811
     storage: FakeStorage,  # noqa: F811
     team: Team,
@@ -588,70 +442,16 @@ async def test_db_guards_ri_ledger_and_refund_cn(
         )
     users.set_actor(None)
 
-    # Received through the API; then the ledger guards.
-    res = await client.post(
-        f"{SETTLE}/ri/receipts", json={"return_ids": [free["id"]]}, headers=_h(team.ri, _key())
-    )
-    assert res.status_code == 201, res.text
-    rec = fetch_all(
-        conn,
-        "select * from public.ecommerce_ri_movements where item_id = cast(:i as uuid)",
-        i=item,
-    )[0]
-    users.set_actor(team.ri_id)
-    with pytest.raises(DBAPIError, match="ECOM_RETURN_IMMUTABLE"), conn.begin_nested():
-        conn.execute(
-            text("update public.ecommerce_ri_movements set qty = 1 where id = :id"),
-            {"id": rec["id"]},
-        )
-    with pytest.raises(DBAPIError, match="ECOM_RETURN_IMMUTABLE"), conn.begin_nested():
-        conn.execute(
-            text("delete from public.ecommerce_ri_movements where id = :id"), {"id": rec["id"]}
-        )
-    # More than at RI / without its stock movement
-    for qty, match in ((3, "ECOM_RI_BALANCE"), (1, "ECOM_MOVEMENT_MISMATCH")):
+    # DEC-109: a single return is no longer received or closed on its own.
+    for to, match in (("UNBOXED", "ECOM_STEP_RETIRED"), ("CLOSED", "ECOM_INVALID_TRANSITION")):
         with pytest.raises(DBAPIError, match=match), conn.begin_nested():
             conn.execute(
                 text(
-                    """insert into public.ecommerce_ri_movements
-                         (return_id, item_id, product_id, kind, qty, lot_id, stock_movement_id)
-                       values (:r, :i, :p, 'WASTAGE', :q, :lot, :m)"""
+                    "update public.ecommerce_returns set status=:s, "
+                    "closed_at=case when :s='CLOSED' then now() end where id=:r"
                 ),
-                {
-                    "r": free["id"],
-                    "i": item,
-                    "p": rec["product_id"],
-                    "q": qty,
-                    "lot": rec["lot_id"],
-                    "m": rec["stock_movement_id"],
-                },
+                {"r": free["id"], "s": to},
             )
-    users.set_actor(team.other_store_id)
-    with pytest.raises(DBAPIError, match="ECOM_FORBIDDEN"), conn.begin_nested():
-        conn.execute(
-            text(
-                """insert into public.ecommerce_ri_movements
-                     (return_id, item_id, product_id, kind, qty, lot_id, stock_movement_id)
-                   values (:r, :i, :p, 'WASTAGE', 1, :lot, :m)"""
-            ),
-            {
-                "r": free["id"],
-                "i": item,
-                "p": rec["product_id"],
-                "lot": rec["lot_id"],
-                "m": rec["stock_movement_id"],
-            },
-        )
-    # Not closed while pieces are at RI.
-    users.set_actor(team.ri_id)
-    with pytest.raises(DBAPIError, match="ECOM_NOT_SETTLED"), conn.begin_nested():
-        conn.execute(
-            text(
-                "update public.ecommerce_returns set status='CLOSED', closed_at=now() where id=:r"
-            ),
-            {"r": free["id"]},
-        )
-    users.set_actor(None)
     _commit_checks(db_conn)
 
 

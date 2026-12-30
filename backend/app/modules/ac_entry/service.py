@@ -830,7 +830,6 @@ def _replacement_slip_document(
         signatures_title=title("signatures", "Signatures"),
         footer_text=str(layout.get("footer_text") or ""),
         generated_text=f"Generated {c['finalised_at']} by {c['prepared_by']}",
-        brand_color=str(repo.get_setting(session, "branding_primary_color") or ""),
         paper_size=str(layout.get("paper_size") or "A4"),
         orientation=str(layout.get("orientation") or "portrait"),
         logo=template_logo(session, layout),  # DEC-65 / Q26
@@ -1694,7 +1693,6 @@ class AcEntryService:
             signatures_title=title("signatures", "Signatures"),
             footer_text=str(layout.get("footer_text") or ""),
             generated_text=f"Generated {c['generated_at']} by {c['prepared_by']}",
-            brand_color=str(repo.get_setting(session, "branding_primary_color") or ""),
             paper_size=str(layout.get("paper_size") or "A4"),
             orientation=str(layout.get("orientation") or "portrait"),
             logo=template_logo(session, layout),  # DEC-65 / Q26

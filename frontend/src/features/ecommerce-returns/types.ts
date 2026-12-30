@@ -184,6 +184,7 @@ export interface EcomReturn {
   resolved_at: string | null;
   resolved_by_name: string | null;
   settlement: ReturnSettlement | null;
+  handover: ReturnHandover | null;
   media: Media[];
   ticket: Ticket | null;
   events: ReturnEvent[];
@@ -299,109 +300,7 @@ export interface Location {
   name: string;
 }
 
-// --- DEC-102: RI receipt + E-Commerce ledger, refund credit note per order -------------------
-
-/** One product of a return waiting for the RI receipt; the lines of one order share `return_id`. */
-export interface RiReceiptRow {
-  item_id: string;
-  line_no: number;
-  return_id: string;
-  return_no: string;
-  entry_date: string;
-  platform_code: string;
-  platform_label: string;
-  order_id: string;
-  product_text: string;
-  is_company_product: boolean;
-  qty: number;
-  resolution_code: string;
-  resolution_label: string;
-  resolution_qty: number;
-  resolution_note: string | null;
-  resolved_at: string;
-}
-
-export interface RiReceiptQueue {
-  store_name: string | null;
-  rows: RiReceiptRow[];
-}
-
-export interface RiReceiveResult {
-  received: string[];
-  pieces: number;
-  wastage: number;
-}
-
-export type LedgerKind =
-  'RECEIVED' | 'TO_REPAIR' | 'REPAIR_OK' | 'REPAIR_SCRAP' | 'ISSUED_TO_STORE' | 'WASTAGE';
-
-export interface LedgerMovement {
-  id: string;
-  kind: LedgerKind;
-  qty: number;
-  location_name: string | null;
-  note: string | null;
-  created_at: string;
-  created_by_name: string | null;
-}
-
-export interface RepairAt {
-  location_id: string;
-  location_name: string;
-  qty: number;
-}
-
-export interface LedgerLine {
-  item_id: string;
-  return_id: string;
-  return_no: string;
-  platform_label: string;
-  order_id: string;
-  product_id: string;
-  product_text: string;
-  received_qty: number;
-  at_ri: number;
-  at_repair: number;
-  issued: number;
-  wastage: number;
-  received_at: string;
-  repairs: RepairAt[];
-}
-
-export interface LedgerProduct {
-  product_id: string;
-  product_text: string;
-  at_ri: number;
-  at_repair: number;
-  issued: number;
-  wastage: number;
-}
-
-export interface RiLedger {
-  store_name: string | null;
-  issue_location_name: string | null;
-  wastage_location_name: string | null;
-  repair_locations: Location[];
-  can_act: boolean;
-  products: LedgerProduct[];
-  lines: LedgerLine[];
-}
-
-export type RiAction = 'TO_REPAIR' | 'ISSUE_TO_STORE' | 'WASTAGE';
-
-export interface RiMoveIn {
-  action: RiAction;
-  qty: number;
-  location_id: string | null;
-  note: string | null;
-}
-
-export interface RiRepairBackIn {
-  location_id: string;
-  qty_ok: number;
-  qty_scrap: number;
-  note: string | null;
-}
+// --- DEC-102: refund credit note per order ----------------------------------------------------
 
 export interface RefundCn {
   cn_no: string;
@@ -434,26 +333,16 @@ export interface RefundList {
   rows: RefundRow[];
 }
 
-/** DEC-102: the RI receipt / ledger of the order and its refund credit note. */
+/** DEC-102: the refund qty of the order and its credit note. */
 export interface ReturnSettlement {
-  received_at: string | null;
-  received_by_name: string | null;
-  legacy_sheet_no: string | null;
   refund_qty: number;
   credit_note: RefundCn | null;
-  items: ItemSettlement[];
 }
 
-export interface ItemSettlement {
-  item_id: string;
-  line_no: number;
-  product_text: string;
-  qty: number;
-  received_qty: number | null;
-  wastage_at_receipt: number | null;
-  at_ri: number;
-  at_repair: number;
-  issued: number;
-  wastage: number;
-  movements: LedgerMovement[];
+/** DEC-109: where the goods of the return's date stand. */
+export interface ReturnHandover {
+  entry_date: string;
+  handover_no: string;
+  status: string;
+  status_label: string;
 }

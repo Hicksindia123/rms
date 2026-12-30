@@ -63,19 +63,16 @@ test.describe('P5 transfer slips (RM)', () => {
       await expect(confirm).toContainText('1 GS · 2 pc');
       await expectNoHorizontalOverflow(rm.page);
       await rm.page.screenshot({ path: `test-results/p5/${vp.name}-confirm.png`, fullPage: true });
-      await confirm.getByRole('button', { name: 'Generate 2 slip(s)' }).click();
+      await confirm.getByRole('button', { name: 'Generate slip' }).click();
       const result = rm.page.getByTestId('generated-slips');
-      await expect(result).toContainText('TRF/DT/', { timeout: 20_000 });
-      await expect(result).toContainText('TRF/OP/');
+      // DEC-110: one slip for both stores.
+      await expect(result.getByTestId('slip-sheet')).toHaveCount(1, { timeout: 20_000 });
+      await expect(result).toContainText('Intermediate Store OP');
       await expect.poll(() => gsStatus(a.id)).toBe('TRANSFER_SLIP_GENERATED');
       await expect.poll(() => gsStatus(b.id)).toBe('TRANSFER_SLIP_GENERATED');
 
       // Open the DT slip: items of this store per GS, greyed OP item of GS A, totals.
-      await result
-        .locator('li')
-        .filter({ hasText: 'TRF/DT/' })
-        .getByRole('button', { name: /View/ })
-        .click();
+      await result.getByRole('button', { name: /Intermediate Store DT/ }).click();
       const detail = rm.page.getByTestId('transfer-slip-detail');
       await expect(detail).toBeVisible();
       await expect(rm.page.getByTestId('slip-relevant-qty')).toHaveText('7');
@@ -87,7 +84,7 @@ test.describe('P5 transfer slips (RM)', () => {
       await expectNoHorizontalOverflow(rm.page);
       const download = rm.page.waitForEvent('download');
       await rm.page.getByRole('button', { name: /Download PDF/ }).click();
-      expect((await download).suggestedFilename()).toMatch(/^TRF-DT-.*\.pdf$/);
+      expect((await download).suggestedFilename()).toMatch(/^TS-.*\.pdf$/);
       await rm.page.screenshot({ path: `test-results/p5/${vp.name}-slip.png`, fullPage: true });
 
       // Edit request for GS C (reason required) → the GS cannot be selected any more.

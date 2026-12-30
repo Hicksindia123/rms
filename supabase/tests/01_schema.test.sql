@@ -121,7 +121,9 @@ select tables_are('public', array[
   'technician_work_sheets','technician_work_sheet_results','technician_work_sheet_repairs',
   'technician_work_sheet_cleaning',
   -- DEC-102: E-Commerce ledger at Intermediate Store RI + refund credit notes per order
-  'ecommerce_ri_movements','ecommerce_refund_credit_notes'
+  'ecommerce_ri_movements','ecommerce_refund_credit_notes',
+  -- DEC-109: E-Commerce goods of one date
+  'ecommerce_handovers','ecommerce_handover_lines'
 ],'public schema holds foundation, inward and inventory ledger tables');
 
 select has_schema('rms_private');

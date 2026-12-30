@@ -960,7 +960,6 @@ class FinalActionsService:
         def title(section_id: str, fallback: str) -> str:
             return str(titles.get(section_id) or fallback)
 
-        brand = repo.get_setting(session, "branding_primary_color")
         signatures = []
         for i, block in enumerate(layout.get("signature_blocks", [])):
             if not isinstance(block, dict):
@@ -1061,7 +1060,6 @@ class FinalActionsService:
             signatures_title=title("signatures", "Signatures"),
             footer_text=str(layout.get("footer_text") or ""),
             generated_text=f"Finalised {c['finalised_at']} by {c['prepared_by']}",
-            brand_color=str(brand or ""),
             paper_size=str(layout.get("paper_size") or "A4"),
             orientation=str(layout.get("orientation") or "portrait"),
             logo=template_logo(session, layout),  # DEC-65 / Q26

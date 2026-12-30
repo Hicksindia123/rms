@@ -538,7 +538,6 @@ class CalcSheetService:
             signatures=signatures,
             footer_text=footer,
             generated_text=f"Printed {printed}",
-            brand_color=str(repo.get_setting(session, "branding_primary_color") or ""),
             paper_size=str(layout.get("paper_size") or "A4"),
             orientation=str(layout.get("orientation") or "landscape"),
             logo=template_logo(session, layout),

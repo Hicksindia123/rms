@@ -15,13 +15,7 @@ import type {
   ProductLookup,
   ResolutionIn,
   FollowUpIn,
-  LedgerLine,
   RefundList,
-  RiLedger,
-  RiMoveIn,
-  RiReceiptQueue,
-  RiReceiveResult,
-  RiRepairBackIn,
   ReturnList,
   ReturnStatus,
   TicketQueue,
@@ -117,29 +111,8 @@ export const ecomApi = {
 
 const settle = '/ecommerce-settlement';
 
-/** DEC-102: RI receipt + E-Commerce ledger, refund credit notes. */
+/** DEC-102: refund credit notes. The goods: handover.ts (DEC-109). */
 export const settlementApi = {
-  riReceipts: () => apiRequest<RiReceiptQueue>(`${settle}/ri/receipts`),
-  riReceive: (returnIds: string[], idempotencyKey: string) =>
-    apiRequest<RiReceiveResult>(`${settle}/ri/receipts`, {
-      method: 'POST',
-      body: { return_ids: returnIds },
-      idempotencyKey,
-    }),
-  riLedger: (state: 'OPEN' | 'ALL') =>
-    apiRequest<RiLedger>(`${settle}/ri/ledger`, { query: { state } }),
-  riMove: (itemId: string, body: RiMoveIn, idempotencyKey: string) =>
-    apiRequest<LedgerLine>(`${settle}/ri/lines/${encodeURIComponent(itemId)}/move`, {
-      method: 'POST',
-      body,
-      idempotencyKey,
-    }),
-  riRepairBack: (itemId: string, body: RiRepairBackIn, idempotencyKey: string) =>
-    apiRequest<LedgerLine>(`${settle}/ri/lines/${encodeURIComponent(itemId)}/repair-back`, {
-      method: 'POST',
-      body,
-      idempotencyKey,
-    }),
   /** The credit note itself: features/cn-reconciliation (CN Preparation Sheet, DEC-104). */
   refunds: (query: Record<string, string>) =>
     apiRequest<RefundList>(`${settle}/refunds`, { query }),

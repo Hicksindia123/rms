@@ -101,7 +101,7 @@ test.describe('E-Commerce Return gate entry → platform ticket', () => {
       await handler.page.goto(`/#/ecom-returns`);
       await handler.page.getByRole('button', { name: new RegExp(returnNo) }).click();
       const detail = handler.page.getByTestId('ecom-return-detail');
-      await expect(detail).toContainText('Awaiting RI Receipt'); // DEC-102
+      await expect(detail).toContainText('Decision Recorded'); // DEC-109
       await expect(detail).toContainText('Claim ₹1499.50');
       await expect(detail).toContainText('ticket closed');
       await expect(detail.getByTestId('ecom-resolution')).toContainText('Refund');

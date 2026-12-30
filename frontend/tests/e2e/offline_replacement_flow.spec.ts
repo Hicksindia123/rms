@@ -77,6 +77,7 @@ interface Gs {
 }
 interface SlipSummary {
   id: string;
+  sheet_no: string;
   slip_no: string;
   status: string;
   store: { code: string };
@@ -325,10 +326,12 @@ async function generateSlips(browser: Browser, vp: (typeof WIDTHS)[number], gss:
   await page.getByRole('button', { name: /Generate Transfer Slip/ }).click();
   const confirm = page.getByRole('dialog');
   await expectNoHorizontalOverflow(page);
-  await confirm.getByRole('button', { name: 'Generate 3 slip(s)' }).click();
+  await confirm.getByRole('button', { name: 'Generate slip' }).click();
   const result = page.getByTestId('generated-slips');
+  // DEC-110: one slip with all three stores on it.
+  await expect(result.getByTestId('slip-sheet')).toHaveCount(1, { timeout: 20_000 });
   for (const store of ['OP', 'DT', 'RI']) {
-    await expect(result).toContainText(`TRF/${store}/`, { timeout: 20_000 });
+    await expect(result).toContainText(`Intermediate Store ${store}`);
   }
   for (const gs of gss) await expect.poll(() => gsStatus(gs.id)).toBe('TRANSFER_SLIP_GENERATED');
   await done(d, `${vp.name}-04-slips`);
@@ -349,8 +352,9 @@ async function acknowledge(
   );
   const page = d.page;
   const list = page.getByTestId('slip-list');
-  await expect(list.getByText(slip.slip_no)).toBeVisible({ timeout: 20_000 });
-  await list.getByText(slip.slip_no).click();
+  const sheet = list.getByTestId('slip-sheet').filter({ hasText: slip.sheet_no });
+  await expect(sheet).toBeVisible({ timeout: 20_000 });
+  await sheet.getByRole('button', { name: new RegExp(`Intermediate Store ${store}`) }).click();
   await tall(page, /Acknowledge receipt/);
   await page.getByRole('button', { name: /Acknowledge receipt/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm receipt' }).click();
@@ -836,13 +840,13 @@ test.describe('P12 offline return → replacement, full flow', () => {
       const again = await open(browser, USERS.ristore, '/transfer-slips', vp.width, vp.height);
       await again.page.getByLabel(`Select ${gs.gs_no}`).check();
       await again.page.getByRole('button', { name: /Generate Transfer Slip/ }).click();
-      await again.page
-        .getByRole('dialog')
-        .getByRole('button', { name: 'Generate 1 slip(s)' })
-        .click();
-      await expect(again.page.getByTestId('generated-slips')).toContainText('TRF/DT/', {
-        timeout: 20_000,
-      });
+      await again.page.getByRole('dialog').getByRole('button', { name: 'Generate slip' }).click();
+      await expect(again.page.getByTestId('generated-slips')).toContainText(
+        'Intermediate Store DT',
+        {
+          timeout: 20_000,
+        },
+      );
       await expect.poll(() => gsStatus(gs.id)).toBe('TRANSFER_SLIP_GENERATED');
       const regenerated = await liveSlips(gs);
       expect(regenerated).toHaveLength(1);

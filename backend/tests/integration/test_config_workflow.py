@@ -249,10 +249,15 @@ async def test_print_templates_and_sample_preview(
     res = await client.get("/api/v1/config/templates", headers=_auth(token))
     assert res.status_code == 200
     tpls = res.json()
-    # + DISPATCH_SLIP (Phase 8, AMD-19), TRANSFER_SLIP (P5, DEC-65), INVOICE_CALC_SHEET (DEC-97)
-    assert len(tpls) == 9
+    # + DISPATCH_SLIP (Phase 8, AMD-19), TRANSFER_SLIP (P5, DEC-65), INVOICE_CALC_SHEET (DEC-97),
+    # 4 E-Commerce goods documents (DEC-109)
+    assert len(tpls) == 13
     codes = {t["code"] for t in tpls}
     assert codes == {
+        "ECOM_GOODS_LIST",
+        "ECOM_TECHNICIAN_SLIP",
+        "ECOM_STORE_SLIP",
+        "ECOM_ADJUSTMENT_SLIP",
         "REPLACEMENT_SLIP",
         "GS_TAG",
         "TRANSFER_NOTE",

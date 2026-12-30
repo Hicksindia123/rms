@@ -353,3 +353,49 @@
     print-color-adjust: exact;
   }
 }
+
+/* --- DEC-109 (user request 2026-12-30): every printed document is black on white ---------------
+   Same rule as the PDF slips (backend/app/shared/pdf.py): rules and weight carry the structure, the
+   only tint is a light grey under table headings and totals, so any black and white printer gives
+   the same page. Pictures (logo, QR, photos) keep their own colours. */
+@media print {
+  .doc-sheet,
+  .print-note,
+  .report-print,
+  .tag-sheet {
+    color: #000000 !important;
+    font-variant-numeric: tabular-nums;
+  }
+  :is(.doc-sheet, .print-note, .report-print, .tag-sheet) :not(svg, svg *, img) {
+    color: #000000 !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border-color: #707070 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  :is(.doc-sheet, .print-note, .report-print) :is(thead th, tfoot td, tfoot th) {
+    background-color: #e8e8e8 !important;
+    border-color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  /* A status is read from its words: a badge prints as bold text in a box. */
+  :is(.doc-sheet, .print-note, .report-print) .badge {
+    border: 1px solid #000000 !important;
+    font-weight: 700;
+  }
+  /* Smallest print: 8.5 pt. */
+  :is(.doc-sheet, .print-note) :is(.text-xs, .print-note__table, small) {
+    font-size: 8.5pt !important;
+    line-height: 1.3 !important;
+  }
+  .report-print__table,
+  .report-print__footer {
+    font-size: 8.5pt;
+  }
+  /* The watermark stays readable but never hides a figure. */
+  .print-note__watermark {
+    color: rgba(0, 0, 0, 0.1) !important;
+  }
+}
