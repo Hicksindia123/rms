@@ -31,7 +31,7 @@ Management and developers.
 | Verified by Accounts | Chosen or typed by Accounts, with a reason | Yes |
 | Refund not in report yet | The sale is imported, the refund is not | No |
 | Replacement sent, no refund | Flipkart sent a replacement for this return (DEC-108) | No, verify |
-| Order not in reports | No imported report has the order ID | No |
+| Not in Sales Report – upload a newer one | No imported Sales Report (Amazon: MTR) has the order ID | No |
 | Product not matched | The order is there, but no listing is confirmed as this product | No |
 | More than one refund | Several refunds fit | No, choose one |
 | Quantity differs | The marketplace refunded another quantity | No, verify |

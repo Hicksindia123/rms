@@ -30,7 +30,7 @@ export const MATCH_STATUS: Record<MatchStatus, Look> = {
   ISSUED: ['CN issued', 'success'],
   REFUND_PENDING: ['Refund not in report yet', 'info'],
   REPLACEMENT_SENT: ['Replacement sent, no refund', 'warning'],
-  ORDER_NOT_FOUND: ['Order not in reports', 'danger'],
+  ORDER_NOT_FOUND: ['Not in Sales Report – upload a newer one', 'danger'],
   ITEM_NOT_MATCHED: ['Product not matched', 'danger'],
   AMBIGUOUS: ['More than one refund', 'warning'],
   QTY_DIFFERS: ['Quantity differs', 'warning'],
