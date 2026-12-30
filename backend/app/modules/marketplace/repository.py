@@ -99,6 +99,22 @@ def existing(session: Session, marketplace: str, keys: list[str]) -> dict[str, d
     return out
 
 
+def sources(session: Session, marketplace: str, keys: list[str]) -> dict[str, dict[str, str]]:
+    """The report cells the stored rows were made from (DEC-118)."""
+    out: dict[str, dict[str, str]] = {}
+    for part in _chunks(keys):
+        for r in _all(
+            session,
+            """
+            select t.row_key, t.source from public.marketplace_transactions t
+             where t.marketplace = :m and t.row_key = any(cast(:keys as text[]))
+            """,
+            {"m": marketplace, "keys": part},
+        ):
+            out[str(r["row_key"])] = r["source"]
+    return out
+
+
 def insert_batch(session: Session, values: dict[str, Any]) -> UUID:
     value = session.execute(
         text(

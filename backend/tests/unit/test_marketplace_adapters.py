@@ -21,6 +21,7 @@ from app.modules.marketplace.adapters import (
     flipkart_row,
     parse_amazon,
     parse_flipkart,
+    same_source,
 )
 
 F_TAXABLE = "Taxable Value (Final Invoice Amount -Taxes)"
@@ -367,3 +368,56 @@ def test_payment_type_is_read_and_is_not_part_of_the_content_hash() -> None:
         None,
     ]
     assert amazon("GC", "FreeReplacement") is None
+
+
+# --- DEC-118: Amazon dates rewritten by a spreadsheet program -------------------------------------
+def _dates(*rows: dict[str, str]) -> list[tuple[date | None, date | None]]:
+    report = parse_amazon(amazon_file(list(rows)))
+    assert report.failed == []
+    return [(r.invoice_date, r.order_date) for r in report.rows]
+
+
+def _on(invoice: str, order: str = "", item: str = "1") -> dict[str, str]:
+    return az(**{"Invoice Date": invoice, "Order Date": order, "Shipment Item Id": item})
+
+
+def test_rewritten_amazon_dates_are_read_day_first_or_month_first_from_the_whole_file() -> None:
+    first, thirtieth = date(2026, 12, 1), date(2026, 12, 30)
+    # 01/12 alone could be 12 January: the 30 of the other row decides for the whole file.
+    assert _dates(_on("01/12/26 01:04"), _on("30/12/26 12:28", item="2")) == [
+        (first, None),
+        (thirtieth, None),
+    ]
+    assert _dates(_on("12/1/2026 1:04:33 PM"), _on("12/30/2026 12:28:00 AM", item="2")) == [
+        (first, None),
+        (thirtieth, None),
+    ]
+    assert _dates(_on("30-12-2026", "01-12-2026")) == [(thirtieth, first)]
+    row = parse_amazon(amazon_file([_on("30/12/26 15:08")])).rows[0]
+    assert row.source["Invoice Date"] == "2026-12-30 15:08"
+
+
+def test_unclear_amazon_dates_are_refused_never_guessed() -> None:
+    with pytest.raises(ReportError, match="not certain"):
+        _dates(_on("01/02/20 10:00"))  # 1 February or 2 January
+    with pytest.raises(ReportError, match="not certain"):
+        _dates(_on("30/12/20 10:00"), _on("12/30/20 10:00", item="2"))
+
+
+def test_an_impossible_amazon_date_fails_only_its_row() -> None:
+    report = parse_amazon(amazon_file([_on("30/12/20"), _on("31/02/20", item="2")]))
+    assert len(report.rows) == 1
+    assert [f.reason for f in report.failed] == [
+        "'Invoice Date' is not a date RMS can read: 31/02/20"
+    ]
+
+
+def test_only_another_way_of_writing_is_no_change() -> None:
+    full = {"Invoice Date": "2026-12-30 15:08:41", "Sku": "A"}
+    assert same_source(full, {**full, "Invoice Date": "2026-12-30 15:08"})
+    assert same_source({**full, "Invoice Date": "2026-12-30"}, full)
+    assert not same_source(full, {**full, "Invoice Date": "2026-12-30 15:09"})
+    assert not same_source(full, {"Invoice Date": "2026-12-30 15:08", "Sku": "B"})
+    assert same_source({"Igst Tax": "0", "Sku": "A"}, {"Igst Tax": "0.0", "Sku": "A"})
+    assert not same_source({"Igst Tax": "0"}, {"Igst Tax": "0.1"})
+    assert not same_source({"Sku": "1"}, {"Sku": "1.0"})

@@ -129,6 +129,28 @@ async def test_import_new_duplicate_changed_and_failed_rows(
     assert [(i["kind"], i["source_row"]) for i in issues["issues"]] == [("FAILED", 4)]
 
 
+async def test_amazon_file_saved_by_excel_and_the_original_are_the_same_records(
+    client: AsyncClient,  # noqa: F811
+    team: Team,  # noqa: F811
+) -> None:
+    """DEC-118: rewritten dates are read; the original file later changes nothing."""
+    dates = {"Order Date": "2026-10-13 09:15:20", "Invoice Date": "2026-10-14 10:00:07"}
+    excel = {
+        "Order Date": "13/10/26 09:15",
+        "Invoice Date": "14/10/26 10:00",
+        "Invoice Amount": "210.0",
+    }
+    res = await _upload(client, team.exec, "AMAZON", amazon_file([az(**excel)]))
+    assert res.status_code == 201, res.text
+    assert _counts(res.json()) == (1, 1, 0, 0, 0, 0)
+    assert res.json()["first_event"] == "2026-10-14"
+    res = await _upload(client, team.exec, "AMAZON", amazon_file([az(**dates)]))
+    assert _counts(res.json()) == (1, 0, 1, 0, 0, 0)
+    # A real change is still a change.
+    res = await _upload(client, team.exec, "AMAZON", amazon_file([az(**excel, Sku="DMT-103")]))
+    assert _counts(res.json()) == (1, 0, 0, 1, 0, 0)
+
+
 async def test_import_refusals_and_permissions(
     client: AsyncClient,  # noqa: F811
     team: Team,  # noqa: F811

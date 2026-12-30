@@ -35,7 +35,13 @@ from app.modules.marketplace import mapping_sheet as ms
 from app.modules.marketplace import matching as m
 from app.modules.marketplace import report_answer as ra
 from app.modules.marketplace import repository as repo
-from app.modules.marketplace.adapters import MAX_FILE_BYTES, Report, ReportError, parse
+from app.modules.marketplace.adapters import (
+    MAX_FILE_BYTES,
+    Report,
+    ReportError,
+    parse,
+    same_source,
+)
 from app.modules.marketplace.schemas import (
     Amounts,
     CnLineOut,
@@ -172,12 +178,19 @@ class MarketplaceService:
             for f in report.failed
         ]
         locked = 0
+        differs = [
+            r.row_key
+            for r in report.rows
+            if (k := known.get(r.row_key)) and k["content_hash"] != r.content_hash
+        ]
+        sources = repo.sources(session, marketplace, differs)
         for r in report.rows:
             old = known.get(r.row_key)
             if old is None:
                 new.append(r.record())
                 continue
-            if old["content_hash"] == r.content_hash:
+            # DEC-118: a file saved again by Excel has no seconds; that alone is no change.
+            if old["content_hash"] == r.content_hash or same_source(sources[r.row_key], r.source):
                 if r.payment_type and old["payment_type"] is None:
                     payment.append({"row_key": r.row_key, "payment_type": r.payment_type})
                 continue

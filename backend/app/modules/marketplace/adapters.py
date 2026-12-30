@@ -8,6 +8,7 @@ Rules
 * Rows are never dropped silently: a row that cannot be used is a FailedRow with its reason.
 * Amounts are stored positive; the event type carries the sign (Flipkart mixes signs on returns).
 * The GST rate of the ROW is used, never a rate looked up by HSN.
+* Amazon dates rewritten by a spreadsheet program are turned back, or the file is refused (DEC-118).
 * The value of a row is taxable + GST. The marketplace's own total is only compared (flag).
 * Customer names, addresses, pincodes and GSTINs are never read into the result.
 """
@@ -22,7 +23,7 @@ import re
 import zipfile
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any, BinaryIO
 
@@ -148,7 +149,7 @@ def _day(cells: Cells, col: str) -> date | None:
     try:
         return date.fromisoformat(raw[:10])
     except ValueError as exc:
-        raise RowError(f"'{col}' is not a date") from exc
+        raise RowError(f"'{col}' is not a date RMS can read: {raw[:30]}") from exc
 
 
 def _finish(row: Row, stated_total: Decimal | None) -> Row:
@@ -403,6 +404,115 @@ def amazon_row(cells: Cells, source_row: int) -> Row:
     return _finish(row, _amount(cells, "Invoice Amount"))
 
 
+# --- Amazon dates (DEC-118) --------------------------------------------------------------------
+# Amazon writes 2026-12-29 19:20:33. A spreadsheet program that saves the .csv again rewrites that
+# in the computer's own style (29/12/26 19:20). The order of day and month is taken from the whole
+# file, never guessed: a wrong guess would put an invoice or credit note into another month.
+_A_DATES = ("Shipment Date", "Order Date", "Invoice Date", "Credit Note Date")
+_A_NUMBERS = frozenset(
+    name
+    for name in AMAZON_COLUMNS
+    if name.endswith((" Amount", " Rate", " Tax", " Gross", " Discount"))
+)
+_LOCAL_DATE = re.compile(
+    r"^(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})"
+    r"(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(?: ?([AaPp])[Mm])?)?$"
+)
+
+
+def _local_date(value: str, *, day_first: bool) -> str | None:
+    """The date in Amazon's own style; None when it is no such date. The time is kept as given."""
+    found = _LOCAL_DATE.match(value)
+    if found is None:
+        return None
+    a, _, b, y, hour, minute, second, half = found.groups()
+    day, month = (a, b) if day_first else (b, a)
+    hours = int(hour or 0)
+    if half:
+        if not 1 <= hours <= 12:
+            return None
+        hours = hours % 12 + (12 if half in "Pp" else 0)
+    try:
+        when = datetime(
+            int(y) + (2000 if len(y) == 2 else 0),
+            int(month),
+            int(day),
+            hours,
+            int(minute or 0),
+            int(second or 0),
+        )
+    except ValueError:
+        return None
+    if hour is None:
+        return when.strftime("%Y-%m-%d")
+    return when.strftime("%Y-%m-%d %H:%M:%S" if second else "%Y-%m-%d %H:%M")
+
+
+def _day_comes_first(values: set[str]) -> bool:
+    """Reads the order of day and month from all rewritten dates of the file together."""
+    parts = [m for v in values if (m := _LOCAL_DATE.match(v))]
+    day_first = any(int(m[1]) > 12 for m in parts)
+    month_first = any(int(m[3]) > 12 for m in parts)
+    if not day_first and not month_first:  # only days 1-12: a report has no dates in the future
+        latest = (date.today() + timedelta(days=1)).isoformat()
+        future = {
+            order: any((_local_date(v, day_first=order) or "")[:10] > latest for v in values)
+            for order in (True, False)
+        }
+        day_first, month_first = future[False], future[True]
+    if day_first == month_first:
+        raise ReportError(
+            "The dates of this file were changed by another program (for example Excel) and it is "
+            "not certain which number is the day and which is the month. Import the file exactly "
+            "as downloaded from Amazon, without opening and saving it"
+        )
+    return day_first
+
+
+def _amazon_lines(text: str, header: list[str]) -> Iterator[tuple[int, list[str]]]:
+    """The data lines, with rewritten dates turned back into Amazon's own style."""
+    columns = [header.index(name) for name in _A_DATES if name in header]
+
+    def data() -> Iterator[list[str]]:
+        reader = csv.reader(io.StringIO(text, newline=""))
+        next(reader, None)
+        return reader
+
+    local = {
+        value
+        for line in data()
+        for i in columns
+        if i < len(line) and _LOCAL_DATE.match(value := _clean(line[i]))
+    }
+    day_first = _day_comes_first(local) if local else True
+    for number, line in enumerate(data(), start=2):
+        for i in columns:
+            if i < len(line) and (value := _clean(line[i])) in local:
+                line[i] = _local_date(value, day_first=day_first) or value
+        yield number, line
+
+
+def same_source(old: dict[str, str], new: dict[str, str]) -> bool:
+    """The same record, written differently: one file lost the seconds of its times, or writes the
+    amount 0 as 0.0. Numbers are compared as numbers in amount and rate columns only, never in ids.
+    """
+
+    def same(name: str) -> bool:
+        a, b = sorted((old.get(name, ""), new.get(name, "")), key=len)
+        if a == b:
+            return True
+        if name in _A_DATES:
+            return len(a) in (10, 16) and b.startswith(a)
+        if name in _A_NUMBERS and a and b:
+            try:
+                return Decimal(a) == Decimal(b)
+            except InvalidOperation:
+                return False
+        return False
+
+    return old != new and all(same(name) for name in old.keys() | new.keys())
+
+
 # --- files -------------------------------------------------------------------------------------
 def _open_zip(content: bytes) -> zipfile.ZipFile:
     try:
@@ -538,7 +648,7 @@ def parse_amazon(content: bytes) -> Report:
             kind,
             header,
             AMAZON_COLUMNS,
-            ((n, values) for n, values in enumerate(reader, start=2)),
+            _amazon_lines(text, header),
             amazon_row,
             AMAZON_PAYMENT,
         )
