@@ -23,6 +23,8 @@ from app.modules.ecommerce_settlement.schemas import (
 from app.modules.ecommerce_settlement.service import EcommerceSettlementService
 from app.modules.marketplace.router import SizedBody
 from app.modules.marketplace.schemas import (
+    CnListIn,
+    CnListOut,
     IssueRefundCnIn,
     ListingChoiceIn,
     ListingMapIn,
@@ -64,6 +66,22 @@ def refunds(
         date_to=date_to,
         can_issue=perms.allows("ecommerce_accounts", "edit"),
     )
+
+
+@router.get("/cn-list", response_model=CnListOut)
+def cn_list(
+    user: AccountsUser, uow: UowDep, entry_date: Annotated[date | None, Query()] = None
+) -> CnListOut:
+    """DEC-115: the orders of one date that wait for a credit note, with their amounts."""
+    return EcommerceSettlementService(uow).cn_list(user, entry_date)
+
+
+@router.post("/cn-list", response_model=CnListOut)
+def issue_cn_list(
+    payload: CnListIn, user: AccountsUser, uow: UowDep, idem: IdempotencyKeyDep
+) -> JSONResponse:
+    """Issue the credit notes of the list, all or none. `Idempotency-Key` required (G-16)."""
+    return EcommerceSettlementService(uow).issue_cn_list(user, payload, idem).to_response()
 
 
 @router.get("/refunds/{return_id}", response_model=PreparationOut)

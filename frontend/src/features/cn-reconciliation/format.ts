@@ -59,3 +59,20 @@ export const REVIEW_WARNING: Record<string, string> = {
   GP_VALUE_MISMATCH: 'The GP line value does not fit its quantity, rate and discount',
   MANUAL_RATE: 'Rate entered by hand',
 };
+
+export const PAYMENT_LABEL: Record<string, string> = {
+  PREPAID: 'Prepaid',
+  POSTPAID: 'Postpaid',
+  PART_PAID: 'Part paid',
+};
+
+/** The next numbers of a series: only the last digits count up, zeros are kept (CN/099 -> CN/100). */
+export function numbersFrom(first: string, count: number): string[] | null {
+  const found = /^(.*?)(\d{1,15})$/.exec(first.trim());
+  if (!found) return null;
+  const [, head = '', digits = ''] = found;
+  return Array.from(
+    { length: count },
+    (_, n) => head + String(Number(digits) + n).padStart(digits.length, '0'),
+  );
+}

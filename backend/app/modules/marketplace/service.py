@@ -39,6 +39,9 @@ from app.modules.marketplace.adapters import MAX_FILE_BYTES, Report, ReportError
 from app.modules.marketplace.schemas import (
     Amounts,
     CnLineOut,
+    CnListDateOut,
+    CnListOut,
+    CnListRowOut,
     ImportBatchOut,
     ImportHistoryOut,
     ImportIssueOut,
@@ -893,6 +896,41 @@ class MarketplaceService:
         )
         log.info("mapping_sheet_saved", saved=saved, rows=len(payload.rows))
         return cls.listings(session, can_edit=True, matched_now=saved)
+
+    @classmethod
+    def cn_list(cls, session: Session, day: date | None, labels: dict[str, str]) -> CnListOut:
+        """DEC-115: every order of one date that waits for its credit note. Each row is its own
+        preparation sheet, so the list and the sheet can never show different amounts."""
+        dates = [CnListDateOut(**d) for d in repo.cn_dates(session)]
+        chosen = day or (dates[0].entry_date if dates else None)
+        rows = []
+        if chosen:
+            for r in cls.refunded_returns(
+                session, state="PENDING", platform=None, q=None, date_from=chosen, date_to=chosen
+            ):
+                sheet = cls.preparation(session, r["return_id"], labels, can_issue=True)
+                used = {ln.transaction_id for i in sheet.items for ln in i.lines}
+                docs = [s.marketplace_cn_no for s in sheet.rows if s.id in used]
+                rows.append(
+                    CnListRowOut(
+                        return_id=sheet.return_id,
+                        return_no=sheet.return_no,
+                        platform_label=sheet.platform_label,
+                        order_id=sheet.order_id,
+                        products=r["products"] or "",
+                        answers=sorted({i.resolution_label or "" for i in sheet.items} - {""}),
+                        payment_type=next(
+                            (s.payment_type for s in sheet.rows if s.payment_type), None
+                        ),
+                        marketplace_docs=[d for d in docs if d],
+                        total=sheet.totals.total_value if sheet.totals else None,
+                        warnings=sheet.warnings,
+                        blockers=sheet.blockers,
+                    )
+                )
+        return CnListOut(
+            business_today=repo.business_today(session), dates=dates, entry_date=chosen, rows=rows
+        )
 
     @staticmethod
     def issue(session: Session, sheet: PreparationOut, payload: IssueRefundCnIn) -> None:

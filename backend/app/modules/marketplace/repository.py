@@ -288,6 +288,18 @@ def refunded_returns(
     )
 
 
+def cn_dates(session: Session) -> list[dict[str, Any]]:
+    """Entry dates with orders that wait for their credit note, oldest first."""
+    return _all(
+        session,
+        f"""
+        select x.entry_date, count(*) as orders from ({_RETURN}) x
+         where x.cn_no is null and x.status in ('PENDING_UNBOXING', 'UNBOXED')
+         group by x.entry_date order by x.entry_date
+        """,  # noqa: S608 - constant fragments
+    )
+
+
 def refunded_return(session: Session, return_id: UUID) -> dict[str, Any] | None:
     return _one(session, _RETURN + " and r.id = :id", {"id": return_id})
 
@@ -304,7 +316,7 @@ def refund_items(session: Session, return_ids: list[UUID]) -> list[dict[str, Any
         f"""
         select i.id as item_id, i.return_id, i.line_no, i.product_id,
                {_PRODUCT_TEXT} as product_text, i.qty as returned_qty,
-               i.resolution_qty as refund_qty, i.resolution_code
+               i.resolution_qty as refund_qty, i.resolution_code, i.resolution_label
           from public.ecommerce_return_items i
          where i.return_id = any(:ids) and i.resolution_qty > 0
            and rms_private.ecom_item_needs_cn(i.resolution_code, i.return_id)

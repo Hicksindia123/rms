@@ -26,7 +26,7 @@ import { entryPath, itemPath } from '@/features/journey/screens';
 const RESOLUTIONS = [
   { code: 'FREE_REPLACEMENT', label: 'Free Replacement', needs_cn: false },
   { code: 'REFUND', label: 'Refund', needs_cn: true },
-  { code: 'GENERAL_RETURN', label: 'General Return', needs_cn: false },
+  { code: 'GENERAL_RETURN', label: 'General Return', needs_cn: true },
 ];
 
 beforeEach(() => {
@@ -156,9 +156,7 @@ describe('E-Commerce Executive (DEC-76)', () => {
     fireEvent.click(await screen.findByTestId('portal-check-record'));
     fireEvent.click(screen.getByLabelText('Free Replacement'));
     expect(screen.getByText('No credit note for this product.')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('General Return')); // DEC-114: no credit note
-    expect(screen.getByText('No credit note for this product.')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Refund'));
+    fireEvent.click(screen.getByLabelText('General Return')); // DEC-115: the sale was invoiced
     expect(screen.getByText('Accounts issues a credit note for 1 pc(s).')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Free Replacement'));
     fireEvent.click(screen.getByTestId('resolution-save'));

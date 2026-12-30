@@ -125,6 +125,7 @@ class PrepItemOut(BaseModel):
     product_text: str
     returned_qty: int
     refund_qty: int
+    resolution_label: str | None = None  # the portal answer: Refund / General Return (DEC-115)
     match_status: str
     lines: list[CnLineOut]
 
@@ -267,6 +268,50 @@ class SheetChoiceIn(ListingChoiceIn):
 class SheetSaveIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     rows: list[SheetChoiceIn] = Field(min_length=1, max_length=2000)
+
+
+class CnListRowOut(BaseModel):
+    """DEC-115: one order of the credit note list, calculated like its preparation sheet."""
+
+    return_id: UUID
+    return_no: str
+    platform_label: str
+    order_id: str
+    products: str
+    answers: list[str]
+    payment_type: str | None  # for information, it decides nothing
+    marketplace_docs: list[str]  # the marketplace's own number of the return
+    total: Decimal | None  # None = not ready, see blockers
+    warnings: list[str]
+    blockers: list[str]
+
+
+class CnListDateOut(BaseModel):
+    entry_date: date
+    orders: int
+
+
+class CnListOut(BaseModel):
+    business_today: date
+    dates: list[CnListDateOut]  # dates with orders that wait for their credit note
+    entry_date: date | None
+    rows: list[CnListRowOut]
+
+
+class CnListLineIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    return_id: UUID
+    cn_no: str = Field(min_length=1, max_length=60)
+    expected_total: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+
+
+class CnListIn(BaseModel):
+    """All credit notes of the list are issued, or none."""
+
+    model_config = ConfigDict(extra="forbid")
+    entry_date: date
+    cn_date: date
+    lines: list[CnListLineIn] = Field(min_length=1, max_length=300)
 
 
 class IssueRefundCnIn(BaseModel):

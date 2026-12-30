@@ -483,13 +483,20 @@ ticket for it.
 **Refund, Free Replacement or General Return (DEC-113).** In **Marketplace Import** upload Flipkart's **Orders
 Report** first, then the **Returns Report**. RMS records the answer of every return the files prove:
 
-- **General Return:** the parcel was never delivered and came back (also when Flipkart ships it again). No Credit Note.
+- **General Return:** the parcel was never delivered and came back (also when Flipkart ships it again).
+  Accounts issues a Credit Note, prepaid or postpaid, because the sale was invoiced.
 - **Refund:** the customer returned it and gets the money back. Accounts issues the Credit Note.
 - **Free Replacement:** the customer returned it and a new piece, or another
   product in exchange, was sent. No Credit Note.
 
 The others stay in **Portal Check** with the reason, for example another quantity. The Sales
 Report is still needed: it gives the amounts of the Credit Notes.
+
+**Credit Notes of a date (E-Commerce Accounts, DEC-115).** Open **E-Commerce Refund CN** and press **Credit
+Notes of a date**. RMS lists the Refunds and General Returns of that date with their amounts. Enter our own Credit
+Note numbers, or type the first one and press **Number all**; an order without a number is left out. Then issue
+them together. An issued Credit Note cannot be changed. **Not ready** orders name the reason, mostly a missing
+newer Sales Report.
 
 **Check gate entries (Admin, DEC-112).** On **E-Commerce Returns** the Super Admin presses **Check gate
 entries**. RMS compares every entry with the uploaded Amazon and Flipkart reports: platform, Order ID,

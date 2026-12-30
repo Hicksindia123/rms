@@ -1,10 +1,10 @@
 /**
- * DEC-102 / DEC-104: orders the E-Commerce Executive marked Refund. E-Commerce Accounts opens the
+ * DEC-102 / DEC-104 / DEC-115: orders marked Refund or General Return. E-Commerce Accounts opens the
  * CN Preparation Sheet of an order and issues ONE credit note for it; it does not wait for the
  * goods. A free replacement never appears here. Management sees the same list without the button.
  */
 import React, { useCallback, useState } from 'react';
-import { FileText, Link2, RefreshCw } from 'lucide-react';
+import { FileText, Link2, ListChecks, RefreshCw } from 'lucide-react';
 
 import { DataView, FilterBar, PageHeader, type FilterField } from '@/components/erp';
 import { Badge, Button } from '@/components/ui';
@@ -21,6 +21,8 @@ interface Props {
   onOpen: (returnId: string) => void;
   /** DEC-106: opens Match Products. */
   onMatchProducts: () => void;
+  /** DEC-115: opens the credit note list of a date (only for users who may issue). */
+  onList?: (() => void) | undefined;
 }
 
 const FIELDS: FilterField[] = [
@@ -55,7 +57,7 @@ const creditNote = (r: RefundRow) =>
     '—'
   );
 
-export const EcomRefundCnsPage: React.FC<Props> = ({ onOpen, onMatchProducts }) => {
+export const EcomRefundCnsPage: React.FC<Props> = ({ onOpen, onMatchProducts, onList }) => {
   const [state, setState] = useState<'PENDING' | 'ISSUED'>('PENDING');
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [applied, setApplied] = useState<Record<string, string>>({});
@@ -71,9 +73,19 @@ export const EcomRefundCnsPage: React.FC<Props> = ({ onOpen, onMatchProducts }) 
       <PageHeader
         title="E-Commerce Refund CN"
         icon={<FileText size={20} aria-hidden="true" />}
-        subtitle="Orders marked Refund, checked against the imported marketplace reports. One credit note per order; free replacements and general returns need none."
+        subtitle="Orders marked Refund or General Return, checked against the imported marketplace reports. One credit note per order; free replacements need none."
         actions={
           <>
+            {onList ? (
+              <Button
+                type="button"
+                className="min-h-[44px]"
+                leftIcon={<ListChecks size={16} aria-hidden="true" />}
+                onClick={onList}
+              >
+                Credit Notes of a date
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="outline"

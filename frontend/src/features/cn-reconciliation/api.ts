@@ -1,6 +1,7 @@
 import { apiRequest, type ApiRequestOptions } from '@/lib/api/client';
 
 import type {
+  CnList,
   GpNames,
   ImportBatch,
   ImportHistory,
@@ -78,6 +79,20 @@ export const marketplaceApi = {
 const refund = (returnId: string) => `/ecommerce-settlement/refunds/${id(returnId)}`;
 
 export const refundCnApi = {
+  /** DEC-115: the orders of one date that wait for a credit note. */
+  list: (entryDate: string) =>
+    apiRequest<CnList>('/ecommerce-settlement/cn-list', {
+      query: entryDate ? { entry_date: entryDate } : {},
+    }),
+  issueList: (
+    body: {
+      entry_date: string;
+      cn_date: string;
+      lines: { return_id: string; cn_no: string; expected_total: string }[];
+    },
+    idempotencyKey: string,
+  ) =>
+    apiRequest<CnList>('/ecommerce-settlement/cn-list', { method: 'POST', body, idempotencyKey }),
   sheet: (returnId: string) => apiRequest<Preparation>(refund(returnId)),
   chooseMatch: (returnId: string, itemId: string, body: MatchChoiceIn, idempotencyKey: string) =>
     apiRequest<Preparation>(`${refund(returnId)}/items/${id(itemId)}/match`, {

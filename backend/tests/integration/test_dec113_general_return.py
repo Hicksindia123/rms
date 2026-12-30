@@ -111,7 +111,7 @@ async def test_the_two_reports_answer_the_portal_check(
         assert {o["code"]: o["needs_cn"] for o in body["resolution_options"]} == {
             "FREE_REPLACEMENT": False,
             "REFUND": True,
-            "GENERAL_RETURN": False,  # DEC-114
+            "GENERAL_RETURN": True,  # DEC-115
         }
         return {r["order_id"]: r for r in body["rows"]}
 
@@ -179,8 +179,8 @@ async def test_the_setting_decides_the_credit_note(
         " where key = 'ecommerce_general_return_cn'"
     )
     done = await _portal_return(client, storage, team, product, ("GENERAL_RETURN", 2), qty=2)
-    if credited:  # off by default (DEC-114)
-        as_admin(db_conn).execute(text(switch), {"v": "true"})
+    if not credited:  # on by default (DEC-115)
+        as_admin(db_conn).execute(text(switch), {"v": "false"})
 
     async def listed(state: str) -> list[str]:
         res = await client.get(

@@ -2,8 +2,8 @@
 
 Only the executive's portal resolution decides the money:
 * FREE_REPLACEMENT  nothing further (no credit note, ever);
-* GENERAL_RETURN    no credit note, no refund stands against it (DEC-114); the setting
-                    ecommerce_general_return_cn could switch it on;
+* GENERAL_RETURN    like REFUND, because the sale was invoiced (DEC-115, prepaid and postpaid);
+                    setting ecommerce_general_return_cn;
 * REFUND            E-Commerce Accounts issues ONE credit note per order (qty = the executive's
                     refund qty) as soon as the resolution is recorded - it does not wait for the
                     goods.
@@ -14,7 +14,7 @@ Enforced here AND by the DB (ecommerce_refund_credit_notes_guard). Idempotent (G
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -24,9 +24,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.db import UnitOfWork
-from app.core.errors import (
-    NotFound,
-)
+from app.core.errors import Conflict, NotFound, ValidationFailed
 from app.core.idempotency import IdempotencyKey, IdempotentResult, run_idempotent
 from app.core.security import CurrentUser
 from app.modules.ecommerce_settlement import repository as repo
@@ -37,6 +35,8 @@ from app.modules.ecommerce_settlement.schemas import (
     ReturnSettlementOut,
 )
 from app.modules.marketplace.schemas import (
+    CnListIn,
+    CnListOut,
     IssueRefundCnIn,
     ListingChoiceIn,
     ListingMapIn,
@@ -210,23 +210,71 @@ class EcommerceSettlementService:
     def issue_refund_cn(
         self, actor: CurrentUser, return_id: UUID, payload: IssueRefundCnIn, idem: IdempotencyKey
     ) -> IdempotentResult:
-        def issue(session: Session, sheet: PreparationOut) -> None:
-            MarketplaceService.issue(session, sheet, payload)
-            repo.insert_event(
-                session,
-                return_id,
-                "CN_ISSUED",
-                from_status=sheet.status,
-                to_status=sheet.status,
-                details={
-                    "cn_no": payload.cn_no.strip(),
-                    "qty": sum(i.refund_qty for i in sheet.items),
-                    "value": str(payload.expected_total),
-                },
-            )
-            log.info("ecommerce_refund_cn_issued", return_no=sheet.return_no)
+        return self._on_sheet(
+            actor, return_id, idem, lambda session, sheet: self._issue(session, sheet, payload)
+        )
 
-        return self._on_sheet(actor, return_id, idem, issue)
+    @staticmethod
+    def _issue(session: Session, sheet: PreparationOut, payload: IssueRefundCnIn) -> None:
+        MarketplaceService.issue(session, sheet, payload)
+        repo.insert_event(
+            session,
+            sheet.return_id,
+            "CN_ISSUED",
+            from_status=sheet.status,
+            to_status=sheet.status,
+            details={
+                "cn_no": payload.cn_no.strip(),
+                "qty": sum(i.refund_qty for i in sheet.items),
+                "value": str(payload.expected_total),
+            },
+        )
+        log.info("ecommerce_refund_cn_issued", return_no=sheet.return_no)
+
+    # --- DEC-115: the credit notes of one date on one list ------------------------------------
+    def cn_list(self, actor: CurrentUser, day: date | None) -> CnListOut:
+        with self._uow.transaction(actor.id) as session:
+            return MarketplaceService.cn_list(session, day, _labels(session, SET_RETURN_STATUS))
+
+    def issue_cn_list(
+        self, actor: CurrentUser, payload: CnListIn, idem: IdempotencyKey
+    ) -> IdempotentResult:
+        """One credit note per order, each with its own number; all of them or none."""
+
+        def run(session: Session) -> BaseModel:
+            if len({ln.return_id for ln in payload.lines}) != len(payload.lines):
+                raise ValidationFailed("An order is listed twice", code="ECOM_CN_INVALID")
+            numbers = [ln.cn_no.strip().lower() for ln in payload.lines]
+            twice = sorted({n for n in numbers if numbers.count(n) > 1})
+            if twice:
+                raise ValidationFailed(
+                    f"Credit note number used twice on this list: {', '.join(twice)}",
+                    code="ECOM_CN_INVALID",
+                )
+            for ln in sorted(payload.lines, key=lambda x: str(x.return_id)):  # fixed lock order
+                repo.get_return_brief(session, ln.return_id, for_update=True)
+                sheet = self._sheet(session, ln.return_id, can_issue=True)
+                if sheet.entry_date != payload.entry_date:
+                    raise Conflict(
+                        f"{sheet.return_no} is not of this date", code="ECOM_CN_WRONG_DATE"
+                    )
+                one = IssueRefundCnIn(
+                    cn_no=ln.cn_no, cn_date=payload.cn_date, expected_total=ln.expected_total
+                )
+                try:
+                    self._issue(session, sheet, one)
+                except (ValidationFailed, Conflict) as exc:
+                    found = exc.details if isinstance(exc.details, Mapping) else {}
+                    reasons = [t for v in found.values() if isinstance(v, list) for t in v]
+                    why = "; ".join(map(str, reasons)) or exc.message
+                    raise type(exc)(
+                        f"{sheet.return_no}: {why}. No credit note of this list was issued",
+                        code=exc.code,
+                    ) from exc
+            labels = _labels(session, SET_RETURN_STATUS)
+            return MarketplaceService.cn_list(session, payload.entry_date, labels)
+
+        return self._command(actor, idem, 200, run)
 
     # ================================================================ read model =============
     @staticmethod

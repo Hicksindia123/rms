@@ -355,3 +355,26 @@ export interface Overview {
   rows: OverviewRow[];
   truncated: boolean;
 }
+
+/** DEC-115: one order of the credit note list of a date. */
+export interface CnListRow {
+  return_id: string;
+  return_no: string;
+  platform_label: string;
+  order_id: string;
+  products: string;
+  answers: string[];
+  payment_type: string | null;
+  marketplace_docs: string[];
+  /** null = not ready, see blockers. */
+  total: string | null;
+  warnings: string[];
+  blockers: string[];
+}
+
+export interface CnList {
+  business_today: string;
+  dates: { entry_date: string; orders: number }[];
+  entry_date: string | null;
+  rows: CnListRow[];
+}
