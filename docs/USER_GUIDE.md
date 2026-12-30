@@ -503,7 +503,9 @@ entries**. RMS compares every entry with the uploaded Amazon and Flipkart report
 product, quantity and date.
 
 - **Please check:** the entry does not fit the report. The reason is shown, for a typing mistake also the
-  likely Order ID. A set sold as one listing but recorded as two products appears here too.
+  likely Order ID. A set sold as one listing but recorded as two products appears here too, unless RMS
+  knows the set. It knows Flipkart PG-001: 1 Sphygmomanometer + 1 free Stethoscope Mark-II. Record both
+  pieces; they get the same answer, and the stethoscope stands on the Credit Note with ₹0 (DEC-117).
 - **Not checked yet:** the uploaded reports do not hold the order yet. Upload newer reports, check again.
 
 The check changes nothing. Open an entry to correct it.

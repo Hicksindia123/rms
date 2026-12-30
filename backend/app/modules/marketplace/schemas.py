@@ -110,7 +110,7 @@ class CnLineOut(Amounts):
     """How one part of the credit value is made up."""
 
     item_id: UUID
-    basis: str  # REFUND_ROW | SALE_ROW | MANUAL
+    basis: str  # REFUND_ROW | SALE_ROW | MANUAL | FREE_ITEM
     pieces: int
     gst_pct: Decimal
     reason: str | None

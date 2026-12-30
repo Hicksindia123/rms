@@ -87,6 +87,15 @@ def answer(
     return _flipkart(mine(rows), mine(returns), qty)
 
 
+def free_item(main: Answer, qty: int, pieces: int) -> Answer:
+    """DEC-117: the free piece of a set came with the main product and has the same answer."""
+    if qty > pieces:
+        return Answer(
+            QTY_DIFFERS, f"The set holds {pieces} free, {qty} recorded at the gate", main.likely
+        )
+    return main
+
+
 def _amazon(mine: Rows, qty: int) -> Answer:
     refunds = [
         r

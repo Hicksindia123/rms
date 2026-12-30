@@ -52,6 +52,7 @@ BUSINESS_TABLES = [
     "marketplace_return_items",
     "marketplace_transaction_history",
     "marketplace_listing_map",
+    "marketplace_listing_free_items",
     "ecommerce_refund_cn_choices",
     "ecommerce_refund_cn_lines",
     # DEC-109

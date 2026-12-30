@@ -83,7 +83,7 @@ select tables_are('public', array[
   -- DEC-65 (P5): transfer slips + edit requests
   -- DEC-104
   'gs_credit_notes','gs_credit_note_lines','gs_cn_rate_choices','gp_party_map','gp_product_map','gp_refresh_state',
-  'marketplace_import_batches','marketplace_import_issues','marketplace_transactions','marketplace_transaction_history','marketplace_listing_map','marketplace_order_items','marketplace_return_items',
+  'marketplace_import_batches','marketplace_import_issues','marketplace_transactions','marketplace_transaction_history','marketplace_listing_map','marketplace_listing_free_items','marketplace_order_items','marketplace_return_items',
   'ecommerce_refund_cn_choices','ecommerce_refund_cn_lines',
   'transfer_slips','transfer_slip_gs','transfer_slip_lines','gs_edit_requests','transfer_slip_discrepancies','gs_store_analyses','gs_management_approval_requests','gs_management_revisions','gs_management_approvals','ac_gs_entries',
   -- gap plan G3 (DEC-56): current condition per item

@@ -142,6 +142,16 @@ def _check_found(
     for item in items:
         if item["product_id"] is None:
             continue
+        free = item.get("free_pieces")  # DEC-117: the free piece of a set
+        if free is not None:
+            if item["qty"] > free:
+                out.append(
+                    Finding(
+                        MORE_THAN_SOLD,
+                        f"Recorded {item['qty']} of {item['product_text']}, the set holds {free}",
+                    )
+                )
+            continue
         mine = [r for r in rows if r["product_id"] == item["product_id"]]
         if not mine:
             unknown = [r["product_title"] or r["sku"] for r in rows if r["product_id"] is None]

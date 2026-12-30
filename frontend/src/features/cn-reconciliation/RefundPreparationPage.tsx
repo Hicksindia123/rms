@@ -41,6 +41,7 @@ const FLAG: Record<string, string> = {
 };
 
 function basis(line: CnLine): string {
+  if (line.basis === 'FREE_ITEM') return 'Free piece of the set, no own value';
   if (line.basis === 'MANUAL') return `Value entered by hand for ${String(line.pieces)} pcs`;
   const what = line.basis === 'REFUND_ROW' ? 'marketplace refund' : 'original sale';
   return line.row_pieces !== null && line.row_pieces !== line.pieces

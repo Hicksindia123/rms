@@ -265,7 +265,7 @@ export interface SourceRow extends TaxAmounts {
 
 export interface CnLine extends TaxAmounts {
   item_id: string;
-  basis: 'REFUND_ROW' | 'SALE_ROW' | 'MANUAL';
+  basis: 'REFUND_ROW' | 'SALE_ROW' | 'MANUAL' | 'FREE_ITEM';
   pieces: number;
   gst_pct: string;
   reason: string | null;

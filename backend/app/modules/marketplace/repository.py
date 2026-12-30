@@ -304,6 +304,22 @@ def refunded_return(session: Session, return_id: UUID) -> dict[str, Any] | None:
     return _one(session, _RETURN + " and r.id = :id", {"id": return_id})
 
 
+def free_items(session: Session, return_ids: list[UUID]) -> dict[UUID, dict[str, Any]]:
+    """DEC-117: return items that are the free piece of a set: main_item_id, main_text, pieces."""
+    if not return_ids:
+        return {}
+    found = _all(
+        session,
+        """
+        select f.item_id, f.main_item_id, f.pieces, i.product_name_snapshot as main_text
+          from rms_private.ecom_free_items(cast(:ids as uuid[])) f
+          join public.ecommerce_return_items i on i.id = f.main_item_id
+        """,
+        {"ids": return_ids},
+    )
+    return {r["item_id"]: r for r in found}
+
+
 def lock_return(session: Session, return_id: UUID) -> None:
     session.execute(
         text("select 1 from public.ecommerce_returns where id = :id for update"), {"id": return_id}

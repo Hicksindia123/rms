@@ -23,6 +23,7 @@ REPLACEMENT_SENT = "REPLACEMENT_SENT"  # DEC-108: the return was replaced, not r
 NO_REPORT = "NO_REPORT"  # sold outside Amazon / Flipkart: no report exists
 READY = frozenset({MATCHED, CONFIRMED})
 
+FREE_ITEM = "FREE_ITEM"  # basis of a credit note line (DEC-117)
 _CENT = Decimal("0.01")
 AMOUNTS = ("taxable_value", "cgst_amount", "sgst_amount", "igst_amount")
 
@@ -69,6 +70,17 @@ def manual_amounts(taxable: Decimal, gst_pct: Decimal, inter_state: bool) -> dic
         "sgst_amount": zero if inter_state else tax(200),
         "igst_amount": tax(100) if inter_state else zero,
     }
+
+
+def match_free_item(qty: int, free: dict[str, Any], main: ItemMatch) -> ItemMatch:
+    """DEC-117: the free piece of a set; its price is inside the credit of the main product."""
+    if qty > free["pieces"]:
+        return ItemMatch(QTY_DIFFERS)
+    nothing = {a: Decimal("0.00") for a in AMOUNTS}
+    reason = f"Free with {free['main_text']}"
+    # Not clearer than the main product: without its credit the free piece has none either.
+    status = MATCHED if main.status in READY else main.status
+    return ItemMatch(status, [Use(qty, FREE_ITEM, nothing, Decimal(0), None, reason)])
 
 
 def drop_cancelled_refunds(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

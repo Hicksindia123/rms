@@ -325,6 +325,7 @@ class MarketplaceService:
         of: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
         for i in items:
             of[i["return_id"]].append(i)
+        free = repo.free_items(session, [r["return_id"] for r in returns])
         out: dict[UUID, ReportAnswers] = {}
         for r in returns:
             flipkart = r["platform_code"] == FLIPKART
@@ -348,6 +349,11 @@ class MarketplaceService:
                     for i in of[r["return_id"]]
                 },
             )
+            answers = out[r["return_id"]].items
+            for i in of[r["return_id"]]:
+                if part := free.get(i["id"]):
+                    main = answers[part["main_item_id"]]
+                    answers[i["id"]] = ra.free_item(main, int(i["qty"]), part["pieces"])
         return out
 
     # ================================================================ gate entries (DEC-112) ==
@@ -370,7 +376,7 @@ class MarketplaceService:
         labels: dict[str, str],
     ) -> dict[UUID, list[ec.Finding]]:
         """Service-to-service: what is wrong with the gate entries, or could not be checked.
-        `returns`: id, platform_code, order_id, entry_date; `items`: return_id, product_id,
+        `returns`: id, platform_code, order_id, entry_date; `items`: id, return_id, product_id,
         product_text, qty."""
         setting = repo.entry_check_setting(session)
         formats = setting.get("order_id_formats")
@@ -425,9 +431,11 @@ class MarketplaceService:
             hit.ordered_on = high
             hit.due = covered(min(low, high), max(low, high))
 
+        free = repo.free_items(session, [r["id"] for r in returns])
         of: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
         for i in items:
-            of[i["return_id"]].append(i)
+            pieces = free[i["id"]]["pieces"] if i["id"] in free else None
+            of[i["return_id"]].append({**i, "free_pieces": pieces})
         return {
             r["id"]: ec.check(
                 platform_code=r["platform_code"],
@@ -527,6 +535,17 @@ class MarketplaceService:
                     ),
                 )
                 for i in items[r["return_id"]]
+            ]
+        free = repo.free_items(session, ids)
+        for return_id, found in out.items():
+            by_item = {i["item_id"]: match for i, match in found}
+            out[return_id] = [
+                (i, m.match_free_item(int(i["refund_qty"]), part, by_item[part["main_item_id"]]))
+                if (part := free.get(i["item_id"]))
+                and part["main_item_id"] in by_item  # the main product is credited too
+                and i["item_id"] not in chosen
+                else (i, match)
+                for i, match in found
             ]
         return out
 
@@ -977,6 +996,8 @@ class MarketplaceService:
                     **(
                         {"transaction_id": ln.transaction_id}
                         if ln.transaction_id
+                        else {"free": True}
+                        if ln.basis == m.FREE_ITEM
                         else {
                             "taxable": ln.taxable_value,
                             "gst_pct": ln.gst_pct,
