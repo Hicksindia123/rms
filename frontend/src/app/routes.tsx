@@ -1532,6 +1532,7 @@ export function AppRoutes({
                 returnId={second}
                 canCreate={can('ecommerce_returns', 'create') || isSuperAdmin}
                 canVoid={can('ecommerce_returns', 'delete') || isSuperAdmin}
+                canCorrect={can('ecommerce_entry_correct', 'edit') || isSuperAdmin}
                 onBack={() => {
                   navigate('/ecom-returns');
                 }}

@@ -8,6 +8,7 @@ Permissions (checked here and again by the DB triggers):
   follow up, respond, close with the portal resolution; portal check of returns without a ticket
   (DEC-76)
 * ecommerce_entry_check.view: Admin, check of the gate entries (DEC-112)
+* ecommerce_entry_correct.edit: Admin, correction of a wrong gate entry (DEC-116)
 """
 
 from __future__ import annotations
@@ -20,13 +21,14 @@ from fastapi.responses import JSONResponse
 
 from app.core.db import UowDep
 from app.core.idempotency import IdempotencyKeyDep
-from app.core.permissions import require
+from app.core.permissions import require, require_any
 from app.core.security import CurrentUser
 from app.modules.ecommerce_returns.schemas import (
     ConfirmMediaIn,
     CreateOut,
     DownloadOut,
     EntryCheckOut,
+    EntryCorrectIn,
     FollowUpIn,
     FormConfigOut,
     MediaIn,
@@ -54,6 +56,12 @@ tickets_router = APIRouter(prefix="/ecommerce-tickets", tags=["ecommerce-returns
 ViewUser = Annotated[CurrentUser, Depends(require("ecommerce_returns", "view"))]
 CreateUser = Annotated[CurrentUser, Depends(require("ecommerce_returns", "create"))]
 VoidUser = Annotated[CurrentUser, Depends(require("ecommerce_returns", "delete"))]
+CorrectUser = Annotated[CurrentUser, Depends(require("ecommerce_entry_correct", "edit"))]
+# The options of the gate form, also for the correction of an entry.
+FormUser = Annotated[
+    CurrentUser,
+    Depends(require_any(("ecommerce_returns", "create"), ("ecommerce_entry_correct", "edit"))),
+]
 TicketViewUser = Annotated[CurrentUser, Depends(require("ecommerce_tickets", "view"))]
 TicketUser = Annotated[CurrentUser, Depends(require("ecommerce_tickets", "edit"))]
 EntryCheckUser = Annotated[CurrentUser, Depends(require("ecommerce_entry_check", "view"))]
@@ -62,14 +70,14 @@ StorageDep = Annotated[StorageService, Depends(get_storage)]
 
 # --- gate entry --------------------------------------------------------------------------------
 @router.get("/form-config", response_model=FormConfigOut)
-def form_config(user: CreateUser, uow: UowDep) -> FormConfigOut:
+def form_config(user: FormUser, uow: UowDep) -> FormConfigOut:
     """Options (platforms, product types, QC status), date limits and file rules of the form."""
     return EcommerceReturnService(uow).form_config(user)
 
 
 @router.get("/lookups/products", response_model=list[ProductLookupOut])
 def products(
-    user: CreateUser, uow: UowDep, q: str | None = Query(default=None, max_length=100)
+    user: FormUser, uow: UowDep, q: str | None = Query(default=None, max_length=100)
 ) -> list[ProductLookupOut]:
     """Type-ahead over the active product master."""
     return EcommerceReturnService(uow).products(user, q)
@@ -187,6 +195,18 @@ def void(
 ) -> JSONResponse:
     """Super Admin / Management: void with a reason (not once CLOSED)."""
     return EcommerceReturnService(uow).void(user, return_id, payload, idem).to_response()
+
+
+@router.post("/{return_id}/correct", response_model=ReturnOut)
+def correct_entry(
+    return_id: UUID,
+    payload: EntryCorrectIn,
+    user: CorrectUser,
+    uow: UowDep,
+    idem: IdempotencyKeyDep,
+) -> JSONResponse:
+    """Admin: correct a wrong gate entry with a reason (DEC-116)."""
+    return EcommerceReturnService(uow).correct_entry(user, return_id, payload, idem).to_response()
 
 
 # --- tickets -----------------------------------------------------------------------------------

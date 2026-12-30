@@ -374,3 +374,19 @@ export interface ReturnHandover {
   status: string;
   status_label: string;
 }
+
+/** DEC-116: the whole corrected gate entry, with the reason. */
+export interface EntryCorrection {
+  entry_date: string;
+  platform_code: string;
+  order_id: string;
+  items: CreatePayload['items'];
+  reason: string;
+}
+
+/** Details of the history event ENTRY_CORRECTED. */
+export interface EntryCorrectionDetails {
+  reason: string;
+  changes: { field: string; from: string; to: string }[];
+  answer_removed: boolean;
+}

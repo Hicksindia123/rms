@@ -286,6 +286,11 @@ class EcommerceSettlementService:
             credit_note=RefundCnOut(**cn) if cn else None,
         )
 
+    @staticmethod
+    def credit_note_started(session: Session, return_id: UUID) -> bool:
+        """DEC-116: a credit note exists, or Accounts verified a product for it."""
+        return repo.credit_note_started(session, return_id)
+
     # ================================================================ internals ==============
     def _command(
         self,

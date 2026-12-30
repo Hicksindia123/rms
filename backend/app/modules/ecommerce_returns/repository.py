@@ -162,6 +162,77 @@ def items_for_returns(session: Session, return_ids: list[UUID]) -> list[dict[str
     )
 
 
+# --- correction by the Admin (DEC-116) -----------------------------------------------------------
+def lock_date(session: Session, day: date) -> None:
+    session.execute(text("select rms_private.ecom_lock_date(:day)"), {"day": day})
+
+
+def user_holds(session: Session, user_id: UUID, module: str, action: str) -> bool:
+    return bool(
+        session.execute(
+            text("select rms_private.user_holds_permission(:u, :m, :a)"),
+            {"u": user_id, "m": module, "a": action},
+        ).scalar_one()
+    )
+
+
+def clear_item_resolutions(session: Session, return_id: UUID) -> None:
+    session.execute(
+        text(
+            """
+            update public.ecommerce_return_items
+               set resolution_code = null, resolution_label = null, resolution_qty = null
+             where return_id = :id
+            """
+        ),
+        {"id": return_id},
+    )
+
+
+def correct_item(session: Session, item_id: UUID, fields: dict[str, Any]) -> None:
+    session.execute(
+        text(
+            """
+            update public.ecommerce_return_items
+               set product_type_code = :product_type_code,
+                   product_type_label = :product_type_label, product_id = :product_id,
+                   product_code_snapshot = :product_code_snapshot,
+                   product_name_snapshot = :product_name_snapshot,
+                   different_product_desc = :different_product_desc, qty = :qty
+             where id = :id
+            """
+        ),
+        {"id": item_id, **fields},
+    )
+
+
+def delete_item(session: Session, item_id: UUID) -> None:
+    session.execute(
+        text("delete from public.ecommerce_return_items where id = :id"), {"id": item_id}
+    )
+
+
+def correct_return(
+    session: Session, return_id: UUID, fields: dict[str, Any], *, reopen: bool
+) -> None:
+    answer = (
+        ", status = 'IN_CHECKING', resolution_note = null, resolved_at = null, resolved_by = null"
+        if reopen
+        else ""
+    )
+    session.execute(
+        text(
+            f"""
+            update public.ecommerce_returns
+               set entry_date = :entry_date, platform_code = :platform_code,
+                   platform_label = :platform_label, order_id = :order_id, qty = :qty{answer}
+             where id = :id
+            """  # noqa: S608 - constant fragment only
+        ),
+        {"id": return_id, **fields},
+    )
+
+
 def set_item_resolution(
     session: Session, item_id: UUID, *, code: str, label: str, qty: int
 ) -> None:

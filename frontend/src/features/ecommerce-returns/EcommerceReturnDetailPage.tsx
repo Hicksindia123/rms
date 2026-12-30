@@ -3,10 +3,10 @@
  * SLA and follow-ups, the E-Commerce Executive's portal resolution, the refund credit note, where
  * the goods of its date stand (DEC-109) and the history. A DRAFT (upload not finished) can be
  * completed here by the E-Commerce gate user; Super Admin / Management can void it with a reason
- * until the goods of its date are issued.
+ * until the goods of its date are issued. DEC-116: the Admin can correct a wrong gate entry.
  */
 import React, { useCallback, useRef, useState } from 'react';
-import { ArrowLeft, Eye, RefreshCw, Trash2 } from 'lucide-react';
+import { ArrowLeft, Eye, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 
 import { MediaAttachButton, PageHeader } from '@/components/erp';
 import { Button, CopyButton, ErrorState, LoadingState, Modal, Textarea } from '@/components/ui';
@@ -16,14 +16,16 @@ import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 import { formatDate, formatDateTime } from '@/features/goods-slips/format';
 
 import { ecomApi } from './api';
+import { CorrectEntryForm } from './CorrectEntryForm';
 import { EcomStatusChip, SlaChip } from './SlaChip';
-import type { EcomReturn, FormConfig, Media, MediaKind } from './types';
+import type { EcomReturn, EntryCorrectionDetails, FormConfig, Media, MediaKind } from './types';
 import { checkImages, checkVideo, formatBytes, mimeOf, uploadAndConfirm } from './uploads';
 
 interface Props {
   returnId: string;
   canCreate: boolean;
   canVoid: boolean;
+  canCorrect?: boolean;
   onBack: () => void;
 }
 
@@ -31,12 +33,14 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
   returnId,
   canCreate,
   canVoid,
+  canCorrect = false,
   onBack,
 }) => {
   const fetcher = useCallback(() => ecomApi.get(returnId), [returnId]);
   const query = useApiQuery<EcomReturn>(fetcher);
   const [viewError, setViewError] = useState<ApiError | null>(null);
   const [voidOpen, setVoidOpen] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
 
   const back = (
     <Button type="button" variant="outline" className="min-h-[44px]" onClick={onBack}>
@@ -83,6 +87,24 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
     ],
   ];
   const live = r.media.filter((m) => m.status !== 'REJECTED');
+  const open = !['CLOSED', 'VOIDED', 'UNBOXED'].includes(r.status);
+
+  if (correcting) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
+        <CorrectEntryForm
+          ret={r}
+          onCancel={() => {
+            setCorrecting(false);
+          }}
+          onDone={(updated) => {
+            query.setData(updated);
+            setCorrecting(false);
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6" data-testid="ecom-return-detail">
@@ -95,7 +117,19 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
             <Button type="button" variant="outline" className="min-h-[44px]" onClick={query.reload}>
               <RefreshCw className="h-4 w-4" aria-hidden="true" /> Refresh
             </Button>
-            {canVoid && !r.handover && !['CLOSED', 'VOIDED', 'UNBOXED'].includes(r.status) ? (
+            {canCorrect && open && !r.settlement?.credit_note ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-[44px]"
+                onClick={() => {
+                  setCorrecting(true);
+                }}
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" /> Correct entry
+              </Button>
+            ) : null}
+            {canVoid && open && !r.handover ? (
               <Button
                 type="button"
                 variant="danger"
@@ -292,6 +326,7 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
               <span className="text-foreground-muted">{formatDateTime(e.created_at)}</span> ·{' '}
               {e.event_code.replace(/_/g, ' ').toLowerCase()}
               {e.actor_name ? ` · ${e.actor_name}` : ''}
+              {e.event_code === 'ENTRY_CORRECTED' ? <Correction details={e.details} /> : null}
             </li>
           ))}
         </ol>
@@ -311,6 +346,26 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
     </div>
   );
 };
+
+/** DEC-116: what the Admin changed, and why. */
+function Correction({ details }: { details: Record<string, unknown> }) {
+  const d = details as Partial<EntryCorrectionDetails>;
+  return (
+    <ul
+      className="m-0 list-none border-l-2 border-border-strong py-1 pl-3"
+      data-testid="correction"
+    >
+      {(d.changes ?? []).map((c) => (
+        <li key={c.field}>
+          {c.field}: {c.field === 'Date' ? formatDate(c.from) : c.from} →{' '}
+          <strong>{c.field === 'Date' ? formatDate(c.to) : c.to}</strong>
+        </li>
+      ))}
+      {d.answer_removed ? <li>The old answer was removed; the entry was checked again.</li> : null}
+      <li>Reason: “{d.reason}”</li>
+    </ul>
+  );
+}
 
 function VoidModal({
   open,

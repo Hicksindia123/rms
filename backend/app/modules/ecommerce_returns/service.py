@@ -19,6 +19,9 @@ triggers of migration 20261124000100 (`rms_private.ecommerce_*_guard`):
             executive's portal resolution (Free Replacement / Refund + qty + short note) →
             PENDING_UNBOXING. The unboxing, store receipts and credit note follow in
             app/modules/ecommerce_settlement.
+* correct → DEC-116: Admin (ecommerce_entry_correct.edit), reason, while no credit note
+            exists; date and products only until the goods are issued; the answer of a wrong
+            entry goes back to the portal check.
 * void    → Super Admin / Management (ecommerce_returns.delete), reason, any time before it is
             unboxed (DEC-76) or CLOSED.
 
@@ -34,7 +37,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -69,6 +72,7 @@ from app.modules.ecommerce_returns.schemas import (
     DownloadOut,
     EntryCheckOut,
     EntryCheckRowOut,
+    EntryCorrectIn,
     EntryFindingOut,
     EntryReportOut,
     EventOut,
@@ -92,6 +96,7 @@ from app.modules.ecommerce_returns.schemas import (
     ResolutionOptionOut,
     ReturnCreateIn,
     ReturnHandoverOut,
+    ReturnItemIn,
     ReturnItemOut,
     ReturnListOut,
     ReturnOut,
@@ -478,68 +483,7 @@ class EcommerceReturnService:
                 "Order ID must be letters and digits (a hyphen is allowed), 3 to 40 characters",
             )
 
-        # DEC-91: every product of the order is checked; errors name their line (items.<n>.<field>).
-        product_types = _labels(session, SET_PRODUCT_TYPE)
-        lines: list[dict[str, Any]] = []
-        seen: set[UUID] = set()
-        for n, item in enumerate(payload.items):
-            product: dict[str, Any] | None = None
-            desc: str | None = None
-            if item.product_type_code not in product_types:
-                fail(f"items.{n}.product_type_code", "This product type is not available")
-            # Only the field of the chosen product type counts; the other is ignored.
-            if item.product_type_code == COMPANY_PRODUCT:
-                if item.product_id is None:
-                    fail(f"items.{n}.product_id", "Choose the product")
-                elif item.product_id in seen:
-                    fail(
-                        f"items.{n}.product_id",
-                        "This product is already in the list; change its qty instead",
-                    )
-                else:
-                    seen.add(item.product_id)
-                    product = repo.get_active_product(session, item.product_id)
-                    if product is None:
-                        fail(
-                            f"items.{n}.product_id",
-                            "The product is not active in the product master",
-                        )
-            else:
-                desc = (item.different_product_desc or "").strip()
-                if len(desc) < 3:
-                    fail(
-                        f"items.{n}.different_product_desc",
-                        "Describe the item found in the packet (3+ characters)",
-                    )
-            lines.append(
-                {
-                    "product_type_code": item.product_type_code,
-                    "product_type_label": product_types.get(item.product_type_code),
-                    "product_id": product["id"] if product else None,
-                    "product_code_snapshot": product["code"] if product else None,
-                    "product_name_snapshot": product["name"] if product else None,
-                    "different_product_desc": desc,
-                    "qty": item.qty,
-                }
-            )
-
-        # DEC-105: the same order again only with a different item (the DB checks it on submit).
-        recorded = {
-            r["item_key"]: r["return_no"]
-            for r in repo.recorded_items(session, payload.platform_code, order_id)
-        }
-        for n, line in enumerate(lines if recorded else []):
-            desc = line["different_product_desc"]
-            if line["product_id"] is None and not desc:
-                continue  # already reported above
-            earlier = recorded.get(repo.item_key(session, line["product_id"], desc))
-            if earlier:
-                field = "product_id" if line["product_id"] else "different_product_desc"
-                fail(
-                    f"items.{n}.{field}",
-                    f"This item is already recorded for this order in {earlier}; "
-                    "record the order again only with a different item",
-                )
+        lines = self._checked_items(session, payload.items, payload.platform_code, order_id, fail)
 
         routings = _labels(session, SET_QC_ROUTING)
         if payload.qc_routing_code not in routings:
@@ -617,6 +561,86 @@ class EcommerceReturnService:
             images=len(payload.images),
         )
         return CreateOut(ecommerce_return=self._return_out(session, return_id), uploads=uploads)
+
+    @staticmethod
+    def _checked_items(
+        session: Session,
+        items: Sequence[ReturnItemIn],
+        platform_code: str,
+        order_id: str,
+        fail: Callable[[str, str], None],
+        *,
+        own: UUID | None = None,
+        kept: dict[UUID, dict[str, Any]] | None = None,
+    ) -> Rows:
+        """The products as they are stored. `own`, `kept` (DEC-116): the return being corrected and
+        its present products, which stay even when they are no longer active."""
+        # DEC-91: every product of the order is checked; errors name their line (items.<n>.<field>).
+        product_types = _labels(session, SET_PRODUCT_TYPE)
+        lines: list[dict[str, Any]] = []
+        seen: set[UUID] = set()
+        for n, item in enumerate(items):
+            product: dict[str, Any] | None = None
+            desc: str | None = None
+            if item.product_type_code not in product_types:
+                fail(f"items.{n}.product_type_code", "This product type is not available")
+            # Only the field of the chosen product type counts; the other is ignored.
+            if item.product_type_code == COMPANY_PRODUCT:
+                if item.product_id is None:
+                    fail(f"items.{n}.product_id", "Choose the product")
+                elif item.product_id in seen:
+                    fail(
+                        f"items.{n}.product_id",
+                        "This product is already in the list; change its qty instead",
+                    )
+                else:
+                    seen.add(item.product_id)
+                    product = (kept or {}).get(item.product_id) or repo.get_active_product(
+                        session, item.product_id
+                    )
+                    if product is None:
+                        fail(
+                            f"items.{n}.product_id",
+                            "The product is not active in the product master",
+                        )
+            else:
+                desc = (item.different_product_desc or "").strip()
+                if len(desc) < 3:
+                    fail(
+                        f"items.{n}.different_product_desc",
+                        "Describe the item found in the packet (3+ characters)",
+                    )
+            lines.append(
+                {
+                    "product_type_code": item.product_type_code,
+                    "product_type_label": product_types.get(item.product_type_code),
+                    "product_id": product["id"] if product else None,
+                    "product_code_snapshot": product["code"] if product else None,
+                    "product_name_snapshot": product["name"] if product else None,
+                    "different_product_desc": desc,
+                    "qty": item.qty,
+                }
+            )
+
+        # DEC-105: the same order again only with a different item (the DB checks it on submit).
+        recorded = {
+            r["item_key"]: r["return_no"]
+            for r in repo.recorded_items(session, platform_code, order_id)
+            if r["return_id"] != own
+        }
+        for n, line in enumerate(lines if recorded else []):
+            desc = line["different_product_desc"]
+            if line["product_id"] is None and not desc:
+                continue  # already reported above
+            earlier = recorded.get(repo.item_key(session, line["product_id"], desc))
+            if earlier:
+                field = "product_id" if line["product_id"] else "different_product_desc"
+                fail(
+                    f"items.{n}.{field}",
+                    f"This item is already recorded for this order in {earlier}; "
+                    "record the order again only with a different item",
+                )
+        return lines
 
     def _new_media(
         self, session: Session, return_id: UUID, kind: str, media: MediaIn, mime: str, ext: str
@@ -865,6 +889,173 @@ class EcommerceReturnService:
         repo.insert_event(
             session, ret["id"], "ISSUED_TO_CHECKING", from_status="DRAFT", to_status="IN_CHECKING"
         )
+
+    def correct_entry(
+        self, actor: CurrentUser, return_id: UUID, payload: EntryCorrectIn, idem: IdempotencyKey
+    ) -> IdempotentResult:
+        """DEC-116: the Admin corrects date, platform, order id, products and quantity."""
+        return self._command(
+            actor, idem, 200, lambda s: self._correct(s, actor, return_id, payload)
+        )
+
+    def _correct(
+        self, session: Session, actor: CurrentUser, return_id: UUID, payload: EntryCorrectIn
+    ) -> ReturnOut:
+        seen = repo.get_return(session, return_id)
+        if not seen:
+            raise NotFound("E-Commerce Return not found")
+        # The same lock order as the issue of a date: first the dates, then the return.
+        for day in sorted({seen["entry_date"], payload.entry_date}):
+            repo.lock_date(session, day)
+        ret = repo.get_return(session, return_id, for_update=True)
+        assert ret is not None  # noqa: S101 - returns are never deleted
+        self._assert_correctable(session, ret)
+
+        errors: dict[str, list[str]] = {}
+
+        def fail(field: str, message: str) -> None:
+            errors.setdefault(field, []).append(message)
+
+        reason = payload.reason.strip()
+        if len(reason) < 3:
+            fail("reason", "Give a reason (3+ characters)")
+        order_id = payload.order_id.strip()
+        if payload.entry_date != ret["entry_date"]:
+            today = repo.business_today(session)
+            min_date = _min_entry_date(session, today)
+            if payload.entry_date > today:
+                fail("entry_date", "The date cannot be later than today")
+            if min_date is not None and payload.entry_date < min_date:
+                fail("entry_date", f"The date can be at most {(today - min_date).days} days back")
+            if EcommerceHandoverService.is_handed_over(session, payload.entry_date):
+                fail("entry_date", "The goods of this date are already issued to the Technician")
+        platform_label = ret["platform_label"]
+        if payload.platform_code != ret["platform_code"]:
+            platform_label = _labels(session, SET_PLATFORM).get(payload.platform_code)
+            if platform_label is None:
+                fail("platform_code", "Choose a platform from the list")
+        if order_id != ret["order_id"] and not re.fullmatch(_order_pattern(session), order_id):
+            fail(
+                "order_id",
+                "Order ID must be letters and digits (a hyphen is allowed), 3 to 40 characters",
+            )
+        old = repo.items_for_returns(session, [return_id])
+        kept = {
+            i["product_id"]: {
+                "id": i["product_id"],
+                "code": i["product_code"],
+                "name": i["product_name"],
+            }
+            for i in old
+            if i["product_id"]
+        }
+        lines = self._checked_items(
+            session, payload.items, payload.platform_code, order_id, fail, own=return_id, kept=kept
+        )
+        if errors:
+            raise ValidationFailed(
+                "Some fields need attention", code="VALIDATION_FAILED", details=errors
+            )
+
+        def goods(rows: Rows) -> str:
+            names = ("product_name_snapshot", "product_name", "different_product_desc")
+            return ", ".join(f"{next(r[n] for n in names if r.get(n))} x {r['qty']}" for r in rows)
+
+        def key(row: dict[str, Any]) -> tuple[Any, ...]:
+            return row["product_id"], row["different_product_desc"], row["qty"]
+
+        items_changed = sorted(map(str, map(key, old))) != sorted(map(str, map(key, lines)))
+        changes = [
+            {"field": name, "from": before, "to": after}
+            for name, before, after in (
+                ("Date", ret["entry_date"], payload.entry_date),
+                ("Platform", ret["platform_label"], platform_label),
+                ("Order ID", ret["order_id"], order_id),
+            )
+            if before != after
+        ]
+        if items_changed:
+            changes.append({"field": "Products", "from": goods(old), "to": goods(lines)})
+        if not changes:
+            raise ValidationFailed("Nothing was changed", code="ECOM_NOTHING_CHANGED")
+
+        if EcommerceHandoverService.for_return(session, return_id) and any(
+            c["field"] in ("Date", "Products") for c in changes
+        ):
+            raise Conflict(
+                "The goods of this return are already issued to the Technician; only the platform "
+                "and the Order ID can still be corrected",
+                code="ECOM_INVALID_STATE",
+            )
+
+        # The date alone does not touch the answer; everything else means it answered a wrong entry.
+        reopen = bool(ret["resolved_at"]) and any(c["field"] != "Date" for c in changes)
+        if reopen and ret["qc_routing_code"] != ISSUE_TO_CHECKING:
+            raise Conflict(
+                "The platform ticket of this return is closed with its answer; only the date can "
+                "be corrected. Void the return and record it again",
+                code="ECOM_INVALID_STATE",
+            )
+        status = "IN_CHECKING" if reopen else ret["status"]
+        # First the history: the database accepts the changes only together with it.
+        repo.insert_event(
+            session,
+            return_id,
+            "ENTRY_CORRECTED",
+            from_status=ret["status"],
+            to_status=status,
+            details={"reason": reason, "changes": changes, "answer_removed": reopen},
+        )
+        if reopen:
+            repo.clear_item_resolutions(session, return_id)
+        if items_changed:
+            self._replace_items(session, return_id, old, lines)
+        repo.correct_return(
+            session,
+            return_id,
+            {
+                "entry_date": payload.entry_date,
+                "platform_code": payload.platform_code,
+                "platform_label": platform_label,
+                "order_id": order_id,
+                "qty": sum(line["qty"] for line in lines),
+            },
+            reopen=reopen,
+        )
+        log.info("ecommerce_entry_corrected", return_id=str(return_id), changes=len(changes))
+        # DEC-108: the reports may already prove the answer of the corrected entry.
+        if (
+            status == "IN_CHECKING"
+            and MarketplaceService.checks_after_import(session)
+            and repo.user_holds(session, actor.id, "ecommerce_tickets", "edit")
+        ):
+            self._record_from_reports(session, actor, only=return_id)
+        return self._return_out(session, return_id)
+
+    @staticmethod
+    def _assert_correctable(session: Session, ret: dict[str, Any]) -> None:
+        problem = None
+        if ret["status"] in NOT_VOIDABLE:
+            problem = f"A {ret['status'].lower()} return cannot be corrected"
+        elif EcommerceSettlementService.credit_note_started(session, ret["id"]):
+            problem = "Accounts already worked on the Credit Note of this return"
+        if problem:
+            raise Conflict(problem, code="ECOM_INVALID_STATE", details={"status": ret["status"]})
+
+    @staticmethod
+    def _replace_items(session: Session, return_id: UUID, old: Rows, new: Rows) -> None:
+        """Keep the line of an unchanged product; reuse, remove or add the other lines."""
+        ours = {n["product_id"]: n for n in new if n["product_id"]}
+        same = [(o, ours.pop(o["product_id"])) for o in old if o["product_id"] in ours]
+        rest_old = [o for o in old if all(o is not s for s, _ in same)]
+        rest_new = [n for n in new if all(n is not s for _, s in same)]
+        for line in rest_old[len(rest_new) :]:
+            repo.delete_item(session, line["id"])
+        for line, fields in [*same, *zip(rest_old, rest_new, strict=False)]:
+            repo.correct_item(session, line["id"], fields)
+        next_no = max(o["line_no"] for o in old) + 1
+        for no, fields in enumerate(rest_new[len(rest_old) :], start=next_no):
+            repo.insert_item(session, return_id, no, fields)
 
     def void(
         self, actor: CurrentUser, return_id: UUID, payload: VoidIn, idem: IdempotencyKey
@@ -1171,9 +1362,15 @@ class EcommerceReturnService:
             if MarketplaceService.checks_after_import(session):
                 self._record_from_reports(session, actor)
 
-    def _record_from_reports(self, session: Session, actor: CurrentUser) -> ReportCheckOut:
+    def _record_from_reports(
+        self, session: Session, actor: CurrentUser, *, only: UUID | None = None
+    ) -> ReportCheckOut:
         labels = _labels(session, SET_RESOLUTION)
-        waiting = repo.portal_check_queue(session, limit=REPORT_CHECK_LIMIT)
+        waiting = [
+            r
+            for r in repo.portal_check_queue(session, limit=REPORT_CHECK_LIMIT)
+            if only is None or r["return_id"] == only
+        ]
         items: dict[UUID, Rows] = {}
         for i in repo.items_for_returns(session, [r["return_id"] for r in waiting]):
             items.setdefault(i["return_id"], []).append(i)

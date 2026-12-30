@@ -107,3 +107,20 @@ def refund_qty(session: Session, return_id: UUID) -> int:
             text("select rms_private.ecom_refund_qty(:id)"), {"id": return_id}
         ).scalar_one()
     )
+
+
+def credit_note_started(session: Session, return_id: UUID) -> bool:
+    return bool(
+        session.execute(
+            text(
+                """
+                select exists (select 1 from public.ecommerce_refund_credit_notes c
+                                where c.return_id = :id)
+                    or exists (select 1 from public.ecommerce_refund_cn_choices c
+                                 join public.ecommerce_return_items i on i.id = c.item_id
+                                where i.return_id = :id)
+                """
+            ),
+            {"id": return_id},
+        ).scalar_one()
+    )

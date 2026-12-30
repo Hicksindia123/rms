@@ -275,6 +275,18 @@ class ReturnListOut(BaseModel):
     rows: list[ReturnRowOut]
 
 
+class EntryCorrectIn(BaseModel):
+    """DEC-116: the whole corrected entry, with the reason."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    entry_date: date
+    platform_code: str = Field(min_length=1, max_length=50)
+    order_id: str = Field(min_length=1, max_length=60)
+    items: list[ReturnItemIn] = Field(min_length=1, max_length=MAX_ITEMS)
+    reason: str = Field(min_length=3, max_length=500)
+
+
 class VoidIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

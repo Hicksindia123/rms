@@ -506,8 +506,16 @@ product, quantity and date.
   likely Order ID. A set sold as one listing but recorded as two products appears here too.
 - **Not checked yet:** the uploaded reports do not hold the order yet. Upload newer reports, check again.
 
-The check changes nothing. To correct an entry, void it and record it again. This is possible only until
-its date is issued to the Technician.
+The check changes nothing. Open an entry to correct it.
+
+**Correct a gate entry (Admin, DEC-116).** Open the return and press **Correct entry**. Change only what is
+wrong, give a reason and press **Save correction**. The history keeps the old and the new values.
+
+- **Before the goods are issued to the Technician:** date, platform, Order ID, products and quantity.
+- **After the issue:** only platform and Order ID, because the goods have left with the recorded products.
+- **Not possible** once Accounts verified or issued the Credit Note, or the return is closed or voided.
+- If the return already had an answer (Refund, General Return, Free Replacement), it is removed and the
+  return is checked again. A change of the date alone keeps the answer.
 
 Damaged pieces are booked to wastage. Vendor pieces are held; RMS has no further vendor step yet.
 

@@ -3,6 +3,7 @@ import { apiRequest } from '@/lib/api/client';
 import type {
   CreatePayload,
   CreateResult,
+  EntryCorrection,
   EcomReturn,
   EntryCheck,
   FormConfig,
@@ -68,6 +69,9 @@ export const ecomApi = {
     apiRequest<{ url: string; expires_in: number; mime_type: string }>(
       `${base}/media/${encodeURIComponent(mediaId)}/download-url`,
     ),
+  /** DEC-116: the Admin corrects a wrong gate entry, with a reason. */
+  correct: (id: string, body: EntryCorrection, idempotencyKey: string) =>
+    apiRequest<EcomReturn>(`${one(id)}/correct`, { method: 'POST', body, idempotencyKey }),
   void: (id: string, reason: string, idempotencyKey: string) =>
     apiRequest<EcomReturn>(`${one(id)}/void`, {
       method: 'POST',
