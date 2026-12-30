@@ -48,15 +48,20 @@ _DAY = """
     select d.entry_date, h.id, h.handover_no, coalesce(h.status, 'AT_GATE') as status,
            coalesce(h.adjusted_at, h.store_received_at, h.store_issued_at, h.categorised_at,
                     h.received_at, h.issued_at, d.first_at) as since,
-           d.orders, d.qty, d.platform_qty, o.drafts, o.unanswered, o.cn_open, h.adjust_note
+           d.orders, d.qty, d.held_qty, d.platform_qty,
+           o.drafts, o.unanswered, o.cn_open, h.adjust_note
       from (select p.entry_date, sum(p.orders)::int as orders, sum(p.qty)::int as qty,
+                   sum(p.held_qty)::int as held_qty,
                    coalesce(jsonb_object_agg(p.platform_label, p.qty) filter (where p.qty > 0),
                             '{}') as platform_qty,
                    min(p.first_at) as first_at
               from (select r.entry_date, r.platform_label, min(r.created_at) as first_at,
-                           count(*) filter (where r.status <> 'DRAFT') as orders,
-                           coalesce(sum(r.qty) filter (where r.status <> 'DRAFT'), 0) as qty
+                           count(*) filter (where r.status <> 'DRAFT' and i.ours > 0) as orders,
+                           coalesce(sum(i.ours) filter (where r.status <> 'DRAFT'), 0) as qty,
+                           coalesce(sum(r.qty - i.ours) filter (where r.status <> 'DRAFT'), 0)
+                             as held_qty
                       from public.ecommerce_returns r
+                      cross join lateral (select rms_private.ecom_our_qty(r.id) as ours) i
                      where r.unboxed_at is null and r.status <> 'VOIDED'
                        and (r.status <> 'CLOSED' or r.handover_id is not null)
                        and (cast(:from as date) is null or r.entry_date >= :from)
@@ -71,7 +76,10 @@ _DAY = """
 def days(
     session: Session, *, date_from: date | None, date_to: date | None, open_only: bool, limit: int
 ) -> list[dict[str, Any]]:
-    cond = " where h.status is distinct from 'ADJUSTED'" if open_only else ""
+    # DEC-111: a date with only different products has nothing to hand over.
+    cond = " where (d.orders > 0 or o.drafts > 0)"
+    if open_only:
+        cond += " and h.status is distinct from 'ADJUSTED'"
     return _all(
         session,
         f"{_DAY}{cond} order by d.entry_date desc limit :limit",
@@ -150,6 +158,27 @@ def lines(session: Session, entry_date: date, handover_id: UUID | None) -> list[
     )
 
 
+def held(session: Session, entry_date: date) -> list[dict[str, Any]]:
+    """DEC-111: different products of the date; they stay with the E-Commerce Executive."""
+    return _all(
+        session,
+        """
+        select r.id as return_id, r.return_no, r.platform_label, r.order_id,
+               i.different_product_desc as product_name, i.qty,
+               coalesce(s.label, r.status) as status_label
+          from public.ecommerce_returns r
+          join public.ecommerce_return_items i on i.return_id = r.id and i.product_id is null
+          left join (select oi.code, oi.label from public.option_items oi
+                       join public.option_sets os on os.id = oi.option_set_id
+                      where os.code = 'ECOM_RETURN_STATUS') s on s.code = r.status
+         where r.entry_date = :d and r.unboxed_at is null and r.status not in ('DRAFT', 'VOIDED')
+           and (r.status <> 'CLOSED' or r.handover_id is not null)
+         order by r.return_no, i.line_no
+        """,
+        {"d": entry_date},
+    )
+
+
 def draft_nos(session: Session, entry_date: date) -> list[str]:
     return [
         str(r["return_no"])
@@ -204,6 +233,7 @@ def link_returns(session: Session, handover_id: UUID, entry_date: date) -> list[
         update public.ecommerce_returns set handover_id = :hid
          where entry_date = :d and unboxed_at is null
            and status not in ('DRAFT', 'VOIDED', 'CLOSED')
+           and rms_private.ecom_our_qty(id) > 0  -- DEC-111
         returning id, status
         """,
         {"hid": handover_id, "d": entry_date},

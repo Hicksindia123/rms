@@ -44,8 +44,9 @@ class DayOut(BaseModel):
     status: DayStatus
     status_label: str
     since: datetime | None
-    orders: int
-    qty: int
+    orders: int  # with at least one product of ours
+    qty: int  # our pieces
+    held_qty: int  # different products, kept by the Executive (DEC-111)
     platform_qty: dict[str, int]
     drafts: int  # gate entries of the date not finished yet
     unanswered: int  # returns without Refund / Free Replacement
@@ -80,6 +81,18 @@ class LineOut(BaseModel):
     adjust_qty: int | None = None  # > 0 add at 0 value, < 0 remove
 
 
+class HeldOut(BaseModel):
+    """A different product: never issued, the Executive raises the ticket (DEC-111)."""
+
+    return_id: UUID
+    return_no: str
+    platform_label: str
+    order_id: str
+    product_name: str
+    qty: int
+    status_label: str
+
+
 class StepOut(BaseModel):
     status: DayStatus
     label: str
@@ -89,6 +102,7 @@ class StepOut(BaseModel):
 
 class DayDetailOut(DayOut):
     lines: list[LineOut]
+    held: list[HeldOut]
     steps: list[StepOut]
     adjust_note: str | None
     result_labels: dict[str, str]  # GOOD / DAMAGED / VENDOR (option set ECOM_GOODS_RESULT)

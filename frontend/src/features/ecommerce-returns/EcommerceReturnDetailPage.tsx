@@ -131,6 +131,8 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
             <>
               <strong>{r.handover.status_label}</strong> · {r.handover.handover_no}
             </>
+          ) : r.items.every((i) => i.product_type_code === 'DIFFERENT_PRODUCT') ? (
+            <strong>different product, kept with the E-Commerce Executive</strong>
           ) : (
             <strong>not issued to the Technician yet</strong>
           )}

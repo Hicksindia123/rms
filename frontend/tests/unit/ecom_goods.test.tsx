@@ -61,9 +61,9 @@ const other = (extra: Partial<DayLine> = {}) =>
   line({
     id: 'l-2',
     line_no: 2,
-    product_id: null,
-    product_code: null,
-    product_name: 'A toy car',
+    product_id: 'p-2',
+    product_code: 'DT-2',
+    product_name: 'Oval Thermometer',
     platform_qty: { Flipkart: 1 },
     qty: 1,
     cn_qty: 0,
@@ -79,6 +79,8 @@ function day(status: DayStatus, extra: Partial<DayDetail> = {}): DayDetail {
     since: '2026-12-28T10:00:00Z',
     orders: 4,
     qty: 6,
+    held_qty: 0,
+    held: [],
     platform_qty: { Amazon: 3, Flipkart: 3 },
     drafts: 0,
     unanswered: 0,
@@ -167,6 +169,34 @@ describe('E-Commerce goods of one date', () => {
     expect(screen.queryByTestId('ecom-goods-next')).toBeNull();
   });
 
+  it('a different product stays with the Executive (DEC-111)', async () => {
+    serve(
+      day('AT_GATE', {
+        held_qty: 1,
+        held: [
+          {
+            return_id: 'r-9',
+            return_no: 'ECR/2026-27/00051',
+            platform_label: 'Flipkart',
+            order_id: 'OD-9',
+            product_name: 'A toy car',
+            qty: 1,
+            status_label: 'Ticket pending',
+          },
+        ],
+      }),
+    );
+    render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
+    const held = await screen.findByTestId('ecom-goods-held');
+    expect(held).toHaveTextContent('Kept with E-Commerce Executive: 1 pc');
+    expect(held).toHaveTextContent('A toy car');
+    expect(held).toHaveTextContent('ECR/2026-27/00051');
+    expect(screen.getAllByTestId('ecom-goods-line')).toHaveLength(2);
+    const dialog = await confirm('Issue to Technician');
+    expect(dialog).toHaveTextContent('Pieces to the Technician6');
+    expect(dialog).toHaveTextContent('Different product, stays with you1');
+  });
+
   it('an unfinished gate entry holds the date', async () => {
     serve(day('AT_GATE', { drafts: 1 }));
     render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
@@ -193,7 +223,7 @@ describe('E-Commerce goods of one date', () => {
     });
   });
 
-  it('Technician: the rest is good, and not our product never is', async () => {
+  it('Technician: the rest is good', async () => {
     serve(
       day('AT_TECHNICIAN', {
         lines: [line({ tech_received_qty: 5 }), other({ tech_received_qty: 1 })],
@@ -208,11 +238,11 @@ describe('E-Commerce goods of one date', () => {
       target: { value: '1' },
     });
     const dialog = await confirm('Save the result');
-    expect(dialog).toHaveTextContent('Good / Ok3');
+    expect(dialog).toHaveTextContent('Good / Ok4');
     expect(posted()?.[1]?.body).toEqual({
       lines: [
         { line_id: 'l-1', good_qty: 3, damaged_qty: 1, vendor_qty: 1 },
-        { line_id: 'l-2', good_qty: 0, damaged_qty: 1, vendor_qty: 0 },
+        { line_id: 'l-2', good_qty: 1, damaged_qty: 0, vendor_qty: 0 },
       ],
     });
   });

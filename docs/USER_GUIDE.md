@@ -476,6 +476,10 @@ has reached and whose turn it is; open a date for its items, quantities and the 
 | 6 | **Store user** (Main Store) | Enters the quantity actually received; the stock is added. The **Store Slip** then prints with the Actual quantity. |
 | 7 | **E-Commerce Accounts** | Compares the actual quantity with the credit notes of that date. More than the credit notes: add the difference to the inventory at 0 value. Less: remove it. RMS shows and prints the difference; the entry itself is made in the accounts books. |
 
+**Only our products are issued (DEC-111).** An item entered as *Different Product* is not issued: it is
+listed on the date under **Kept with E-Commerce Executive**, and the Executive raises the platform
+ticket for it.
+
 Damaged pieces are booked to wastage. Vendor pieces are held; RMS has no further vendor step yet.
 
 ## 9. Dispatch Team Guide

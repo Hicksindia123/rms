@@ -256,10 +256,11 @@ _QUEUES: dict[str, str] = {
                   from public.ecommerce_handovers h where h.status <> 'ADJUSTED'
                 union all
                 select (array_agg(r.id order by r.created_at))[1], r.entry_date, null,
-                       sum(r.qty)::int, 'AT_GATE', min(r.created_at)
+                       sum(rms_private.ecom_our_qty(r.id))::int, 'AT_GATE', min(r.created_at)
                   from public.ecommerce_returns r
                  where r.handover_id is null and r.unboxed_at is null
                    and r.status not in ('DRAFT', 'VOIDED', 'CLOSED')
+                   and rms_private.ecom_our_qty(r.id) > 0  -- DEC-111
                  group by r.entry_date) q
          where rms_private.ecom_handover_may(cast(:uid as uuid), q.status)""",
     # DEC-102: refunded orders without their credit note (E-Commerce Accounts).

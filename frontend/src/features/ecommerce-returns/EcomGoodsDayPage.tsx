@@ -35,7 +35,7 @@ const NEXT: Partial<Record<DayStatus, { step: Step; button: string; help: string
   AT_GATE: {
     step: 'issue',
     button: 'Issue to Technician',
-    help: 'Issue all goods of this date together. After this, no gate entry can be added to the date.',
+    help: 'Issue all our products of this date together. After this, no gate entry can be added to the date.',
   },
   ISSUED: {
     step: 'receive',
@@ -86,9 +86,8 @@ const whole = (n: number, max: number) => Number.isInteger(n) && n >= 0 && n <= 
 function read(line: DayLine, status: DayStatus, e: Entry) {
   const received = line.tech_received_qty ?? 0;
   if (status === 'AT_TECHNICIAN') {
-    // Not our product never goes to the store: what is not for the vendor is damaged.
     const vendor = num(e.vendor, 0);
-    const damaged = line.product_id ? num(e.damaged, 0) : received - vendor;
+    const damaged = num(e.damaged, 0);
     const good = received - damaged - vendor;
     const ok = whole(vendor, received) && whole(damaged, received) && good >= 0;
     return {
@@ -301,6 +300,8 @@ export const EcomGoodsDayPage: React.FC<{ date: string; onBack: () => void }> = 
         }}
       />
 
+      <Held day={day} />
+
       {next && day.status === 'STORE_RECEIVED' ? (
         <label className="block space-y-1 text-sm font-medium">
           Note for the slip (optional, for example the voucher number)
@@ -357,6 +358,41 @@ function BackButton({ onBack }: { onBack: () => void }) {
   );
 }
 
+/** DEC-111: different products are not issued; the Executive raises the platform ticket for them. */
+function Held({ day }: { day: DayDetail }) {
+  if (!day.held.length) return null;
+  return (
+    <section
+      className="space-y-2 rounded-xl border border-border bg-surface p-4"
+      aria-labelledby="ecom-goods-held"
+      data-testid="ecom-goods-held"
+    >
+      <h2 id="ecom-goods-held" className="m-0 text-base font-semibold">
+        Kept with E-Commerce Executive: {day.held_qty} pc
+      </h2>
+      <p className="m-0 text-sm text-foreground-muted">
+        Different products are not issued to the Technician. Raise the platform ticket for them.
+      </p>
+      <ul className="m-0 list-none divide-y divide-border p-0 text-sm">
+        {day.held.map((h, i) => (
+          <li
+            key={`${h.return_id}-${String(i)}`}
+            className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2"
+          >
+            <span className="min-w-0 break-words">
+              <strong>{h.product_name}</strong> · {h.qty} pc
+              <span className="block text-xs text-foreground-muted">
+                {h.return_no} · {h.platform_label} {h.order_id}
+              </span>
+            </span>
+            <Badge variant="info">{h.status_label}</Badge>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 const sum = (values: (number | null)[]) => values.reduce<number>((s, v) => s + (v ?? 0), 0);
 
 /** The totals the user is about to confirm. This step cannot be changed afterwards. */
@@ -382,7 +418,12 @@ function Summary({ day, entries }: { day: DayDetail; entries: Record<string, Ent
                 ['Add at 0 value', sum(day.lines.map((l) => Math.max(l.adjust_qty ?? diff(l), 0)))],
                 ['Remove', sum(day.lines.map((l) => Math.max(-(l.adjust_qty ?? diff(l)), 0)))],
               ]
-            : [['Pieces', day.qty]];
+            : [
+                ['Pieces to the Technician', day.qty],
+                ...(day.held_qty
+                  ? [['Different product, stays with you', day.held_qty] as [string, number]]
+                  : []),
+              ];
   return (
     <span className="block space-y-1">
       {totals.map(([k, v]) => (
@@ -502,8 +543,7 @@ function Items({
       {
         key: 'damaged',
         head: label('DAMAGED'),
-        cell: (l) =>
-          l.product_id ? input(l, 'damaged', 0, label('DAMAGED')) : read(l, status, of(l)).damaged,
+        cell: (l) => input(l, 'damaged', 0, label('DAMAGED')),
       },
       { key: 'vendor', head: label('VENDOR'), cell: (l) => input(l, 'vendor', 0, label('VENDOR')) },
       {
@@ -622,7 +662,7 @@ function Items({
               >
                 <span className="break-words">{l.product_name}</span>
                 <span className="block text-xs font-normal text-foreground-muted">
-                  {l.product_id ? l.product_code : 'Not our product'}
+                  {l.product_code}
                 </span>
               </th>
               {cols.map((c) => (

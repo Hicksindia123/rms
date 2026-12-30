@@ -62,7 +62,7 @@ def _table(
         [
             str(n),
             ln.product_code or "",
-            ln.product_name if ln.product_id else f"{ln.product_name} (not our product)",
+            ln.product_name,
             *(_n(cell(ln)) for _, cell in columns),
             *([notes(ln) or ""] if notes else []),
         ]
@@ -84,6 +84,25 @@ def _table(
     )
 
 
+def _held(d: DayDetailOut) -> SlipTable:
+    """DEC-111: what the Executive keeps, on the Executive's own list only."""
+    return SlipTable(
+        title="Kept with the E-Commerce Executive (different product, not issued)",
+        columns=[
+            SlipColumn("No.", 0.6, "right"),
+            SlipColumn("Return No.", 1.8),
+            SlipColumn("Order ID", 2.0),
+            SlipColumn("Product", 2.7),
+            SlipColumn("Qty", 0.8, "right"),
+        ],
+        rows=[
+            [str(n), h.return_no, f"{h.platform_label} {h.order_id}", h.product_name, str(h.qty)]
+            for n, h in enumerate(d.held, start=1)
+        ],
+        total_row=["", "", "", "Total", str(d.held_qty)],
+    )
+
+
 def _tables(d: DayDetailOut, doc: HandoverDocument) -> list[SlipTable]:
     good, damaged, vendor = (
         d.result_labels.get(k, k.title()) for k in ("GOOD", "DAMAGED", "VENDOR")
@@ -93,7 +112,10 @@ def _tables(d: DayDetailOut, doc: HandoverDocument) -> list[SlipTable]:
             (p, lambda ln, p=p: ln.platform_qty.get(p, 0))  # type: ignore[misc]
             for p in sorted(d.platform_qty)
         ]
-        return [_table("Items received", d.lines, [*platforms, ("Total Qty", lambda ln: ln.qty)])]
+        items = _table(
+            "Items for the Technician", d.lines, [*platforms, ("Total Qty", lambda ln: ln.qty)]
+        )
+        return [items, _held(d)] if d.held else [items]
     if doc is HandoverDocument.TECHNICIAN_SLIP:
         return [
             _table(

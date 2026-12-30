@@ -9,7 +9,10 @@ The goods of ONE date (every platform) move together, never in parts:
   step waits until every return of the date is answered and every refund has its Credit Note.
 * RMS stock follows the real pieces (rms_move_stock); the adjustment is for the accounts books and
   moves no stock, because a Credit Note never moved RMS stock.
-Every rule is repeated in the DB (migration 20261230000100). DEC-51: no ownership lock.
+* Only our products are handed over. A different product stays with the E-Commerce Executive, who
+  raises the platform ticket (DEC-111).
+Every rule is repeated in the DB (migrations 20261230000100 and 20261230000300).
+DEC-51: no ownership lock.
 """
 
 from __future__ import annotations
@@ -41,6 +44,7 @@ from app.modules.ecommerce_handover.schemas import (
     DayListOut,
     DayOut,
     HandoverDocument,
+    HeldOut,
     LineOut,
     SplitsIn,
     StageOut,
@@ -138,6 +142,7 @@ class EcommerceHandoverService:
                 LineOut(**{k: v for k, v in ln.items() if k != "lot_id"})
                 for ln in repo.lines(session, day, row["id"])
             ],
+            held=[HeldOut(**h) for h in repo.held(session, day)],
             steps=[StepOut(**s, label=labels[s["status"]]) for s in repo.steps(session, row["id"])]
             if row["id"]
             else [],
@@ -166,6 +171,11 @@ class EcommerceHandoverService:
                     details={"returns": drafts},
                 )
             row = repo.day(session, day)
+            if row is not None and row["orders"] == 0 and row["held_qty"]:
+                raise Conflict(
+                    "Only different products on this date; they stay with the E-Commerce Executive",
+                    code="ECOM_NOT_OUR_PRODUCT",
+                )
             if row is None or row["orders"] == 0:
                 raise NotFound(
                     "No E-Commerce goods were recorded on this date", code="ECOM_DATE_NOT_FOUND"
@@ -201,7 +211,7 @@ class EcommerceHandoverService:
             for ln in lines:
                 got = counts[ln["id"]]
                 lot = None
-                if ln["product_id"] is not None and got.qty > 0:
+                if got.qty > 0:
                     item = ledger_service.create_stock_item(
                         session,
                         item_kind="FINISHED_GOOD",
@@ -237,10 +247,6 @@ class EcommerceHandoverService:
                     errors[f"lines.{ln['line_no']}"] = [
                         f"{ln['product_name']}: the three quantities must add up to "
                         f"{ln['tech_received_qty']}"
-                    ]
-                elif ln["product_id"] is None and s.good_qty > 0:
-                    errors[f"lines.{ln['line_no']}"] = [
-                        f"{ln['product_name']} is not our product and cannot go to the store"
                     ]
             self._raise(errors)
             for ln in lines:

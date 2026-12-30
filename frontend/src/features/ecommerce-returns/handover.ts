@@ -25,6 +25,8 @@ export interface Day {
   since: string | null;
   orders: number;
   qty: number;
+  /** Different products: kept by the E-Commerce Executive (DEC-111). */
+  held_qty: number;
   platform_qty: Record<string, number>;
   drafts: number;
   unanswered: number;
@@ -40,7 +42,7 @@ export interface DayList {
 export interface DayLine {
   id: string | null;
   line_no: number;
-  product_id: string | null;
+  product_id: string;
   product_code: string | null;
   product_name: string;
   platform_qty: Record<string, number>;
@@ -59,8 +61,19 @@ export interface DayLine {
   adjust_qty: number | null;
 }
 
+export interface HeldItem {
+  return_id: string;
+  return_no: string;
+  platform_label: string;
+  order_id: string;
+  product_name: string;
+  qty: number;
+  status_label: string;
+}
+
 export interface DayDetail extends Day {
   lines: DayLine[];
+  held: HeldItem[];
   steps: { status: DayStatus; label: string; at: string; by_name: string | null }[];
   adjust_note: string | null;
   result_labels: Record<string, string>;

@@ -106,15 +106,36 @@ async def _date_goods(
     return {"refund": refund, "waiting": waiting}
 
 
+async def _other_only(
+    client: AsyncClient,  # noqa: F811
+    storage: FakeStorage,  # noqa: F811
+    team: Team,  # noqa: F811
+) -> dict[str, Any]:
+    """DEC-111: an order with nothing of ours; a platform ticket is to be raised."""
+    return await _submitted(
+        client,
+        storage,
+        team.gate,
+        _payload(
+            None,
+            qc_routing_code="TICKET_RAISE",
+            platform_code="FLIPKART",
+            order_id="OD-111-1",
+            entry_date=DAY.isoformat(),
+            items=[_item(qty=2)],
+        ),
+    )
+
+
 def _split(detail: dict[str, Any], *ours: int) -> dict[str, Any]:
     good, damaged, vendor = ours
     return {
         "lines": [
             {
                 "line_id": ln["id"],
-                "good_qty": good if ln["product_id"] else 0,
-                "damaged_qty": damaged if ln["product_id"] else ln["tech_received_qty"],
-                "vendor_qty": vendor if ln["product_id"] else 0,
+                "good_qty": good,
+                "damaged_qty": damaged,
+                "vendor_qty": vendor,
             }
             for ln in detail["lines"]
         ]
@@ -126,8 +147,8 @@ def _counts(detail: dict[str, Any], col: str, short: int = 0) -> dict[str, Any]:
         "lines": [
             {
                 "line_id": ln["id"],
-                "qty": ln[col] - (short if ln["product_id"] else 0),
-                "note": "Not in the box" if short and ln["product_id"] else None,
+                "qty": ln[col] - short,
+                "note": "Not in the box" if short else None,
             }
             for ln in detail["lines"]
         ]
@@ -172,14 +193,16 @@ async def test_one_date_from_the_gate_to_the_adjustment(
 
     # The list of the date, before anything is issued.
     d = await _get(client, team.exec)
-    assert (d["status"], d["handover_no"], d["orders"], d["qty"]) == ("AT_GATE", None, 2, 6)
-    assert d["platform_qty"] == {"Amazon": 3, "Flipkart": 3} and d["can_act"]
-    assert [(ln["qty"], ln["product_id"] is None) for ln in d["lines"]] == [(5, False), (1, True)]
+    assert (d["status"], d["handover_no"], d["orders"], d["qty"]) == ("AT_GATE", None, 2, 5)
+    assert d["platform_qty"] == {"Amazon": 3, "Flipkart": 2} and d["can_act"]
+    # DEC-111: the different product of the second order is not on the list to issue.
+    assert [ln["qty"] for ln in d["lines"]] == [5]
+    assert d["held_qty"] == 1 and [h["qty"] for h in d["held"]] == [1]
     assert d["lines"][0]["platform_qty"] == {"Amazon": 3, "Flipkart": 2}
     assert d["documents"] == ["GOODS_LIST"]
     listing = await _pdf_text(client, team.exec, "GOODS_LIST")
     assert "E-Commerce Goods List" in listing and product["name"] in listing
-    assert "Not issued yet" in listing and "(not our product)" in listing
+    assert "Not issued yet" in listing and "Kept with the E-Commerce Executive" in listing
     res = await client.get(
         f"{API}/{DAY}/pdf", params={"document": "STORE_SLIP"}, headers=_h(team.exec)
     )
@@ -212,7 +235,7 @@ async def test_one_date_from_the_gate_to_the_adjustment(
     assert res.status_code in (403, 409), res.text
 
     # Receive: every item, at most what was issued, a missing piece needs a note.
-    res = await _post(client, crew.tech, "receive", {"lines": _counts(d, "qty")["lines"][:1]})
+    res = await _post(client, crew.tech, "receive", {"lines": _counts(d, "qty")["lines"] * 2})
     assert res.status_code == 422 and res.json()["error"]["code"] == "ECOM_HANDOVER_INCOMPLETE"
     too_many = _counts(d, "qty")
     too_many["lines"][0]["qty"] += 1
@@ -225,22 +248,20 @@ async def test_one_date_from_the_gate_to_the_adjustment(
     assert res.status_code == 200, res.text
     d = res.json()
     assert d["status"] == "AT_TECHNICIAN" and d["can_act"]
-    assert _stock(db_conn) == {"DEPT_TECHNICIAN_REPAIR": 5}  # not our product: never in stock
+    assert _stock(db_conn) == {"DEPT_TECHNICIAN_REPAIR": 5}
     slip = await _pdf_text(client, crew.tech, "TECHNICIAN_SLIP")
-    assert "Total 6 6" in slip and "Total 6 6 3" not in slip  # the split is still to be filled in
+    assert "Total 5 5" in slip and "Kept with" not in slip
+    assert "Total 5 5 3" not in slip  # the split is still to be filled in
 
-    # Split: adds up exactly; not our product is never good.
+    # Split: adds up exactly.
     res = await _post(client, crew.tech, "categorise", _split(d, 3, 1, 0))
     assert res.status_code == 422 and "add up to 5" in res.json()["error"]["message"]
-    wrong = _split(d, 3, 1, 1)
-    wrong["lines"][1].update(good_qty=1, damaged_qty=0)
-    assert (await _post(client, crew.tech, "categorise", wrong)).status_code == 422
     res = await _post(client, crew.tech, "categorise", _split(d, 3, 1, 1))
     assert res.status_code == 200, res.text
     d = res.json()
     assert d["status"] == "CATEGORISED" and not d["can_act"]
     slip = await _pdf_text(client, crew.tech, "TECHNICIAN_SLIP")
-    assert "Tech One" in slip and "Total 6 6 3 2 1" in slip
+    assert "Tech One" in slip and "Total 5 5 3 1 1" in slip
 
     # RI issues the good pieces only.
     assert (await _post(client, team.other_store, "issue-to-store")).status_code == 403
@@ -338,6 +359,76 @@ async def test_short_pieces_and_less_than_credited(
     _commit_checks(db_conn)
 
 
+async def test_different_products_stay_with_the_executive(
+    client: AsyncClient,  # noqa: F811
+    storage: FakeStorage,  # noqa: F811
+    team: Team,  # noqa: F811
+    crew: Crew,
+    product: dict[str, Any],  # noqa: F811
+    db_conn: Connection,
+    users: UserFactory,
+) -> None:
+    """DEC-111 (user request 2026-12-30): only our products are issued to the Technician."""
+    other = await _other_only(client, storage, team)
+    # Nothing of ours on the date: nothing to issue, and it is nobody's open date.
+    res = await _post(client, team.exec, "issue")
+    assert res.status_code == 409 and res.json()["error"]["code"] == "ECOM_NOT_OUR_PRODUCT"
+    listed = (await client.get(API, headers=_h(team.exec))).json()["days"]
+    assert all(x["entry_date"] != DAY.isoformat() for x in listed)
+    mine = (await client.get("/api/v1/me/journey/ECOM_HANDOVER", headers=_h(team.exec))).json()
+    assert all(i["gs_no"] != DAY.isoformat() for i in mine["items"])
+
+    await _portal_return(
+        client, storage, team, product, ("FREE_REPLACEMENT", 3), qty=3, entry_date=DAY.isoformat()
+    )
+    d = await _get(client, team.exec)
+    assert (d["orders"], d["qty"], d["held_qty"], d["unanswered"]) == (1, 3, 2, 0)
+    assert [h["return_no"] for h in d["held"]] == [other["return_no"]]
+    res = await _post(client, team.exec, "issue")
+    assert res.status_code == 201, res.text
+    d = res.json()
+    assert (d["orders"], d["qty"]) == (1, 3) and [ln["qty"] for ln in d["lines"]] == [3]
+    _commit_checks(db_conn)
+
+    # The DB refuses it too, also for a Super Admin.
+    conn = as_admin(db_conn)
+    hid = fetch_all(conn, "select id from public.ecommerce_handovers where entry_date=:d", d=DAY)[
+        0
+    ]["id"]
+    users.set_actor(None)
+    admin = users.create(roles=["SUPER_ADMIN"])
+    for actor in (team.exec_id, admin):
+        users.set_actor(actor)
+        with pytest.raises(DBAPIError, match="ECOM_NOT_OUR_PRODUCT"), conn.begin_nested():
+            conn.execute(
+                text("update public.ecommerce_returns set handover_id = :h where id = :r"),
+                {"h": hid, "r": other["id"]},
+            )
+        with pytest.raises(DBAPIError, match="product_id"), conn.begin_nested():
+            conn.execute(
+                text(
+                    "insert into public.ecommerce_handover_lines "
+                    "(handover_id, line_no, product_name, platform_qty, qty) "
+                    "values (:h, 9, 'A toy car', '{}', 1)"
+                ),
+                {"h": hid},
+            )
+    users.set_actor(None)
+
+    # The Executive still raises the ticket; the date is finished without it.
+    got = (await client.get(f"{BASE}/{other['id']}", headers=_h(team.exec))).json()
+    assert got["status"] == "PENDING_TICKET" and got["handover"] is None
+    d = (await _post(client, crew.tech, "receive", _counts(d, "qty"))).json()
+    d = (await _post(client, crew.tech, "categorise", _split(d, 3, 0, 0))).json()
+    d = (await _post(client, team.ri, "issue-to-store")).json()
+    d = (await _post(client, crew.store, "store-receive", _counts(d, "good_qty"))).json()
+    res = await _post(client, team.accounts, "adjust", {})
+    assert res.status_code == 200 and res.json()["status"] == "ADJUSTED", res.text
+    got = (await client.get(f"{BASE}/{other['id']}", headers=_h(team.exec))).json()
+    assert got["status"] == "PENDING_TICKET"
+    _commit_checks(db_conn)
+
+
 async def test_unfinished_gate_entries_hold_the_date(
     client: AsyncClient,  # noqa: F811
     storage: FakeStorage,  # noqa: F811
@@ -419,7 +510,7 @@ async def test_db_guards(
 
     insert = (
         "insert into public.ecommerce_handovers (handover_no, entry_date, orders, qty, issued_by)"
-        " values ('EGH/T', :d, :o, 6, :u)"
+        " values ('EGH/T', :d, :o, 5, :u)"
     )
     # Only the Executive; never a part of the date.
     refused("ECOM_FORBIDDEN", crew.tech_id, insert, d=DAY, o=2, u=crew.tech_id)
@@ -498,12 +589,6 @@ async def test_db_guards(
         crew.tech_id,
         set_line.format("good_qty=1, damaged_qty=1, vendor_qty=1"),
         l=line,
-    )
-    refused(
-        "not_ours",
-        crew.tech_id,
-        set_line.format("good_qty=1, damaged_qty=0, vendor_qty=0"),
-        l=d["lines"][1]["id"],
     )
     refused(
         "ECOM_HANDOVER_IMMUTABLE",

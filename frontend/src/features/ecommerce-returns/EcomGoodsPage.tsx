@@ -24,6 +24,7 @@ const open = (d: Day) =>
     d.drafts ? `${String(d.drafts)} gate entry not finished` : '',
     d.unanswered ? `${String(d.unanswered)} without Refund / Replacement` : '',
     d.cn_open ? `${String(d.cn_open)} Credit Note pending` : '',
+    d.held_qty ? `${String(d.held_qty)} different product, with E-Commerce Executive` : '',
   ].filter(Boolean);
 
 export const EcomGoodsPage: React.FC<{ onOpen: (date: string) => void }> = ({ onOpen }) => {
@@ -68,7 +69,7 @@ export const EcomGoodsPage: React.FC<{ onOpen: (date: string) => void }> = ({ on
       <PageHeader
         title="E-Commerce Goods"
         icon={<PackageSearch size={20} aria-hidden="true" />}
-        subtitle="Where the returned goods of each date stand. All goods of a date move together."
+        subtitle="Where the returned goods of each date stand. All our products of a date move together."
         actions={
           <Button
             type="button"
