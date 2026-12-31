@@ -9,7 +9,7 @@ Flipkart: the Returns Report states it.
                      item of the order is on its way. An exchange for another product is a
                      FREE_REPLACEMENT too (user decision, DEC-114).
 The Sales Report alone proves nothing: it books a second shipment after a failed delivery and a
-replacement in the same way.
+replacement in the same way. It does decide the quantity (DEC-120): what was invoiced was sold.
 
 Amazon states Refund and FreeReplacement itself; it does not tell an undelivered parcel. A
 replacement has its own order id there; the original order is not linked to it, so an order with
@@ -88,7 +88,7 @@ def answer(
         return Answer(ITEM_NOT_MATCHED, "The order is there, but not with this product")
     if platform == "AMAZON":
         return _amazon(mine(rows), qty, others, others_open)
-    return _flipkart(mine(rows), mine(returns), qty, others)
+    return _flipkart(mine(rows), mine(orders), mine(returns), qty, others)
 
 
 def free_item(main: Answer, qty: int, pieces: int) -> Answer:
@@ -131,7 +131,21 @@ def _category(r: dict[str, Any]) -> str | None:
     return None
 
 
-def _flipkart(sold: Rows, returns: Rows, qty: int, others: int) -> Answer:
+def _returned(r: dict[str, Any], sold: Rows, orders: Rows) -> tuple[int, int]:
+    """DEC-120: pieces of a return, and how many the Orders Report claims. That report sometimes
+    says more than Flipkart invoiced; the invoice counts. Only when the return is the whole order
+    item: of a part return nobody can say which pieces were not invoiced."""
+    claimed = int(r["pieces"])
+    ordered = sum(o["pieces"] for o in orders if o["item_ref"] == r["item_ref"])
+    invoiced = sum(
+        s["pieces"] for s in sold if s["event_type"] == "SALE" and s["item_ref"] == r["item_ref"]
+    )
+    if 0 < invoiced < claimed == ordered:
+        return invoiced, claimed
+    return claimed, claimed
+
+
+def _flipkart(sold: Rows, orders: Rows, returns: Rows, qty: int, others: int) -> Answer:
     found = [r for r in returns if r["return_status"] != fs.CANCELLED]
     if not found:
         back = [r for r in drop_cancelled_refunds(sold) if r["event_type"] == "REFUND"]
@@ -150,7 +164,8 @@ def _flipkart(sold: Rows, returns: Rows, qty: int, others: int) -> Answer:
         return Answer(WAIT_FOR_REPORT, "Flipkart has not marked it as returned to us yet", kind)
     if any(r["pieces"] is None for r in done):
         return Answer(WAIT_FOR_REPORT, "Import the Flipkart Orders Report for the quantity", kind)
-    pieces = [int(r["pieces"]) for r in done]
+    counts = [_returned(r, sold, orders) for r in done]
+    pieces = [n for n, _ in counts]
     # Two shipments that came back on different days are two parcels; each may be this one.
     apart = len({r["completed_on"] for r in done}) == len(done)
     total = qty + others
@@ -165,7 +180,10 @@ def _flipkart(sold: Rows, returns: Rows, qty: int, others: int) -> Answer:
         REFUND: "returned by the customer, refund,",
         FREE_REPLACEMENT: "returned by the customer, replacement sent,",
     }[str(kind)]
-    return Answer(str(kind), f"Flipkart report: {what} on {_day(last)}")
+    text = f"Flipkart report: {what} on {_day(last)}"
+    if (claimed := sum(n for _, n in counts)) != sum(pieces):
+        text += f" ({sum(pieces)} invoiced; the Orders Report says {claimed})"
+    return Answer(str(kind), text)
 
 
 def coverage(periods: list[tuple[date, date]]) -> Covered:

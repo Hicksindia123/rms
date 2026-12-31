@@ -498,6 +498,9 @@ Note numbers, or type the first one and press **Number all**; an order without a
 them together. An issued Credit Note cannot be changed. **Not ready** orders name the reason, mostly a missing
 newer Sales Report.
 
+**Flipkart shows two quantities (DEC-120).** If the Orders Report says more pieces than Flipkart invoiced in the
+Sales Report, RMS uses the invoiced quantity and names both numbers in the answer.
+
 **Several packets of one order (DEC-119).** Record every packet on the day it arrives, with the same Order ID.
 If the same item is recorded already, RMS shows where and asks you to tick **This is another packet of the same
 order**. Do not tick it if you are not sure: it may be the same packet typed twice. Accounts issue one Credit

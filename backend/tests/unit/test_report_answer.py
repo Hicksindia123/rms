@@ -38,6 +38,7 @@ def row(event: str, item: str, ordered: date, on: date, **over: Any) -> dict[str
 
 def back(kind: str = "COURIER", result: str = "REFUND", **over: Any) -> dict[str, Any]:
     return {
+        "item_ref": "100",
         "return_type": kind,
         "return_result": result,
         "return_status": "COMPLETED",
@@ -164,6 +165,23 @@ def test_a_replaced_return_gives_no_credit_note() -> None:
     assert match([SOLD, BACK, SENT, row("REFUND", "101", d(8), d(14))]) == m.MATCHED
     # a General Return: the second shipment is a new sale, the first one is credited
     assert match([SOLD, BACK, SENT], shipped_again=True) == m.MATCHED
+
+
+def test_the_invoiced_quantity_counts() -> None:
+    """DEC-120: the Orders Report says 2, Flipkart invoiced 1 and 1 came back."""
+    two = {**SOLD, "qty": 2, "pieces": 2}
+    got = ask([SOLD, BACK], [back(pieces=2)], orders=[two])
+    assert got.status == ra.GENERAL_RETURN
+    assert "1 invoiced; the Orders Report says 2" in got.text
+    # more at the gate than invoiced stays open
+    assert ask([SOLD], [back(pieces=2)], qty=2, orders=[two]).status == ra.QTY_DIFFERS
+    # both invoiced, not in the Sales Report yet, or invoiced under another item: 2 are expected
+    for rows in ([two], [], [{**SOLD, "item_ref": "999"}]):
+        assert ask(rows, [back(pieces=2)], orders=[two]).status == ra.QTY_DIFFERS
+        assert ask(rows, [back(pieces=2)], qty=2, orders=[two]).proven
+    # 2 of 3 came back: the reports do not tell which piece was not invoiced
+    three = {**SOLD, "qty": 3, "pieces": 3}
+    assert ask([SOLD], [back(pieces=2)], orders=[three]).status == ra.QTY_DIFFERS
 
 
 def test_packets_of_one_item_are_counted_together() -> None:
