@@ -49,6 +49,9 @@ REF_TYPE = "ECOM_ONLINE_RETURN"
 LIST_LIMIT = 200
 LEDGER_LIMIT = 500
 SET_QUALITY = "ECOM_ITEM_QUALITY"
+# DEC-123: what the forms offer and accept, by product type (codes of ECOM_ITEM_QUALITY).
+SET_QUALITY_OURS = "ECOM_QUALITY_OURS"
+SET_QUALITY_DIFFERENT = "ECOM_QUALITY_DIFFERENT"
 SET_STAGE = "ECOM_GOODS_STAGE"
 SET_HEAD = "ECOM_ADJUSTMENT_HEAD"
 SET_SLIP = "ECOM_SLIP_CATEGORY"
@@ -164,6 +167,7 @@ class OnlineReturnsService:
         return s.DayDetailOut(
             **base.model_dump(),
             qualities=[s.OptionOut(**o) for o in repo.options(session, SET_QUALITY)],
+            quality_choices=self.quality_choices(session),
             can=can,
             items=[
                 _pick(
@@ -209,24 +213,35 @@ class OnlineReturnsService:
 
     # ================================================================ quality ================
     @staticmethod
+    def quality_choices(session: Session) -> s.QualityChoicesOut:
+        return s.QualityChoicesOut(
+            ours=[s.OptionOut(**o) for o in repo.active_options(session, SET_QUALITY_OURS)],
+            different=[
+                s.OptionOut(**o) for o in repo.active_options(session, SET_QUALITY_DIFFERENT)
+            ],
+        )
+
+    @staticmethod
     def checked_qualities(
         name: str,
         *,
         is_ours: bool,
+        choices: s.QualityChoicesOut,
         qty: int,
         given: Sequence[s.QualityQtyIn],
         fail: Callable[[str], None],
     ) -> list[Row]:
         """Every piece of a product has exactly one quality (also used by the gate entry)."""
         codes = [q.quality_code for q in given]
+        offered = {o.code: o.label for o in (choices.ours if is_ours else choices.different)}
         if not given:
             fail(f"{name}: choose the quality")
         elif len(set(codes)) != len(codes):
             fail(f"{name}: each quality is entered once")
         elif sum(q.qty for q in given) != qty:
             fail(f"{name}: the qualities must add up to {qty}, not {sum(q.qty for q in given)}")
-        elif not is_ours and any(c not in NOT_OURS for c in codes):
-            fail(f"{name}: a different product is Other Brand or Wrong/Different Product")
+        elif any(c not in offered for c in codes):
+            fail(f"{name}: choose one of {', '.join(offered.values())}")
         for q in given:
             if is_ours and q.quality_code in NOT_OURS and len(q.found_desc or "") < 3:
                 fail(f"{name}: say what was found in the packet instead of our product")
@@ -278,12 +293,14 @@ class OnlineReturnsService:
                 )
             repo.lock_returns(session, sorted({i["return_id"] for i in found.values()}, key=str))
             errors: Errors = {}
+            choices = self.quality_choices(session)
             for given in payload.items:
                 item = found[given.item_id]
                 key = f"items.{given.item_id}"
                 rows = self.checked_qualities(
                     f"{item['return_no']} {item['product_name']}",
                     is_ours=item["product_id"] is not None,
+                    choices=choices,
                     qty=item["qty"],
                     given=given.qualities,
                     fail=lambda m, key=key: errors.setdefault(key, []).append(m),  # type: ignore[misc]
@@ -548,7 +565,9 @@ class OnlineReturnsService:
                     f"This date has no pieces for: {', '.join(sorted(missing))}",
                     code="ECOM_SLIP_UNKNOWN",
                 )
-            quality = _labels(session, SET_QUALITY)
+            ours, different = (
+                _labels(session, c) for c in (SET_QUALITY_OURS, SET_QUALITY_DIFFERENT)
+            )
             slips = [
                 {
                     **c,
@@ -558,7 +577,7 @@ class OnlineReturnsService:
                             **x,
                             "note": "SEND TO VENDOR"
                             if x["vendor"]
-                            else quality.get(x["quality_code"])
+                            else (ours if x["product_code"] else different).get(x["quality_code"])
                             if code == "DIFFERENT"
                             else None,
                             "returns": [] if code == GOOD else x["returns"],
@@ -1119,6 +1138,7 @@ class OnlineReturnsService:
             rows = self.checked_qualities(
                 item["product_name"],
                 is_ours=product is not None or item["product_id"] is not None,
+                choices=self.quality_choices(session),
                 qty=item["qty"],
                 given=[s.QualityQtyIn(**r) for r in rows],
                 fail=lambda m: errors.setdefault("to_quality", []).append(m),

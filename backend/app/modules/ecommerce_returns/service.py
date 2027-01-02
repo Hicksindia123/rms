@@ -315,6 +315,7 @@ class EcommerceReturnService:
                 product_types=[OptionOut(**o) for o in repo.options(session, SET_PRODUCT_TYPE)],
                 qc_routings=[OptionOut(**o) for o in repo.options(session, SET_QC_ROUTING)],
                 item_qualities=[OptionOut(**o) for o in repo.options(session, SET_QUALITY)],
+                quality_choices=OnlineReturnsService.quality_choices(session),
                 business_today=today,
                 min_entry_date=_min_entry_date(session, today),
                 order_id_pattern=_order_pattern(session),
@@ -590,6 +591,7 @@ class EcommerceReturnService:
         the present products; one that stays with its qty keeps its quality (DEC-121)."""
         # DEC-91: every product of the order is checked; errors name their line (items.<n>.<field>).
         product_types = _labels(session, SET_PRODUCT_TYPE)
+        choices = OnlineReturnsService.quality_choices(session)
         lines: list[dict[str, Any]] = []
         seen: set[UUID] = set()
         for n, item in enumerate(items):
@@ -649,6 +651,7 @@ class EcommerceReturnService:
                     else OnlineReturnsService.checked_qualities(
                         product["name"] if product else desc or f"Product {n + 1}",
                         is_ours=item.product_type_code == COMPANY_PRODUCT,
+                        choices=choices,
                         qty=item.qty,
                         given=item.qualities,
                         fail=lambda message, n=n: fail(  # type: ignore[misc]

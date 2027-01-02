@@ -43,6 +43,17 @@ const CONFIG = {
     { code: 'OTHER_BRAND', label: 'Other Brand' },
     { code: 'WRONG_PRODUCT', label: 'Wrong / Different Product' },
   ],
+  quality_choices: {
+    ours: [
+      { code: 'GOOD', label: 'Good' },
+      { code: 'DAMAGED', label: 'Damage' },
+      { code: 'WRONG_PRODUCT', label: 'Wrong Product' },
+    ],
+    different: [
+      { code: 'OTHER_BRAND', label: 'Other Brand' },
+      { code: 'WRONG_PRODUCT', label: 'Different Product' },
+    ],
+  },
   qc_routings: [
     { code: 'TICKET_RAISE', label: 'Ticket Raise' },
     { code: 'ISSUE_TO_CHECKING', label: 'Issue to Checking Department' },
@@ -184,9 +195,13 @@ describe('E-Commerce gate entry (DEC-73)', () => {
     fireEvent.change(screen.getByLabelText(/Different Product Name/), {
       target: { value: 'Toy car' },
     });
-    // DEC-121: a different product is Other Brand or Wrong / Different, never Good.
-    expect(screen.queryByLabelText('Good')).toBeNull();
-    fireEvent.click(screen.getByLabelText('Wrong / Different Product'));
+    // DEC-123: a different product offers exactly Other Brand and Different Product.
+    const quality = within(screen.getByTestId('ecom-quality-1'));
+    expect(quality.getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual([
+      'Other Brand',
+      'Different Product',
+    ]);
+    fireEvent.click(quality.getByLabelText('Different Product'));
     fireEvent.click(screen.getByLabelText('Issue to Checking Department'));
     // The create call fails (network) so the test stops before real uploads.
     apiRequest.mockImplementation((path) =>
@@ -334,15 +349,20 @@ describe('E-Commerce gate entry (DEC-73)', () => {
     });
     expect(screen.getByTestId('ecom-items-total').textContent).toBe('2 product(s) · 4 pc(s)');
     // DEC-121: every piece needs a quality; another brand needs its name.
-    fireEvent.click(line(2).getByLabelText('Wrong / Different Product'));
+    fireEvent.click(
+      within(screen.getByTestId('ecom-quality-2')).getByLabelText('Different Product'),
+    );
+    // DEC-123: our product offers Good, Damage and Wrong Product, no other brand.
+    expect(line(1).getByLabelText('Damage')).toBeTruthy();
+    expect(line(1).queryByLabelText('Other Brand')).toBeNull();
     fireEvent.change(line(1).getByLabelText('Good'), { target: { value: '1' } });
     fireEvent.click(screen.getByTestId('ecom-record'));
     expect(await line(1).findByText('The qualities add up to 1; 3 were received')).toBeTruthy();
-    fireEvent.change(line(1).getByLabelText('Other Brand'), { target: { value: '2' } });
+    fireEvent.change(line(1).getByLabelText('Wrong Product'), { target: { value: '2' } });
     fireEvent.click(screen.getByTestId('ecom-record'));
     expect(await line(1).findByText('Enter what was found in the packet')).toBeTruthy();
     expect(apiRequest).not.toHaveBeenCalledWith('/ecommerce-returns', expect.anything());
-    fireEvent.change(line(1).getByLabelText(/Other Brand: what was found/), {
+    fireEvent.change(line(1).getByLabelText(/Wrong Product: what was found/), {
       target: { value: 'Omron' },
     });
     fireEvent.click(screen.getByTestId('ecom-record'));
@@ -360,7 +380,7 @@ describe('E-Commerce gate entry (DEC-73)', () => {
           qty: 3,
           qualities: [
             { quality_code: 'GOOD', qty: 1, found_desc: null },
-            { quality_code: 'OTHER_BRAND', qty: 2, found_desc: 'Omron' },
+            { quality_code: 'WRONG_PRODUCT', qty: 2, found_desc: 'Omron' },
           ],
         },
         { product_type_code: 'DIFFERENT_PRODUCT', different_product_desc: 'Toy car', qty: 1 },

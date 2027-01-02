@@ -371,13 +371,13 @@ async def test_damaged_pieces_go_to_ri_and_to_the_vendor(flow: Flow) -> None:
 
 # --- scenarios 3 and 4 · other brand, wrong product ------------------------------------------------  # noqa: E501
 async def test_other_brand_and_wrong_product_stay_separate(flow: Flow) -> None:
-    mixed = await flow.entry({"GOOD": 2, "OTHER_BRAND": 1}, found="Omron thermometer")
-    other = await flow.entry({"WRONG_PRODUCT": 2}, ours=False)
+    mixed = await flow.entry({"GOOD": 2, "WRONG_PRODUCT": 1}, found="Omron thermometer")
+    other = await flow.entry({"OTHER_BRAND": 2}, ours=False)
     d = await flow.slips()
     assert sorted((s["quality_code"], s["qty"]) for s in d["slips"]) == [
         ("GOOD", 2),
-        ("OTHER_BRAND", 1),
-        ("WRONG_PRODUCT", 2),
+        ("OTHER_BRAND", 2),
+        ("WRONG_PRODUCT", 1),
     ]
     res = await flow.http.post(
         f"{D}/slips/print",
@@ -388,13 +388,13 @@ async def test_other_brand_and_wrong_product_stay_separate(flow: Flow) -> None:
     d = await flow.ri_all(await flow.handover(d))
     assert flow.stock() == {}  # not our product, never our stock
     seen = {e["quality_code"]: e for e in d["ri_entries"]}
-    assert seen["OTHER_BRAND"]["return_no"] == mixed["return_no"]
-    assert seen["OTHER_BRAND"]["found_desc"] == "Omron thermometer"
-    assert seen["WRONG_PRODUCT"]["return_no"] == other["return_no"]
+    assert seen["WRONG_PRODUCT"]["return_no"] == mixed["return_no"]
+    assert seen["WRONG_PRODUCT"]["found_desc"] == "Omron thermometer"
+    assert seen["OTHER_BRAND"]["return_no"] == other["return_no"]
     assert all(not e["vendor_eligible"] and e["vendor_state"] is None for e in seen.values())
     only = await flow.get(flow.team.ri, f"{API}/ledger", quality="OTHER_BRAND")
     assert [r["quality_code"] for r in only["rows"]] == ["OTHER_BRAND"]
-    slip = next(s for s in d["slips"] if s["quality_code"] == "WRONG_PRODUCT")
+    slip = next(s for s in d["slips"] if s["quality_code"] == "OTHER_BRAND")
     by_slip = await flow.get(flow.team.ri, f"{API}/ledger", q=slip["slip_no"])
     assert [r["return_no"] for r in by_slip["rows"]] == [other["return_no"]]
     body = {
@@ -575,7 +575,8 @@ async def test_equal_quantities_post_without_a_difference(flow: Flow) -> None:
 
 async def test_heads_follow_the_recorded_quality(flow: Flow) -> None:
     """Other brand, wrong product and a missing piece have their own heads."""
-    ret = await flow.entry({"GOOD": 5, "OTHER_BRAND": 1, "WRONG_PRODUCT": 2})
+    ret = await flow.entry({"GOOD": 5, "WRONG_PRODUCT": 2})
+    brand = await flow.entry({"OTHER_BRAND": 1}, ours=False)
     d = await flow.ri_all(await flow.handover(await flow.slips()))
     d = await flow.to_store(await flow.packaged(d), short=1)
     line = d["transfers"][0]["lines"][0]
@@ -584,7 +585,8 @@ async def test_heads_follow_the_recorded_quality(flow: Flow) -> None:
         f"{API}/store-transfer-lines/{line['id']}/resolve",
         {"resolution": "MISSING", "note": "Not found"},
     )
-    await flow.answer(ret, "REFUND", 8, "ECN-121-4")
+    await flow.answer(ret, "REFUND", 7, "ECN-121-4")
+    await flow.answer(brand, "REFUND", 1, "ECN-121-5")
     r = await flow.get(flow.team.accounts, RECON)
     assert {p["head_code"]: p["qty"] for p in r["proposal"]} == {
         "RECEIVED_OTHER_BRAND": -1,
@@ -602,7 +604,8 @@ async def test_gate_records_the_quality_of_every_piece(flow: Flow) -> None:
         ([{"quality_code": "GOOD", "qty": 1}], True),
         ([{"quality_code": "GOOD", "qty": 3}], True),
         ([{"quality_code": "GOOD", "qty": 1}, {"quality_code": "GOOD", "qty": 1}], True),
-        ([{"quality_code": "OTHER_BRAND", "qty": 2}], True),  # what was found?
+        ([{"quality_code": "WRONG_PRODUCT", "qty": 2}], True),  # what was found?
+        ([{"quality_code": "OTHER_BRAND", "qty": 2, "found_desc": "Omron"}], True),  # DEC-123
         ([{"quality_code": "GOOD", "qty": 2}], False),
     ):
         item = _item(flow.product if ours else None, qty=2, qualities=qualities)
@@ -665,11 +668,13 @@ async def test_review_before_and_correction_after_the_handover(flow: Flow) -> No
     new = next(p for p in d["packaging"] if p["source"] == "CORRECTION")
     await flow.post(flow.pack, f"{D}/packaging/receive", {"lines": [{"id": new["id"], "qty": 1}]})
     assert flow.stock() == {"DEPT_REPACKAGING": 8, "ECOM_RI_GOODS": 2}
-    # Damaged -> Other Brand: not our product, so it leaves our stock.
-    to_other = {**fix, "from_quality": "DAMAGED", "to_quality": "OTHER_BRAND", "qty": 1}
+    # Damaged -> Wrong Product: not ours, so it leaves our stock. Never Other Brand (DEC-123).
+    to_other = {**fix, "from_quality": "DAMAGED", "to_quality": "WRONG_PRODUCT", "qty": 1}
+    brand = {**to_other, "to_quality": "OTHER_BRAND", "found_desc": "Omron device"}
+    await flow.refused(flow.admin, url, brand, "VALIDATION_FAILED")
     await flow.refused(flow.admin, url, to_other, "VALIDATION_FAILED")
     d = await flow.post(flow.admin, url, {**to_other, "found_desc": "Omron device"})
-    assert (d["damaged"], d["other_brand"], flow.stock()["ECOM_RI_GOODS"]) == (1, 1, 1)
+    assert (d["damaged"], d["wrong_product"], flow.stock()["ECOM_RI_GOODS"]) == (1, 1, 1)
     log = fetch_all(
         as_admin(flow.conn),
         "select source, reason from public.ecom_quality_changes where item_id = :i "
@@ -804,7 +809,15 @@ async def test_db_guards(flow: Flow, users: UserFactory) -> None:
         "ECOM_QUALITY_FOUND",
         gate,
         "insert into public.ecom_item_qualities (return_id, item_id, quality_code, qty) "
-        "values (:r, :i, 'OTHER_BRAND', 1)",
+        "values (:r, :i, 'WRONG_PRODUCT', 1)",
+        r=ret["id"],
+        i=item,
+    )
+    refused(
+        "ECOM_QUALITY_OURS",  # DEC-123
+        gate,
+        "insert into public.ecom_item_qualities (return_id, item_id, quality_code, qty, found_desc)"
+        " values (:r, :i, 'OTHER_BRAND', 1, 'Omron')",
         r=ret["id"],
         i=item,
     )

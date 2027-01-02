@@ -5,6 +5,7 @@ import { AsyncCombobox, Button, Checkbox, Input, RadioGroup } from '@/components
 import type { ComboboxOption } from '@/components/ui';
 
 import type { Errors, ItemDraft } from './itemDraft';
+import { choicesFor } from './quality';
 import { QualityFields } from './QualityFields';
 import type { FormConfig, ProductTypeCode } from './types';
 
@@ -145,7 +146,7 @@ export function ItemFields({
       {item.type && Number(item.qty) >= 1 ? (
         <QualityFields
           id={id('quality')}
-          options={cfg.item_qualities}
+          options={choicesFor(cfg.quality_choices, item.type === 'COMPANY_PRODUCT')}
           qty={Number(item.qty)}
           isOurs={item.type === 'COMPANY_PRODUCT'}
           value={item.quality}

@@ -1,3 +1,5 @@
+import type { Option, QualityChoices } from './types';
+
 /** DEC-121: the quality of every piece of a returned product, while it is being entered. */
 export type Quality = 'GOOD' | 'DAMAGED' | 'OTHER_BRAND' | 'WRONG_PRODUCT';
 
@@ -16,8 +18,9 @@ export interface QualityDraft {
 export const noQuality: QualityDraft = { counts: {}, found: {} };
 export const NOT_OURS: Quality[] = ['OTHER_BRAND', 'WRONG_PRODUCT'];
 export const QUALITIES: Quality[] = ['GOOD', 'DAMAGED', ...NOT_OURS];
-/** A different product is never Good or Damaged stock of ours. */
-export const qualitiesFor = (isOurs: boolean): Quality[] => (isOurs ? QUALITIES : NOT_OURS);
+/** DEC-123: what the forms offer comes from the API, by product type. */
+export const choicesFor = (choices: QualityChoices, isOurs: boolean): Option[] =>
+  isOurs ? choices.ours : choices.different;
 
 const count = (d: QualityDraft, q: Quality) => Number(d.counts[q] ?? '') || 0;
 const used = (d: QualityDraft) => QUALITIES.filter((q) => (d.counts[q] ?? '').trim() !== '');
@@ -34,13 +37,11 @@ export const fromApi = (rows: QualityQty[]): QualityDraft => ({
 });
 
 export const toApi = (d: QualityDraft, isOurs: boolean): QualityQty[] =>
-  qualitiesFor(isOurs)
-    .filter((q) => count(d, q) > 0)
-    .map((q) => ({
-      quality_code: q,
-      qty: count(d, q),
-      found_desc: isOurs && NOT_OURS.includes(q) ? (d.found[q] ?? '').trim() || null : null,
-    }));
+  QUALITIES.filter((q) => count(d, q) > 0).map((q) => ({
+    quality_code: q,
+    qty: count(d, q),
+    found_desc: isOurs && NOT_OURS.includes(q) ? (d.found[q] ?? '').trim() || null : null,
+  }));
 
 /** What is wrong with the entry; the API and the database check the same. */
 export function qualityError(d: QualityDraft, qty: number, isOurs: boolean): string | null {

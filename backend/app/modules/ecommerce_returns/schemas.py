@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.attachments.schemas import SignedPutUpload, TusUpload
 from app.modules.ecommerce_settlement.schemas import ReturnSettlementOut
-from app.modules.online_returns.schemas import QualityQtyIn, QualityQtyOut
+from app.modules.online_returns.schemas import QualityChoicesOut, QualityQtyIn, QualityQtyOut
 
 # DEC-76 adds PENDING_UNBOXING (executive finished) and UNBOXED (on an action sheet).
 ReturnStatus = Literal[
@@ -63,6 +63,7 @@ class FormConfigOut(BaseModel):
     product_types: list[OptionOut]
     qc_routings: list[OptionOut]
     item_qualities: list[OptionOut]  # DEC-121
+    quality_choices: QualityChoicesOut  # DEC-123
     business_today: date
     min_entry_date: date | None
     order_id_pattern: str

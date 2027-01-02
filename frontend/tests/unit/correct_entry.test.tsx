@@ -56,6 +56,17 @@ const cfg = {
     { code: 'OTHER_BRAND', label: 'Other Brand' },
     { code: 'WRONG_PRODUCT', label: 'Wrong / Different Product' },
   ],
+  quality_choices: {
+    ours: [
+      { code: 'GOOD', label: 'Good' },
+      { code: 'DAMAGED', label: 'Damage' },
+      { code: 'WRONG_PRODUCT', label: 'Wrong Product' },
+    ],
+    different: [
+      { code: 'OTHER_BRAND', label: 'Other Brand' },
+      { code: 'WRONG_PRODUCT', label: 'Different Product' },
+    ],
+  },
   business_today: '2026-12-30',
   max_items: 50,
 };

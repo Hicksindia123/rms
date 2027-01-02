@@ -1,7 +1,7 @@
 import { apiDownload, apiRequest } from '@/lib/api/client';
 
 import type { Quality, QualityQty } from './quality';
-import type { Option } from './types';
+import type { Option, QualityChoices } from './types';
 
 /** DEC-121: the online returns goods flow. Labels come from the API. */
 export type Stage =
@@ -202,6 +202,7 @@ export interface RiEntry {
 
 export interface DayDetail extends Day {
   qualities: Option[];
+  quality_choices: QualityChoices;
   can: {
     quality: boolean;
     executive: boolean;

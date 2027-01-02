@@ -706,5 +706,7 @@ Replaces `/api/v1/ecommerce-handovers`, which is removed. Gate entry and correct
 | `POST` | `/reconciliation/{day}/adjustments` | Post the adjustment of a date | `ecommerce_accounts:edit` |
 | `POST` | `/adjustments/{id}/reverse` | Reverse the latest posting, with a reason | `ecommerce_adjustments:approve` |
 
+`GET /ecommerce-returns/form-config` and the day detail return `quality_choices` (DEC-123): `ours` and `different`, the qualities offered per product type. Another quality is refused.
+
 Refusals (409 / 422) name the reason in `error.code`, for example `ECOM_QUALITY_SUM`, `ECOM_DATE_OPEN`, `ECOM_ALREADY_POSTED`,
 `ECOM_INVALID_STATE`.

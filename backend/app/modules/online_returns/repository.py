@@ -96,6 +96,19 @@ def options(session: Session, set_code: str) -> list[Row]:
     )
 
 
+def active_options(session: Session, set_code: str) -> list[Row]:
+    """What a form offers; `options` also knows the labels of items switched off."""
+    return _all(
+        session,
+        """
+        select oi.code, oi.label from public.option_items oi
+          join public.option_sets os on os.id = oi.option_set_id
+         where os.code = :c and oi.is_active order by oi.sort_order
+        """,
+        {"c": set_code},
+    )
+
+
 def setting_text(session: Session, key: str) -> str | None:
     value = session.execute(
         text("select value #>> '{}' from public.system_settings where key = :k"), {"k": key}

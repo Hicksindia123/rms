@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased] - 2027-01-02 · DEC-123 Qualities by product type
+
+### Changed
+- Online returns GS form: **Our Product** offers Good, Damage, Wrong Product; **Different Product** offers Other Brand, Different Product. The same choices apply to the quality review and the Admin correction. Migration `20270102000200`. Release API, web and migration together.
+
 ## [Unreleased] - 2027-01-02 · DEC-122 One slip per category
 
 ### Changed

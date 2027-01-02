@@ -5,6 +5,7 @@ import { Badge, Button, Callout, PromptDialog } from '@/components/ui';
 import { formatDateTime } from '@/features/goods-slips/format';
 
 import type { DayDetail, PackagingLine, RiQuality, Transfer, TransferLine } from './online';
+import { choicesFor } from './quality';
 import { CountForm, OutcomeForm, PieceForm, QualityBadge, Section } from './onlineParts';
 
 type Step = (what: string, step: string, body: unknown) => Promise<boolean>;
@@ -317,7 +318,10 @@ export const RiSection: React.FC<
               </p>
             </div>
             <span className="flex flex-wrap gap-1">
-              <QualityBadge code={e.quality_code} options={day.qualities} />
+              <QualityBadge
+                code={e.quality_code}
+                options={choicesFor(day.quality_choices, e.product_code !== null)}
+              />
               {e.vendor_pending > 0 ? (
                 <Badge variant="warning">Send To Vendor - Pending {e.vendor_pending}</Badge>
               ) : null}

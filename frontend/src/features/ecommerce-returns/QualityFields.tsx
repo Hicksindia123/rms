@@ -1,9 +1,9 @@
-/** DEC-121: Good / Damaged / Other Brand / Wrong-Different for every piece of one product. */
+/** DEC-121 / DEC-123: the quality of every piece of one product, from the choices of its type. */
 import React from 'react';
 
 import { Input } from '@/components/ui';
 
-import { allOf, entered, NOT_OURS, qualitiesFor, type Quality, type QualityDraft } from './quality';
+import { allOf, entered, NOT_OURS, type Quality, type QualityDraft } from './quality';
 import type { Option } from './types';
 
 export const QualityFields: React.FC<{
@@ -17,7 +17,7 @@ export const QualityFields: React.FC<{
   onChange: (value: QualityDraft) => void;
 }> = ({ id, options, qty, isOurs, value, error, disabled = false, onChange }) => {
   const label = (q: Quality) => options.find((o) => o.code === q)?.label ?? q;
-  const offered = qualitiesFor(isOurs);
+  const offered = options.map((o) => o.code as Quality);
   const one = qty <= 1;
   const set = (q: Quality, text: string) => {
     onChange({ ...value, counts: { ...value.counts, [q]: text } });

@@ -14,7 +14,7 @@ import {
   isEmpty,
   noQuality,
   NOT_OURS,
-  qualitiesFor,
+  choicesFor,
   qualityError,
   toApi,
   type Quality,
@@ -83,7 +83,7 @@ export const QualityReview: React.FC<Props> = ({ day, busy, matches, onStep }) =
             {may ? (
               <QualityFields
                 id={`review-${i.item_id}`}
-                options={day.qualities}
+                options={choicesFor(day.quality_choices, i.is_ours)}
                 qty={i.qty}
                 isOurs={i.is_ours}
                 value={draft(i)}
@@ -174,14 +174,19 @@ const ChangeQuality: React.FC<{
   // DEC-122: recorded as a different product, but it is ours: all pieces of the line together.
   const [ours, setOurs] = useState(false);
   const [product, setProduct] = useState('');
+  const offered = (isOurs: boolean) =>
+    choicesFor(day.quality_choices, isOurs).map((o) => o.code as Quality);
   const targets = ours
-    ? qualitiesFor(true).filter((q) => !NOT_OURS.includes(q))
-    : qualitiesFor(item.is_ours).filter((q) => q !== from);
+    ? offered(true).filter((q) => !NOT_OURS.includes(q))
+    : offered(item.is_ours).filter((q) => q !== from);
   const [to, setTo] = useState<Quality | ''>('');
   const max = item.qualities.find((q) => q.quality_code === from)?.qty ?? 0;
   const [qty, setQty] = useState('1');
   const [found, setFound] = useState('');
-  const label = (q: Quality) => day.qualities.find((o) => o.code === q)?.label ?? q;
+  const label = (q: Quality) =>
+    [...choicesFor(day.quality_choices, item.is_ours || ours), ...day.qualities].find(
+      (o) => o.code === q,
+    )?.label ?? q;
   const needsFound = item.is_ours && to !== '' && NOT_OURS.includes(to);
   const n = Number(qty);
   const reasonOk = reason.trim().length >= 3;
@@ -246,7 +251,7 @@ const ChangeQuality: React.FC<{
         {before ? (
           <QualityFields
             id="change-quality"
-            options={day.qualities}
+            options={choicesFor(day.quality_choices, item.is_ours)}
             qty={item.qty}
             isOurs={item.is_ours}
             value={draft}
@@ -384,7 +389,7 @@ export const ReturnedItems: React.FC<
                   <QualityBadge
                     key={q.quality_code}
                     code={q.quality_code}
-                    options={day.qualities}
+                    options={choicesFor(day.quality_choices, i.is_ours)}
                     qty={q.qty}
                   />
                 ))

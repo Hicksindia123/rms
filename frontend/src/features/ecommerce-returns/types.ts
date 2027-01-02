@@ -34,12 +34,19 @@ export interface ResolutionOption extends Option {
   needs_cn: boolean;
 }
 
+/** DEC-123: the qualities a form offers, with their labels, by product type. */
+export interface QualityChoices {
+  ours: Option[];
+  different: Option[];
+}
+
 export interface FormConfig {
   return_types: Option[];
   platforms: Option[];
   product_types: Option[];
   qc_routings: Option[];
   item_qualities: Option[];
+  quality_choices: QualityChoices;
   business_today: string;
   min_entry_date: string | null;
   order_id_pattern: string;

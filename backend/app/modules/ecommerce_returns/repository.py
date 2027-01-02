@@ -162,7 +162,8 @@ def items_for_returns(session: Session, return_ids: list[UUID]) -> list[dict[str
                                 'quality_label', o.label, 'qty', q.qty,
                                 'found_desc', q.found_desc) order by q.quality_code)
                            from public.ecom_item_qualities q
-                           join public.option_sets s on s.code = 'ECOM_ITEM_QUALITY'
+                           join public.option_sets s on s.code = case when i.product_id is null
+                                then 'ECOM_QUALITY_DIFFERENT' else 'ECOM_QUALITY_OURS' end
                            join public.option_items o
                              on o.option_set_id = s.id and o.code = q.quality_code
                           where q.item_id = i.id), '[]')

@@ -469,7 +469,7 @@ for example ECR/2026-27/00012.
 
 | Step | Who | What |
 |---|---|---|
-| 1 | **Online Gate User** | Records the return and the **Item Quality** of every piece: Good, Damaged, Other Brand or Wrong/Different Product. The pieces must add up to the received quantity. For Other Brand and Wrong/Different, write what was found. |
+| 1 | **Online Gate User** | Records the return and the **Item Quality** of every piece. **Our Product:** Good, Damage or Wrong Product. **Different Product:** Other Brand or Different Product. The pieces must add up to the received quantity. For Wrong Product, write what was found. |
 | 2 | **E-Commerce Executive** | **Make the slips**: one per category, **Good**, **Damaged / Wastage** and **Different / Wrong**. Print one, several or all on the thermal printer. *Send To Vendor* pieces are marked on the Damaged / Wastage slip. After this no return can be added to the date. |
 | 3 | **E-Commerce Executive** | **Handover Goods** when the goods leave: Good goes to Packaging, everything else to Intermediate Store RI. All slips, or only the ticked ones. |
 | 4 | **Packaging** | Receives the goods, then enters **Packaged** and **Packaging Not Available**; both must add up to the received quantity. Hands the packaged pieces over to the Main Store. |

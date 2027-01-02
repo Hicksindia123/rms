@@ -370,8 +370,16 @@ class RiEntryOut(BaseModel):
     vendor_state: VendorState | None
 
 
+class QualityChoicesOut(BaseModel):
+    """DEC-123: the qualities a form offers, with their labels, by product type."""
+
+    ours: list[OptionOut]
+    different: list[OptionOut]
+
+
 class DayDetailOut(DayOut):
     qualities: list[OptionOut]
+    quality_choices: QualityChoicesOut
     can: CanOut
     items: list[ItemOut]
     slip_groups: list[SlipGroupOut]

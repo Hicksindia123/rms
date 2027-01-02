@@ -185,6 +185,13 @@ const day = (extra: Partial<DayDetail> = {}): DayDetail => ({
   posted: false,
   can_act: true,
   qualities,
+  quality_choices: {
+    ours: qualities.filter((q) => q.code !== 'OTHER_BRAND'),
+    different: [
+      { code: 'OTHER_BRAND', label: 'Other Brand' },
+      { code: 'WRONG_PRODUCT', label: 'Different Product' },
+    ],
+  },
   can: nobody,
   items: [item({ qualities: [{ quality_code: 'GOOD', qty: 3, found_desc: null }] })],
   slip_groups: [],
