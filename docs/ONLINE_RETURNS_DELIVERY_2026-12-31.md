@@ -1,6 +1,6 @@
 # Online Returns (DEC-121): delivery and release
 
-Date: 2026-12-31, release steps revised 2027-01-02. **State: built and tested. Not released, and no live data is changed.**
+Date: 2026-12-31, release steps revised 2027-01-02. **State: LIVE since 2027-01-02** (backup `20270102-101533`; data of 28 and 29 December moved, result equal to the preview). Still to do: step 7.
 
 Related documents: [audit](ONLINE_RETURNS_AUDIT_2026-12-31.md) ·
 [test report](ONLINE_RETURNS_TEST_REPORT_2026-12-31.md) ·
