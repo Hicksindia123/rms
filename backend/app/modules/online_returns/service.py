@@ -25,6 +25,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import structlog
 from pydantic import BaseModel
@@ -44,6 +45,7 @@ from app.modules.inventory import ledger_service
 from app.modules.online_returns import documents
 from app.modules.online_returns import repository as repo
 from app.modules.online_returns import schemas as s
+from app.shared.branding import template_logo
 
 log = structlog.get_logger(__name__)
 
@@ -983,6 +985,26 @@ class OnlineReturnsService:
                 )
 
         return self._on_day(actor, "PACKAGING", day, idem, work)
+
+    def store_handover_sheet(self, actor: CurrentUser, transfer_id: UUID) -> tuple[str, bytes]:
+        """DEC-125: the A4 sheet that goes with the goods and is signed. It changes nothing."""
+        with self._uow.transaction(actor.id) as session:
+            head = repo.transfer(session, transfer_id)
+            if head is None:
+                raise NotFound("Transfer not found")
+            tz = ZoneInfo(repo.setting_text(session, "timezone") or "Asia/Kolkata")
+            for k in ("created_at", "received_at"):
+                head[k] = head[k].astimezone(tz) if head[k] else None
+            template = repo.template(session, "ECOM_STORE_SLIP")
+            content = documents.store_handover(
+                template=template,
+                logo=template_logo(session, (template or {}).get("layout") or {}),
+                head=head,
+                lines=repo.transfer_lines(session, transfer_id=transfer_id),
+                printed_at=datetime.now(tz),
+            )
+        name = f"{head['transfer_no'].replace('/', '-')}-returns-of-{head['entry_date']:%d-%m-%Y}"
+        return f"{name}.pdf", content
 
     def store_receive(
         self, actor: CurrentUser, transfer_id: UUID, payload: s.CountsIn, idem: IdempotencyKey

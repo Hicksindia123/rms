@@ -21,7 +21,14 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError, type ApiError } from '@/lib/api/client';
 
 import { PackagingSection, RiSection, StoreSection } from './GoodsSections';
-import { onlineApi, type DayDetail, type RiQuality, type SlipCategory } from './online';
+import {
+  onlineApi,
+  type DayDetail,
+  type Piece,
+  type RiQuality,
+  type SlipCategory,
+  type Transfer,
+} from './online';
 import { QualityReview, ReturnedItems } from './ReturnedItems';
 import { SlipsSection } from './SlipsSection';
 import { useCommand } from './useCommand';
@@ -86,6 +93,27 @@ export const EcomGoodsDayPage: React.FC<{
         setPrintError(toApiError(err));
       });
   };
+  const printSheet = (t: Transfer) => {
+    setPrintError(null);
+    onlineApi.handoverSheet(t, date).catch((err: unknown) => {
+      console.error('Printing the handover sheet failed', { transfer: t.transfer_no, err });
+      setPrintError(toApiError(err));
+    });
+  };
+  /** DEC-125: the sheet of the new issue downloads at once; it can be printed again any time. */
+  const issueToStore = async (lines: Piece[]) => {
+    const before = new Set(day.transfers.map((t) => t.id));
+    const issued: Transfer[] = [];
+    const saved = await send(
+      'Issued to Main Store. Print the handover sheet and send it with the goods.',
+      async (key) => {
+        const next = await onlineApi.step(date, 'packaging/to-store', { lines }, key);
+        issued.push(...next.transfers.filter((t) => !before.has(t.id)));
+        return next;
+      },
+    );
+    if (saved) issued.forEach(printSheet);
+  };
   const label = (code: string) => day.qualities.find((q) => q.code === code)?.label ?? code;
   const shared = { day, busy: command.busy, onStep };
 
@@ -139,7 +167,7 @@ export const EcomGoodsDayPage: React.FC<{
           </ul>
         </>
       ) : null}
-      {printError ? <ErrorState error={printError} title="Could not print the slips" /> : null}
+      {printError ? <ErrorState error={printError} title="Could not print" /> : null}
       {day.stage === 'OLD_FLOW' ? (
         <Callout tone="warning" title="Recorded in the earlier Technician flow">
           The goods of this date were issued before the new workflow. An Admin moves the date to the
@@ -163,9 +191,14 @@ export const EcomGoodsDayPage: React.FC<{
 
       <QualityReview {...shared} matches={matches} />
       <SlipsSection {...shared} matches={matches} searching={searching} onPrint={print} />
-      <PackagingSection {...shared} />
+      <PackagingSection
+        {...shared}
+        onIssue={(lines) => void issueToStore(lines)}
+        onPrintSheet={printSheet}
+      />
       <StoreSection
         {...shared}
+        onPrintSheet={printSheet}
         onReceive={(t, lines) =>
           void send('Goods accepted into Main Store.', (key) =>
             onlineApi.storeReceive(t.id, lines, key),

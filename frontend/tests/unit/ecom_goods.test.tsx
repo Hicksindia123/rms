@@ -29,6 +29,8 @@ import type {
   PackagingLine,
   ReconDetail,
   RiEntry,
+  Transfer,
+  TransferLine,
 } from '@/features/ecommerce-returns/online';
 import {
   followQty,
@@ -539,6 +541,90 @@ describe('one date', () => {
     expect(await posted()).toEqual({
       path: '/online-returns/store-transfers/t-1/receive',
       body: { lines: [{ id: 'tl-1', qty: 14, note: 'One missing' }] },
+    });
+  });
+
+  const tline = (over: Partial<TransferLine> = {}): TransferLine => ({
+    id: 'tl-1',
+    product_code: 'HWB',
+    product_name: 'Hot Water Bottle',
+    qty: 23,
+    received_qty: null,
+    note: null,
+    resolution: null,
+    resolve_note: null,
+    ...over,
+  });
+  const transfer = (over: Partial<Transfer> = {}): Transfer => ({
+    id: 't-1',
+    transfer_no: 'OGS/2026-27/0002',
+    created_at: `${DATE}T10:00:00Z`,
+    created_by_name: 'Packer',
+    received_at: null,
+    received_by_name: null,
+    lines: [tline()],
+    ...over,
+  });
+  const SHEET = [
+    '/online-returns/store-transfers/t-1/handover-sheet.pdf',
+    undefined,
+    'OGS-2026-27-0002-returns-of-30-12-2026.pdf',
+  ];
+  const packed = () =>
+    day({
+      can: { ...nobody, packaging: true },
+      packaging: [
+        pack({ received_qty: 20, packaged_qty: 20, not_available_qty: 0, ready_qty: 20 }),
+      ],
+    });
+  const issue = async () => {
+    const before = packed();
+    apiRequest.mockImplementation((_path: string, o?: { method?: string }) =>
+      Promise.resolve(o?.method === 'POST' ? { ...before, transfers: [transfer()] } : before),
+    );
+    render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Issue to Main Store' }));
+    expect(await screen.findByText(/Issued to Main Store\. Print the handover/)).toBeVisible();
+  };
+
+  it('DEC-125: the handover sheet downloads right after the issue', async () => {
+    apiDownload.mockResolvedValue(undefined);
+    await issue();
+    await waitFor(() => {
+      expect(apiDownload.mock.calls).toEqual([SHEET]);
+    });
+  });
+
+  it('DEC-125: a failed print keeps the issue and can be repeated', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    apiDownload.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+    await issue();
+    expect(await screen.findByText('Could not print')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Print handover sheet OGS/2026-27/0002' }));
+    await waitFor(() => {
+      expect(apiDownload.mock.calls).toEqual([SHEET, SHEET]);
+    });
+    expect(screen.queryByText('Could not print')).toBeNull();
+  });
+
+  it('DEC-125: the Main Store counts a product once, as on the sheet', async () => {
+    show(
+      day({
+        can: { ...nobody, store: true },
+        transfers: [transfer({ lines: [tline(), tline({ id: 'tl-2', qty: 1 })] })],
+      }),
+    );
+    const count = await screen.findByLabelText(/^Counted/);
+    expect(count).toHaveValue(24);
+    expect(screen.getByText(/sign the printed handover sheet/)).toBeVisible();
+    fireEvent.change(count, { target: { value: '22' } });
+    fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'Two missing' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Accept into Main Store' }));
+    expect((await posted()).body).toEqual({
+      lines: [
+        { id: 'tl-1', qty: 22, note: 'Two missing' },
+        { id: 'tl-2', qty: 0, note: 'Two missing' },
+      ],
     });
   });
 

@@ -1,10 +1,19 @@
 /** DEC-121: Packaging, Main Store and Intermediate Store RI on the page of one date. */
 import React, { useState } from 'react';
+import { Printer } from 'lucide-react';
 
 import { Badge, Button, Callout, PromptDialog } from '@/components/ui';
 import { formatDateTime } from '@/features/goods-slips/format';
 
-import type { DayDetail, PackagingLine, RiQuality, Transfer, TransferLine } from './online';
+import type {
+  Count,
+  DayDetail,
+  PackagingLine,
+  Piece,
+  RiQuality,
+  Transfer,
+  TransferLine,
+} from './online';
 import { choicesFor } from './quality';
 import { CountForm, OutcomeForm, PieceForm, QualityBadge, Section } from './onlineParts';
 
@@ -38,7 +47,48 @@ const Part: React.FC<{ title: string; children: React.ReactNode }> = ({ title, c
   </div>
 );
 
-export const PackagingSection: React.FC<Props> = ({ day, busy, onStep }) => {
+/** DEC-125: the sheet that goes with the goods; both sides sign it. */
+const SheetButton: React.FC<{ transfer: Transfer; onPrint: (t: Transfer) => void }> = ({
+  transfer,
+  onPrint,
+}) => (
+  <Button
+    type="button"
+    variant="outline"
+    className="min-h-[44px]"
+    leftIcon={<Printer size={16} aria-hidden="true" />}
+    aria-label={`Print handover sheet ${transfer.transfer_no}`}
+    onClick={() => {
+      onPrint(transfer);
+    }}
+  >
+    Print handover sheet
+  </Button>
+);
+
+/** The store counts a product once, as on the sheet, although it may have come in several lines. */
+const byProduct = (lines: TransferLine[]): TransferLine[][] => {
+  const groups = new Map<string, TransferLine[]>();
+  for (const l of lines) groups.set(l.product_code, [...(groups.get(l.product_code) ?? []), l]);
+  return [...groups.values()];
+};
+const sumQty = (lines: TransferLine[]) => lines.reduce((n, l) => n + l.qty, 0);
+
+/** The count of a product goes to its lines from the first one on; the last ones are short. */
+const splitCounts = (lines: TransferLine[], counts: Count[]): Count[] =>
+  byProduct(lines).flatMap((group) => {
+    const count = counts.find((c) => c.id === group[0]?.id);
+    let left = count?.qty ?? 0;
+    return group.map((l) => {
+      const qty = Math.min(left, l.qty);
+      left -= qty;
+      return { id: l.id, qty, note: qty < l.qty ? (count?.note ?? null) : null };
+    });
+  });
+
+export const PackagingSection: React.FC<
+  Props & { onIssue: (lines: Piece[]) => void; onPrintSheet: (t: Transfer) => void }
+> = ({ day, busy, onStep, onIssue, onPrintSheet }) => {
   const lines = day.packaging;
   if (lines.length === 0) return null;
   const may = day.can.packaging;
@@ -50,14 +100,19 @@ export const PackagingSection: React.FC<Props> = ({ day, busy, onStep }) => {
   const na = lines.filter((l) => (l.not_available_qty ?? 0) > 0);
   const ready = lines.filter((l) => l.ready_qty > 0);
   const open = toReceive.length + toPack.length + na.length + ready.length > 0;
+  const onTheWay = day.transfers.some((t) => t.received_at === null);
   return (
     <Section
       title={`${day.qualities.find((q) => q.code === 'GOOD')?.label ?? 'Good'}: Packaging`}
       testId="packaging"
       mine={may && open}
-      open={false}
+      open={may && onTheWay} // the sheet must be within reach until the store has the goods
       count={
-        open ? `${String(day.wait_packaging + day.not_available)} pc pending` : 'Nothing pending'
+        open
+          ? `${String(day.wait_packaging + day.not_available)} pc pending`
+          : onTheWay
+            ? 'Waiting for Main Store'
+            : 'Nothing pending'
       }
       hint="Received = Packaged + Packaging Not Available."
     >
@@ -84,14 +139,17 @@ export const PackagingSection: React.FC<Props> = ({ day, busy, onStep }) => {
         </Part>
       ) : null}
       {may && ready.length > 0 ? (
-        <Part title="3. Hand over to Main Store">
+        <Part title="3. Issue to Main Store">
+          <p className="m-0 text-xs text-foreground-muted">
+            The handover sheet downloads after the issue. Print it and send it with the goods.
+          </p>
           <PieceForm
             testId="pack-to-store"
             rows={ready.map((l) => row(l, l.ready_qty))}
-            label="Send"
-            button="Send to Main Store"
+            label="Issue"
+            button="Issue to Main Store"
             busy={busy}
-            onSubmit={(l) => void onStep('Sent to Main Store.', 'packaging/to-store', { lines: l })}
+            onSubmit={onIssue}
           />
         </Part>
       ) : null}
@@ -111,6 +169,25 @@ export const PackagingSection: React.FC<Props> = ({ day, busy, onStep }) => {
               void onStep('Pieces packaged.', 'packaging/pending-packed', { lines: l })
             }
           />
+        </Part>
+      ) : null}
+      {may && day.transfers.length > 0 ? (
+        <Part title="Handover sheets for Main Store">
+          <ul className="m-0 list-none divide-y divide-border p-0">
+            {day.transfers.map((t) => (
+              <li
+                key={t.id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+              >
+                <span className="min-w-0 break-words">
+                  <strong>{t.transfer_no}</strong> · {sumQty(t.lines)} pc · issued{' '}
+                  {formatDateTime(t.created_at)} ·{' '}
+                  {t.received_at ? 'received by Main Store' : 'waiting for Main Store'}
+                </span>
+                <SheetButton transfer={t} onPrint={onPrintSheet} />
+              </li>
+            ))}
+          </ul>
         </Part>
       ) : null}
       <ul className="m-0 list-none divide-y divide-border p-0" aria-label="Packaging status">
@@ -146,14 +223,15 @@ const short = (l: TransferLine) =>
 
 export const StoreSection: React.FC<
   Props & {
-    onReceive: (t: Transfer, lines: { id: string; qty: number; note: string | null }[]) => void;
+    onPrintSheet: (t: Transfer) => void;
+    onReceive: (t: Transfer, lines: Count[]) => void;
     onResolve: (
       l: TransferLine,
       resolution: 'RETURNED' | 'MISSING',
       note: string,
     ) => Promise<boolean>;
   }
-> = ({ day, busy, onReceive, onResolve }) => {
+> = ({ day, busy, onPrintSheet, onReceive, onResolve }) => {
   const [asking, setAsking] = useState<{
     line: TransferLine;
     resolution: 'RETURNED' | 'MISSING';
@@ -172,23 +250,34 @@ export const StoreSection: React.FC<
       hint="Stock is added only for the pieces the Main Store counts."
     >
       {day.transfers.map((t) => (
-        <Part key={t.id} title={`${t.transfer_no} · sent ${formatDateTime(t.created_at)}`}>
+        <Part key={t.id} title={`${t.transfer_no} · issued ${formatDateTime(t.created_at)}`}>
           <p className="m-0 text-xs text-foreground-muted">
-            Sent by {t.created_by_name ?? '—'}
+            Issued by {t.created_by_name ?? '—'}
             {t.received_at
               ? ` · received ${formatDateTime(t.received_at)} by ${t.received_by_name ?? '—'}`
               : ''}
           </p>
+          <SheetButton transfer={t} onPrint={onPrintSheet} />
           {t.received_at === null && may ? (
-            <CountForm
-              testId="store-receive"
-              rows={t.lines.map((l) => ({ id: l.id, title: nameOf(l), max: l.qty }))}
-              button="Accept into Main Store"
-              busy={busy}
-              onSubmit={(lines) => {
-                onReceive(t, lines);
-              }}
-            />
+            <>
+              <p className="m-0 text-sm">
+                Count the goods and sign the printed handover sheet. Then enter the same quantities
+                here.
+              </p>
+              <CountForm
+                testId="store-receive"
+                rows={byProduct(t.lines).map((g) => ({
+                  id: g[0]?.id ?? '',
+                  title: g[0] ? nameOf(g[0]) : '',
+                  max: sumQty(g),
+                }))}
+                button="Accept into Main Store"
+                busy={busy}
+                onSubmit={(counts) => {
+                  onReceive(t, splitCounts(t.lines, counts));
+                }}
+              />
+            </>
           ) : (
             <ul className="m-0 list-none divide-y divide-border p-0">
               {t.lines.map((l) => (

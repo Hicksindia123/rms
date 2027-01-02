@@ -312,26 +312,26 @@ SAMPLE_DATA_REGISTRY: dict[str, dict[str, Any]] = {
             {"field": "items", "description": "Issued, received, good, damaged, vendor per item"},
         ],
     },
+    # DEC-125: Packaging hands the packaged goods of a date to the Main Store.
     "ECOM_STORE_SLIP": {
         "sample_data": {
             "is_sample_preview": True,
-            "handover_no": "EGH/2026-27/0001",
+            "transfer_no": "OGS/2026-27/0001",
             "entry_date": "28-12-2026",
             "items": [
                 {
                     "product_code": "DT-01",
                     "product_name": "Digital Thermometer (SAMPLE PREVIEW)",
                     "issued": 10,
-                    "received": 10,
-                    "damaged": 2,
-                    "vendor": 1,
+                    "received": None,
+                    "remarks": "",
                 }
             ],
         },
         "data_dictionary": [
-            {"field": "handover_no", "description": "Number of the date (series ECOM_HANDOVER)"},
+            {"field": "transfer_no", "description": "Number of the issue to the Main Store"},
             {"field": "entry_date", "description": "Date the goods were received at the gate"},
-            {"field": "items", "description": "Pieces issued to and received by the store"},
+            {"field": "items", "description": "Pieces issued; received is written by the store"},
         ],
     },
     "ECOM_ADJUSTMENT_SLIP": {

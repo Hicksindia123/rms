@@ -134,6 +134,17 @@ def store_transfer(
     return OnlineReturnsService(uow).store_transfer(user, day, payload, idem).to_response()
 
 
+@router.get("/store-transfers/{transfer_id}/handover-sheet.pdf", response_class=Response)
+def store_handover_sheet(transfer_id: UUID, user: Viewer, uow: UowDep) -> Response:
+    """A4 sheet of one issue to the Main Store, to print and sign (DEC-125)."""
+    name, content = OnlineReturnsService(uow).store_handover_sheet(user, transfer_id)
+    return Response(
+        content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{name}"'},
+    )
+
+
 @router.post("/store-transfers/{transfer_id}/receive", response_model=s.DayDetailOut)
 def store_receive(
     transfer_id: UUID, payload: s.CountsIn, user: StoreUser, uow: UowDep, idem: IdempotencyKeyDep

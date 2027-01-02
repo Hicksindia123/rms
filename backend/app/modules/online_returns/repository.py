@@ -466,8 +466,10 @@ def transfer_lines(
 def transfer(session: Session, transfer_id: UUID) -> Row | None:
     return _one(
         session,
-        "select t.*, b.entry_date from public.ecom_store_transfers t "
-        "join public.ecom_batches b on b.id = t.batch_id where t.id = :id",
+        "select t.*, b.entry_date, p.full_name as created_by_name, r.full_name as received_by_name "
+        "from public.ecom_store_transfers t join public.ecom_batches b on b.id = t.batch_id "
+        "left join public.profiles p on p.id = t.created_by "
+        "left join public.profiles r on r.id = t.received_by where t.id = :id",
         {"id": transfer_id},
     )
 

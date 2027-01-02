@@ -1,21 +1,36 @@
-"""Thermal slips of the online returns (DEC-122): one slip per category of a date.
+"""Documents of the online returns.
+
+Thermal slips (DEC-122): one slip per category of a date.
 
 Good, Damaged / Wastage, Different / Wrong. Black on white, paper as wide as the setting
 `ecommerce_slip_width_mm` and as long as the list. Title and footer come from the published print
 template ECOM_CARTON_SLIP.
+
+Handover sheet (DEC-125): A4, one per issue from Packaging to the Main Store, signed on paper by
+both. Texts and signature boxes come from the published print template ECOM_STORE_SLIP.
 """
 
 from __future__ import annotations
 
 import io
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from reportlab.lib.units import mm
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
+
+from app.shared.pdf import (
+    SlipColumn,
+    SlipDocument,
+    SlipField,
+    SlipSection,
+    SlipSignature,
+    SlipTable,
+    render_slip_pdf,
+)
 
 Row = dict[str, Any]
 REGULAR, BOLD = "Helvetica", "Helvetica-Bold"
@@ -133,3 +148,95 @@ def category_slips(*, template: Row | None, day: date, slips: list[Row], width_m
         tape.page(c)
     c.save()
     return buf.getvalue()
+
+
+def store_handover(
+    *, template: Row | None, logo: bytes | None, head: Row, lines: list[Row], printed_at: datetime
+) -> bytes:
+    """DEC-125. `head` holds local times. One row per product: the store counts a product once.
+
+    Before the receipt in RMS the received quantity is an empty box to write in; afterwards the
+    sheet shows what the Main Store counted.
+    """
+    layout: Row = (template or {}).get("layout") or {}
+    titles = {x.get("id"): str(x.get("title") or "") for x in layout.get("sections") or []}
+    done: datetime | None = head["received_at"]
+    products: dict[str, Row] = {}
+    for x in lines:
+        p = products.setdefault(
+            x["product_code"],
+            {"name": x["product_name"], "qty": 0, "received": 0, "notes": []},
+        )
+        p["qty"] += x["qty"]
+        p["received"] += x["received_qty"] or 0
+        if x["note"] and x["note"] not in p["notes"]:
+            p["notes"].append(x["note"])
+    total = sum(p["qty"] for p in products.values())
+    received = str(sum(p["received"] for p in products.values())) if done else ""
+    blocks = layout.get("signature_blocks") or []
+    names = (head["created_by_name"], head["received_by_name"])
+    return render_slip_pdf(
+        SlipDocument(
+            title=str(layout.get("header_title") or ""),
+            subtitle=str(layout.get("header_subtitle") or (template or {}).get("name") or ""),
+            document_ref=head["transfer_no"],
+            document_date=f"{head['created_at']:%d-%m-%Y}",
+            sections=[
+                SlipSection(
+                    titles.get("header", ""),
+                    [
+                        SlipField("Online returns of", f"{head['entry_date']:%d-%m-%Y}"),
+                        SlipField("Issued on", f"{head['created_at']:%d-%m-%Y %H:%M}"),
+                        SlipField("Issued by", head["created_by_name"] or ""),
+                    ],
+                ),
+                SlipSection(
+                    "Total",
+                    [
+                        SlipField("Products", str(len(products))),
+                        SlipField("Pieces issued", str(total)),
+                        *(
+                            [SlipField("Received in RMS", f"{received} pc, {done:%d-%m-%Y %H:%M}")]
+                            if done
+                            else []
+                        ),
+                    ],
+                ),
+            ],
+            tables=[
+                SlipTable(
+                    title=titles.get("items", ""),
+                    columns=[
+                        SlipColumn("No.", 0.45, "right"),
+                        SlipColumn("Code", 1.3),
+                        SlipColumn("Product", 3.1),
+                        SlipColumn("Issued Qty", 0.8, "right"),
+                        SlipColumn("Received Qty", 0.9, "right"),
+                        SlipColumn("Remarks", 1.7),
+                    ],
+                    rows=[
+                        [
+                            str(n),
+                            code,
+                            p["name"],
+                            str(p["qty"]),
+                            str(p["received"]) if done else "",
+                            "; ".join(p["notes"]),
+                        ]
+                        for n, (code, p) in enumerate(products.items(), start=1)
+                    ],
+                    total_row=["", "", "Total", str(total), received, ""],
+                )
+            ],
+            signatures=[
+                SlipSignature(str(b.get("label") or ""), str(b.get("role") or ""), name)
+                for b, name in zip(blocks, names, strict=False)
+            ],
+            signatures_title=titles.get("signatures", ""),
+            footer_text=str(layout.get("footer_text") or ""),
+            generated_text=f"Printed {printed_at:%d-%m-%Y %H:%M}",
+            paper_size=str(layout.get("paper_size") or "A4"),
+            orientation=str(layout.get("orientation") or "portrait"),
+            logo=logo,
+        )
+    )

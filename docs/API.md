@@ -696,6 +696,7 @@ Replaces `/api/v1/ecommerce-handovers`, which is removed. Gate entry and correct
 | `POST` | `/days/{day}/slips/print` | Thermal PDF, one slip per chosen category (`categories`: GOOD, DAMAGED, DIFFERENT; DEC-122); counted in the print history | `ecommerce_handover:create` |
 | `POST` | `/days/{day}/handover` | Handover Goods of the chosen slips, each slip once | `ecommerce_handover:create` |
 | `POST` | `/days/{day}/packaging/receive, …/outcome, …/pending-packed, …/to-store` | Packaging steps | `ecommerce_packaging:create` |
+| `GET` | `/store-transfers/{id}/handover-sheet.pdf` | A4 sheet of one issue to the Main Store, to print and sign (DEC-125); changes nothing | `ecommerce_handover:view` |
 | `POST` | `/store-transfers/{id}/receive, /store-transfer-lines/{id}/resolve` | Main Store count; settle a difference | `ecommerce_goods_store:create` |
 | `POST` | `/days/{day}/ri/receive` | RI receives the goods | `ecommerce_ri:create` |
 | `POST` | `/corrections` | Correct a quality after the handover, with a reason; `product_id` when a different product is ours (DEC-122) | `ecommerce_entry_correct:edit` |

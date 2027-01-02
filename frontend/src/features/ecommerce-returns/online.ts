@@ -413,6 +413,13 @@ export const onlineApi = {
   resolve: (lineId: string, resolution: 'RETURNED' | 'MISSING', note: string, key: string) =>
     post<DayDetail>(`${base}/store-transfer-lines/${lineId}/resolve`, { resolution, note }, key),
   correct: (body: Correction, key: string) => post<DayDetail>(`${base}/corrections`, body, key),
+  /** DEC-125: the A4 sheet of one issue to the Main Store, printed and signed on paper. */
+  handoverSheet: (t: Transfer, d: string) =>
+    apiDownload(
+      `${base}/store-transfers/${t.id}/handover-sheet.pdf`,
+      undefined,
+      `${t.transfer_no.replace(/\//g, '-')}-returns-of-${d.split('-').reverse().join('-')}.pdf`,
+    ),
   /** Records the print; no goods move. */
   printSlips: (d: string, categories: SlipCategory[]) =>
     apiDownload(`${day(d)}/slips/print`, undefined, `online-returns-slips-${d}.pdf`, {

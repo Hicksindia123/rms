@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased] - 2027-01-02 · DEC-125 Handover sheet to the Main Store
+
+### Added
+- **Issue to Main Store** (was *Send to Main Store*) downloads an A4 handover sheet: date of the returns, issue number, products, issued quantity, empty boxes for the received quantity, signatures of Packaging and Main Store. Packaging and Main Store can print it again any time, also for earlier issues. Template `ECOM_STORE_SLIP` version 2, migration `20270102000400`. Release API, web and migration together.
+
+### Changed
+- The Main Store counts a product once, as on the sheet, also when it came in several lines.
+
 ## [Unreleased] - 2027-01-02 · DEC-124 Wrong Product is another product of ours
 
 ### Changed
