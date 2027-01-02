@@ -172,7 +172,7 @@ def items(
                coalesce((select jsonb_agg(jsonb_build_object('quality_code', q.quality_code,
                                 'qty', q.qty, 'found_desc', q.found_desc) order by q.quality_code)
                            from public.ecom_item_qualities q where q.item_id = i.id), '[]')
-                 as qualities,
+                 as qualities, i.resolution_code,
                (select concat_ws(', ', 'Good ' || l.good_qty,
                           case when l.damaged_qty > 0 then 'Damaged ' || l.damaged_qty end,
                           case when l.vendor_qty > 0 then 'Send To Vendor ' || l.vendor_qty end)
@@ -322,6 +322,42 @@ def slips(session: Session, batch_id: UUID, *, lock: bool = False) -> list[Row]:
     )
 
 
+def category_prints(session: Session, batch_id: UUID) -> dict[str, Row]:
+    return {
+        r["category_code"]: r
+        for r in _all(
+            session,
+            "select category_code, count(*)::int as prints, max(created_at) as last_printed_at "
+            "from public.ecom_category_slip_prints where batch_id = :b group by 1",
+            {"b": batch_id},
+        )
+    }
+
+
+def active_product(session: Session, product_id: UUID) -> Row | None:
+    return _one(
+        session,
+        "select id as product_id, code as product_code, name as product_name "
+        "from public.products where id = :p and is_active",
+        {"p": product_id},
+    )
+
+
+def set_item_product(session: Session, item_id: UUID, product: Row, type_label: str) -> None:
+    """DEC-122. The guard of the table accepts it only inside a correction."""
+    _run(
+        session,
+        """
+        update public.ecommerce_return_items
+           set product_type_code = 'COMPANY_PRODUCT', product_type_label = :label,
+               product_id = :product_id, product_code_snapshot = :product_code,
+               product_name_snapshot = :product_name, different_product_desc = null
+         where id = :i
+        """,
+        {**product, "i": item_id, "label": type_label},
+    )
+
+
 def slip_items(session: Session, slip_ids: list[UUID]) -> list[Row]:
     return _all(
         session,
@@ -423,7 +459,9 @@ def transfer(session: Session, transfer_id: UUID) -> Row | None:
 _ENTRIES = """
     select e.*, b.entry_date, b.batch_no, r.return_no, r.order_id, x.available,
            x.at_vendor, x.to_check,
-           x.vendor_sent, x.vendor_back, x.vendor_pending
+           x.vendor_sent, x.vendor_back, x.vendor_pending,
+           (select coalesce(sum(l.qty), 0)::int from public.ecom_ri_ledger l
+             where l.entry_id = e.id and l.kind = 'CORRECTED_OUT') as corrected_out
       from public.ecom_ri_entries e
       join public.ecom_batches b on b.id = e.batch_id
       join public.ecommerce_returns r on r.id = e.return_id
@@ -463,6 +501,7 @@ _LEDGER_WHERE = """
           and (not :vendor_only or (e.vendor_eligible and x.vendor_pending + x.vendor_sent > 0))
           and (cast(:q as text) is null or r.return_no ilike :q or e.product_name ilike :q
                or e.product_code ilike :q or r.order_id ilike :q
+               or b.batch_no || case e.quality_code when 'DAMAGED' then '-D' else '-W' end ilike :q
                or exists (select 1 from public.ecom_carton_slip_items si
                             join public.ecom_carton_slips s on s.id = si.slip_id
                            where si.item_id = e.item_id and s.slip_no ilike :q))

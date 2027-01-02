@@ -108,6 +108,31 @@ export interface CartonSlip {
   return_nos: string[];
 }
 
+export type SlipCategory = 'GOOD' | 'DAMAGED' | 'DIFFERENT';
+
+/** DEC-122: one printed slip per category; it shows the pieces as they are recorded now. */
+export interface CategorySlip {
+  code: SlipCategory;
+  label: string;
+  slip_no: string | null;
+  qty: number;
+  returns: number;
+  lines: {
+    product_code: string | null;
+    product_name: string;
+    quality_code: Quality;
+    qty: number;
+    vendor: boolean;
+  }[];
+  return_nos: string[];
+  slip_ids: string[];
+  open_ids: string[];
+  handed_at: string | null;
+  handed_by: string | null;
+  prints: number;
+  last_printed_at: string | null;
+}
+
 export interface PackagingLine {
   id: string;
   source: 'GATE' | 'VENDOR' | 'CORRECTION';
@@ -170,6 +195,8 @@ export interface RiEntry {
   vendor_back: number;
   at_vendor: number;
   to_check: number;
+  /** Pieces a correction moved to another quality; the entry stays as history. */
+  corrected_out: number;
   vendor_state: VendorState | null;
 }
 
@@ -187,6 +214,7 @@ export interface DayDetail extends Day {
   items: GoodsItem[];
   slip_groups: SlipGroup[];
   slips: CartonSlip[];
+  category_slips: CategorySlip[];
   packaging: PackagingLine[];
   transfers: Transfer[];
   ri_entries: RiEntry[];
@@ -368,14 +396,16 @@ export const onlineApi = {
       to_quality: Quality;
       qty: number;
       found_desc: string | null;
+      /** DEC-122: the "different product" is this product of ours. */
+      product_id: string | null;
       reason: string;
     },
     key: string,
   ) => post<DayDetail>(`${base}/corrections`, body, key),
   /** Records the print; no goods move. */
-  printSlips: (d: string, slipIds: string[]) =>
-    apiDownload(`${day(d)}/slips/print`, undefined, `carton-slips-${d}.pdf`, {
-      slip_ids: slipIds,
+  printSlips: (d: string, categories: SlipCategory[]) =>
+    apiDownload(`${day(d)}/slips/print`, undefined, `online-returns-slips-${d}.pdf`, {
+      categories,
     }),
 
   ledger: (query: Record<string, string | boolean | undefined>) =>

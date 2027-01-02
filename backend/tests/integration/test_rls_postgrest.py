@@ -66,6 +66,7 @@ BUSINESS_TABLES = [
     "ecom_carton_slips",
     "ecom_carton_slip_items",
     "ecom_slip_prints",
+    "ecom_category_slip_prints",
     "ecom_ri_entries",
     "ecom_vendor_dispatches",
     "ecom_vendor_receipts",

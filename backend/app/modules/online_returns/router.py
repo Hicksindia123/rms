@@ -86,8 +86,8 @@ def void_slips(
 
 
 @router.post("/days/{day}/slips/print", response_class=Response)
-def print_slips(day: date, payload: s.SlipIdsIn, user: Executive, uow: UowDep) -> Response:
-    """A5 PDF, one page per slip. Each call is recorded as a print."""
+def print_slips(day: date, payload: s.SlipPrintIn, user: Executive, uow: UowDep) -> Response:
+    """Thermal PDF, one slip per category (DEC-122). Each call is recorded as a print."""
     name, content = OnlineReturnsService(uow).print_slips(user, day, payload)
     return Response(
         content,

@@ -21,7 +21,7 @@ import { useApiQuery } from '@/hooks/useApiQuery';
 import { toApiError, type ApiError } from '@/lib/api/client';
 
 import { PackagingSection, RiSection, StoreSection } from './GoodsSections';
-import { onlineApi, type DayDetail, type RiQuality } from './online';
+import { onlineApi, type DayDetail, type RiQuality, type SlipCategory } from './online';
 import { QualityReview, ReturnedItems } from './ReturnedItems';
 import { SlipsSection } from './SlipsSection';
 import { useCommand } from './useCommand';
@@ -76,13 +76,13 @@ export const EcomGoodsDayPage: React.FC<{
   const searching = needle !== '';
   const matches = (...text: (string | null)[]) =>
     needle === '' || text.some((t) => t?.toLowerCase().includes(needle));
-  const print = (ids: string[]) => {
+  const print = (categories: SlipCategory[]) => {
     setPrintError(null);
     onlineApi
-      .printSlips(date, ids)
+      .printSlips(date, categories)
       .then(query.reload)
       .catch((err: unknown) => {
-        console.error('Carton slips failed', { date, err });
+        console.error('Printing the slips failed', { date, err });
         setPrintError(toApiError(err));
       });
   };
@@ -193,7 +193,7 @@ export const EcomGoodsDayPage: React.FC<{
         matches={matches}
         searching={searching}
         onOpenReturn={onOpenReturn}
-        onCorrect={(body) => send('Quality corrected.', (key) => onlineApi.correct(body, key))}
+        onCorrect={(body) => send('Correction saved.', (key) => onlineApi.correct(body, key))}
       />
     </div>
   );

@@ -1,28 +1,25 @@
-"""A5 carton slips (DEC-121): one page per carton, black on white, readable from a distance.
+"""Thermal slips of the online returns (DEC-122): one slip per category of a date.
 
-Titles and footer come from the published print template ECOM_CARTON_SLIP. A slip with more
-returns than fit goes on on a further A5 page with the same slip number.
+Good, Damaged / Wastage, Different / Wrong. Black on white, paper as wide as the setting
+`ecommerce_slip_width_mm` and as long as the list. Title and footer come from the published print
+template ECOM_CARTON_SLIP.
 """
 
 from __future__ import annotations
 
 import io
+from collections.abc import Callable
 from datetime import date
 from typing import Any
-from uuid import UUID
 
-from reportlab.lib.pagesizes import A5
 from reportlab.lib.units import mm
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
 
 Row = dict[str, Any]
-W, H = A5
-LEFT, RIGHT = 9 * mm, W - 9 * mm
-WIDTH = RIGHT - LEFT
 REGULAR, BOLD = "Helvetica", "Helvetica-Bold"
-LINE = 5.2 * mm
+MARGIN = 4 * mm
 
 
 def _text(value: object) -> str:
@@ -30,133 +27,107 @@ def _text(value: object) -> str:
     return str(value or "").encode("latin-1", "replace").decode("latin-1")
 
 
-def _fit(value: str, font: str, size: float, width: float, smallest: float = 8) -> float:
-    while size > smallest and stringWidth(value, font, size) > width:
-        size -= 0.5
-    return size
+class _Tape:
+    """Collects the slip from top to bottom; the length of the paper is known at the end."""
+
+    def __init__(self, width: float) -> None:
+        self.width = width
+        self.right = width - MARGIN
+        self.room = width - 2 * MARGIN
+        self.y = 5 * mm
+        self._ops: list[Callable[[Canvas, float], None]] = []
+
+    def text(self, value: object, size: float, font: str = BOLD, *, center: bool = False) -> None:
+        for line in simpleSplit(_text(value), font, size, self.room):
+            self.y += size * 1.2
+            x = self.width / 2 if center else MARGIN
+            self._put(line, x, font, size, "drawCentredString" if center else "drawString")
+
+    def pair(self, left: object, right: object, size: float, font: str = BOLD) -> None:
+        """Wrapped text on the left, one number on the right of its first line."""
+        value = _text(right)
+        room = self.room - stringWidth(value, BOLD, size) - 3 * mm
+        for n, line in enumerate(simpleSplit(_text(left), font, size, room) or [""]):
+            self.y += size * 1.2
+            self._put(line, MARGIN, font, size, "drawString")
+            if n == 0:
+                self._put(value, self.right, BOLD, size, "drawRightString")
+
+    def rule(self, weight: float = 0.8) -> None:
+        self.y += 1.8 * mm
+        y = self.y
+
+        def draw(c: Canvas, top: float) -> None:
+            c.setLineWidth(weight)
+            c.line(MARGIN, top - y, self.right, top - y)
+
+        self._ops.append(draw)
+        self.y += 0.8 * mm
+
+    def space(self, height: float) -> None:
+        self.y += height
+
+    def _put(self, value: str, x: float, font: str, size: float, how: str) -> None:
+        y = self.y
+
+        def draw(c: Canvas, top: float) -> None:
+            c.setFont(font, size)
+            getattr(c, how)(x, top - y, value)
+
+        self._ops.append(draw)
+
+    def page(self, c: Canvas) -> None:
+        height = max(self.y + 6 * mm, self.width + 1)  # never wider than long: no printer turns it
+        c.setPageSize((self.width, height))
+        for op in self._ops:
+            op(c, height)
+        c.showPage()
 
 
-def _label(c: Canvas, x: float, y: float, value: str) -> None:
-    c.setFont(REGULAR, 8)
-    c.drawString(x, y, _text(value).upper())
+def _slip(t: _Tape, layout: Row, day: date, slip: Row) -> None:
+    t.text(layout.get("header_title"), 9, center=True)
+    t.text(layout.get("header_subtitle") or "Online Returns", 9, REGULAR, center=True)
+    t.rule(1.4)
+    t.text(_text(slip["label"]).upper(), 19, center=True)
+    t.rule(1.4)
+    t.pair("Returns received on", f"{day:%d-%m-%Y}", 10, REGULAR)
+    t.pair("Slip no.", slip["slip_no"], 10, REGULAR)
+    if slip["copy_no"] > 1:
+        t.text(f"REPRINT - COPY {slip['copy_no']}", 10)
+    t.space(1 * mm)
+    t.pair("TOTAL PIECES", slip["qty"], 17)
+    t.rule()
+    t.pair("PRODUCT", "QTY", 8, REGULAR)
+    for line in slip["lines"]:
+        t.space(1.2 * mm)
+        t.pair(line["product_name"], line["qty"], 10.5)
+        if line["product_code"]:
+            t.text(line["product_code"], 8, REGULAR)
+        if line["note"]:
+            t.text(line["note"], 9)
+        for found in line["found"]:
+            t.text(f"Found: {found}", 8.5, REGULAR)
+        if line["returns"]:  # not on the Good slip: the returns are listed in RMS
+            t.text("GS: " + ", ".join(line["returns"]), 8.5, REGULAR)
+    t.rule()
+    t.pair("Returns (GS)", slip["returns"], 10, REGULAR)
+    for who in ("Handed over by", "Received by"):
+        t.space(9 * mm)
+        t.rule(0.6)
+        t.text(f"{who} (name, sign, date)", 8, REGULAR)
+    t.space(2 * mm)
+    t.text(layout.get("footer_text"), 8, REGULAR, center=True)
 
 
-def _head(c: Canvas, layout: Row, slip: Row, page: str) -> float:
-    c.setFont(BOLD, 10)
-    c.drawString(LEFT, H - 13 * mm, _text(layout.get("header_title")))
-    c.setFont(REGULAR, 9)
-    c.drawRightString(RIGHT, H - 13 * mm, page)
-    c.setFont(BOLD, 17)
-    c.drawString(LEFT, H - 21.5 * mm, _text(layout.get("header_subtitle") or "Carton Slip"))
-    no = _text(slip["slip_no"])
-    c.setFont(BOLD, _fit(no, BOLD, 17, WIDTH * 0.6))
-    c.drawRightString(RIGHT, H - 21.5 * mm, no)
-    c.setLineWidth(1.6)
-    c.line(LEFT, H - 25 * mm, RIGHT, H - 25 * mm)
-    return float(H - 25 * mm)
-
-
-def _facts(c: Canvas, y: float, slip: Row, day: date, quality: str) -> float:
-    _label(c, LEFT, y - 6 * mm, "Date received")
-    _label(c, LEFT + WIDTH * 0.42, y - 6 * mm, "Carton")
-    c.setFont(BOLD, 13)
-    c.drawString(LEFT, y - 11.5 * mm, f"{day:%d-%m-%Y}")
-    c.drawString(
-        LEFT + WIDTH * 0.42, y - 11.5 * mm, f"{slip['carton_no']} of {slip['carton_count']}"
-    )
-    if slip["prints"]:
-        c.setFont(BOLD, 10)
-        c.drawRightString(RIGHT, y - 11.5 * mm, f"REPRINT {slip['prints'] + 1}")
-    y -= 19 * mm
-    _label(c, LEFT, y, "Product")
-    lines = simpleSplit(_text(slip["product_name"]), BOLD, 15, WIDTH)
-    if len(lines) > 3:
-        lines = [*lines[:2], lines[2][:-3] + "..."]
-    c.setFont(BOLD, 15)
-    for ln in lines:
-        y -= 6.2 * mm
-        c.drawString(LEFT, y, ln)
-    y -= 5.5 * mm
-    c.setFont(REGULAR, 11)
-    code = _text(slip["product_code"]) or "not in our product list"
-    c.drawString(LEFT, y, f"Code / SKU: {code}")
-    y -= 5 * mm
-    box = 22 * mm
-    c.setLineWidth(1.6)
-    c.rect(LEFT, y - box, WIDTH, box)
-    split = LEFT + WIDTH * 0.36
-    c.line(split, y - box, split, y)
-    _label(c, LEFT + 3 * mm, y - 5 * mm, "Quantity")
-    _label(c, split + 3 * mm, y - 5 * mm, "Item quality")
-    c.setFont(BOLD, 34)
-    c.drawString(LEFT + 3 * mm, y - 18 * mm, str(slip["qty"]))
-    name = _text(quality).upper()
-    room = RIGHT - split - 6 * mm
-    c.setFont(BOLD, _fit(name, BOLD, 24, room))
-    c.drawString(split + 3 * mm, y - 16.5 * mm, name)
-    return float(y - box)
-
-
-def carton_slips(
-    *,
-    template: Row | None,
-    day: date,
-    slips: list[Row],
-    items: dict[UUID, list[Row]],
-    labels: dict[str, str],
-) -> bytes:
+def category_slips(*, template: Row | None, day: date, slips: list[Row], width_mm: int) -> bytes:
     layout: Row = (template or {}).get("layout") or {}
-    footer = _text(layout.get("footer_text"))
     buf = io.BytesIO()
-    c = Canvas(buf, pagesize=A5, lang="en-IN")
-    c.setTitle(f"Carton slips {day:%d-%m-%Y}")
+    c = Canvas(buf, lang="en-IN")
+    c.setTitle(f"Online returns slips {day:%d-%m-%Y}")
     c.setAuthor(_text(layout.get("header_title")))
     for slip in slips:
-        # Every return of the carton, with what was found when another item came back.
-        rows: list[tuple[str, str, list[str]]] = []
-        for i in items[slip["id"]]:
-            found = _text(i["found_desc"])
-            note = simpleSplit(f"Found: {found}", REGULAR, 9, WIDTH - 4 * mm) if found else []
-            rows.append((_text(i["return_no"]), str(i["qty"]), note))
-        pages: list[list[tuple[str, str, list[str]]]] = [[]]
-        y = _facts_height(slip)
-        for row in rows:
-            need = LINE * (1 + 0.85 * len(row[2]))
-            if y - need < 16 * mm and pages[-1]:
-                pages.append([])
-                y = H - 25 * mm - 12 * mm
-            pages[-1].append(row)
-            y -= need
-        for n, part in enumerate(pages, start=1):
-            top = _head(c, layout, slip, f"Page {n} of {len(pages)}" if len(pages) > 1 else "")
-            if n == 1:
-                top = _facts(c, top, slip, day, labels.get(slip["quality_code"], ""))
-            top -= 6.5 * mm
-            _label(c, LEFT, top, f"Return (GS) no. - {len(rows)} return(s)")
-            c.setFont(REGULAR, 8)
-            c.drawRightString(RIGHT, top, "PIECES")
-            c.setLineWidth(0.6)
-            c.line(LEFT, top - 1.5 * mm, RIGHT, top - 1.5 * mm)
-            y = top - 1.5 * mm
-            for no, qty, note in part:
-                y -= LINE
-                c.setFont(BOLD, 11)
-                c.drawString(LEFT, y, no)
-                c.drawRightString(RIGHT, y, qty)
-                c.setFont(REGULAR, 9)
-                for ln in note:
-                    y -= LINE * 0.85
-                    c.drawString(LEFT + 4 * mm, y, ln)
-            c.setLineWidth(0.6)
-            c.line(LEFT, 11 * mm, RIGHT, 11 * mm)
-            c.setFont(REGULAR, _fit(footer, REGULAR, 9, WIDTH, 6))
-            c.drawString(LEFT, 7 * mm, footer)
-            c.showPage()
+        tape = _Tape(width_mm * mm)
+        _slip(tape, layout, day, slip)
+        tape.page(c)
     c.save()
     return buf.getvalue()
-
-
-def _facts_height(slip: Row) -> float:
-    """Where the list of returns starts on the first page (same steps as `_facts`)."""
-    names = min(len(simpleSplit(_text(slip["product_name"]), BOLD, 15, WIDTH)), 3)
-    return float(H - 25 * mm - 19 * mm - names * 6.2 * mm - 10.5 * mm - 22 * mm - 8 * mm)

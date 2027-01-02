@@ -470,8 +470,8 @@ for example ECR/2026-27/00012.
 | Step | Who | What |
 |---|---|---|
 | 1 | **Online Gate User** | Records the return and the **Item Quality** of every piece: Good, Damaged, Other Brand or Wrong/Different Product. The pieces must add up to the received quantity. For Other Brand and Wrong/Different, write what was found. |
-| 2 | **E-Commerce Executive** | **Make carton slips**: enter the pieces per carton for every product and quality. Print one, several or all (A5). After this no return can be added to the date. |
-| 3 | **E-Commerce Executive** | **Handover Goods** when the cartons leave: Good goes to Packaging, everything else to Intermediate Store RI. All slips, or only the ticked ones. |
+| 2 | **E-Commerce Executive** | **Make the slips**: one per category, **Good**, **Damaged / Wastage** and **Different / Wrong**. Print one, several or all on the thermal printer. *Send To Vendor* pieces are marked on the Damaged / Wastage slip. After this no return can be added to the date. |
+| 3 | **E-Commerce Executive** | **Handover Goods** when the goods leave: Good goes to Packaging, everything else to Intermediate Store RI. All slips, or only the ticked ones. |
 | 4 | **Packaging** | Receives the goods, then enters **Packaged** and **Packaging Not Available**; both must add up to the received quantity. Hands the packaged pieces over to the Main Store. |
 | 5 | **Main Store** | Counts and accepts. Stock is added only for the counted pieces. Fewer pieces than sent need a note and stay an open difference until they are found or confirmed missing. |
 | 6 | **Intermediate Store RI** | Receives the damaged, other-brand and wrong goods into the **E-Commerce Goods Ledger**. |
@@ -543,7 +543,7 @@ The check changes nothing. Open an entry to correct it.
 **Correct a gate entry (Admin, DEC-116).** Open the return and press **Correct entry**. Change only what is
 wrong, give a reason and press **Save correction**. The history keeps the old and the new values.
 
-- **Before the carton slips of the date are made:** date, platform, Order ID, products, quantity and quality.
+- **Before the slips of the date are made:** date, platform, Order ID, products, quantity and quality.
 - **After the slips:** only platform and Order ID, because the slips show the recorded products.
 - **Not possible** once Accounts verified or issued the Credit Note, or the return is closed or voided.
 - If the return already had an answer (Refund, General Return, Free Replacement), it is removed and the

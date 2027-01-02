@@ -23,6 +23,7 @@ import { EcomLedgerPage } from '@/features/ecommerce-returns/EcomLedgerPage';
 import { EcomReconciliationDayPage } from '@/features/ecommerce-returns/EcomReconciliationPage';
 import type {
   CartonSlip,
+  CategorySlip,
   DayDetail,
   GoodsItem,
   PackagingLine,
@@ -86,6 +87,30 @@ const slip = (extra: Partial<CartonSlip> = {}): CartonSlip => ({
   return_nos: ['ECR/1'],
   ...extra,
 });
+const category = (extra: Partial<CategorySlip> = {}): CategorySlip => ({
+  code: 'GOOD',
+  label: 'Good',
+  slip_no: 'ECB/1-G',
+  qty: 2,
+  returns: 1,
+  lines: [
+    {
+      product_code: 'NEB-210',
+      product_name: 'Nebulizer',
+      quality_code: 'GOOD',
+      qty: 2,
+      vendor: false,
+    },
+  ],
+  return_nos: ['ECR/1'],
+  slip_ids: ['s-1'],
+  open_ids: ['s-1'],
+  handed_at: null,
+  handed_by: null,
+  prints: 0,
+  last_printed_at: null,
+  ...extra,
+});
 const pack = (extra: Partial<PackagingLine> = {}): PackagingLine => ({
   id: 'p-1',
   source: 'GATE',
@@ -127,6 +152,7 @@ const entry = (extra: Partial<RiEntry> = {}): RiEntry => ({
   vendor_back: 0,
   at_vendor: 0,
   to_check: 0,
+  corrected_out: 0,
   vendor_state: 'NOT_SENT',
   ...extra,
 });
@@ -163,6 +189,7 @@ const day = (extra: Partial<DayDetail> = {}): DayDetail => ({
   items: [item({ qualities: [{ quality_code: 'GOOD', qty: 3, found_desc: null }] })],
   slip_groups: [],
   slips: [],
+  category_slips: [],
   packaging: [],
   transfers: [],
   ri_entries: [],
@@ -285,32 +312,25 @@ describe('one date', () => {
     });
   });
 
-  it('Executive makes slips with the pieces per carton', async () => {
+  it('Executive makes one slip per category', async () => {
     show(
       day({
         batch_no: null,
         stage: 'SLIPS',
         can: { ...nobody, executive: true },
-        slip_groups: [
-          {
-            key: 'g-1',
-            product_code: 'NEB-210',
-            product_name: 'Nebulizer',
-            quality_code: 'GOOD',
-            qty: 10,
-            returns: 9,
-          },
+        category_slips: [
+          category({ slip_no: null, slip_ids: [], open_ids: [] }),
+          category({ code: 'DIFFERENT', label: 'Different / Wrong', slip_ids: [], open_ids: [] }),
         ],
       }),
     );
-    fireEvent.change(await screen.findByLabelText(/Pieces per carton/), { target: { value: '4' } });
-    fireEvent.click(screen.getByTestId('make-slips'));
+    fireEvent.click(await screen.findByTestId('make-slips'));
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog).toHaveTextContent('Make 3 carton slips?');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Make carton slips' }));
+    expect(dialog).toHaveTextContent('Make 2 slips?');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Make the slips' }));
     expect(await posted()).toEqual({
       path: `/online-returns/days/${DATE}/slips`,
-      body: { per_carton: { 'g-1': 4 } },
+      body: {},
     });
   });
 
@@ -329,6 +349,21 @@ describe('one date', () => {
             handed_at: `${DATE}T10:00:00Z`,
           }),
         ],
+        category_slips: [
+          category(),
+          category({
+            code: 'DAMAGED',
+            label: 'Damaged / Wastage',
+            slip_ids: ['s-2'],
+            open_ids: ['s-2'],
+          }),
+          category({
+            code: 'DIFFERENT',
+            label: 'Different / Wrong',
+            slip_ids: ['s-3'],
+            open_ids: [],
+          }),
+        ],
       }),
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Print all 3 slips' }));
@@ -337,7 +372,7 @@ describe('one date', () => {
         `/online-returns/days/${DATE}/slips/print`,
         undefined,
         expect.any(String),
-        { slip_ids: ['s-1', 's-2', 's-3'] },
+        { categories: ['GOOD', 'DAMAGED', 'DIFFERENT'] },
       );
     });
     expect(posts()).toHaveLength(0);
@@ -410,6 +445,7 @@ describe('one date', () => {
       day({
         packaging: [pack()],
         slips: [slip()],
+        category_slips: [category()],
         ri_entries: [entry(), entry({ id: 'e-2', quality_code: 'OTHER_BRAND', vendor_pending: 0 })],
       }),
     );

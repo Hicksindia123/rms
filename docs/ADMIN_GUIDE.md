@@ -57,7 +57,7 @@ The offline-return roles are below (the 12-step flow added `MANAGEMENT` and one 
 | Step | Role | Permission |
 |---|---|---|
 | Quality of the pieces | `ECOM_GATE` | `ecommerce_quality:edit` |
-| Carton slips, Handover Goods | `TICKET_HANDLER` | `ecommerce_handover:create` |
+| Slips (one per category), Handover Goods | `TICKET_HANDLER` | `ecommerce_handover:create` |
 | Packaging | `PRODUCTION_USER` | `ecommerce_packaging:create` |
 | Count into the Main Store | `MAIN_STORE` | `ecommerce_goods_store:create` |
 | Ledger, vendor | `ISTORE_RI` | `ecommerce_ri:create` |
@@ -66,8 +66,13 @@ The offline-return roles are below (the 12-step flow added `MANAGEMENT` and one 
 
 **Which products may go to a vendor** is set in one place: Menu → **E-Commerce Goods Ledger** → *Vendor products*. A
 setting on a product overrides the one of its sub-category. The labels of the qualities, stages and adjustment reasons
-are option sets (`ECOM_ITEM_QUALITY`, `ECOM_GOODS_STAGE`, `ECOM_ADJUSTMENT_HEAD`); the carton slip is the print template
+are option sets (`ECOM_ITEM_QUALITY`, `ECOM_SLIP_CATEGORY`, `ECOM_GOODS_STAGE`, `ECOM_ADJUSTMENT_HEAD`); the carton slip is the print template
 `ECOM_CARTON_SLIP`.
+
+**Slips and product correction (DEC-122).** The thermal paper width is the setting `ecommerce_slip_width_mm` (80; 50 to 110).
+A slip always shows the pieces as recorded now, so print it again after a correction. Returns of this date → **Change quality**
+→ tick **This is our product** when a "different product" turns out to be ours; Intermediate Store RI must have received it, and the
+portal answer must not be recorded yet.
 
 ### 2.2 User Provisioning & Immediate Deactivation
 - **Creating a User:**

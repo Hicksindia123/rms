@@ -2,8 +2,8 @@
 of DEC-109 / DEC-111.
 
   Online Gate User      quality of every piece (Good, Damaged, Other Brand, Wrong/Different)
-  E-Commerce Executive  carton slips of a date, then HANDOVER GOODS: Good -> Packaging, all other
-                        pieces -> Intermediate Store RI
+  E-Commerce Executive  slips of a date (printed per category, DEC-122), then HANDOVER GOODS:
+                        Good -> Packaging, all other pieces -> Intermediate Store RI
   Packaging             received = packaged + Packaging Not Available; packaged -> Main Store
   Main Store            counts in; missing pieces stay a discrepancy until they are resolved
   Intermediate Store RI ledger per return and quality; eligible damaged pieces go to a vendor
@@ -51,8 +51,17 @@ LEDGER_LIMIT = 500
 SET_QUALITY = "ECOM_ITEM_QUALITY"
 SET_STAGE = "ECOM_GOODS_STAGE"
 SET_HEAD = "ECOM_ADJUSTMENT_HEAD"
+SET_SLIP = "ECOM_SLIP_CATEGORY"
+SET_PRODUCT_TYPE = "ECOM_PRODUCT_TYPE"
+SLIP_WIDTH = ("ecommerce_slip_width_mm", 80, 50, 110)
 GOOD, DAMAGED = "GOOD", "DAMAGED"
 NOT_OURS = ("OTHER_BRAND", "WRONG_PRODUCT")
+# DEC-122: printed slip, suffix of its number, qualities on it.
+SLIP_CATEGORIES: tuple[tuple[s.SlipCategory, str, tuple[str, ...]], ...] = (
+    ("GOOD", "G", (GOOD,)),
+    ("DAMAGED", "D", (DAMAGED,)),
+    ("DIFFERENT", "W", NOT_OURS),
+)
 LOC_PACK = ("ecommerce_packaging_location_code", "DEPT_REPACKAGING")
 LOC_PNA = ("ecommerce_pna_location_code", "ECOM_PACKAGING_PENDING")
 LOC_STORE = ("ecommerce_issue_location_code", "MAIN_STORE")
@@ -178,6 +187,12 @@ class OnlineReturnsService:
                 for key, g in self._groups(items).items()
             ],
             slips=[_pick(s.SlipOut, x) for x in repo.slips(session, batch)] if batch else [],
+            category_slips=[]
+            if row["stage"] == "OLD_FLOW"
+            else [
+                _pick(s.CategorySlipOut, c)
+                for c in self._category_slips(session, items, batch, row["batch_no"])
+            ],
             packaging=[_pick(s.PackagingOut, x) for x in repo.packaging_lines(session, batch)]
             if batch
             else [],
@@ -314,6 +329,78 @@ class OnlineReturnsService:
         )
 
     @staticmethod
+    def _category_slips(
+        session: Session, items: list[Row], batch: UUID | None, batch_no: str | None
+    ) -> list[Row]:
+        """DEC-122: what each category holds now, from the recorded qualities (corrections too)."""
+        labels = _labels(session, SET_SLIP)
+        cartons = repo.slips(session, batch) if batch else []
+        prints = repo.category_prints(session, batch) if batch else {}
+        # A piece already in the RI ledger keeps the vendor eligibility it was recorded with.
+        vendor = {
+            e["item_id"]: e["vendor_eligible"]
+            for e in (repo.ri_entries(session, batch_id=batch) if batch else [])
+            if e["quality_code"] == DAMAGED
+        }
+        out: list[Row] = []
+        for code, suffix, qualities in SLIP_CATEGORIES:
+            lines: dict[tuple[str, str, bool], Row] = {}
+            return_nos: set[str] = set()
+            for i in items:
+                if i["batch_id"] != batch:
+                    continue
+                if not batch and i["return_status"] == "CLOSED":
+                    continue
+                for q in i["qualities"]:
+                    if q["quality_code"] not in qualities:
+                        continue
+                    to_vendor = DAMAGED in qualities and (
+                        vendor[i["item_id"]]
+                        if i["item_id"] in vendor
+                        else repo.vendor_eligible(session, i["product_id"])
+                    )
+                    line = lines.setdefault(
+                        (_other_key(i), q["quality_code"], to_vendor),
+                        {
+                            "product_code": i["product_code"],
+                            "product_name": i["product_name"],
+                            "quality_code": q["quality_code"],
+                            "qty": 0,
+                            "vendor": to_vendor,
+                            "found": [],
+                            "returns": [],
+                        },
+                    )
+                    line["qty"] += q["qty"]
+                    line["returns"].append(i["return_no"])
+                    if q["found_desc"]:
+                        line["found"].append(q["found_desc"])
+                    return_nos.add(i["return_no"])
+            if not lines:
+                continue
+            own = [x for x in cartons if x["quality_code"] in qualities and x["status"] != "VOIDED"]
+            last = max((x for x in own if x["handed_at"]), key=lambda x: x["handed_at"], default={})
+            printed = prints.get(code, {})
+            out.append(
+                {
+                    "code": code,
+                    "label": labels.get(code, code),
+                    "slip_no": f"{batch_no}-{suffix}" if batch else None,
+                    "qty": sum(x["qty"] for x in lines.values()),
+                    "returns": len(return_nos),
+                    "lines": sorted(lines.values(), key=lambda x: str(x["product_name"])),
+                    "return_nos": sorted(return_nos),
+                    "slip_ids": [x["id"] for x in own],
+                    "open_ids": [x["id"] for x in own if x["status"] == "OPEN"],
+                    "handed_at": last.get("handed_at"),
+                    "handed_by": last.get("handed_by"),
+                    "prints": printed.get("prints", 0),
+                    "last_printed_at": printed.get("last_printed_at"),
+                }
+            )
+        return out
+
+    @staticmethod
     def _cartons(pieces: list[Row], size: int) -> list[list[tuple[Row, int]]]:
         """Fill cartons of `size` pieces in the order of the returns."""
         cartons: list[list[tuple[Row, int]]] = [[]]
@@ -443,28 +530,75 @@ class OnlineReturnsService:
 
         return self._on_day(actor, "EXECUTIVE", day, idem, work)
 
-    def print_slips(self, actor: CurrentUser, day: date, payload: s.SlipIdsIn) -> tuple[str, bytes]:
-        """One A5 page per slip. Every print is recorded; printing moves no goods."""
+    def print_slips(
+        self, actor: CurrentUser, day: date, payload: s.SlipPrintIn
+    ) -> tuple[str, bytes]:
+        """DEC-122: one thermal slip per category. Every print is recorded; no goods move."""
         with self._uow.transaction(actor.id) as session:
             self._assert_may(session, actor, "EXECUTIVE")
-            batch = self._batch(session, day)
-            slips = self._chosen(repo.slips(session, batch["id"], lock=True), payload.slip_ids)
+            batch = repo.lock_batch(session, self._batch(session, day)["id"])
+            found = {
+                c["code"]: c
+                for c in self._category_slips(
+                    session, repo.items(session, day=day), batch["id"], batch["batch_no"]
+                )
+            }
+            if missing := set(payload.categories) - set(found):
+                raise ValidationFailed(
+                    f"This date has no pieces for: {', '.join(sorted(missing))}",
+                    code="ECOM_SLIP_UNKNOWN",
+                )
+            quality = _labels(session, SET_QUALITY)
+            slips = [
+                {
+                    **c,
+                    "copy_no": c["prints"] + 1,
+                    "lines": [
+                        {
+                            **x,
+                            "note": "SEND TO VENDOR"
+                            if x["vendor"]
+                            else quality.get(x["quality_code"])
+                            if code == "DIFFERENT"
+                            else None,
+                            "returns": [] if code == GOOD else x["returns"],
+                        }
+                        for x in c["lines"]
+                    ],
+                }
+                for code, c in found.items()
+                if code in payload.categories
+            ]
             for x in slips:
                 repo.insert(
-                    session, "ecom_slip_prints", {"slip_id": x["id"], "copy_no": x["prints"] + 1}
+                    session,
+                    "ecom_category_slip_prints",
+                    {
+                        "batch_id": batch["id"],
+                        "category_code": x["code"],
+                        "copy_no": x["copy_no"],
+                        "qty": x["qty"],
+                    },
                 )
-            items: dict[UUID, list[Row]] = defaultdict(list)
-            for i in repo.slip_items(session, [x["id"] for x in slips]):
-                items[i["slip_id"]].append(i)
-            content = documents.carton_slips(
+            content = documents.category_slips(
                 template=repo.template(session, "ECOM_CARTON_SLIP"),
                 day=day,
                 slips=slips,
-                items=items,
-                labels=_labels(session, SET_QUALITY),
+                width_mm=self._slip_width(session),
             )
         log.info("ecom_slips_printed", day=str(day), slips=len(slips))
-        return f"carton-slips-{day:%d-%m-%Y}.pdf", content
+        return f"online-returns-slips-{day:%d-%m-%Y}.pdf", content
+
+    @staticmethod
+    def _slip_width(session: Session) -> int:
+        key, default, low, high = SLIP_WIDTH
+        value = repo.setting_text(session, key) or str(default)
+        if not value.isdigit() or not low <= int(value) <= high:
+            raise Conflict(
+                f"The paper width of the slips must be {low} to {high} mm (setting {key})",
+                code="ECOM_SLIP_WIDTH",
+            )
+        return int(value)
 
     @staticmethod
     def _chosen(slips: list[Row], ids: list[UUID]) -> list[Row]:
@@ -961,6 +1095,7 @@ class OnlineReturnsService:
             if item["return_status"] == "CLOSED":
                 raise Conflict(f"{item['return_no']} is closed", code="ECOM_INVALID_STATE")
             batch = repo.lock_batch(session, item["batch_id"])
+            product = self._found_product(session, item, payload) if payload.product_id else None
             before = {q["quality_code"]: q for q in item["qualities"]}
             has = before.get(payload.from_quality, {"qty": 0})["qty"]
             if payload.qty > has:
@@ -983,7 +1118,7 @@ class OnlineReturnsService:
             errors: Errors = {}
             rows = self.checked_qualities(
                 item["product_name"],
-                is_ours=item["product_id"] is not None,
+                is_ours=product is not None or item["product_id"] is not None,
                 qty=item["qty"],
                 given=[s.QualityQtyIn(**r) for r in rows],
                 fail=lambda m: errors.setdefault("to_quality", []).append(m),
@@ -992,7 +1127,9 @@ class OnlineReturnsService:
             if payload.from_quality == GOOD:
                 self._take_good(session, actor, batch, item, payload)
             else:
-                self._take_from_ri(session, actor, batch, item, payload)
+                self._take_from_ri(session, actor, batch, item, payload, product)
+            if product:
+                item = self._record_found_product(session, item, product, payload)
             if payload.to_quality != GOOD:
                 e = {
                     **item,
@@ -1050,6 +1187,70 @@ class OnlineReturnsService:
 
         return self._command(actor, ("CORRECT",), idem, work)
 
+    @staticmethod
+    def _found_product(session: Session, item: Row, payload: s.CorrectionIn) -> Row:
+        """DEC-122: pieces recorded as a different product are a product of ours after all."""
+        if item["product_id"] is not None:
+            raise ValidationFailed(
+                "This return already has a product of ours", code="ECOM_NOTHING_CHANGED"
+            )
+        if payload.to_quality in NOT_OURS:
+            raise ValidationFailed(
+                "Our own product is Good or Damaged",
+                details={"to_quality": ["Choose Good or Damaged"]},
+            )
+        if payload.qty != item["qty"]:
+            raise ValidationFailed(
+                f"The product changes for all {item['qty']} piece(s) together",
+                details={"qty": [f"Enter {item['qty']}"]},
+            )
+        if item["resolution_code"]:
+            raise Conflict(
+                "The portal answer of this return is recorded; its product cannot change now",
+                code="ECOM_INVALID_STATE",
+            )
+        assert payload.product_id is not None  # noqa: S101 - checked by the caller
+        product = repo.active_product(session, payload.product_id)
+        if product is None:
+            raise ValidationFailed(
+                "Choose an active product", details={"product_id": ["Choose an active product"]}
+            )
+        if any(
+            i["return_id"] == item["return_id"] and i["product_id"] == product["product_id"]
+            for i in repo.items(session, day=item["entry_date"])
+        ):
+            raise Conflict(
+                f"{item['return_no']} already has {product['product_name']}",
+                code="ECOM_INVALID_STATE",
+            )
+        return product
+
+    @staticmethod
+    def _record_found_product(
+        session: Session, item: Row, product: Row, payload: s.CorrectionIn
+    ) -> Row:
+        """First the history with the reason: the database accepts the change only with it."""
+        pieces = f" x {item['qty']}"
+        repo.insert_events(
+            session,
+            [{"id": item["return_id"], "status": item["return_status"]}],
+            "ENTRY_CORRECTED",
+            {
+                "reason": payload.reason,
+                "changes": [
+                    {
+                        "field": "Products",
+                        "from": item["product_name"] + pieces,
+                        "to": product["product_name"] + pieces,
+                    }
+                ],
+                "answer_removed": False,
+            },
+        )
+        label = _labels(session, SET_PRODUCT_TYPE)["COMPANY_PRODUCT"]
+        repo.set_item_product(session, item["item_id"], product, label)
+        return {**item, **product}
+
     def _take_good(
         self, session: Session, actor: CurrentUser, batch: Row, item: Row, payload: s.CorrectionIn
     ) -> None:
@@ -1094,7 +1295,13 @@ class OnlineReturnsService:
         )
 
     def _take_from_ri(
-        self, session: Session, actor: CurrentUser, batch: Row, item: Row, payload: s.CorrectionIn
+        self,
+        session: Session,
+        actor: CurrentUser,
+        batch: Row,
+        item: Row,
+        payload: s.CorrectionIn,
+        product: Row | None = None,
     ) -> None:
         self._assert_handed_over(session, batch, item, payload)
         ids = [
@@ -1134,6 +1341,7 @@ class OnlineReturnsService:
                     payload.reason,
                 )
         if payload.to_quality == GOOD:
+            entry = {**entry, **(product or {})}
             self._to_packaging(session, batch, entry, payload.qty, "CORRECTION", lot)
 
     @staticmethod

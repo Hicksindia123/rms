@@ -9,8 +9,8 @@ select plan(25);
 -- P3-08: + 1 system option (JV_ONLY in CN_TYPE, §8.6 / BR-34 / DEC-23) that is not a workbook row.
 -- Change plan 2026-11-12 Phase 2: + RETURN_TYPE (2, AMD-01) + 4 GATE_DOCUMENT row types (AMD-04).
 -- Phase 3: + GS_STATUS (12 status labels, AMD-08; + HELD_AT_INTERMEDIATE_STORE, AMD-13).
-select is((select count(*)::int from public.option_items), 181,
-          '181 option items (79 DD rows + 5 WF r6 + JV_ONLY + 2 AMD-01 + 4 AMD-04 + 13 AMD-08/13 + 1 DEC-62 + 2 DEC-64 + 1 DEC-65 + 1 DEC-66 + 1 DEC-67 + 1 DEC-69 + 3 DEC-71 + 16 DEC-73 + 9 DEC-76 + 3 DEC-83 + 4 DEC-99 + 6 DEC-101 + 10 DEC-109 + 1 DEC-113 + 18 DEC-121)');
+select is((select count(*)::int from public.option_items), 184,
+          '184 option items (79 DD rows + 5 WF r6 + JV_ONLY + 2 AMD-01 + 4 AMD-04 + 13 AMD-08/13 + 1 DEC-62 + 2 DEC-64 + 1 DEC-65 + 1 DEC-66 + 1 DEC-67 + 1 DEC-69 + 3 DEC-71 + 16 DEC-73 + 9 DEC-76 + 3 DEC-83 + 4 DEC-99 + 6 DEC-101 + 10 DEC-109 + 1 DEC-113 + 18 DEC-121 + 3 DEC-122)');
 select is((select count(*)::int from public.option_items where source_ref like 'DD r%'), 79,
           '79 option items come from Roles_Steps_Dropdowns');
 select is((select count(distinct source_ref)::int from public.option_items where source_ref like 'DD r%'), 79,
@@ -20,7 +20,7 @@ select set_eq(
   $$select generate_series(2, 80)$$,
   'DD rows r2..r80 are all present');
 select is((select count(*)::int from public.option_items where source_ref = 'WF r6'), 5, '5 RM item actions from WF r6');
-select is((select count(*)::int from public.option_sets), 55, '55 option sets (+ RETURN_TYPE, AMD-01; + GS_STATUS, AMD-08; + GATE_TRANSPORT_DOCUMENT, DEC-62; + 5 ECOM_*, DEC-73; + 3 ECOM_*, DEC-76; + QR_DISPATCH_DOC_TYPE, DEC-83; + TECH_REPAIR_FIX, DEC-99; + TECH_INSPECTION_RESULT, TECH_CLEANING_METHOD, DEC-101; + ECOM_GOODS_RESULT, ECOM_HANDOVER_STATUS, DEC-109; + ECOM_ITEM_QUALITY, ECOM_ADJUSTMENT_HEAD, ECOM_GOODS_STAGE, DEC-121)');
+select is((select count(*)::int from public.option_sets), 56, '56 option sets (+ RETURN_TYPE, AMD-01; + GS_STATUS, AMD-08; + GATE_TRANSPORT_DOCUMENT, DEC-62; + 5 ECOM_*, DEC-73; + 3 ECOM_*, DEC-76; + QR_DISPATCH_DOC_TYPE, DEC-83; + TECH_REPAIR_FIX, DEC-99; + TECH_INSPECTION_RESULT, TECH_CLEANING_METHOD, DEC-101; + ECOM_GOODS_RESULT, ECOM_HANDOVER_STATUS, DEC-109; + ECOM_ITEM_QUALITY, ECOM_ADJUSTMENT_HEAD, ECOM_GOODS_STAGE, DEC-121; + ECOM_SLIP_CATEGORY, DEC-122)');
 
 select results_eq(
   $$select os.code::text, count(*)::int from public.option_items oi
@@ -31,7 +31,7 @@ select results_eq(
     ('DAILY_CONTAINER_AUDIT',1),('DATA_ENTRY_BY',2),('DELIVERY_MODE',3),('DMT_CONDITION',8),
     ('DMT_EXTRACTION_TYPE',2),('DOCUMENT_PHOTO',1),
     ('ECOM_ACTION_SHEET_STATUS',2),('ECOM_ADJUSTMENT_HEAD',6),('ECOM_GOODS_RESULT',3),('ECOM_GOODS_STAGE',8),('ECOM_HANDOVER_STATUS',7),('ECOM_ITEM_QUALITY',4),
-    ('ECOM_PLATFORM',3),('ECOM_PORTAL_RESOLUTION',3),('ECOM_PRODUCT_TYPE',2),('ECOM_QC_ROUTING',2),('ECOM_RETURN_STATUS',8),('ECOM_TICKET_RESPONSE',3),
+    ('ECOM_PLATFORM',3),('ECOM_PORTAL_RESOLUTION',3),('ECOM_PRODUCT_TYPE',2),('ECOM_QC_ROUTING',2),('ECOM_RETURN_STATUS',8),('ECOM_SLIP_CATEGORY',3),('ECOM_TICKET_RESPONSE',3),
     ('ECOM_UNBOX_BUCKET',3),
     ('EO_CONDITION',4),('EO_EXTRACTION_TYPE',2),
     ('EO_INSPECTION_PROTOCOL',1),('GATE_DOCUMENT',9),('GATE_TRANSPORT_DOCUMENT',1),('GS_CREATION_FORMAT',1),('GS_STATUS',22),('GST_PORTAL_VERIFICATION',2),

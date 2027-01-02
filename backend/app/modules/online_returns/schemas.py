@@ -21,6 +21,7 @@ Stage = Literal[
     "ACCOUNTS",
     "DONE",
 ]
+SlipCategory = Literal["GOOD", "DAMAGED", "DIFFERENT"]
 VendorState = Literal["NOT_SENT", "AWAITING_RETURN", "PARTIALLY_RECEIVED", "FULLY_RECEIVED"]
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
 Qty = Annotated[int, Field(ge=0, le=100000)]
@@ -64,6 +65,12 @@ class SlipsIn(Strict):
 
 class ReasonIn(Strict):
     reason: Reason
+
+
+class SlipPrintIn(Strict):
+    """DEC-122: one thermal slip per category."""
+
+    categories: list[SlipCategory] = Field(min_length=1, max_length=3)
 
 
 class SlipIdsIn(Strict):
@@ -115,6 +122,8 @@ class CorrectionIn(Strict):
     to_quality: Quality
     qty: QtyPos
     found_desc: str | None = Field(default=None, max_length=300)
+    # DEC-122: the "different product" is this product of ours; all pieces of the line.
+    product_id: UUID | None = None
     reason: Reason
 
     _found = field_validator("found_desc")(_clean)
@@ -251,6 +260,32 @@ class SlipGroupOut(BaseModel):
     returns: int
 
 
+class SlipLineOut(BaseModel):
+    product_code: str | None
+    product_name: str
+    quality_code: Quality
+    qty: int
+    vendor: bool
+
+
+class CategorySlipOut(BaseModel):
+    """What the printed slip of a category shows now; corrections are included (DEC-122)."""
+
+    code: SlipCategory
+    label: str
+    slip_no: str | None
+    qty: int
+    returns: int
+    lines: list[SlipLineOut]
+    return_nos: list[str]
+    slip_ids: list[UUID]
+    open_ids: list[UUID]
+    handed_at: datetime | None
+    handed_by: str | None
+    prints: int
+    last_printed_at: datetime | None
+
+
 class SlipOut(BaseModel):
     id: UUID
     slip_no: str
@@ -331,6 +366,7 @@ class RiEntryOut(BaseModel):
     vendor_back: int
     at_vendor: int
     to_check: int
+    corrected_out: int
     vendor_state: VendorState | None
 
 
@@ -340,6 +376,7 @@ class DayDetailOut(DayOut):
     items: list[ItemOut]
     slip_groups: list[SlipGroupOut]
     slips: list[SlipOut]
+    category_slips: list[CategorySlipOut]
     packaging: list[PackagingOut]
     transfers: list[TransferOut]
     ri_entries: list[RiEntryOut]

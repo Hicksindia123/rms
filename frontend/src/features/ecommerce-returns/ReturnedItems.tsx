@@ -1,8 +1,10 @@
 /** DEC-121: every returned product of one date with its quality: review, change, correction. */
 import React, { useState } from 'react';
 
-import { Badge, Button, Callout, Input, Modal } from '@/components/ui';
+import { AsyncCombobox, Badge, Button, Callout, Checkbox, Input, Modal } from '@/components/ui';
+import type { ComboboxOption } from '@/components/ui';
 
+import { ecomApi } from './api';
 import type { DayDetail, GoodsItem } from './online';
 import { NumberBox, QualityBadge, Section } from './onlineParts';
 import { QualityFields } from './QualityFields';
@@ -132,8 +134,12 @@ export interface Correction {
   to_quality: Quality;
   qty: number;
   found_desc: string | null;
+  product_id: string | null;
   reason: string;
 }
+
+const loadProducts = async (q: string): Promise<ComboboxOption[]> =>
+  (await ecomApi.products(q)).map((p) => ({ value: p.id, label: p.name, sublabel: p.code }));
 
 const ReasonField: React.FC<{ value: string; onChange: (v: string) => void }> = ({
   value,
@@ -165,7 +171,12 @@ const ChangeQuality: React.FC<{
   const [draft, setDraft] = useState(fromApi(item.qualities));
   const [reason, setReason] = useState('');
   const [from, setFrom] = useState<Quality>(item.qualities[0]?.quality_code ?? 'GOOD');
-  const targets = qualitiesFor(item.is_ours).filter((q) => q !== from);
+  // DEC-122: recorded as a different product, but it is ours: all pieces of the line together.
+  const [ours, setOurs] = useState(false);
+  const [product, setProduct] = useState('');
+  const targets = ours
+    ? qualitiesFor(true).filter((q) => !NOT_OURS.includes(q))
+    : qualitiesFor(item.is_ours).filter((q) => q !== from);
   const [to, setTo] = useState<Quality | ''>('');
   const max = item.qualities.find((q) => q.quality_code === from)?.qty ?? 0;
   const [qty, setQty] = useState('1');
@@ -182,6 +193,7 @@ const ChangeQuality: React.FC<{
       n >= 1 &&
       n <= max &&
       reasonOk &&
+      (!ours || (product !== '' && n === item.qty)) &&
       (!needsFound || found.trim().length >= 3);
   const save = async () => {
     const done = before
@@ -196,6 +208,7 @@ const ChangeQuality: React.FC<{
           to_quality: to,
           qty: n,
           found_desc: needsFound ? found.trim() : null,
+          product_id: ours ? product : null,
           reason: reason.trim(),
         }));
     if (done) onClose();
@@ -245,6 +258,33 @@ const ChangeQuality: React.FC<{
             <Callout tone="warning">
               The pieces move to the other ledger now. The old entry stays in the history.
             </Callout>
+            {!item.is_ours && item.qualities.length === 1 ? (
+              <div className="space-y-2">
+                <Checkbox
+                  id="found-ours"
+                  label="This is our product"
+                  checked={ours}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setOurs(e.target.checked);
+                    setTo('');
+                    setQty(String(e.target.checked ? item.qty : 1));
+                  }}
+                />
+                {ours ? (
+                  <AsyncCombobox
+                    id="found-product"
+                    name="product_id"
+                    ariaLabel="Our product"
+                    placeholder="Type product name or code"
+                    value={product}
+                    loadOptions={loadProducts}
+                    disabled={busy}
+                    onChange={setProduct}
+                  />
+                ) : null}
+              </div>
+            ) : null}
             <label className="block space-y-1 text-sm font-medium">
               From
               <select

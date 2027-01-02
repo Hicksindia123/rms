@@ -321,6 +321,9 @@ export const RiSection: React.FC<
               {e.vendor_pending > 0 ? (
                 <Badge variant="warning">Send To Vendor - Pending {e.vendor_pending}</Badge>
               ) : null}
+              {e.corrected_out > 0 ? (
+                <Badge variant="neutral">Moved by a correction {e.corrected_out}</Badge>
+              ) : null}
               {e.at_vendor > 0 ? <Badge variant="info">At vendor {e.at_vendor}</Badge> : null}
             </span>
           </li>

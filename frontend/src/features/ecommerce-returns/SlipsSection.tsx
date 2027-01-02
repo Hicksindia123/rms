@@ -1,16 +1,16 @@
-/** DEC-121: carton slips of one date: make, print, hand the goods over. Printing moves nothing. */
+/**
+ * DEC-121 / DEC-122: the slips of one date, one per category (Good, Damaged / Wastage, Different /
+ * Wrong): make, print, hand the goods over. Printing moves nothing.
+ */
 import React, { useState } from 'react';
 import { Printer } from 'lucide-react';
 
 import { Badge, Button, Callout, ConfirmDialog, PromptDialog } from '@/components/ui';
 import { formatDateTime } from '@/features/goods-slips/format';
 
-import type { DayDetail, SlipGroup } from './online';
-import { NumberBox, QualityBadge, Section } from './onlineParts';
+import type { CategorySlip, DayDetail, SlipCategory } from './online';
+import { Section } from './onlineParts';
 import { counted } from './quality';
-
-const nameOf = (x: { product_code: string | null; product_name: string }) =>
-  x.product_code ? `${x.product_name} (${x.product_code})` : x.product_name;
 
 interface Props {
   day: DayDetail;
@@ -18,18 +18,28 @@ interface Props {
   matches: (...text: (string | null)[]) => boolean;
   searching: boolean;
   onStep: (what: string, step: string, body: unknown) => Promise<boolean>;
-  onPrint: (slipIds: string[]) => void;
+  onPrint: (categories: SlipCategory[]) => void;
 }
 
+const Lines: React.FC<{ slip: CategorySlip }> = ({ slip }) => (
+  <ul className="m-0 list-none p-0 text-sm">
+    {slip.lines.map((l) => (
+      <li
+        key={`${l.product_code ?? l.product_name}-${l.quality_code}-${String(l.vendor)}`}
+        className="flex items-baseline justify-between gap-3 py-1"
+      >
+        <span className="min-w-0 break-words">
+          {l.product_code ? `${l.product_name} (${l.product_code})` : l.product_name}
+          {l.vendor ? <strong> · Send To Vendor</strong> : null}
+        </span>
+        <span className="tabular-nums">{l.qty}</span>
+      </li>
+    ))}
+  </ul>
+);
+
 const MakeSlips: React.FC<Props> = ({ day, busy, onStep }) => {
-  const [size, setSize] = useState<Record<string, string>>({});
   const [asking, setAsking] = useState(false);
-  const value = (g: SlipGroup) => size[g.key] ?? String(g.qty);
-  const cartons = (g: SlipGroup) => {
-    const n = Number(value(g));
-    return Number.isInteger(n) && n >= 1 && n <= g.qty ? Math.ceil(g.qty / n) : null;
-  };
-  const total = day.slip_groups.reduce((sum, g) => sum + (cartons(g) ?? 0), 0);
   const blocked =
     day.drafts > 0
       ? `${String(day.drafts)} gate entries of this date are not finished.`
@@ -40,33 +50,13 @@ const MakeSlips: React.FC<Props> = ({ day, busy, onStep }) => {
     <>
       {blocked ? <Callout tone="warning">{blocked} Slips can be made after that.</Callout> : null}
       <ul className="m-0 list-none divide-y divide-border p-0">
-        {day.slip_groups.map((g) => (
-          <li
-            key={g.key}
-            className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="min-w-0 space-y-1">
-              <p className="m-0 break-words text-sm font-semibold">{nameOf(g)}</p>
-              <p className="m-0 flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
-                <QualityBadge code={g.quality_code} options={day.qualities} qty={g.qty} />
-                {g.returns} {g.returns === 1 ? 'return' : 'returns'}
-              </p>
-            </div>
-            <div className="flex items-end gap-3">
-              <NumberBox
-                label="Pieces per carton"
-                name={`${nameOf(g)} ${g.quality_code}`}
-                value={value(g)}
-                max={g.qty}
-                disabled={busy}
-                onChange={(v) => {
-                  setSize((p) => ({ ...p, [g.key]: v }));
-                }}
-              />
-              <p className="m-0 w-20 pb-3 text-sm tabular-nums">
-                {cartons(g) ?? '—'} {cartons(g) === 1 ? 'slip' : 'slips'}
-              </p>
-            </div>
+        {day.category_slips.map((c) => (
+          <li key={c.code} className="space-y-1 py-3">
+            <p className="m-0 flex justify-between gap-3 text-sm font-semibold">
+              <span>{c.label}</span>
+              <span className="tabular-nums">{c.qty} pc</span>
+            </p>
+            <Lines slip={c} />
           </li>
         ))}
       </ul>
@@ -74,26 +64,24 @@ const MakeSlips: React.FC<Props> = ({ day, busy, onStep }) => {
         type="button"
         className="min-h-[44px] w-full sm:w-auto"
         data-testid="make-slips"
-        disabled={busy || blocked !== null || day.slip_groups.some((g) => cartons(g) === null)}
+        disabled={busy || blocked !== null}
         onClick={() => {
           setAsking(true);
         }}
       >
-        Make carton slips
+        Make {counted(day.category_slips.length, 'slip')}
       </Button>
       <ConfirmDialog
         isOpen={asking}
         onClose={() => {
           setAsking(false);
         }}
-        title={`Make ${counted(total, 'carton slip')}?`}
+        title={`Make ${counted(day.category_slips.length, 'slip')}?`}
         description="After this, no gate entry can be added to the date. The goods stay where they are until you hand them over."
-        confirmLabel="Make carton slips"
+        confirmLabel="Make the slips"
         isLoading={busy}
         onConfirm={async () => {
-          await onStep('Carton slips made.', 'slips', {
-            per_carton: Object.fromEntries(day.slip_groups.map((g) => [g.key, Number(value(g))])),
-          });
+          await onStep('Slips made.', 'slips', {});
           setAsking(false);
         }}
       />
@@ -101,41 +89,56 @@ const MakeSlips: React.FC<Props> = ({ day, busy, onStep }) => {
   );
 };
 
+const handedState = (s: CategorySlip) => {
+  if (s.slip_ids.length === 0) return 'Added by a correction';
+  if (s.open_ids.length === s.slip_ids.length) return 'Not handed over';
+  return s.open_ids.length > 0 ? 'Partly handed over' : 'Handed over';
+};
+
 export const SlipsSection: React.FC<Props> = (props) => {
   const { day, busy, matches, searching, onStep, onPrint } = props;
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  const [chosen, setChosen] = useState<ReadonlySet<SlipCategory>>(new Set());
   const [asking, setAsking] = useState(false);
   const [voiding, setVoiding] = useState(false);
   const may = day.can.executive;
-  const live = day.slips.filter((s) => s.status !== 'VOIDED');
-  const open = live.filter((s) => s.status === 'OPEN');
-  const shown = live.filter((s) =>
-    matches(s.slip_no, s.product_code, s.product_name, ...s.return_nos),
+  const made = day.batch_no !== null;
+  const all = day.category_slips;
+  const open = all.filter((s) => s.open_ids.length > 0);
+  const shown = all.filter((s) =>
+    matches(
+      s.slip_no,
+      s.label,
+      ...s.lines.flatMap((l) => [l.product_code, l.product_name]),
+      ...s.return_nos,
+    ),
   );
-  const picked = live.filter((s) => chosen.has(s.id));
-  const target = picked.length > 0 ? picked : live;
-  const toHand = picked.length > 0 ? picked.filter((s) => s.status === 'OPEN') : open;
+  const picked = all.filter((s) => chosen.has(s.code));
+  const target = picked.length > 0 ? picked : all;
+  const toHand = target.filter((s) => s.open_ids.length > 0);
+  const handIds = toHand.flatMap((s) => s.open_ids);
   const pcs = (good: boolean) =>
-    toHand.filter((s) => (s.quality_code === 'GOOD') === good).reduce((sum, s) => sum + s.qty, 0);
-  if (live.length === 0 && (day.slip_groups.length === 0 || day.stage === 'OLD_FLOW')) return null;
+    day.slips
+      .filter((s) => handIds.includes(s.id) && (s.quality_code === 'GOOD') === good)
+      .reduce((sum, s) => sum + s.qty, 0);
+  if (all.length === 0 || day.stage === 'OLD_FLOW') return null;
   return (
     <Section
-      title="Carton slips"
+      title="Slips"
       testId="slips"
       open={searching}
-      mine={may && (live.length === 0 ? day.stage === 'SLIPS' : open.length > 0)}
+      mine={may && (made ? open.length > 0 : day.stage === 'SLIPS')}
       count={
-        live.length > 0
-          ? `${String(live.length - open.length)} of ${String(live.length)} handed over`
+        made
+          ? `${String(all.length - open.length)} of ${String(all.length)} handed over`
           : undefined
       }
       hint={
-        live.length === 0
-          ? 'One slip per carton; a carton holds one product of one quality.'
-          : 'Printing a slip does not hand the goods over. Use Handover Goods when they leave you.'
+        made
+          ? 'Printing a slip does not hand the goods over. Use Handover Goods when they leave you.'
+          : 'One slip per category: Good, Damaged / Wastage, Different / Wrong.'
       }
     >
-      {live.length === 0 ? (
+      {!made ? (
         may ? (
           <MakeSlips {...props} />
         ) : (
@@ -145,18 +148,22 @@ export const SlipsSection: React.FC<Props> = (props) => {
         <>
           <ul className="m-0 list-none divide-y divide-border p-0">
             {shown.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2">
+              <li
+                key={s.code}
+                className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2"
+                data-testid={`slip-${s.code}`}
+              >
                 {may ? (
                   <label className="flex min-h-[44px] min-w-[44px] items-center justify-center">
-                    <span className="sr-only">Choose slip {s.slip_no}</span>
+                    <span className="sr-only">Choose the slip {s.label}</span>
                     <input
                       type="checkbox"
                       className="h-5 w-5"
-                      checked={chosen.has(s.id)}
+                      checked={chosen.has(s.code)}
                       onChange={(e) => {
                         const next = new Set(chosen);
-                        if (e.target.checked) next.add(s.id);
-                        else next.delete(s.id);
+                        if (e.target.checked) next.add(s.code);
+                        else next.delete(s.code);
                         setChosen(next);
                       }}
                     />
@@ -164,33 +171,31 @@ export const SlipsSection: React.FC<Props> = (props) => {
                 ) : null}
                 <div className="min-w-0 flex-1 space-y-1 text-sm">
                   <p className="m-0 break-words font-semibold">
-                    {s.slip_no} · {nameOf(s)}
+                    {s.label} · {s.qty} pc
                   </p>
-                  <p className="m-0 flex flex-wrap items-center gap-2 text-xs text-foreground-muted">
-                    <QualityBadge code={s.quality_code} options={day.qualities} qty={s.qty} />
-                    Carton {s.carton_no} of {s.carton_count}
-                    <span>
-                      {s.prints === 0
-                        ? 'Not printed'
-                        : `Printed ${String(s.prints)}×, last ${formatDateTime(s.last_printed_at)}`}
-                    </span>
+                  <p className="m-0 break-words text-xs text-foreground-muted">
+                    {s.slip_no} ·{' '}
+                    {s.prints === 0
+                      ? 'Not printed'
+                      : `Printed ${String(s.prints)}×, last ${formatDateTime(s.last_printed_at)}`}
                   </p>
-                  <details className="text-xs">
+                  <details className="text-xs" open={searching}>
                     <summary className="min-h-[24px] cursor-pointer">
-                      {s.return_nos.length} {s.return_nos.length === 1 ? 'return' : 'returns'}
+                      {counted(s.lines.length, 'product')} · {counted(s.returns, 'return')}
                     </summary>
+                    <Lines slip={s} />
                     <p className="m-0 break-words">{s.return_nos.join(', ')}</p>
                   </details>
                 </div>
                 <div className="w-full text-xs sm:w-auto sm:text-right">
-                  <Badge variant={s.status === 'OPEN' ? 'warning' : 'success'}>
-                    {s.status === 'OPEN' ? 'Not handed over' : 'Handed over'}
+                  <Badge variant={s.open_ids.length > 0 ? 'warning' : 'success'}>
+                    {handedState(s)}
                   </Badge>
                   {s.handed_at ? (
                     <span className="mt-1 block text-foreground-muted">
                       {formatDateTime(s.handed_at)}
                       <br />
-                      {s.handed_by} · {s.handover_no}
+                      {s.handed_by}
                     </span>
                   ) : null}
                 </div>
@@ -207,12 +212,12 @@ export const SlipsSection: React.FC<Props> = (props) => {
                 leftIcon={<Printer size={16} aria-hidden="true" />}
                 disabled={busy}
                 onClick={() => {
-                  onPrint(target.map((s) => s.id));
+                  onPrint(target.map((s) => s.code));
                 }}
               >
                 {picked.length > 0
                   ? `Print ${counted(picked.length, 'chosen slip')}`
-                  : `Print all ${counted(live.length, 'slip')}`}
+                  : `Print all ${counted(all.length, 'slip')}`}
               </Button>
               {toHand.length > 0 ? (
                 <Button
@@ -224,10 +229,10 @@ export const SlipsSection: React.FC<Props> = (props) => {
                     setAsking(true);
                   }}
                 >
-                  Handover Goods ({toHand.length} {toHand.length === 1 ? 'slip' : 'slips'})
+                  Handover Goods ({counted(toHand.length, 'slip')})
                 </Button>
               ) : null}
-              {open.length === live.length ? (
+              {day.slips.every((s) => s.status === 'OPEN') ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -262,7 +267,7 @@ export const SlipsSection: React.FC<Props> = (props) => {
         confirmLabel="Handover Goods"
         isLoading={busy}
         onConfirm={async () => {
-          if (await onStep('Goods handed over.', 'handover', { slip_ids: toHand.map((s) => s.id) }))
+          if (await onStep('Goods handed over.', 'handover', { slip_ids: handIds }))
             setChosen(new Set());
           setAsking(false);
         }}

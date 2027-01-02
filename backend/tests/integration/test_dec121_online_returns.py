@@ -282,15 +282,15 @@ async def test_good_pieces_from_the_gate_to_the_main_store(flow: Flow) -> None:
     ids = [s["id"] for s in d["slips"]]
     for n in (1, 2):
         res = await flow.http.post(
-            f"{D}/slips/print", json={"slip_ids": ids}, headers=_h(flow.team.exec)
+            f"{D}/slips/print", json={"categories": ["GOOD"]}, headers=_h(flow.team.exec)
         )
         assert res.status_code == 200 and res.headers["content-type"] == "application/pdf"
         shown = " ".join(_pdf_text(res.content).split())
-        assert d["slips"][0]["slip_no"] in shown and ret["return_no"] in shown
+        assert f"{d['batch_no']}-G" in shown and "TOTAL PIECES 10" in shown
         assert "GOOD" in shown and flow.product["code"] in shown
-        assert ("REPRINT 2" in shown) is (n == 2)
+        assert ("COPY 2" in shown) is (n == 2)
     d = await flow.get(flow.team.exec)
-    assert {s["prints"] for s in d["slips"]} == {2} and d["stage"] == "HANDOVER"
+    assert [c["prints"] for c in d["category_slips"]] == [2] and d["stage"] == "HANDOVER"
 
     # HANDOVER GOODS, in part: one carton first; never twice.
     d = await flow.post(flow.team.exec, f"{D}/handover", {"slip_ids": ids[:1]})
@@ -381,7 +381,7 @@ async def test_other_brand_and_wrong_product_stay_separate(flow: Flow) -> None:
     ]
     res = await flow.http.post(
         f"{D}/slips/print",
-        json={"slip_ids": [s["id"] for s in d["slips"]]},
+        json={"categories": ["GOOD", "DIFFERENT"]},
         headers=_h(flow.team.exec),
     )
     assert "Omron thermometer" in " ".join(_pdf_text(res.content).split())

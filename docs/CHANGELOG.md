@@ -5,6 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased] - 2027-01-02 · DEC-122 One slip per category
+
+### Changed
+- Online returns print **one thermal slip per category** (Good, Damaged / Wastage, Different / Wrong), not one A5 slip per product. The slip shows corrections; *Send To Vendor* is marked.
+- `POST /online-returns/days/{day}/slips/print` takes `categories` instead of `slip_ids`. Migration `20270102000100`. Release API, web and migration together.
+
+### Added
+- Admin correction: pieces recorded as a *different product* that are ours get their product and quality, with history.
+- Pieces moved by a correction are marked in the lists of Intermediate Store RI.
+
 ## [Unreleased] - 2026-12-31 · DEC-121 New Online Returns workflow
 
 ### Added
