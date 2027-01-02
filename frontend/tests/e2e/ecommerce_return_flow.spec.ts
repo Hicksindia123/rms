@@ -7,7 +7,7 @@ import { apiAvailable, asUser, expectNoHorizontalOverflow } from './support/stac
  * (desktop). The E-Commerce gate user records a return (Ticket Raise) with an image (real signed
  * upload + confirm; the package-opening video is optional, DEC-103); the Ticket Handler raises the ticket, records a
  * Claim Received response and closes it with the portal resolution (DEC-76: the return then waits
- * for the RI receipt, DEC-102). A second return (no ticket) waits for the executive's portal check. No console
+ * for the goods of its date, DEC-121). A second return (no ticket) waits for the executive's portal check. No console
  * errors, no horizontal scroll. The settlement (refund CN, RI ledger): ecommerce_settlement_flow.spec.ts.
  */
 const GATE = 'ecomgate@rms.local';
@@ -50,6 +50,9 @@ test.describe('E-Commerce Return gate entry → platform ticket', () => {
       await gate.page.getByRole('textbox', { name: 'Product' }).fill('a');
       await gate.page.getByRole('listbox').getByRole('option').first().click();
       await gate.page.getByLabel(/^Qty/).fill('2');
+      // DEC-121: every piece gets its quality.
+      await gate.page.getByLabel('Good', { exact: true }).fill('1');
+      await gate.page.getByLabel('Damaged', { exact: true }).fill('1');
       await gate.page.getByLabel('Ticket Raise').check();
       await gate.page.locator('#ecom-images').setInputFiles(fakeFile('box.jpg', 'image/jpeg', 50));
       await expectNoHorizontalOverflow(gate.page);
@@ -68,6 +71,7 @@ test.describe('E-Commerce Return gate entry → platform ticket', () => {
       await gate.page.getByLabel(/Order ID/).fill(`${orderId}-B`);
       await gate.page.getByLabel('Different Product').check();
       await gate.page.getByLabel(/Different Product Name/).fill('Empty box with a brick');
+      await gate.page.getByLabel(/^Wrong/).check();
       await gate.page.getByLabel('Issue to Checking Department').check();
       await gate.page.getByTestId('ecom-record').click();
       await expect(gate.page.getByTestId('ecom-success')).toContainText('Portal Check Pending', {

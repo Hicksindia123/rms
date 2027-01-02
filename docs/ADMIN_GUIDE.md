@@ -41,7 +41,7 @@ The offline-return roles are below (the 12-step flow added `MANAGEMENT` and one 
 | `ISTORE_RI` | Intermediate Store RI (default store; the replacement manager) | RI user | DEC-92: Allowed / Not Allowed for every item after the lock, transfer slips (may acknowledge a slip addressed to RI), party objections to Management for any item, Mercury Ledger, Ledgers, Accounts Action Sheet; Steps 3–8 for RI's items. |
 | `ISTORE_DT` | "Intermediate Store User 2" (Digital, Enclosed Oval incl. XL, Prismatic) | User 2 | Steps 3–8 for its own items: acknowledge slips, department routing, receiving back (confirms Technician / Production reports), analysis; Ledgers. |
 | `ISTORE_OP` | Intermediate Store OP | (inactive) | DEC-92: merged into User 2 on the live catalogue; the store is deactivated when idle, never deleted. |
-| `PRODUCTION_USER` | Production department | Production user | DEC-92: acknowledges goods routed to Production (Repackaging, Cleaning, Grading), reports outcomes; acknowledges mercury batches with the grams extracted. |
+| `PRODUCTION_USER` | Production department, also **Packaging** of online returns | Production user | DEC-121: receives Good online returns, records Packaged / Packaging Not Available, hands over to the Main Store. DEC-92: acknowledges goods routed to Production (Repackaging, Cleaning, Grading), reports outcomes; acknowledges mercury batches with the grams extracted. |
 | `TECHNICIAN_COORDINATOR` | Servicing Batch Coordinator | Aman, Sahil | Allots batches to technician, logs servicing results, tracks CR2032 battery stock. |
 | `TECHNICIAN` | Servicing & Repair Technician | Raj Kumar Ji | Performs cleaning, component fixes, and battery installations. DEC-92: acknowledges goods routed to Technician (Repair, Inspection) in **Department Work** and reports the outcomes. |
 | `SPARE_PARTS_TECHNICIAN` | Parts Recovery Technician | Parts Recovery Tech | Dismantles non-good units, logs TIP/BODY/WIRE/PCB, records PCB model & supplier. |
@@ -51,6 +51,23 @@ The offline-return roles are below (the 12-step flow added `MANAGEMENT` and one 
 | `MAIN_STORE` | Central Commercial Warehouse | Main Store Manager | Receives certified functional stock from Intermediate Store for sales replenishment. |
 | `MANAGEMENT` | Management (approver) | mgmt user | Edits a locked GS until routing (Edit Requests), changes any analysis decision incl. Issue CN, approves (e-approval stamp, DEC-70). |
 | `MANAGEMENT_VIEWER` | Executive & MIS Stakeholders | Management / Auditors | Read-only access to all reports (R-01…R-18), dashboards, and audit logs. |
+
+**Online returns (DEC-121).** The users and their rights:
+
+| Step | Role | Permission |
+|---|---|---|
+| Quality of the pieces | `ECOM_GATE` | `ecommerce_quality:edit` |
+| Carton slips, Handover Goods | `TICKET_HANDLER` | `ecommerce_handover:create` |
+| Packaging | `PRODUCTION_USER` | `ecommerce_packaging:create` |
+| Count into the Main Store | `MAIN_STORE` | `ecommerce_goods_store:create` |
+| Ledger, vendor | `ISTORE_RI` | `ecommerce_ri:create` |
+| Report and posting | `ECOM_ACCOUNTS` | `ecommerce_reconciliation:view`, `ecommerce_accounts:edit` |
+| Reversal, vendor products, correction of a quality | `SUPER_ADMIN` | `ecommerce_adjustments:approve`, `ecommerce_vendor_rules:edit`, `ecommerce_entry_correct:edit` |
+
+**Which products may go to a vendor** is set in one place: Menu → **E-Commerce Goods Ledger** → *Vendor products*. A
+setting on a product overrides the one of its sub-category. The labels of the qualities, stages and adjustment reasons
+are option sets (`ECOM_ITEM_QUALITY`, `ECOM_GOODS_STAGE`, `ECOM_ADJUSTMENT_HEAD`); the carton slip is the print template
+`ECOM_CARTON_SLIP`.
 
 ### 2.2 User Provisioning & Immediate Deactivation
 - **Creating a User:**
@@ -124,6 +141,9 @@ deactivated when idle. The local test seed keeps the three stores.
 | `department.receiving_roles` | `{"REPAIR": "TECHNICIAN", "PRODUCTION": "PRODUCTION_USER"}` | DEC-92: departments whose goods are acknowledged and reported by a department user (handshake); the store then confirms the report as its receipt. A department not listed is received by the store directly. |
 | `mercury.batch_threshold` | `500` | DEC-92: pending pieces of ONE item type needed before RI sends a mercury batch. |
 | `ecommerce_ri_store_code` | `"RI"` | DEC-102: the Intermediate Store that issues the E-Commerce goods of a date to the store (DEC-109). |
+| `ecommerce_packaging_location_code` | `"DEPT_REPACKAGING"` | DEC-121: stock location of Good online returns while Packaging works on them. |
+| `ecommerce_pna_location_code` | `"ECOM_PACKAGING_PENDING"` | DEC-121: stock location of Good online returns waiting for packaging material. |
+| `ecommerce_ri_goods_location_code` | `"ECOM_RI_GOODS"` | DEC-121: stock location of damaged online returns at Intermediate Store RI (not saleable). |
 | `ecommerce_issue_location_code` | `"MAIN_STORE"` | DEC-102 / DEC-109: the store that receives the Good / Ok E-Commerce pieces. Wastage: `ecommerce_wastage_location_code`. `ecommerce_repair_location_codes` is no longer used. |
 | `technician.check_sheet_conditions` | `{"DIGITAL_CLINICAL_THERMOMETERS": ["COND_VISUALLY_OK_NO_PACKING"]}` | DEC-99 / DEC-101: which Technician lines (sub-category + condition) are worked with the work sheet. |
 | `technician.work_sheet` | `ok_result` OK; `repair_steps` Not Working = Battery Clean, Battery Replace, Sensor Wire Check, Tip Check; On with Error = Sensor Wire Check; Low Battery = Battery Clean, Battery Replace | DEC-101: the inspection result that needs no repair, and the repair steps of every other result (TECH_REPAIR_FIX codes, in order). A result without steps goes straight to Non-Repairable. Results = option set TECH_INSPECTION_RESULT, cleaning methods = TECH_CLEANING_METHOD (Admin Panel → Options). |

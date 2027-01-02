@@ -21,6 +21,7 @@ const item = (n: number, name: string) => ({
   product_text: name,
   qty: 1,
   another_packet: false,
+  qualities: [{ quality_code: 'GOOD', quality_label: 'Good', qty: 1, found_desc: null }],
   resolution_code: null,
   resolution_label: null,
   resolution_qty: null,
@@ -49,6 +50,12 @@ const cfg = {
     { code: 'AMAZON', label: 'Amazon' },
   ],
   product_types: [{ code: 'COMPANY_PRODUCT', label: 'Our product' }],
+  item_qualities: [
+    { code: 'GOOD', label: 'Good' },
+    { code: 'DAMAGED', label: 'Damaged' },
+    { code: 'OTHER_BRAND', label: 'Other Brand' },
+    { code: 'WRONG_PRODUCT', label: 'Wrong / Different Product' },
+  ],
   business_today: '2026-12-30',
   max_items: 50,
 };
@@ -104,10 +111,10 @@ describe('Correct a gate entry (DEC-116)', () => {
     cn.unmount();
   });
 
-  it('leaves only platform and Order ID open once the goods are issued', async () => {
+  it('leaves only platform and Order ID open once the goods are on carton slips', async () => {
     const issued = {
       ...ret,
-      handover: { status: 'ISSUED', status_label: 'Issued', handover_no: 'H1' },
+      handover: { status: 'HANDOVER', status_label: 'Slips made', handover_no: 'H1' },
     };
     apiRequest.mockImplementation((path: string) =>
       Promise.resolve(path.endsWith('form-config') ? cfg : issued),
@@ -152,6 +159,7 @@ describe('Correct a gate entry (DEC-116)', () => {
             different_product_desc: null,
             qty: 1,
             another_packet: false,
+            qualities: [{ quality_code: 'GOOD', qty: 1, found_desc: null }],
           },
         ],
         reason: 'Amazon order',

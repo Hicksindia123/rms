@@ -111,6 +111,10 @@ async def test_only_the_admin_corrects_and_the_history_keeps_both_values(
     _commit_checks(as_admin(db_conn))
 
 
+def _all_of(quality: str, qty: int) -> list[dict[str, Any]]:
+    return [{"quality_code": quality, "qty": qty}]
+
+
 async def test_products_are_added_changed_and_removed(
     client: AsyncClient,  # noqa: F811
     storage: FakeStorage,  # noqa: F811
@@ -126,6 +130,7 @@ async def test_products_are_added_changed_and_removed(
         "product_id": None,
         "different_product_desc": "Stethoscope of another make",
         "qty": 1,
+        "qualities": _all_of("OTHER_BRAND", 1),
     }
 
     def seen(res: Response) -> list[tuple[Any, int]]:
@@ -134,10 +139,21 @@ async def test_products_are_added_changed_and_removed(
         _commit_checks(as_admin(db_conn))
         return [(i["product_id"], i["qty"]) for i in res.json()["items"]]
 
-    both = await _correct(client, admin, ret, items=[{**ours, "qty": 5}, other])
+    both = await _correct(
+        client,
+        admin,
+        ret,
+        items=[{**ours, "qty": 5, "qualities": _all_of("GOOD", 5)}, other],
+    )
     assert seen(both) == [(ours["product_id"], 5), (None, 1)]
-    swapped = await _correct(client, admin, ret, items=[{**other, "qty": 2}])
+    swapped = await _correct(
+        client,
+        admin,
+        ret,
+        items=[{**other, "qty": 2, "qualities": _all_of("OTHER_BRAND", 2)}],
+    )
     assert seen(swapped) == [(None, 2)]
+    ours["qualities"] = _all_of("GOOD", ours["qty"])
     assert seen(await _correct(client, admin, ret, items=[ours])) == [
         (ours["product_id"], ours["qty"])
     ]
@@ -165,7 +181,7 @@ async def test_an_order_item_is_still_recorded_once(
     assert res.status_code == 200, res.text
     assert res.json()["items"][0]["another_packet"] is True
     for entry in (first, res.json()):
-        ours = {**_body(entry)["items"][0], "qty": 7}
+        ours = {**_body(entry)["items"][0], "qty": 7, "qualities": _all_of("GOOD", 7)}
         res = await _correct(client, admin, entry, items=[ours])
         assert res.status_code == 200, res.text
         assert res.json()["items"][0]["another_packet"] is (entry is not first)
@@ -311,12 +327,12 @@ async def test_after_the_issue_only_platform_and_order_id_change(
         client, storage, team, product, ("REFUND", 2), qty=2, entry_date=day.isoformat()
     )
     issued = await client.post(
-        f"/api/v1/ecommerce-handovers/{day}/issue", headers=_h(team.exec, _key())
+        f"/api/v1/online-returns/days/{day}/slips", json={}, headers=_h(team.exec, _key())
     )
     assert issued.status_code in (200, 201), issued.text
     _commit_checks(as_admin(db_conn))
     before = (day - timedelta(days=1)).isoformat()
-    more = [{**_body(ret)["items"][0], "qty": 5}]
+    more = [{**_body(ret)["items"][0], "qty": 5, "qualities": _all_of("GOOD", 5)}]
     for over in ({"items": more}, {"entry_date": before}, {"items": more, "order_id": "NEW-9"}):
         res = await _correct(client, admin, ret, **over)
         assert res.status_code == 409, res.text
@@ -327,7 +343,7 @@ async def test_after_the_issue_only_platform_and_order_id_change(
         " resolution_label = null, resolution_qty = null where return_id = :i",
         "update public.ecommerce_returns set entry_date = entry_date - 1 where id = :i",
     ):
-        with pytest.raises(DBAPIError, match="are issued"), conn.begin_nested():
+        with pytest.raises(DBAPIError, match="are on carton slips"), conn.begin_nested():
             _as_user(conn, admin_id)
             _write_event(conn, ret["id"], admin_id)
             conn.execute(text(sql), {"i": ret["id"]})
@@ -335,5 +351,5 @@ async def test_after_the_issue_only_platform_and_order_id_change(
     done = await _correct(client, admin, ret, order_id="NEW-9")
     assert done.status_code == 200, done.text
     assert (done.json()["order_id"], done.json()["status"]) == ("NEW-9", "IN_CHECKING")
-    assert done.json()["handover"]["status"] == "ISSUED"
+    assert done.json()["handover"]["status"] == "HANDOVER"
     _commit_checks(as_admin(db_conn))

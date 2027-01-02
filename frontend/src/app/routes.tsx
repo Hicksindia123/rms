@@ -441,6 +441,22 @@ const EcomGoodsDayPage = lazy(() =>
     default: m.EcomGoodsDayPage,
   })),
 );
+// DEC-121: RI goods ledger with the vendor goods, and the Accounts reconciliation.
+const EcomLedgerPage = lazy(() =>
+  import('@/features/ecommerce-returns/EcomLedgerPage').then((m) => ({
+    default: m.EcomLedgerPage,
+  })),
+);
+const EcomReconciliationPage = lazy(() =>
+  import('@/features/ecommerce-returns/EcomReconciliationPage').then((m) => ({
+    default: m.EcomReconciliationPage,
+  })),
+);
+const EcomReconciliationDayPage = lazy(() =>
+  import('@/features/ecommerce-returns/EcomReconciliationPage').then((m) => ({
+    default: m.EcomReconciliationDayPage,
+  })),
+);
 const MarketplaceImportPage = lazy(() =>
   import('@/features/cn-reconciliation/MarketplaceImportPage').then((m) => ({
     default: m.MarketplaceImportPage,
@@ -1615,7 +1631,7 @@ export function AppRoutes({
           }}
         >
           {can('ecommerce_handover', 'view') || isSuperAdmin ? (
-            // DEC-109: the goods of one date, from the gate to the Accounts adjustment.
+            // DEC-121: the goods of one date, from the quality to the Main Store.
             second ? (
               <EcomGoodsDayPage
                 key={second}
@@ -1623,6 +1639,27 @@ export function AppRoutes({
                 onBack={() => {
                   navigate('/ecom-handover');
                 }}
+                {...(can('ecommerce_returns', 'view') || isSuperAdmin
+                  ? {
+                      onOpenReturn: (id: string) => {
+                        navigate(`/ecom-returns/${id}`);
+                      },
+                    }
+                  : {})}
+                {...(can('ecommerce_ri', 'view') || isSuperAdmin
+                  ? {
+                      onOpenLedger: () => {
+                        navigate('/ecom-ledger');
+                      },
+                    }
+                  : {})}
+                {...(can('ecommerce_reconciliation', 'view') || isSuperAdmin
+                  ? {
+                      onOpenReconciliation: () => {
+                        navigate(`/ecom-reconciliation/${second}`);
+                      },
+                    }
+                  : {})}
               />
             ) : (
               <EcomGoodsPage
@@ -1635,6 +1672,59 @@ export function AppRoutes({
             <EmptyState
               title="Access Restricted"
               hint="You do not have permission to view the E-Commerce Goods."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'ecom-ledger' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('ecommerce_ri', 'view') || isSuperAdmin ? (
+            <EcomLedgerPage />
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the E-Commerce Goods Ledger."
+            />
+          )}
+        </RequireAuth>
+      )}
+      {activeTab === 'ecom-reconciliation' && (
+        <RequireAuth
+          onSignIn={() => {
+            setActiveTab('login');
+          }}
+        >
+          {can('ecommerce_reconciliation', 'view') || isSuperAdmin ? (
+            second ? (
+              <EcomReconciliationDayPage
+                key={second}
+                date={second}
+                onBack={() => {
+                  navigate('/ecom-reconciliation');
+                }}
+                {...(can('ecommerce_returns', 'view') || isSuperAdmin
+                  ? {
+                      onOpenReturn: (id: string) => {
+                        navigate(`/ecom-returns/${id}`);
+                      },
+                    }
+                  : {})}
+              />
+            ) : (
+              <EcomReconciliationPage
+                onOpen={(date: string) => {
+                  navigate(`/ecom-reconciliation/${date}`);
+                }}
+              />
+            )
+          ) : (
+            <EmptyState
+              title="Access Restricted"
+              hint="You do not have permission to view the Online Returns Reconciliation."
             />
           )}
         </RequireAuth>

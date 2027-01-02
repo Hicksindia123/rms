@@ -4103,6 +4103,8 @@ select rms_private.apply_ecommerce_ri_dec102();
 select rms_private.apply_credit_notes_dec104();
 -- DEC-109: E-Commerce goods date-wise (Technician, RI, Store, Accounts): permissions + menu.
 select rms_private.apply_ecommerce_handover_dec109();
+-- DEC-121: new Online Returns workflow (roles and menus).
+select rms_private.apply_online_returns_dec121();
 
 -- DEMO:BEGIN — local development demo data. NOT for remote/production.
 -- docs/SETUP.md (Option B) strips this block (from this line to the DEMO END line).

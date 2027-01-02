@@ -5,6 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased] - 2026-12-31 · DEC-121 New Online Returns workflow
+
+### Added
+- Gate entry records the **quality of every piece**: Good, Damaged, Other Brand, Wrong/Different Product.
+- **Carton slips** (A5) with print history, and **Handover Goods** to Packaging and Intermediate Store RI.
+- **Packaging** with *Packaging Not Available*, Main Store receipt with differences to settle.
+- **E-Commerce Goods Ledger** with *Send To Vendor*, and one list of the products that may go to a vendor.
+- **Online Returns Reconciliation** with postings by reason, reversal and Excel export.
+- `scripts/dec121/` moves 28 and 29 December 2026 to the new flow (export, preview, apply, report).
+
+### Changed
+- The Technician no longer takes part in online returns. The DEC-109 records stay readable; nothing can be written to them.
+- Module `online_returns` replaces `ecommerce_handover`. Migration `20261231000100`. Release API, web and migration together.
+
 ## [Unreleased] - 2026-12-17 · DEC-91 Several products in one E-Commerce Return
 
 ### Added

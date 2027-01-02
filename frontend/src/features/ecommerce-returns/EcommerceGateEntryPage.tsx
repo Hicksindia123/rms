@@ -29,6 +29,7 @@ import {
   type ItemDraft,
 } from './itemDraft';
 import { ItemFields } from './ItemFields';
+import { qualityError } from './quality';
 import { MediaPicker } from './MediaPicker';
 import { OrderItems } from './OrderItems';
 import { EcomStatusChip } from './SlaChip';
@@ -218,6 +219,10 @@ function EcomForm({
         e[`${at}.different_product_desc`] = 'Enter the name of the item found in the packet';
       const n = Number(it.qty);
       if (!Number.isInteger(n) || n < 1) e[`${at}.qty`] = 'Enter a whole number, at least 1';
+      else if (it.type) {
+        const wrong = qualityError(it.quality, n, it.type === 'COMPANY_PRODUCT');
+        if (wrong) e[`${at}.qualities`] = wrong;
+      }
     });
     if (!routing) e.qc_routing_code = 'Choose the QC status';
     const v = video ? checkVideo(video, cfg) : null;

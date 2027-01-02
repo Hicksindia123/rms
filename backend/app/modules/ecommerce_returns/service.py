@@ -63,7 +63,6 @@ from app.modules.attachments.service import (
     TUS_CHUNK_SIZE,
     signed_url_ttl,
 )
-from app.modules.ecommerce_handover.service import EcommerceHandoverService
 from app.modules.ecommerce_returns import repository as repo
 from app.modules.ecommerce_returns.schemas import (
     MAX_ITEMS,
@@ -110,6 +109,7 @@ from app.modules.ecommerce_returns.schemas import (
 )
 from app.modules.ecommerce_settlement.service import EcommerceSettlementService
 from app.modules.marketplace.service import MARKETPLACES, MarketplaceService
+from app.modules.online_returns.service import OnlineReturnsService
 from app.shared.storage import Bucket, StorageService
 
 log = structlog.get_logger(__name__)
@@ -119,6 +119,7 @@ SET_RETURN_TYPE = "RETURN_TYPE"
 SET_PLATFORM = "ECOM_PLATFORM"
 SET_PRODUCT_TYPE = "ECOM_PRODUCT_TYPE"
 SET_QC_ROUTING = "ECOM_QC_ROUTING"
+SET_QUALITY = "ECOM_ITEM_QUALITY"  # DEC-121
 SET_RESPONSE = "ECOM_TICKET_RESPONSE"
 SET_STATUS = "ECOM_RETURN_STATUS"
 SET_RESOLUTION = "ECOM_PORTAL_RESOLUTION"  # DEC-76
@@ -313,6 +314,7 @@ class EcommerceReturnService:
                 platforms=[OptionOut(**o) for o in repo.options(session, SET_PLATFORM)],
                 product_types=[OptionOut(**o) for o in repo.options(session, SET_PRODUCT_TYPE)],
                 qc_routings=[OptionOut(**o) for o in repo.options(session, SET_QC_ROUTING)],
+                item_qualities=[OptionOut(**o) for o in repo.options(session, SET_QUALITY)],
                 business_today=today,
                 min_entry_date=_min_entry_date(session, today),
                 order_id_pattern=_order_pattern(session),
@@ -466,10 +468,10 @@ class EcommerceReturnService:
         min_date = _min_entry_date(session, today)
         if min_date is not None and payload.entry_date < min_date:
             fail("entry_date", f"The date can be at most {(today - min_date).days} days back")
-        if EcommerceHandoverService.is_handed_over(session, payload.entry_date):  # DEC-109
+        if OnlineReturnsService.date_closed(session, payload.entry_date):  # DEC-121
             fail(
                 "entry_date",
-                "The goods of this date are already issued to the Technician; use another date",
+                "The goods of this date are already on carton slips; use another date",
             )
 
         platforms = _labels(session, SET_PLATFORM)
@@ -536,7 +538,14 @@ class EcommerceReturnService:
             },
         )
         for line_no, line in enumerate(lines, start=1):
-            repo.insert_item(session, return_id, line_no, line)
+            OnlineReturnsService.store_qualities(  # DEC-121
+                session,
+                return_id=return_id,
+                item_id=repo.insert_item(session, return_id, line_no, line),
+                before=[],
+                rows=line["qualities"],
+                source="GATE",
+            )
         repo.insert_event(
             session,
             return_id,
@@ -573,10 +582,12 @@ class EcommerceReturnService:
         own: UUID | None = None,
         kept: dict[UUID, dict[str, Any]] | None = None,
         packets: dict[str, bool] | None = None,
+        recorded_goods: Rows | None = None,
     ) -> Rows:
         """The products as they are stored. `own`, `kept` (DEC-116): the return being corrected and
         its present products, which stay even when they are no longer active. `packets`: the present
-        packet marks (DEC-119) by item, when platform and order stay as they are."""
+        packet marks (DEC-119) by item, when platform and order stay as they are. `recorded_goods`:
+        the present products; one that stays with its qty keeps its quality (DEC-121)."""
         # DEC-91: every product of the order is checked; errors name their line (items.<n>.<field>).
         product_types = _labels(session, SET_PRODUCT_TYPE)
         lines: list[dict[str, Any]] = []
@@ -612,6 +623,17 @@ class EcommerceReturnService:
                         f"items.{n}.different_product_desc",
                         "Describe the item found in the packet (3+ characters)",
                     )
+            keeps = next(
+                (
+                    o["qualities"]
+                    for o in recorded_goods or []
+                    if not item.qualities
+                    and o["qty"] == item.qty
+                    and (o["product_id"], o["different_product_desc"])
+                    == (product["id"] if product else None, desc)
+                ),
+                None,
+            )
             lines.append(
                 {
                     "product_type_code": item.product_type_code,
@@ -622,6 +644,17 @@ class EcommerceReturnService:
                     "different_product_desc": desc,
                     "qty": item.qty,
                     "another_packet": False,
+                    "qualities": keeps
+                    if keeps is not None
+                    else OnlineReturnsService.checked_qualities(
+                        product["name"] if product else desc or f"Product {n + 1}",
+                        is_ours=item.product_type_code == COMPANY_PRODUCT,
+                        qty=item.qty,
+                        given=item.qualities,
+                        fail=lambda message, n=n: fail(  # type: ignore[misc]
+                            f"items.{n}.qualities", message
+                        ),
+                    ),
                 }
             )
 
@@ -936,8 +969,8 @@ class EcommerceReturnService:
                 fail("entry_date", "The date cannot be later than today")
             if min_date is not None and payload.entry_date < min_date:
                 fail("entry_date", f"The date can be at most {(today - min_date).days} days back")
-            if EcommerceHandoverService.is_handed_over(session, payload.entry_date):
-                fail("entry_date", "The goods of this date are already issued to the Technician")
+            if OnlineReturnsService.date_closed(session, payload.entry_date):
+                fail("entry_date", "The goods of this date are already on carton slips")
         platform_label = ret["platform_label"]
         if payload.platform_code != ret["platform_code"]:
             platform_label = _labels(session, SET_PLATFORM).get(payload.platform_code)
@@ -974,6 +1007,7 @@ class EcommerceReturnService:
             own=return_id,
             kept=kept,
             packets=packets if same_order else None,
+            recorded_goods=old,
         )
         if errors:
             raise ValidationFailed(
@@ -999,24 +1033,33 @@ class EcommerceReturnService:
         ]
         if items_changed:
             changes.append({"field": "Products", "from": goods(old), "to": goods(lines)})
+        qualities = [
+            {"field": "Quality", "from": self._quality_text(a), "to": self._quality_text(b)}
+            for b in lines
+            for a in old
+            if key(a) == key(b) and self._quality_text(a) != self._quality_text(b)
+        ]
+        changes += qualities
         if not changes:
             raise ValidationFailed("Nothing was changed", code="ECOM_NOTHING_CHANGED")
 
-        if EcommerceHandoverService.for_return(session, return_id) and any(
-            c["field"] in ("Date", "Products") for c in changes
+        if OnlineReturnsService.return_locked(session, return_id) and any(
+            c["field"] in ("Date", "Products", "Quality") for c in changes
         ):
             raise Conflict(
-                "The goods of this return are already issued to the Technician; only the platform "
+                "The goods of this return are already on carton slips; only the platform "
                 "and the Order ID can still be corrected",
                 code="ECOM_INVALID_STATE",
             )
 
-        # The date alone does not touch the answer; everything else means it answered a wrong entry.
-        reopen = bool(ret["resolved_at"]) and any(c["field"] != "Date" for c in changes)
+        # Date and quality do not touch the answer; everything else means it answered a wrong entry.
+        reopen = bool(ret["resolved_at"]) and any(
+            c["field"] not in ("Date", "Quality") for c in changes
+        )
         if reopen and ret["qc_routing_code"] != ISSUE_TO_CHECKING:
             raise Conflict(
-                "The platform ticket of this return is closed with its answer; only the date can "
-                "be corrected. Void the return and record it again",
+                "The platform ticket of this return is closed with its answer; only the date and "
+                "the quality can be corrected. Void the return and record it again",
                 code="ECOM_INVALID_STATE",
             )
         status = "IN_CHECKING" if reopen else ret["status"]
@@ -1033,6 +1076,8 @@ class EcommerceReturnService:
             repo.clear_item_resolutions(session, return_id)
         if items_changed:
             self._replace_items(session, return_id, old, lines)
+        if items_changed or qualities:
+            self._replace_qualities(session, return_id, lines, reason)
         for line in lines:
             repo.mark_packet(session, return_id, line)
         repo.correct_return(
@@ -1081,6 +1126,35 @@ class EcommerceReturnService:
         next_no = max(o["line_no"] for o in old) + 1
         for no, fields in enumerate(rest_new[len(rest_old) :], start=next_no):
             repo.insert_item(session, return_id, no, fields)
+
+    @staticmethod
+    def _quality_text(row: dict[str, Any]) -> str:
+        parts = sorted(
+            f"{q['quality_code']} {q['qty']}"
+            + (f" ({q['found_desc']})" if q.get("found_desc") else "")
+            for q in row["qualities"]
+        )
+        return ", ".join(parts) or "not recorded"
+
+    @classmethod
+    def _replace_qualities(cls, session: Session, return_id: UUID, new: Rows, reason: str) -> None:
+        for item in repo.items_for_returns(session, [return_id]):
+            line = next(
+                n
+                for n in new
+                if (n["product_id"], n["different_product_desc"])
+                == (item["product_id"], item["different_product_desc"])
+            )
+            if cls._quality_text(item) != cls._quality_text(line):
+                OnlineReturnsService.store_qualities(
+                    session,
+                    return_id=return_id,
+                    item_id=item["id"],
+                    before=item["qualities"],
+                    rows=line["qualities"],
+                    source="CORRECTION",
+                    reason=reason,
+                )
 
     def void(
         self, actor: CurrentUser, return_id: UUID, payload: VoidIn, idem: IdempotencyKey
@@ -1520,6 +1594,7 @@ class EcommerceReturnService:
                 "source": source,
             },
         )
+        OnlineReturnsService.close_return(session, ret["id"])  # DEC-121: answered after posting
         log.info("ecommerce_resolution_recorded", return_id=str(ret["id"]), products=len(resolved))
 
     # ================================================================ worker =================
@@ -1568,7 +1643,7 @@ class EcommerceReturnService:
         labels = _labels(session, SET_STATUS)
         ticket = repo.ticket_for_return(session, return_id)
         now = datetime.now(UTC)
-        handover = EcommerceHandoverService.for_return(session, return_id)
+        handover = OnlineReturnsService.for_return(session, return_id)
         return ReturnOut(
             **{
                 k: ret[k]

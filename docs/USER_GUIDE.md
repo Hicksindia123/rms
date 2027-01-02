@@ -462,23 +462,45 @@ Only the **E-Commerce Executive's** decision (from the portal or the platform ti
 **E-Commerce Accounts** · Menu → **E-Commerce Refund CN** → *CN to issue* → **Issue credit note**
 (CN No., CN date (not later than today), CN value, remarks). *CN issued* lists what was done.
 
-**The goods move date by date (DEC-109).** All returns gate-entered on one date (Amazon and Flipkart
-together) are one lot and are never split. Menu → **E-Commerce Goods** lists every date with the step it
-has reached and whose turn it is; open a date for its items, quantities and the full history.
+**The goods move date by date (DEC-121).** All returns gate-entered on one date (Amazon and Flipkart
+together) belong together. Menu → **Online Returns Goods** lists every date with its status and whose turn it
+is; open a date for its sections. The section marked *Your turn* is yours. "GS No." here is the return number,
+for example ECR/2026-27/00012.
 
 | Step | Who | What |
 |---|---|---|
-| 1 | **Gate** | Records the returns of the day. |
-| 2 | **E-Commerce Executive** | Prints the **Goods List**, then **Issue to Technician**. A return still in draft blocks its date: finish or void it first. After issuing, no return can be added to that date. |
-| 3 | **Technician** | Counts and receives the goods. A count that differs from the list needs a reason. |
-| 4 | **Technician** | Splits the received quantity of every item into **Good / Ok**, **Damaged / Wastage** and **Send To Vendor**. |
-| 5 | **Intermediate Store RI** | Issues the Good / Ok pieces to the store. |
-| 6 | **Store user** (Main Store) | Enters the quantity actually received; the stock is added. The **Store Slip** then prints with the Actual quantity. |
-| 7 | **E-Commerce Accounts** | Compares the actual quantity with the credit notes of that date. More than the credit notes: add the difference to the inventory at 0 value. Less: remove it. RMS shows and prints the difference; the entry itself is made in the accounts books. |
+| 1 | **Online Gate User** | Records the return and the **Item Quality** of every piece: Good, Damaged, Other Brand or Wrong/Different Product. The pieces must add up to the received quantity. For Other Brand and Wrong/Different, write what was found. |
+| 2 | **E-Commerce Executive** | **Make carton slips**: enter the pieces per carton for every product and quality. Print one, several or all (A5). After this no return can be added to the date. |
+| 3 | **E-Commerce Executive** | **Handover Goods** when the cartons leave: Good goes to Packaging, everything else to Intermediate Store RI. All slips, or only the ticked ones. |
+| 4 | **Packaging** | Receives the goods, then enters **Packaged** and **Packaging Not Available**; both must add up to the received quantity. Hands the packaged pieces over to the Main Store. |
+| 5 | **Main Store** | Counts and accepts. Stock is added only for the counted pieces. Fewer pieces than sent need a note and stay an open difference until they are found or confirmed missing. |
+| 6 | **Intermediate Store RI** | Receives the damaged, other-brand and wrong goods into the **E-Commerce Goods Ledger**. |
+| 7 | **Accounts (E-Commerce)** | Posts the difference between Credit Notes and Main Store in **Online Returns Reconciliation**. |
 
-**Only our products are issued (DEC-111).** An item entered as *Different Product* is not issued: it is
-listed on the date under **Kept with E-Commerce Executive**, and the Executive raises the platform
-ticket for it.
+- **Printing does not hand over anything.** Every print is counted. Only **Handover Goods** moves the goods, once.
+- **A mistake in the quality:** before the slips, change it on the date. After the slips, cancel all slips (only while
+  none is handed over). After the handover, the Super Admin corrects it with a reason.
+- **Packaging Not Available** pieces wait with Packaging. When material arrives, enter them under *packaged now*.
+- The **Technician** no longer takes part in online returns.
+
+**E-Commerce Goods Ledger (Intermediate Store RI).** One tab each for Damaged, Other Brand and Wrong/Different,
+with the received, available and pending quantity per return and the history of every entry.
+
+**Send To Vendor.** Damaged nebulizers, BP monitors, anti mattresses and vaporizers show *Send To Vendor -
+Pending* by themselves. On the tab **Send To Vendor** choose the pieces, enter vendor, challan number and date, and press
+**Send**. Enter what comes back, also in parts. Then check every returned piece: **OK** goes to Packaging and from there
+to the Main Store; **Still faulty** stays in the Damaged ledger.
+
+**Online Returns Reconciliation (Accounts).** One line per date: Received, Good / OK, Damaged, Other Brand,
+Wrong / Different, Issue CN, Issued To Store and Adjustment. Open a date for its products and returns. When the
+goods have been counted and every Credit Note is finished, press **Post the adjustment**:
+
+- Credit Notes 10, store 8: **-2**, with the reason *Received Damaged* (or Other Brand, Wrong Product, Short Received).
+- Credit Notes 8, store 10: **+2** at value 0, *Received Without Credit Note*.
+
+A posting does not move stock and cannot be changed. The Super Admin can reverse it with a reason; then it is posted
+again. Goods at a vendor do not hold up the posting. If one comes back OK later, the date opens again for a small extra posting.
+A Credit Note never counts as goods received in the store. The Excel button gives the report by date or by product.
 
 **Refund, Free Replacement or General Return (DEC-113).** In **Marketplace Import** upload Flipkart's **Orders
 Report** first, then the **Returns Report**. RMS records the answer of every return the files prove:
@@ -521,13 +543,11 @@ The check changes nothing. Open an entry to correct it.
 **Correct a gate entry (Admin, DEC-116).** Open the return and press **Correct entry**. Change only what is
 wrong, give a reason and press **Save correction**. The history keeps the old and the new values.
 
-- **Before the goods are issued to the Technician:** date, platform, Order ID, products and quantity.
-- **After the issue:** only platform and Order ID, because the goods have left with the recorded products.
+- **Before the carton slips of the date are made:** date, platform, Order ID, products, quantity and quality.
+- **After the slips:** only platform and Order ID, because the slips show the recorded products.
 - **Not possible** once Accounts verified or issued the Credit Note, or the return is closed or voided.
 - If the return already had an answer (Refund, General Return, Free Replacement), it is removed and the
   return is checked again. A change of the date alone keeps the answer.
-
-Damaged pieces are booked to wastage. Vendor pieces are held; RMS has no further vendor step yet.
 
 ## 9. Dispatch Team Guide
 

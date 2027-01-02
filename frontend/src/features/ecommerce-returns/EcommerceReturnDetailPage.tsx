@@ -165,10 +165,8 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
             <>
               <strong>{r.handover.status_label}</strong> · {r.handover.handover_no}
             </>
-          ) : r.items.every((i) => i.product_type_code === 'DIFFERENT_PRODUCT') ? (
-            <strong>different product, kept with the E-Commerce Executive</strong>
           ) : (
-            <strong>not issued to the Technician yet</strong>
+            <strong>no carton slip yet</strong>
           )}
         </p>
       ) : null}
@@ -196,6 +194,16 @@ export const EcommerceReturnDetailPage: React.FC<Props> = ({
               <div className="min-w-0 flex-1">
                 <div className="break-words">{i.product_text}</div>
                 <div className="text-xs text-foreground-muted">{i.product_type_label}</div>
+                {i.qualities.length > 0 ? (
+                  <div className="mt-1 text-xs font-medium" data-testid="ecom-item-quality">
+                    {i.qualities
+                      .map(
+                        (q) =>
+                          `${q.quality_label} ${String(q.qty)}${q.found_desc ? ` (${q.found_desc})` : ''}`,
+                      )
+                      .join(' · ')}
+                  </div>
+                ) : null}
               </div>
               <span className="shrink-0 font-semibold tabular-nums">Qty {i.qty}</span>
             </li>

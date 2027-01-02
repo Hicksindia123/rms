@@ -682,3 +682,29 @@ While `must_change_password` is set, every endpoint except `GET /me` and `POST /
 `/docs`, `/redoc` and `/openapi.json` are not served when `APP_ENV=prod`. The four config snapshot
 endpoints (`/config/forms/{code}/published`, `/config/workflow/{code}/published`,
 `/config/templates/{code}/published`, `POST /config/forms/{code}/validate-submission`) now need any active signed-in user.
+
+### online returns (DEC-121, 2026-12-31)
+
+Prefix `/api/v1/online-returns`. Every command needs an `Idempotency-Key`; a repeated key returns the first result.
+Replaces `/api/v1/ecommerce-handovers`, which is removed. Gate entry and correction take `qualities` per item.
+
+| Method | Endpoint | Summary | Permission |
+|---|---|---|---|
+| `GET` | `/days, /days/{day}` | Dates with their stage; one date with slips, packaging, transfers and RI goods | `ecommerce_handover:view` |
+| `POST` | `/days/{day}/qualities` | Quality of entries recorded without one | `ecommerce_quality:edit` |
+| `POST` | `/days/{day}/slips, …/slips/void` | Make / cancel the carton slips of a date | `ecommerce_handover:create` |
+| `POST` | `/days/{day}/slips/print` | A5 PDF of the chosen slips; counted in the print history | `ecommerce_handover:create` |
+| `POST` | `/days/{day}/handover` | Handover Goods of the chosen slips, each slip once | `ecommerce_handover:create` |
+| `POST` | `/days/{day}/packaging/receive, …/outcome, …/pending-packed, …/to-store` | Packaging steps | `ecommerce_packaging:create` |
+| `POST` | `/store-transfers/{id}/receive, /store-transfer-lines/{id}/resolve` | Main Store count; settle a difference | `ecommerce_goods_store:create` |
+| `POST` | `/days/{day}/ri/receive` | RI receives the goods | `ecommerce_ri:create` |
+| `POST` | `/corrections` | Correct a quality after the handover, with a reason | `ecommerce_entry_correct:edit` |
+| `GET` | `/ledger, /ledger/{id}, /vendor-dispatches` | RI ledger, history, vendor list | `ecommerce_ri:view` |
+| `POST` | `/vendor-dispatches, /vendor-dispatches/{id}/receipts, /ledger/{id}/vendor-check` | Send, receive back, check | `ecommerce_ri:create` |
+| `GET, PUT` | `/vendor-rules` | Products that may go to a vendor | `ecommerce_ri:view; ecommerce_vendor_rules:edit` |
+| `GET` | `/reconciliation, /reconciliation/{day}, /reconciliation/export.xlsx` | Accounts report, drill-down, Excel | `ecommerce_reconciliation:view` |
+| `POST` | `/reconciliation/{day}/adjustments` | Post the adjustment of a date | `ecommerce_accounts:edit` |
+| `POST` | `/adjustments/{id}/reverse` | Reverse the latest posting, with a reason | `ecommerce_adjustments:approve` |
+
+Refusals (409 / 422) name the reason in `error.code`, for example `ECOM_QUALITY_SUM`, `ECOM_DATE_OPEN`, `ECOM_ALREADY_POSTED`,
+`ECOM_INVALID_STATE`.

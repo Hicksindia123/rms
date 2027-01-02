@@ -161,13 +161,19 @@ export async function apiDownload(
   path: string,
   query: ApiRequestOptions['query'],
   filename: string,
+  /** A document that needs a POST (DEC-121: every print of a carton slip is recorded). */
+  body?: unknown,
 ): Promise<void> {
   const headers: Record<string, string> = {};
   const token = await accessToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   let res: Response;
   try {
-    res = await fetch(buildUrl(path, query), { headers });
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    res = await fetch(
+      buildUrl(path, query),
+      body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) },
+    );
   } catch {
     throw new ApiError(
       0,

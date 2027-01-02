@@ -38,6 +38,8 @@ import {
   FileCheck2,
   BadgeCheck,
   Search,
+  ArchiveX,
+  Scale,
 } from 'lucide-react';
 
 /**
@@ -80,6 +82,8 @@ const SCREEN_PATHS: Record<string, string> = {
   'ecom-tickets': '/ecom-tickets', // DEC-73
   'ecom-portal-check': '/ecom-portal-check', // DEC-76
   'ecom-handover': '/ecom-handover', // DEC-109
+  'ecom-ledger': '/ecom-ledger', // DEC-121
+  'ecom-reconciliation': '/ecom-reconciliation', // DEC-121
   'ecom-refund-cns': '/ecom-refund-cns', // DEC-102
   'marketplace-import': '/marketplace-import', // DEC-104
   'cn-review': '/cn-review', // DEC-104
@@ -184,6 +188,8 @@ const ICONS: Record<string, LucideIcon> = {
   ECOM_UNBOXING: PackageOpen, // DEC-76
   ECOM_STORE_RECEIPTS: PackageCheck, // DEC-76
   ECOM_ACTION_SHEETS: FileSpreadsheet, // DEC-76
+  ECOM_LEDGER: ArchiveX, // DEC-121
+  ECOM_RECONCILIATION: Scale, // DEC-121
   QR_CODES: QrCode, // DEC-83
   QR_DISPATCH: Truck, // DEC-83
   PRODUCT_REGISTRATIONS: Users, // DEC-83

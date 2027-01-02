@@ -13,7 +13,7 @@ import { apiAvailable, asUser, expectNoHorizontalOverflow } from './support/stac
  *     closes it with "Refund 2" / "Free Replacement 1" per product; Portal Check of B: "Free Replacement 1".
  *  3. E-Commerce Accounts (ECOM_ACCOUNTS): A's refund is there at once; issues its credit note
  *     (DEC-102: one per order, before the goods). B (free replacement) never appears.
- *  4. Intermediate Store RI (DEC-109) sees the goods of the date in aggregate.
+ *  4. DEC-121: the executive sees the goods of the date; RI has nothing to do before the handover.
  *  5. The detail of A shows the credit note and that its goods are not issued yet.
  * No console errors, no horizontal scroll at either width.
  */
@@ -41,12 +41,16 @@ async function recordReturn(
     await page.getByLabel(/Different Product Name/).fill('Empty box with a brick');
   }
   await page.getByLabel(/^Qty/).fill(String(opts.qty));
+  // DEC-121: every piece gets its quality.
+  if (opts.ours) await page.getByLabel('Good', { exact: true }).fill(String(opts.qty));
+  else await page.getByLabel(/^Wrong/).check();
   if (opts.extra) {
     // DEC-91: a second product of the same order id, in the same return.
     await page.getByTestId('ecom-add-item').click();
     const second = page.getByTestId('ecom-item-2');
     await second.getByLabel('Different Product').check();
     await second.getByLabel(/Different Product Name/).fill(opts.extra);
+    await second.getByLabel('Other Brand', { exact: true }).check();
     await expect(page.getByTestId('ecom-items-total')).toContainText('2 product(s)');
     await expectNoHorizontalOverflow(page);
   }
@@ -175,23 +179,20 @@ test.describe('E-Commerce settlement: executive → accounts (refund CN) → RI 
       await cnDialog.getByRole('button', { name: /^Issue CN for/ }).click();
       await expect(acc.page.getByTestId('refund-cn-done')).toContainText(`CN-${stamp}`);
 
-      // 4. DEC-109: the goods of today in aggregate. They are not issued here: a date is issued
-      // once, and the other width of this spec still records returns on it. The steps themselves are
-      // covered by backend/tests/integration/test_dec109_ecommerce_handover.py.
-      const ri = await asUser(browser, RI, '/ecom-handover');
-      await size(ri.page);
-      await expect(ri.page.getByTestId('ecom-goods')).toContainText('To be issued to Technician');
-      await expectNoHorizontalOverflow(ri.page);
-      await ri.page
+      // 4. DEC-121: the goods of today. No slips are made here: they lock the gate entry of the date,
+      // and the other width of this spec still records returns on it. The steps themselves are
+      // covered by backend/tests/integration/test_dec121_online_returns.py.
+      await exec.page.goto('/#/ecom-handover');
+      await expect(exec.page.getByTestId('ecom-goods')).toBeVisible();
+      await exec.page
         .getByRole('button', { name: /^Open the goods of/ })
         .first()
         .click();
-      await expect(ri.page.getByTestId('ecom-goods-line').first()).toBeVisible();
-      await expect(ri.page.getByTestId('ecom-goods-next')).toHaveCount(0); // not RI's turn
-      await ri.page.screenshot({
-        path: `test-results/dec109/${vp.name}-goods.png`,
-        fullPage: true,
-      });
+      await expect(exec.page.getByTestId('ecom-goods-day')).toBeVisible();
+      await expectNoHorizontalOverflow(exec.page);
+      const ri = await asUser(browser, RI, '/ecom-ledger');
+      await size(ri.page);
+      await expect(ri.page.getByRole('tab', { name: 'Send To Vendor' })).toBeVisible();
       await expectNoHorizontalOverflow(ri.page);
 
       // 5. The detail shows the credit note; the return closes with the goods of its date.
@@ -200,7 +201,7 @@ test.describe('E-Commerce settlement: executive → accounts (refund CN) → RI 
       const detail = acc.page.getByTestId('ecom-return-detail');
       await expect(detail).toContainText('Decision Recorded');
       await expect(detail.getByTestId('ecom-refund-cn')).toContainText(`CN-${stamp}`);
-      await expect(detail.getByTestId('ecom-return-goods')).toContainText('not issued');
+      await expect(detail.getByTestId('ecom-return-goods')).toContainText('no carton slip yet');
       await expect(detail.getByTestId('ecom-products')).toContainText('Products (2)');
       await expectNoHorizontalOverflow(acc.page);
 

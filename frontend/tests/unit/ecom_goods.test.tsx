@@ -1,124 +1,193 @@
 /**
- * DEC-109: the E-Commerce goods of one date: the board, the item table and the step of each role.
- * Rendered from backend-shaped payloads (ecommerce_handover/schemas.py); only HTTP is mocked.
+ * DEC-121: the online returns goods: quality, carton slips, packaging, Main Store, RI ledger,
+ * vendor and reconciliation. Payloads have the shape of backend online_returns/schemas.py; only
+ * HTTP is mocked.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const apiRequest = vi.fn<(path: string, options?: Record<string, unknown>) => Promise<unknown>>();
-const apiDownload = vi.fn<(...args: unknown[]) => Promise<void>>();
-vi.mock('@/lib/api/client', () => ({
-  apiRequest: (path: string, options?: Record<string, unknown>) => apiRequest(path, options),
-  apiDownload: (...args: unknown[]) => apiDownload(...args),
+const { apiRequest, apiDownload } = vi.hoisted(() => ({
+  apiRequest: vi.fn<(path: string, options?: Record<string, unknown>) => Promise<unknown>>(),
+  apiDownload: vi.fn<(...args: unknown[]) => Promise<void>>(),
+}));
+vi.mock('@/lib/api/client', async (load) => ({
+  ...(await load<typeof import('@/lib/api/client')>()),
+  apiRequest,
+  apiDownload,
   newIdempotencyKey: () => 'web-test-key',
-  toApiError: (err: unknown) => ({
-    message: err instanceof Error ? err.message : String(err),
-    code: 'ERR',
-    requestId: 'req-goods',
-    fieldErrors: {},
-  }),
 }));
 
 import { EcomGoodsDayPage } from '@/features/ecommerce-returns/EcomGoodsDayPage';
 import { EcomGoodsPage } from '@/features/ecommerce-returns/EcomGoodsPage';
-import type { DayDetail, DayLine, DayStatus } from '@/features/ecommerce-returns/handover';
+import { EcomLedgerPage } from '@/features/ecommerce-returns/EcomLedgerPage';
+import { EcomReconciliationDayPage } from '@/features/ecommerce-returns/EcomReconciliationPage';
+import type {
+  CartonSlip,
+  DayDetail,
+  GoodsItem,
+  PackagingLine,
+  ReconDetail,
+  RiEntry,
+} from '@/features/ecommerce-returns/online';
+import {
+  followQty,
+  noQuality,
+  qualityError,
+  toApi,
+  type QualityDraft,
+} from '@/features/ecommerce-returns/quality';
 
-const DATE = '2026-12-28';
-const ORDER: DayStatus[] = [
-  'AT_GATE',
-  'ISSUED',
-  'AT_TECHNICIAN',
-  'CATEGORISED',
-  'ISSUED_TO_STORE',
-  'STORE_RECEIVED',
-  'ADJUSTED',
+const DATE = '2026-12-30';
+const qualities = [
+  { code: 'GOOD', label: 'Good' },
+  { code: 'DAMAGED', label: 'Damaged' },
+  { code: 'OTHER_BRAND', label: 'Other Brand' },
+  { code: 'WRONG_PRODUCT', label: 'Wrong / Different Product' },
 ];
-const stages = ORDER.map((code) => ({ code, label: `Stage ${code}` }));
-
-const line = (extra: Partial<DayLine>): DayLine => ({
-  id: 'l-1',
-  line_no: 1,
-  product_id: 'p-1',
-  product_code: 'DT-1',
-  product_name: 'Digital Thermometer',
-  platform_qty: { Amazon: 3, Flipkart: 2 },
-  qty: 5,
-  tech_received_qty: null,
-  tech_note: null,
-  good_qty: null,
-  damaged_qty: null,
-  vendor_qty: null,
-  store_received_qty: null,
-  store_note: null,
-  refund_qty: 2,
-  replacement_qty: 1,
-  general_qty: 0,
-  open_qty: 2,
-  cn_qty: 2,
-  adjust_qty: null,
+const nobody = {
+  quality: false,
+  executive: false,
+  packaging: false,
+  ri: false,
+  store: false,
+  accounts: false,
+  correct: false,
+};
+const item = (extra: Partial<GoodsItem> = {}): GoodsItem => ({
+  item_id: 'i-1',
+  return_id: 'r-1',
+  return_no: 'ECR/1',
+  platform_label: 'Amazon',
+  order_id: '408-1',
+  return_status: 'IN_CHECKING',
+  is_ours: true,
+  product_code: 'NEB-210',
+  product_name: 'Nebulizer',
+  qty: 3,
+  qualities: [],
+  hint: null,
   ...extra,
 });
-const other = (extra: Partial<DayLine> = {}) =>
-  line({
-    id: 'l-2',
-    line_no: 2,
-    product_id: 'p-2',
-    product_code: 'DT-2',
-    product_name: 'Oval Thermometer',
-    platform_qty: { Flipkart: 1 },
-    qty: 1,
-    cn_qty: 0,
-    ...extra,
-  });
+const slip = (extra: Partial<CartonSlip> = {}): CartonSlip => ({
+  id: 's-1',
+  slip_no: 'ECS/1',
+  product_code: 'NEB-210',
+  product_name: 'Nebulizer',
+  quality_code: 'GOOD',
+  qty: 2,
+  carton_no: 1,
+  carton_count: 1,
+  status: 'OPEN',
+  handover_no: null,
+  handed_at: null,
+  handed_by: null,
+  prints: 0,
+  last_printed_at: null,
+  return_nos: ['ECR/1'],
+  ...extra,
+});
+const pack = (extra: Partial<PackagingLine> = {}): PackagingLine => ({
+  id: 'p-1',
+  source: 'GATE',
+  product_code: 'NEB-210',
+  product_name: 'Nebulizer',
+  handed_qty: 20,
+  received_qty: null,
+  receive_note: null,
+  corrected_out: 0,
+  packaged_qty: null,
+  not_available_qty: null,
+  sent_qty: 0,
+  stored_qty: 0,
+  missing_qty: 0,
+  ready_qty: 0,
+  received_by: null,
+  remarks: null,
+  ...extra,
+});
+const entry = (extra: Partial<RiEntry> = {}): RiEntry => ({
+  id: 'e-1',
+  entry_date: DATE,
+  return_id: 'r-1',
+  return_no: 'ECR/1',
+  order_id: '408-1',
+  item_id: 'i-1',
+  quality_code: 'DAMAGED',
+  product_code: 'NEB-210',
+  product_name: 'Nebulizer',
+  found_desc: null,
+  handed_qty: 3,
+  received_qty: 3,
+  receive_note: null,
+  received_at: '2026-12-30T10:00:00Z',
+  vendor_eligible: true,
+  available: 3,
+  vendor_pending: 3,
+  vendor_sent: 0,
+  vendor_back: 0,
+  at_vendor: 0,
+  to_check: 0,
+  vendor_state: 'NOT_SENT',
+  ...extra,
+});
+const day = (extra: Partial<DayDetail> = {}): DayDetail => ({
+  entry_date: DATE,
+  batch_no: 'ECB/1',
+  stage: 'IN_PROGRESS',
+  stage_label: 'Goods moving',
+  since: null,
+  orders: 1,
+  drafts: 0,
+  received: 3,
+  good: 2,
+  damaged: 1,
+  other_brand: 0,
+  wrong_product: 0,
+  unclassified: 0,
+  cn: 0,
+  store: 0,
+  adjusted: 0,
+  wait_quality: 0,
+  wait_executive: 0,
+  wait_packaging: 0,
+  wait_ri: 0,
+  wait_store: 0,
+  not_available: 0,
+  discrepancy: 0,
+  unanswered: 0,
+  cn_open: 0,
+  posted: false,
+  can_act: true,
+  qualities,
+  can: nobody,
+  items: [item({ qualities: [{ quality_code: 'GOOD', qty: 3, found_desc: null }] })],
+  slip_groups: [],
+  slips: [],
+  packaging: [],
+  transfers: [],
+  ri_entries: [],
+  ...extra,
+});
 
-function day(status: DayStatus, extra: Partial<DayDetail> = {}): DayDetail {
-  return {
-    entry_date: DATE,
-    handover_no: status === 'AT_GATE' ? null : 'EGH/2026-27/0001',
-    status,
-    status_label: `Stage ${status}`,
-    since: '2026-12-28T10:00:00Z',
-    orders: 4,
-    qty: 6,
-    held_qty: 0,
-    held: [],
-    platform_qty: { Amazon: 3, Flipkart: 3 },
-    drafts: 0,
-    unanswered: 0,
-    cn_open: 0,
-    can_act: true,
-    lines: [line({}), other()],
-    steps: ORDER.slice(1, ORDER.indexOf(status) + 1).map((s) => ({
-      status: s,
-      label: `Stage ${s}`,
-      at: '2026-12-29T10:00:00Z',
-      by_name: 'Someone',
-    })),
-    adjust_note: null,
-    result_labels: { GOOD: 'Good / Ok', DAMAGED: 'Damaged', VENDOR: 'To Vendor' },
-    documents: ['GOODS_LIST'],
-    ...extra,
-  };
+function serve(detail: unknown) {
+  apiRequest.mockResolvedValue(detail);
 }
-
-function serve(detail: DayDetail, after: DayDetail = detail) {
-  apiRequest.mockImplementation((path, options) => {
-    if (options?.method === 'POST') return Promise.resolve(after);
-    if (path === '/ecommerce-handovers') return Promise.resolve({ stages, days: [detail] });
-    return Promise.resolve(detail);
-  });
-}
-const posted = () => apiRequest.mock.calls.find(([, o]) => o?.method === 'POST');
-
-async function confirm(button: string) {
-  fireEvent.click(await screen.findByRole('button', { name: button }));
-  const dialog = await screen.findByRole('alertdialog');
-  fireEvent.click(within(dialog).getByRole('button', { name: button }));
+const posts = () => apiRequest.mock.calls.filter(([, o]) => o?.method === 'POST');
+async function posted() {
   await waitFor(() => {
-    expect(posted()).toBeDefined();
+    expect(posts().length).toBeGreaterThan(0);
   });
-  return dialog;
+  const [path, options] = posts()[0] ?? [];
+  expect(options?.idempotencyKey).toBe('web-test-key');
+  return { path, body: options?.body };
 }
+const show = (detail: DayDetail) => {
+  serve(detail);
+  render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
+};
+const set = (label: string, value: string) => {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+};
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -134,165 +203,344 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('E-Commerce goods, all dates', () => {
-  it('shows where each date stands and what is open', async () => {
-    serve(day('AT_GATE', { drafts: 5, unanswered: 2 }));
+describe('item quality', () => {
+  const draft = (counts: QualityDraft['counts'], found: QualityDraft['found'] = {}) => ({
+    counts,
+    found,
+  });
+  it('accounts for every piece exactly', () => {
+    expect(qualityError(noQuality, 3, true)).toMatch(/Choose/);
+    expect(qualityError(draft({ GOOD: '2' }), 3, true)).toMatch(/add up to 2; 3/);
+    expect(qualityError(draft({ GOOD: '3', DAMAGED: '1' }), 3, true)).toMatch(/add up to 4; 3/);
+    expect(qualityError(draft({ GOOD: '2.5', DAMAGED: '0.5' }), 3, true)).toMatch(/whole/);
+    expect(qualityError(draft({ GOOD: '2', OTHER_BRAND: '1' }), 3, true)).toMatch(/found/);
+    const ok = draft({ GOOD: '2', OTHER_BRAND: '1', DAMAGED: '0' }, { OTHER_BRAND: ' Omron ' });
+    expect(qualityError(ok, 3, true)).toBeNull();
+    expect(toApi(ok, true)).toEqual([
+      { quality_code: 'GOOD', qty: 2, found_desc: null },
+      { quality_code: 'OTHER_BRAND', qty: 1, found_desc: 'Omron' },
+    ]);
+  });
+  it('follows the quantity only while all pieces have one quality', () => {
+    expect(followQty(draft({ GOOD: '1' }), '5').counts).toEqual({ GOOD: '5' });
+    const split = draft({ GOOD: '1', DAMAGED: '1' });
+    expect(followQty(split, '5')).toBe(split);
+  });
+});
+
+describe('all dates', () => {
+  it('shows what waits and opens a date', async () => {
     const onOpen = vi.fn();
+    serve({
+      qualities,
+      stages: [],
+      days: [day({ stage_label: 'Quality', wait_packaging: 5, cn_open: 2 })],
+    });
     render(<EcomGoodsPage onOpen={onOpen} />);
-    expect((await screen.findAllByText('Stage AT_GATE')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('5 gate entry not finished').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Your turn').length).toBeGreaterThan(0);
-    fireEvent.change(screen.getByLabelText('Goods date from'), { target: { value: DATE } });
+    expect((await screen.findAllByText('5 pc with Packaging')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('2 Credit Note pending').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByLabelText('Show finished dates also'));
     await waitFor(() => {
-      expect(apiRequest).toHaveBeenLastCalledWith('/ecommerce-handovers', {
-        query: { date_from: DATE, date_to: undefined, open_only: false },
+      expect(apiRequest).toHaveBeenLastCalledWith('/online-returns/days', {
+        query: { date_from: undefined, date_to: undefined, open_only: false },
       });
     });
-    const [status] = await screen.findAllByText('Stage AT_GATE');
-    if (!status) throw new Error('no row');
-    fireEvent.click(status);
+    fireEvent.click((await screen.findAllByText('Quality'))[0] as HTMLElement);
     expect(onOpen).toHaveBeenCalledWith(DATE);
   });
 });
 
-describe('E-Commerce goods of one date', () => {
-  it('Executive: prints the list and issues the whole date', async () => {
-    apiDownload.mockResolvedValue(undefined);
-    serve(day('AT_GATE'), day('ISSUED', { can_act: false }));
-    render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Goods List' }));
-    expect(apiDownload.mock.calls[0]?.[1]).toEqual({ document: 'GOODS_LIST' });
-    await confirm('Issue to Technician');
-    expect(posted()?.[0]).toBe(`/ecommerce-handovers/${DATE}/issue`);
-    expect(posted()?.[1]?.idempotencyKey).toBe('web-test-key');
-    expect(await screen.findByText(/Stage ISSUED\.$/)).toBeTruthy();
-    expect(screen.queryByTestId('ecom-goods-next')).toBeNull();
+describe('one date', () => {
+  it('Gate User records the quality of pieces without one', async () => {
+    show(
+      day({
+        batch_no: null,
+        stage: 'QUALITY',
+        unclassified: 3,
+        can: { ...nobody, quality: true },
+        items: [item({ hint: 'Technician result of this product: 9 Good, 1 Vendor' })],
+      }),
+    );
+    expect(await screen.findByText(/9 Good, 1 Vendor/)).toBeTruthy();
+    const save = screen.getByTestId('save-qualities');
+    expect(save).toBeDisabled();
+    set('Good', '2');
+    expect(save).toBeDisabled();
+    set('Damaged', '1');
+    fireEvent.click(save);
+    expect(await posted()).toEqual({
+      path: `/online-returns/days/${DATE}/qualities`,
+      body: {
+        items: [
+          {
+            item_id: 'i-1',
+            qualities: [
+              { quality_code: 'GOOD', qty: 2, found_desc: null },
+              { quality_code: 'DAMAGED', qty: 1, found_desc: null },
+            ],
+          },
+        ],
+        reason: null,
+      },
+    });
   });
 
-  it('a different product stays with the Executive (DEC-111)', async () => {
-    serve(
-      day('AT_GATE', {
-        held_qty: 1,
-        held: [
+  it('Executive makes slips with the pieces per carton', async () => {
+    show(
+      day({
+        batch_no: null,
+        stage: 'SLIPS',
+        can: { ...nobody, executive: true },
+        slip_groups: [
           {
-            return_id: 'r-9',
-            return_no: 'ECR/2026-27/00051',
-            platform_label: 'Flipkart',
-            order_id: 'OD-9',
-            product_name: 'A toy car',
-            qty: 1,
-            status_label: 'Ticket pending',
+            key: 'g-1',
+            product_code: 'NEB-210',
+            product_name: 'Nebulizer',
+            quality_code: 'GOOD',
+            qty: 10,
+            returns: 9,
           },
         ],
       }),
     );
-    render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
-    const held = await screen.findByTestId('ecom-goods-held');
-    expect(held).toHaveTextContent('Kept with E-Commerce Executive: 1 pc');
-    expect(held).toHaveTextContent('A toy car');
-    expect(held).toHaveTextContent('ECR/2026-27/00051');
-    expect(screen.getAllByTestId('ecom-goods-line')).toHaveLength(2);
-    const dialog = await confirm('Issue to Technician');
-    expect(dialog).toHaveTextContent('Pieces to the Technician6');
-    expect(dialog).toHaveTextContent('Different product, stays with you1');
-  });
-
-  it('an unfinished gate entry holds the date', async () => {
-    serve(day('AT_GATE', { drafts: 1 }));
-    render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
-    expect(await screen.findByTestId('ecom-goods-next')).toBeDisabled();
-    expect(screen.getByText(/1 gate entry of this date is not finished/)).toBeTruthy();
-  });
-
-  it('Technician: a missing piece needs a reason', async () => {
-    serve(day('ISSUED'));
-    render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
-    const qty = await screen.findByLabelText('Received: Digital Thermometer');
-    fireEvent.change(qty, { target: { value: '4' } });
-    expect(screen.getByText('Give the reason')).toBeTruthy();
-    expect(screen.getByTestId('ecom-goods-next')).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Reason: Digital Thermometer'), {
-      target: { value: 'Empty box' },
-    });
-    await confirm('Receive goods');
-    expect(posted()?.[1]?.body).toEqual({
-      lines: [
-        { line_id: 'l-1', qty: 4, note: 'Empty box' },
-        { line_id: 'l-2', qty: 1, note: null },
-      ],
+    fireEvent.change(await screen.findByLabelText(/Pieces per carton/), { target: { value: '4' } });
+    fireEvent.click(screen.getByTestId('make-slips'));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Make 3 carton slips?');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Make carton slips' }));
+    expect(await posted()).toEqual({
+      path: `/online-returns/days/${DATE}/slips`,
+      body: { per_carton: { 'g-1': 4 } },
     });
   });
 
-  it('Technician: the rest is good', async () => {
-    serve(
-      day('AT_TECHNICIAN', {
-        lines: [line({ tech_received_qty: 5 }), other({ tech_received_qty: 1 })],
+  it('printing never hands goods over; Handover Goods names both destinations', async () => {
+    apiDownload.mockResolvedValue(undefined);
+    show(
+      day({
+        can: { ...nobody, executive: true },
+        slips: [
+          slip(),
+          slip({ id: 's-2', slip_no: 'ECS/2', quality_code: 'DAMAGED', qty: 1 }),
+          slip({
+            id: 's-3',
+            slip_no: 'ECS/3',
+            status: 'HANDED_OVER',
+            handed_at: `${DATE}T10:00:00Z`,
+          }),
+        ],
       }),
     );
-    render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
-    const damaged = await screen.findByLabelText('Damaged: Digital Thermometer');
-    fireEvent.change(damaged, { target: { value: '6' } });
-    expect(screen.getByTestId('ecom-goods-next')).toBeDisabled();
-    fireEvent.change(damaged, { target: { value: '1' } });
-    fireEvent.change(screen.getByLabelText('To Vendor: Digital Thermometer'), {
-      target: { value: '1' },
+    fireEvent.click(await screen.findByRole('button', { name: 'Print all 3 slips' }));
+    await waitFor(() => {
+      expect(apiDownload).toHaveBeenCalledWith(
+        `/online-returns/days/${DATE}/slips/print`,
+        undefined,
+        expect.any(String),
+        { slip_ids: ['s-1', 's-2', 's-3'] },
+      );
     });
-    const dialog = await confirm('Save the result');
-    expect(dialog).toHaveTextContent('Good / Ok4');
-    expect(posted()?.[1]?.body).toEqual({
-      lines: [
-        { line_id: 'l-1', good_qty: 3, damaged_qty: 1, vendor_qty: 1 },
-        { line_id: 'l-2', good_qty: 1, damaged_qty: 0, vendor_qty: 0 },
-      ],
+    expect(posts()).toHaveLength(0);
+    fireEvent.click(await screen.findByTestId('handover-goods'));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('2 pc to Packaging');
+    expect(dialog).toHaveTextContent('1 pc to Intermediate Store RI');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Handover Goods' }));
+    expect((await posted()).body).toEqual({ slip_ids: ['s-1', 's-2'] });
+  });
+
+  it('Packaging: 20 received = 15 packaged + 5 not available', async () => {
+    show(
+      day({
+        can: { ...nobody, packaging: true },
+        packaging: [pack({ received_qty: 20 })],
+      }),
+    );
+    const box = await screen.findByLabelText(/^Not available/);
+    fireEvent.change(box, { target: { value: '21' } });
+    expect(screen.getByRole('button', { name: 'Save packaging result' })).toBeDisabled();
+    fireEvent.change(box, { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save packaging result' }));
+    expect((await posted()).body).toEqual({
+      lines: [{ id: 'p-1', packaged_qty: 15, not_available_qty: 5, remarks: null }],
     });
   });
 
-  it('Accounts: add at 0 value or remove; waits for open Credit Notes', async () => {
-    const lines = [
-      line({
-        tech_received_qty: 5,
-        good_qty: 3,
-        damaged_qty: 1,
-        vendor_qty: 1,
-        store_received_qty: 3,
+  it('Main Store needs a reason for missing pieces', async () => {
+    show(
+      day({
+        can: { ...nobody, store: true },
+        transfers: [
+          {
+            id: 't-1',
+            transfer_no: 'EST/1',
+            created_at: `${DATE}T10:00:00Z`,
+            created_by_name: 'Packer',
+            received_at: null,
+            received_by_name: null,
+            lines: [
+              {
+                id: 'tl-1',
+                product_code: 'NEB-210',
+                product_name: 'Nebulizer',
+                qty: 15,
+                received_qty: null,
+                note: null,
+                resolution: null,
+                resolve_note: null,
+              },
+            ],
+          },
+        ],
       }),
-      line({
-        id: 'l-3',
-        product_name: 'Oval',
-        tech_received_qty: 5,
-        good_qty: 1,
-        damaged_qty: 4,
-        vendor_qty: 0,
-        store_received_qty: 1,
-        cn_qty: 3,
-      }),
-    ];
-    serve(day('STORE_RECEIVED', { lines, cn_open: 1 }));
-    const view = render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
-    expect(await screen.findByText('Add 1 at 0 value')).toBeTruthy();
-    expect(screen.getByText('Remove 2')).toBeTruthy();
-    expect(screen.getByTestId('ecom-goods-next')).toBeDisabled();
-    view.unmount();
-    serve(day('STORE_RECEIVED', { lines }));
-    render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
-    fireEvent.change(await screen.findByLabelText(/Note for the slip/), {
-      target: { value: ' JV 12 ' },
+    );
+    const accept = await screen.findByRole('button', { name: 'Accept into Main Store' });
+    fireEvent.change(screen.getByLabelText(/^Counted/), { target: { value: '14' } });
+    expect(accept).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'One missing' } });
+    fireEvent.click(accept);
+    expect(await posted()).toEqual({
+      path: '/online-returns/store-transfers/t-1/receive',
+      body: { lines: [{ id: 'tl-1', qty: 14, note: 'One missing' }] },
     });
-    await confirm('Mark as adjusted');
-    expect(posted()?.[1]?.body).toEqual({ note: 'JV 12' });
   });
 
-  it('other roles only read; an error shows the request id and a retry', async () => {
-    serve(day('CATEGORISED', { can_act: false }));
-    const view = render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
-    expect(await screen.findAllByTestId('ecom-goods-line')).toHaveLength(2);
-    expect(screen.queryByTestId('ecom-goods-next')).toBeNull();
-    expect(screen.queryByRole('spinbutton')).toBeNull();
-    view.unmount();
-    apiRequest.mockRejectedValue(new Error('Not reachable'));
-    render(<EcomGoodsDayPage date="2026-12-27" onBack={vi.fn()} />);
-    expect(await screen.findByText(/req-goods/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /retry|try again/i })).toBeTruthy();
+  it('keeps the qualities apart and gives other roles no controls', async () => {
+    show(
+      day({
+        packaging: [pack()],
+        slips: [slip()],
+        ri_entries: [entry(), entry({ id: 'e-2', quality_code: 'OTHER_BRAND', vendor_pending: 0 })],
+      }),
+    );
+    expect(await screen.findByTestId('ri-DAMAGED')).toHaveTextContent('3 pc at RI');
+    expect(screen.getByTestId('ri-DAMAGED')).toHaveTextContent('Send To Vendor - Pending 3');
+    expect(screen.getByTestId('ri-OTHER_BRAND')).not.toHaveTextContent('Send To Vendor');
+    expect(screen.queryByTestId('ri-WRONG_PRODUCT')).toBeNull();
+    for (const name of [/Handover/, /Receive goods/, /Save/, /Print/, /Change quality/])
+      expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  it('a date of the earlier flow offers nothing until it is moved', async () => {
+    show(
+      day({
+        batch_no: null,
+        stage: 'OLD_FLOW',
+        can: { ...nobody, quality: true, executive: true },
+        items: [item()],
+        slip_groups: [],
+      }),
+    );
+    expect(await screen.findByText('Recorded in the earlier Technician flow')).toBeTruthy();
+    expect(screen.queryByTestId('quality-review')).toBeNull();
+    expect(screen.queryByTestId('slips')).toBeNull();
+  });
+});
+
+describe('ledger', () => {
+  it('sends eligible damaged pieces to a vendor', async () => {
+    apiRequest.mockImplementation((path) =>
+      Promise.resolve(
+        path.endsWith('/vendor-dispatches')
+          ? { can_act: true, vendors: ['Care Tech'], rows: [] }
+          : {
+              qualities: qualities.slice(1),
+              can_act: true,
+              can_correct: false,
+              can_edit_rules: false,
+              totals: [
+                {
+                  quality_code: 'DAMAGED',
+                  received: 3,
+                  available: 3,
+                  vendor_pending: 3,
+                  at_vendor: 0,
+                  to_check: 0,
+                },
+              ],
+              rows: [entry()],
+              truncated: false,
+            },
+      ),
+    );
+    render(<EcomLedgerPage />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Send To Vendor' }));
+    const send = await screen.findByRole('button', { name: 'Send to vendor' });
+    set('Vendor name', 'Care Tech');
+    set('Challan / reference no.', 'CH-9');
+    set('Date sent', '2026-12-31');
+    expect(send).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/^Send \(of 3\)/), { target: { value: '2' } });
+    fireEvent.click(send);
+    expect(await posted()).toEqual({
+      path: '/online-returns/vendor-dispatches',
+      body: {
+        vendor_name: 'Care Tech',
+        challan_no: 'CH-9',
+        sent_on: '2026-12-31',
+        remarks: null,
+        lines: [{ id: 'e-1', qty: 2 }],
+      },
+    });
+  });
+});
+
+describe('reconciliation of one date', () => {
+  const recon = (extra: Partial<ReconDetail> = {}): ReconDetail => ({
+    entry_date: DATE,
+    stage: 'ACCOUNTS',
+    stage_label: 'Accounts',
+    received: 10,
+    good: 8,
+    damaged: 2,
+    other_brand: 0,
+    wrong_product: 0,
+    unclassified: 0,
+    cn: 10,
+    store: 8,
+    adjusted: 0,
+    batch_no: 'ECB/1',
+    can_post: true,
+    can_reverse: false,
+    waiting: { slips: 0, cn_open: 0 },
+    products: [],
+    proposal: [
+      {
+        product_code: 'NEB-210',
+        product_name: 'Nebulizer',
+        cn: 10,
+        store: 8,
+        head_code: 'RECEIVED_DAMAGED',
+        head_label: 'Received Damaged',
+        qty: -2,
+      },
+    ],
+    adjustments: [],
+    returns: [],
+    ...extra,
+  });
+  it('posts CN 10 / store 8 as -2 Received Damaged', async () => {
+    serve(recon());
+    render(<EcomReconciliationDayPage date={DATE} onBack={vi.fn()} />);
+    const box = await screen.findByTestId('recon-adjust');
+    expect(box).toHaveTextContent('CN 10 · store 8 · Received Damaged');
+    expect(box).toHaveTextContent('-2');
+    fireEvent.click(screen.getByTestId('post-adjustment'));
+    const dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Post the adjustment' }));
+    expect((await posted()).path).toBe(`/online-returns/reconciliation/${DATE}/adjustments`);
+  });
+  it('says why an open date cannot be posted', async () => {
+    serve(
+      recon({
+        can_post: false,
+        stage: 'IN_PROGRESS',
+        waiting: { packaging_not_available: 5, cn_open: 1, slips: 0 },
+      }),
+    );
+    render(<EcomReconciliationDayPage date={DATE} onBack={vi.fn()} />);
+    expect(await screen.findByText('5 pc Packaging Not Available')).toBeTruthy();
+    expect(screen.getByText('1 Credit Notes pending')).toBeTruthy();
+    expect(screen.queryByTestId('post-adjustment')).toBeNull();
   });
 });

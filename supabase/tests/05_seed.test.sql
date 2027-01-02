@@ -9,8 +9,8 @@ select plan(25);
 -- P3-08: + 1 system option (JV_ONLY in CN_TYPE, §8.6 / BR-34 / DEC-23) that is not a workbook row.
 -- Change plan 2026-11-12 Phase 2: + RETURN_TYPE (2, AMD-01) + 4 GATE_DOCUMENT row types (AMD-04).
 -- Phase 3: + GS_STATUS (12 status labels, AMD-08; + HELD_AT_INTERMEDIATE_STORE, AMD-13).
-select is((select count(*)::int from public.option_items), 163,
-          '163 option items (79 DD rows + 5 WF r6 + JV_ONLY + 2 AMD-01 + 4 AMD-04 + 13 AMD-08/13 + 1 DEC-62 + 2 DEC-64 + 1 DEC-65 + 1 DEC-66 + 1 DEC-67 + 1 DEC-69 + 3 DEC-71 + 16 DEC-73 + 9 DEC-76 + 3 DEC-83 + 4 DEC-99 + 6 DEC-101 + 10 DEC-109 + 1 DEC-113)');
+select is((select count(*)::int from public.option_items), 181,
+          '181 option items (79 DD rows + 5 WF r6 + JV_ONLY + 2 AMD-01 + 4 AMD-04 + 13 AMD-08/13 + 1 DEC-62 + 2 DEC-64 + 1 DEC-65 + 1 DEC-66 + 1 DEC-67 + 1 DEC-69 + 3 DEC-71 + 16 DEC-73 + 9 DEC-76 + 3 DEC-83 + 4 DEC-99 + 6 DEC-101 + 10 DEC-109 + 1 DEC-113 + 18 DEC-121)');
 select is((select count(*)::int from public.option_items where source_ref like 'DD r%'), 79,
           '79 option items come from Roles_Steps_Dropdowns');
 select is((select count(distinct source_ref)::int from public.option_items where source_ref like 'DD r%'), 79,
@@ -20,7 +20,7 @@ select set_eq(
   $$select generate_series(2, 80)$$,
   'DD rows r2..r80 are all present');
 select is((select count(*)::int from public.option_items where source_ref = 'WF r6'), 5, '5 RM item actions from WF r6');
-select is((select count(*)::int from public.option_sets), 52, '52 option sets (+ RETURN_TYPE, AMD-01; + GS_STATUS, AMD-08; + GATE_TRANSPORT_DOCUMENT, DEC-62; + 5 ECOM_*, DEC-73; + 3 ECOM_*, DEC-76; + QR_DISPATCH_DOC_TYPE, DEC-83; + TECH_REPAIR_FIX, DEC-99; + TECH_INSPECTION_RESULT, TECH_CLEANING_METHOD, DEC-101; + ECOM_GOODS_RESULT, ECOM_HANDOVER_STATUS, DEC-109)');
+select is((select count(*)::int from public.option_sets), 55, '55 option sets (+ RETURN_TYPE, AMD-01; + GS_STATUS, AMD-08; + GATE_TRANSPORT_DOCUMENT, DEC-62; + 5 ECOM_*, DEC-73; + 3 ECOM_*, DEC-76; + QR_DISPATCH_DOC_TYPE, DEC-83; + TECH_REPAIR_FIX, DEC-99; + TECH_INSPECTION_RESULT, TECH_CLEANING_METHOD, DEC-101; + ECOM_GOODS_RESULT, ECOM_HANDOVER_STATUS, DEC-109; + ECOM_ITEM_QUALITY, ECOM_ADJUSTMENT_HEAD, ECOM_GOODS_STAGE, DEC-121)');
 
 select results_eq(
   $$select os.code::text, count(*)::int from public.option_items oi
@@ -30,7 +30,7 @@ select results_eq(
     ('CSR_APPROVAL',2),('CSR_FINAL_STATUS',1),('CUSTODY_ASSIGNMENT',4),('CUSTODY_TRANSFER_MODE',1),
     ('DAILY_CONTAINER_AUDIT',1),('DATA_ENTRY_BY',2),('DELIVERY_MODE',3),('DMT_CONDITION',8),
     ('DMT_EXTRACTION_TYPE',2),('DOCUMENT_PHOTO',1),
-    ('ECOM_ACTION_SHEET_STATUS',2),('ECOM_GOODS_RESULT',3),('ECOM_HANDOVER_STATUS',7),
+    ('ECOM_ACTION_SHEET_STATUS',2),('ECOM_ADJUSTMENT_HEAD',6),('ECOM_GOODS_RESULT',3),('ECOM_GOODS_STAGE',8),('ECOM_HANDOVER_STATUS',7),('ECOM_ITEM_QUALITY',4),
     ('ECOM_PLATFORM',3),('ECOM_PORTAL_RESOLUTION',3),('ECOM_PRODUCT_TYPE',2),('ECOM_QC_ROUTING',2),('ECOM_RETURN_STATUS',8),('ECOM_TICKET_RESPONSE',3),
     ('ECOM_UNBOX_BUCKET',3),
     ('EO_CONDITION',4),('EO_EXTRACTION_TYPE',2),
@@ -109,9 +109,9 @@ select set_eq($$select code from public.roles$$,
         -- DEC-92: Production User (department handshake)
         'PRODUCTION_USER'],
   'roles match master plan §3.3');
-select is((select count(*)::int from public.permissions), 208, '20 modules × 7 actions + 5 department_routing (G2 approve = Store issue) + 4 final_actions + 3 ac_entry + 4 intermediate_stores (DEC-61) + 3 transfer_slips (DEC-65, DEC-66 approve = acknowledge) + 3 store_routing (DEC-67; DEC-68 edit = receive) + 2 store_analysis (DEC-69) + 2 management_approval (DEC-70) + 3 ecommerce_returns + 2 ecommerce_tickets (DEC-73) + 2 ecommerce_unboxing + 2 ecommerce_store_receipts + 2 ecommerce_accounts (DEC-76) + 3 qr_codes + 2 qr_dispatch + 2 product_registrations (DEC-83) + 2 item_verdicts + 2 department_work + 3 mercury_ledger + 1 offline_ledgers + 2 ac_action_sheet (DEC-92) + 3 invoice_finder (DEC-93) + 2 ecommerce_ri (DEC-102) + 2 marketplace_import + 1 cn_overview (DEC-104) + 2 ecommerce_handover + 1 ecommerce_goods_check + 1 ecommerce_goods_store (DEC-109) + 1 ecommerce_entry_check (DEC-112) + 1 ecommerce_entry_correct (DEC-116) actions');
+select is((select count(*)::int from public.permissions), 213, '20 modules × 7 actions + 5 department_routing (G2 approve = Store issue) + 4 final_actions + 3 ac_entry + 4 intermediate_stores (DEC-61) + 3 transfer_slips (DEC-65, DEC-66 approve = acknowledge) + 3 store_routing (DEC-67; DEC-68 edit = receive) + 2 store_analysis (DEC-69) + 2 management_approval (DEC-70) + 3 ecommerce_returns + 2 ecommerce_tickets (DEC-73) + 2 ecommerce_unboxing + 2 ecommerce_store_receipts + 2 ecommerce_accounts (DEC-76) + 3 qr_codes + 2 qr_dispatch + 2 product_registrations (DEC-83) + 2 item_verdicts + 2 department_work + 3 mercury_ledger + 1 offline_ledgers + 2 ac_action_sheet (DEC-92) + 3 invoice_finder (DEC-93) + 2 ecommerce_ri (DEC-102) + 2 marketplace_import + 1 cn_overview (DEC-104) + 2 ecommerce_handover + 1 ecommerce_goods_check + 1 ecommerce_goods_store (DEC-109) + 1 ecommerce_entry_check (DEC-112) + 1 ecommerce_entry_correct (DEC-116) + 5 DEC-121 actions');
 select is((select count(*)::int from public.role_permissions rp join public.roles r on r.id = rp.role_id
-            where r.code = 'SUPER_ADMIN'), 208, 'SUPER_ADMIN marker role holds every permission');
+            where r.code = 'SUPER_ADMIN'), 213, 'SUPER_ADMIN marker role holds every permission');
 select is((select count(*)::int from public.roles r
             where not exists (select 1 from public.role_permissions rp where rp.role_id = r.id)), 0,
           'every role has a default permission set');
@@ -145,6 +145,8 @@ select results_eq(
            ('DEPT_TECHNICIAN_REPAIR','TECHNICIAN','INTERMEDIATE_STORE_MANAGER'),
            ('DEPT_WASTE_MANAGEMENT','TECHNICIAN','INTERMEDIATE_STORE_MANAGER'),
            ('DISPATCHED','DISPATCHED',null),
+           ('ECOM_PACKAGING_PENDING','PENDING_HOLD',null),
+           ('ECOM_RI_GOODS','REJECTED_HOLD',null),
            ('HAZARD_QUARANTINE','HAZARD_QUARANTINE','SPARE_PARTS_MANAGER'),
            ('INTERMEDIATE_STORE','FUNCTIONAL','INTERMEDIATE_STORE_MANAGER'),
            ('INWARD_STAGING','INWARD','INWARD_VERIFIER'),
@@ -163,7 +165,7 @@ select results_eq(
   'inventory locations, classes and custodians');
 
 select set_eq($$select code from public.number_series$$,
-  array['GS','TRANSFER','TECH_BATCH','DISMANTLE','STORE_ISSUE','DISPATCH','DEPT_ROUTING','DEPT_RECEIPT','AC_ACTION_SLIP','DISPATCH_SLIP','TRANSFER_SLIP','ECOM_RETURN','ECOM_ACTION_SHEET','QR_BATCH','QR_CARTON','QR_DISPATCH','PRODUCT_REGISTRATION','MERCURY_BATCH','INVOICE_CALC_SHEET','ECOM_HANDOVER'], 'number series (+ ECOM_RETURN, DEC-73; + ECOM_ACTION_SHEET, DEC-76; + QR_* / PRODUCT_REGISTRATION, DEC-83; + MERCURY_BATCH, DEC-92; + INVOICE_CALC_SHEET, DEC-97; + ECOM_HANDOVER, DEC-109)');
+  array['GS','TRANSFER','TECH_BATCH','DISMANTLE','STORE_ISSUE','DISPATCH','DEPT_ROUTING','DEPT_RECEIPT','AC_ACTION_SLIP','DISPATCH_SLIP','TRANSFER_SLIP','ECOM_RETURN','ECOM_ACTION_SHEET','QR_BATCH','QR_CARTON','QR_DISPATCH','PRODUCT_REGISTRATION','MERCURY_BATCH','INVOICE_CALC_SHEET','ECOM_HANDOVER','ECOM_BATCH','ECOM_CARTON_SLIP','ECOM_GOODS_HANDOVER','ECOM_STORE_TRANSFER','ECOM_VENDOR_DISPATCH','ECOM_ADJUSTMENT'], 'number series (+ ECOM_RETURN, DEC-73; + ECOM_ACTION_SHEET, DEC-76; + QR_* / PRODUCT_REGISTRATION, DEC-83; + MERCURY_BATCH, DEC-92; + INVOICE_CALC_SHEET, DEC-97; + ECOM_HANDOVER, DEC-109; + 6 ECOM_*, DEC-121)');
 select is((select pattern from public.number_series where code = 'GS'), 'GS/{FY}/{SEQ:5}', 'GS placeholder pattern (DEC-01)');
 
 select results_eq(

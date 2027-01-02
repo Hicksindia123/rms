@@ -1,6 +1,6 @@
 """E-Commerce refund credit notes (DEC-102): the E-Commerce Executive's portal resolution decides
 the money (Refund -> one credit note per order by E-Commerce Accounts, right away; Free Replacement
--> nothing). The goods are tested in test_dec109_ecommerce_handover.py.
+-> nothing). The goods are tested in test_dec121_online_returns.py.
 
 Uses the HTTP helpers of test_ecommerce_returns (FakeStorage uploads, Idempotency-Key headers).
 The DB is the local Supabase Postgres, rolled back per test.

@@ -1,5 +1,6 @@
 import { formatDate } from '@/features/goods-slips/format';
 
+import { followQty, noQuality, toApi, type QualityDraft } from './quality';
 import type { ItemIn, OrderMatch, ProductTypeCode } from './types';
 
 /** Message per field; a product field is `items.<n>.<field>`. */
@@ -16,6 +17,8 @@ export interface ItemDraft {
   qty: string;
   /** DEC-119: confirmed as another packet of an order that has this item already. */
   anotherPacket: boolean;
+  /** DEC-121: Good, Damaged, Other Brand, Wrong/Different per piece. */
+  quality: QualityDraft;
 }
 
 export const newItem = (key: number): ItemDraft => ({
@@ -25,6 +28,7 @@ export const newItem = (key: number): ItemDraft => ({
   differentDesc: '',
   qty: '1',
   anotherPacket: false,
+  quality: noQuality,
 });
 
 const plain = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -50,6 +54,9 @@ export const patchItem = (item: ItemDraft, patch: Partial<ItemDraft>): ItemDraft
   ...('type' in patch || 'productId' in patch || 'differentDesc' in patch
     ? { anotherPacket: false }
     : {}),
+  // Another type offers other qualities; one quality for all pieces follows the quantity.
+  ...('type' in patch ? { quality: noQuality } : {}),
+  ...(patch.qty !== undefined ? { quality: followQty(item.quality, patch.qty) } : {}),
   ...patch,
 });
 
@@ -60,4 +67,5 @@ export const toItemIn = (item: ItemDraft): ItemIn => ({
   different_product_desc: item.type === 'DIFFERENT_PRODUCT' ? item.differentDesc.trim() : null,
   qty: Number(item.qty),
   another_packet: item.anotherPacket,
+  qualities: toApi(item.quality, item.type === 'COMPANY_PRODUCT'),
 });

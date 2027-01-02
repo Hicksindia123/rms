@@ -128,6 +128,8 @@ _FLOW_MENUS: dict[str, list[str]] = {
         "EDIT_REQUESTS",
         "ECOM_HANDOVER",  # DEC-109
         "ECOM_REFUND_CN",  # DEC-102
+        "ECOM_LEDGER",  # DEC-121
+        "ECOM_RECONCILIATION",  # DEC-121
         "CN_OVERVIEW",  # DEC-104
         "DASHBOARD",
         "GS_LIST",
@@ -138,7 +140,7 @@ _FLOW_MENUS: dict[str, list[str]] = {
         "PRODUCT_REGISTRATIONS",  # DEC-83
     ],
     # DEC-73: E-Commerce Returns.
-    "ECOM_GATE": ["ECOM_GATE_ENTRY", "ECOM_RETURNS"],
+    "ECOM_GATE": ["ECOM_GATE_ENTRY", "ECOM_HANDOVER", "ECOM_RETURNS"],
     "TICKET_HANDLER": [  # DEC-76, DEC-104
         "ECOM_TICKETS",
         "ECOM_PORTAL_CHECK",
@@ -150,6 +152,7 @@ _FLOW_MENUS: dict[str, list[str]] = {
         "ECOM_REFUND_CN",
         "ECOM_HANDOVER",  # DEC-109
         "MARKETPLACE_IMPORT",
+        "ECOM_RECONCILIATION",  # DEC-121
         "INVOICE_FINDER",
         "ECOM_RETURNS",
     ],
@@ -210,6 +213,7 @@ async def test_every_store_role_has_the_store_menu(
         expected.insert(expected.index("GS_LIST"), "ACCOUNTS_ACTION_SHEET")
         # DEC-109: RI issues the E-Commerce goods of a date to the store.
         expected.insert(expected.index("STORE_ANALYSIS") + 1, "ECOM_HANDOVER")
+        expected.insert(expected.index("ECOM_HANDOVER") + 1, "ECOM_LEDGER")  # DEC-121
         expected.insert(expected.index("GS_LIST"), "ECOM_RETURNS")
     assert _codes(body) == expected
 

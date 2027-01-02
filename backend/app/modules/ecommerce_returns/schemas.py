@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.attachments.schemas import SignedPutUpload, TusUpload
 from app.modules.ecommerce_settlement.schemas import ReturnSettlementOut
+from app.modules.online_returns.schemas import QualityQtyIn, QualityQtyOut
 
 # DEC-76 adds PENDING_UNBOXING (executive finished) and UNBOXED (on an action sheet).
 ReturnStatus = Literal[
@@ -61,6 +62,7 @@ class FormConfigOut(BaseModel):
     platforms: list[OptionOut]
     product_types: list[OptionOut]
     qc_routings: list[OptionOut]
+    item_qualities: list[OptionOut]  # DEC-121
     business_today: date
     min_entry_date: date | None
     order_id_pattern: str
@@ -112,6 +114,8 @@ class ReturnItemIn(BaseModel):
     qty: int = Field(ge=1, le=100000)
     # DEC-119: the same item of this order was recorded before; this is another packet.
     another_packet: bool = False
+    # DEC-121: quality of every piece; the quantities add up to `qty`.
+    qualities: list[QualityQtyIn] = Field(default_factory=list, max_length=4)
 
 
 class ReturnCreateIn(BaseModel):
@@ -186,6 +190,10 @@ class EventOut(BaseModel):
     created_at: datetime
 
 
+class ReturnQualityOut(QualityQtyOut):
+    quality_label: str
+
+
 class ReturnItemOut(BaseModel):
     """DEC-91: one product of the order with its own portal resolution."""
 
@@ -200,6 +208,7 @@ class ReturnItemOut(BaseModel):
     product_text: str
     qty: int
     another_packet: bool
+    qualities: list[ReturnQualityOut]
     resolution_code: str | None
     resolution_label: str | None
     resolution_qty: int | None
@@ -246,7 +255,7 @@ class ReturnOut(BaseModel):
     resolved_at: datetime | None
     resolved_by_name: str | None
     settlement: ReturnSettlementOut | None
-    handover: ReturnHandoverOut | None  # DEC-109: where the goods of its date stand
+    handover: ReturnHandoverOut | None  # DEC-121: where the goods of its date stand
     media: list[MediaOut]
     ticket: TicketOut | None
     events: list[EventOut]

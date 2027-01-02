@@ -356,6 +356,26 @@ SAMPLE_DATA_REGISTRY: dict[str, dict[str, Any]] = {
             {"field": "items", "description": "Store count against the Credit Note qty"},
         ],
     },
+    "ECOM_CARTON_SLIP": {
+        "sample_data": {
+            "is_sample_preview": True,
+            "slip_no": "CTN/2026-27/00001",
+            "entry_date": "31-12-2026",
+            "items": [
+                {
+                    "product_code": "DT-01",
+                    "product_name": "Digital Thermometer (SAMPLE PREVIEW)",
+                    "quality": "Good",
+                    "qty": 10,
+                }
+            ],
+        },
+        "data_dictionary": [
+            {"field": "slip_no", "description": "Slip number (series ECOM_CARTON_SLIP)"},
+            {"field": "entry_date", "description": "Date the goods were received at the gate"},
+            {"field": "items", "description": "One product with one quality, and its returns"},
+        ],
+    },
     "TRANSFER_NOTE": {
         "sample_data": {
             "is_sample_preview": True,

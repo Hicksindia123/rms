@@ -3,6 +3,8 @@ import type { MatchStatus } from '@/features/cn-reconciliation/types';
 
 import type { UploadTicket } from '@/features/unboxing/api';
 
+import type { QualityQty } from './quality';
+
 export type ReturnStatus =
   | 'DRAFT'
   | 'IN_CHECKING'
@@ -37,6 +39,7 @@ export interface FormConfig {
   platforms: Option[];
   product_types: Option[];
   qc_routings: Option[];
+  item_qualities: Option[];
   business_today: string;
   min_entry_date: string | null;
   order_id_pattern: string;
@@ -83,6 +86,7 @@ export interface ItemIn {
   qty: number;
   /** DEC-119: the same item of the order was recorded before; this is another packet. */
   another_packet: boolean;
+  qualities: QualityQty[];
 }
 
 export interface CreatePayload {
@@ -155,6 +159,7 @@ export interface ReturnItem {
   product_text: string;
   qty: number;
   another_packet: boolean;
+  qualities: (QualityQty & { quality_label: string })[];
   resolution_code: string | null;
   resolution_label: string | null;
   resolution_qty: number | null;
@@ -370,7 +375,7 @@ export interface ReturnSettlement {
   credit_note: RefundCn | null;
 }
 
-/** DEC-109: where the goods of the return's date stand. */
+/** DEC-121: where the goods of the return's date stand. */
 export interface ReturnHandover {
   entry_date: string;
   handover_no: string;

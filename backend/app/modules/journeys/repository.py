@@ -244,25 +244,34 @@ _QUEUES: dict[str, str] = {
                null::text as station_name, s.id as target_id, s.created_at as since
           from public.ecommerce_action_sheets s
          where s.status = 'PENDING_ACCOUNTS'""",
-    # DEC-109: dates whose next step (Executive, Technician, RI, Store, Accounts) is the user's.
-    # gs_no carries the date (YYYY-MM-DD); the screen of the date opens from it.
+    # DEC-121: dates with goods that wait for the user's own step (Gate quality, Executive,
+    # Packaging, RI, Main Store, Accounts). gs_no carries the date (YYYY-MM-DD); its screen opens.
     "ECOM_HANDOVER": """
-        select q.id as gs_id, to_char(q.entry_date, 'YYYY-MM-DD') as gs_no,
-               q.handover_no as party_name, q.qty || ' pc' as station_name, q.id as target_id,
-               q.since
-          from (select h.id, h.entry_date, h.handover_no, h.qty, h.status,
-                       coalesce(h.store_received_at, h.store_issued_at, h.categorised_at,
-                                h.received_at, h.issued_at) as since
-                  from public.ecommerce_handovers h where h.status <> 'ADJUSTED'
-                union all
-                select (array_agg(r.id order by r.created_at))[1], r.entry_date, null,
-                       sum(rms_private.ecom_our_qty(r.id))::int, 'AT_GATE', min(r.created_at)
-                  from public.ecommerce_returns r
-                 where r.handover_id is null and r.unboxed_at is null
-                   and r.status not in ('DRAFT', 'VOIDED', 'CLOSED')
-                   and rms_private.ecom_our_qty(r.id) > 0  -- DEC-111
-                 group by r.entry_date) q
-         where rms_private.ecom_handover_may(cast(:uid as uuid), q.status)""",
+        select x.id as gs_id, to_char(x.entry_date, 'YYYY-MM-DD') as gs_no,
+               x.batch_no as party_name, x.pieces || ' pc' as station_name, x.id as target_id,
+               x.since
+          from (select d.entry_date, d.batch_no, d.since,
+                       coalesce(d.batch_id, (select min(r.id::text)::uuid
+                                               from public.ecommerce_returns r
+                                              where r.entry_date = d.entry_date)) as id,
+                       case when m.quality then d.wait_quality else 0 end
+                       + case when m.executive then d.wait_executive else 0 end
+                       + case when m.packaging then d.wait_packaging + d.not_available else 0 end
+                       + case when m.ri then d.wait_ri else 0 end
+                       + case when m.store then d.wait_store + d.discrepancy else 0 end
+                       + case when m.accounts and d.stage = 'ACCOUNTS' then d.received else 0 end
+                         as pieces
+                  from (select min(entry_date) as first, max(entry_date) as last
+                          from public.ecommerce_returns) r
+                 cross join (select rms_private.ecom_flow_may(u.id, 'QUALITY') as quality,
+                                    rms_private.ecom_flow_may(u.id, 'EXECUTIVE') as executive,
+                                    rms_private.ecom_flow_may(u.id, 'PACKAGING') as packaging,
+                                    rms_private.ecom_flow_may(u.id, 'RI') as ri,
+                                    rms_private.ecom_flow_may(u.id, 'STORE') as store,
+                                    rms_private.ecom_flow_may(u.id, 'ACCOUNTS') as accounts
+                               from (select cast(:uid as uuid) as id) u) m
+                 cross join lateral rms_private.ecom_date_board(r.first, r.last) d) x
+         where x.pieces > 0""",
     # DEC-102: refunded orders without their credit note (E-Commerce Accounts).
     "ECOM_REFUND_CN": """
         select r.id as gs_id, r.return_no as gs_no, r.platform_label as party_name,

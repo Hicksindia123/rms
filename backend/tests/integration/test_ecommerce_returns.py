@@ -117,7 +117,9 @@ def _key() -> str:
 
 
 def _item(product: dict[str, Any] | None = None, **over: Any) -> dict[str, Any]:
+    quality = "GOOD" if product else "WRONG_PRODUCT"  # DEC-121: every piece has a quality
     return {
+        "qualities": [{"quality_code": quality, "qty": over.get("qty", 2)}],
         "product_type_code": "COMPANY_PRODUCT" if product else "DIFFERENT_PRODUCT",
         "product_id": str(product["id"]) if product else None,
         "different_product_desc": None if product else "A blue plastic toy car",
@@ -682,8 +684,8 @@ def _db_return(
 
 
 def _db_item(conn: Connection, rid: Any, line_no: int, qty: int) -> Any:
-    """DEC-91: a "different product" line of a return."""
-    return conn.execute(
+    """DEC-91: a "different product" line of a return, with its quality (DEC-121)."""
+    item = conn.execute(
         text(
             """
             insert into public.ecommerce_return_items
@@ -695,6 +697,14 @@ def _db_item(conn: Connection, rid: Any, line_no: int, qty: int) -> Any:
         ),
         {"rid": rid, "n": line_no, "qty": qty},
     ).scalar_one()
+    conn.execute(
+        text(
+            "insert into public.ecom_item_qualities (return_id, item_id, quality_code, qty) "
+            "values (:rid, :item, 'WRONG_PRODUCT', :qty)"
+        ),
+        {"rid": rid, "item": item, "qty": qty},
+    )
+    return item
 
 
 def _confirmed_video(conn: Connection, rid: uuid.UUID) -> None:

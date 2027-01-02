@@ -5,6 +5,7 @@ import { AsyncCombobox, Button, Checkbox, Input, RadioGroup } from '@/components
 import type { ComboboxOption } from '@/components/ui';
 
 import type { Errors, ItemDraft } from './itemDraft';
+import { QualityFields } from './QualityFields';
 import type { FormConfig, ProductTypeCode } from './types';
 
 /** DEC-91: the fields of one product: type, product (or the name of the different item), qty. */
@@ -28,7 +29,7 @@ export function ItemFields({
   loadProducts: (q: string) => Promise<ComboboxOption[]>;
   /** DEC-119: where this item of the order is recorded already. */
   earlier?: string | null;
-  /** The goods are issued: only the packet confirmation can still change. */
+  /** The goods are on carton slips: only the packet confirmation can still change. */
   fixed?: boolean;
   onChange: (patch: Partial<ItemDraft>) => void;
   onRemove?: (() => void) | undefined;
@@ -140,6 +141,21 @@ export function ItemFields({
           }}
         />
       </div>
+
+      {item.type && Number(item.qty) >= 1 ? (
+        <QualityFields
+          id={id('quality')}
+          options={cfg.item_qualities}
+          qty={Number(item.qty)}
+          isOurs={item.type === 'COMPANY_PRODUCT'}
+          value={item.quality}
+          error={error('qualities')}
+          disabled={disabled || fixed}
+          onChange={(quality) => {
+            onChange({ quality });
+          }}
+        />
+      ) : null}
 
       {earlier || error('another_packet') ? (
         <div

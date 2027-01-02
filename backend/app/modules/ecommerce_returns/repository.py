@@ -128,8 +128,8 @@ def insert_return(session: Session, fields: dict[str, Any]) -> UUID:
 
 
 # --- products of the order (DEC-91) --------------------------------------------------------------
-def insert_item(session: Session, return_id: UUID, line_no: int, fields: dict[str, Any]) -> None:
-    session.execute(
+def insert_item(session: Session, return_id: UUID, line_no: int, fields: dict[str, Any]) -> UUID:
+    value = session.execute(
         text(
             """
             insert into public.ecommerce_return_items
@@ -140,10 +140,12 @@ def insert_item(session: Session, return_id: UUID, line_no: int, fields: dict[st
               (:return_id, :line_no, :product_type_code, :product_type_label, :product_id,
                :product_code_snapshot, :product_name_snapshot, :different_product_desc, :qty,
                :another_packet)
+            returning id
             """
         ),
         {"return_id": return_id, "line_no": line_no, **fields},
-    )
+    ).scalar_one()
+    return UUID(str(value))
 
 
 def items_for_returns(session: Session, return_ids: list[UUID]) -> list[dict[str, Any]]:
@@ -155,7 +157,16 @@ def items_for_returns(session: Session, return_ids: list[UUID]) -> list[dict[str
         select i.id, i.return_id, i.line_no, i.product_type_code, i.product_type_label,
                i.product_id, i.product_code_snapshot as product_code,
                i.product_name_snapshot as product_name, i.different_product_desc, i.qty,
-               i.another_packet, i.resolution_code, i.resolution_label, i.resolution_qty
+               i.another_packet, i.resolution_code, i.resolution_label, i.resolution_qty,
+               coalesce((select jsonb_agg(jsonb_build_object('quality_code', q.quality_code,
+                                'quality_label', o.label, 'qty', q.qty,
+                                'found_desc', q.found_desc) order by q.quality_code)
+                           from public.ecom_item_qualities q
+                           join public.option_sets s on s.code = 'ECOM_ITEM_QUALITY'
+                           join public.option_items o
+                             on o.option_set_id = s.id and o.code = q.quality_code
+                          where q.item_id = i.id), '[]')
+                 as qualities
           from public.ecommerce_return_items i
          where i.return_id = any(:ids)
          order by i.return_id, i.line_no

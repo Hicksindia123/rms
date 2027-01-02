@@ -7,7 +7,7 @@ Only the executive's portal resolution decides the money:
 * REFUND            E-Commerce Accounts issues ONE credit note per order (qty = the executive's
                     refund qty) as soon as the resolution is recorded - it does not wait for the
                     goods.
-The goods move date-wise in `ecommerce_handover` (DEC-109, supersedes the DEC-102 RI ledger).
+The goods move date-wise in `online_returns` (DEC-121, supersedes DEC-109).
 
 Enforced here AND by the DB (ecommerce_refund_credit_notes_guard). Idempotent (G-16).
 """
@@ -47,6 +47,7 @@ from app.modules.marketplace.schemas import (
     SheetSaveIn,
 )
 from app.modules.marketplace.service import MarketplaceService
+from app.modules.online_returns.service import OnlineReturnsService
 
 log = structlog.get_logger(__name__)
 
@@ -229,6 +230,7 @@ class EcommerceSettlementService:
                 "value": str(payload.expected_total),
             },
         )
+        OnlineReturnsService.close_return(session, sheet.return_id)  # DEC-121: CN after posting
         log.info("ecommerce_refund_cn_issued", return_no=sheet.return_no)
 
     # --- DEC-115: the credit notes of one date on one list ------------------------------------

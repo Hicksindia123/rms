@@ -58,6 +58,25 @@ BUSINESS_TABLES = [
     # DEC-109
     "ecommerce_handovers",
     "ecommerce_handover_lines",
+    # DEC-121
+    "ecom_item_qualities",
+    "ecom_quality_changes",
+    "ecom_batches",
+    "ecom_goods_handovers",
+    "ecom_carton_slips",
+    "ecom_carton_slip_items",
+    "ecom_slip_prints",
+    "ecom_ri_entries",
+    "ecom_vendor_dispatches",
+    "ecom_vendor_receipts",
+    "ecom_ri_ledger",
+    "ecom_packaging_lines",
+    "ecom_packaging_records",
+    "ecom_store_transfers",
+    "ecom_store_transfer_lines",
+    "ecom_vendor_rules",
+    "ecom_adjustments",
+    "ecom_adjustment_lines",
 ]
 
 # Local default anon key from Supabase start

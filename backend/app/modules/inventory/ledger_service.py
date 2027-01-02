@@ -88,20 +88,20 @@ def create_stock_lot(
     requires_evaluation: bool = False,
     routing_hint: str | None = None,
     created_by: UUID | None = None,
-    ecommerce_handover_id: UUID | None = None,
+    ecom_batch_id: UUID | None = None,
 ) -> UUID:
-    """Create a tracked stock lot associated with a goods slip, or (DEC-109) with the E-Commerce
-    goods of one date (no goods slip)."""
+    """Create a tracked stock lot associated with a goods slip, or (DEC-121) with the online
+    returns of one date (no goods slip)."""
     stmt = text(
         """
         insert into public.stock_lots (
           stock_item_id, gs_id, gs_item_id, condition_class,
           source_condition_code, container_id, partition_id, is_pending,
-          requires_evaluation, routing_hint, created_by, ecommerce_handover_id
+          requires_evaluation, routing_hint, created_by, ecom_batch_id
         ) values (
           :stock_item_id, :gs_id, :gs_item_id, :condition_class,
           :source_condition_code, :container_id, :partition_id, :is_pending,
-          :requires_evaluation, :routing_hint, :created_by, :ecommerce_handover_id
+          :requires_evaluation, :routing_hint, :created_by, :ecom_batch_id
         )
         returning id
         """
@@ -120,7 +120,7 @@ def create_stock_lot(
             "requires_evaluation": requires_evaluation,
             "routing_hint": routing_hint,
             "created_by": created_by,
-            "ecommerce_handover_id": ecommerce_handover_id,
+            "ecom_batch_id": ecom_batch_id,
         },
     ).scalar_one()
     return UUID(str(res))

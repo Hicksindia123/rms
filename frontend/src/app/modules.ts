@@ -57,6 +57,8 @@ const BY_ROUTE: Record<string, ModuleKey> = {
   'ecom-tickets': 'ecommerce',
   'ecom-portal-check': 'ecommerce',
   'ecom-handover': 'ecommerce', // DEC-109
+  'ecom-ledger': 'ecommerce', // DEC-121
+  'ecom-reconciliation': 'ecommerce', // DEC-121
   'ecom-refund-cns': 'ecommerce',
   'marketplace-import': 'ecommerce', // DEC-104
   'cn-review': 'commercial', // DEC-104

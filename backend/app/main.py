@@ -41,7 +41,6 @@ from app.modules.department_routing.router import router as department_routing_r
 from app.modules.dismantling.router import router as dismantling_router
 from app.modules.dismantling.router import scrap_router
 from app.modules.dispatch.router import router as dispatch_router
-from app.modules.ecommerce_handover.router import router as ecommerce_handover_router
 from app.modules.ecommerce_returns.router import router as ecommerce_returns_router
 from app.modules.ecommerce_returns.router import tickets_router as ecommerce_tickets_router
 from app.modules.ecommerce_settlement.router import router as ecommerce_settlement_router
@@ -65,6 +64,7 @@ from app.modules.mercury_ledger.router import router as mercury_ledger_router
 from app.modules.notifications.router import admin_router as notifications_admin_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.offline_ledgers.router import router as offline_ledgers_router
+from app.modules.online_returns.router import router as online_returns_router
 from app.modules.party_notifications.router import router as party_notifications_router
 from app.modules.pendency.router import router as pendency_router
 from app.modules.product_registration.public_router import router as public_registration_router
@@ -186,7 +186,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ecommerce_returns_router, prefix=API_PREFIX)
     app.include_router(ecommerce_tickets_router, prefix=API_PREFIX)
     app.include_router(marketplace_router, prefix=API_PREFIX)  # DEC-104
-    app.include_router(ecommerce_handover_router, prefix=API_PREFIX)  # DEC-109
+    app.include_router(online_returns_router, prefix=API_PREFIX)  # DEC-121
     app.include_router(ecommerce_settlement_router, prefix=API_PREFIX)  # DEC-76 / DEC-102
     # DEC-83 (2026-12-09): Product Registration (internal + public, no login).
     app.include_router(product_registration_router, prefix=API_PREFIX)

@@ -40,7 +40,12 @@ def gift(db_conn: Connection, model: dict[str, Any]) -> dict[str, Any]:  # noqa:
 
 
 def _line(item: dict[str, Any], qty: int) -> dict[str, Any]:
-    return {"product_type_code": "COMPANY_PRODUCT", "product_id": str(item["id"]), "qty": qty}
+    return {
+        "product_type_code": "COMPANY_PRODUCT",
+        "product_id": str(item["id"]),
+        "qty": qty,
+        "qualities": [{"quality_code": "GOOD", "qty": qty}],  # DEC-121
+    }
 
 
 async def _entry(

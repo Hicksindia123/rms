@@ -30,6 +30,7 @@ import {
   type ItemDraft,
 } from './itemDraft';
 import { ItemFields } from './ItemFields';
+import { fromApi, isEmpty, qualityError } from './quality';
 import type { EcomReturn, FormConfig, OrderMatch } from './types';
 
 interface Props {
@@ -56,6 +57,7 @@ export const CorrectEntryForm: React.FC<Props> = ({ ret, onCancel, onDone }) => 
       differentDesc: i.different_product_desc ?? '',
       qty: String(i.qty),
       anotherPacket: i.another_packet,
+      quality: fromApi(i.qualities),
     })),
   );
   const nextKey = useRef(Math.max(...ret.items.map((i) => i.line_no)) + 1);
@@ -102,6 +104,17 @@ export const CorrectEntryForm: React.FC<Props> = ({ ret, onCancel, onDone }) => 
       ? null
       : earlierEntries(it, matches);
 
+  /** An unchanged product whose quality was never recorded does not hold up another correction. */
+  const keepsUnrecorded = (it: ItemDraft) =>
+    isEmpty(it.quality) &&
+    ret.items.some(
+      (i) =>
+        i.qualities.length === 0 &&
+        i.qty === Number(it.qty) &&
+        (i.product_id ?? '') === it.productId &&
+        (i.different_product_desc ?? '') === it.differentDesc.trim(),
+    );
+
   const save = async () => {
     const found: Errors = {};
     items.forEach((it, i) => {
@@ -113,6 +126,10 @@ export const CorrectEntryForm: React.FC<Props> = ({ ret, onCancel, onDone }) => 
         found[`${at}.another_packet`] = 'Tick the box if this is another packet';
       const n = Number(it.qty);
       if (!Number.isInteger(n) || n < 1) found[`${at}.qty`] = 'Enter a whole number, at least 1';
+      else if (it.type && !keepsUnrecorded(it)) {
+        const wrong = qualityError(it.quality, n, it.type === 'COMPANY_PRODUCT');
+        if (wrong) found[`${at}.qualities`] = wrong;
+      }
     });
     if (!date) found.entry_date = 'The date is required';
     if (!orderId.trim()) found.order_id = 'The Order ID is required';
@@ -168,7 +185,7 @@ export const CorrectEntryForm: React.FC<Props> = ({ ret, onCancel, onDone }) => 
     >
       <PageHeader title={`Correct ${ret.return_no}`} subtitle="Change only what is wrong." />
       {ret.handover ? (
-        <Callout tone="info" title="The goods are already issued to the Technician">
+        <Callout tone="info" title="The goods are already on carton slips">
           Only the platform and the Order ID can still be corrected.
         </Callout>
       ) : null}
