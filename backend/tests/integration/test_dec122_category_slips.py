@@ -44,7 +44,8 @@ async def _print(flow: Flow, *categories: str) -> tuple[str, list[tuple[int, int
 
 async def test_one_slip_per_category(flow: Flow) -> None:  # noqa: F811
     await flow.entry({"GOOD": 5, "DAMAGED": 2})
-    await flow.entry({"GOOD": 1, "WRONG_PRODUCT": 1}, found="Omron thermometer")
+    await flow.entry({"GOOD": 1})
+    await flow.entry({"WRONG_PRODUCT": 1}, ours=False, name="Omron thermometer")
     wrong = await flow.entry({"OTHER_BRAND": 2}, ours=False)
     d = await flow.get(flow.team.exec)
     assert _slips(d) == {"GOOD": (6, None), "DAMAGED": (2, None), "DIFFERENT": (3, None)}
@@ -61,7 +62,9 @@ async def test_one_slip_per_category(flow: Flow) -> None:  # noqa: F811
     assert all(h > w for w, h in pdf)
     for part in ("DAMAGED / WASTAGE", "DIFFERENT / WRONG", "Omron thermometer", wrong["return_no"]):
         assert part in shown
-    assert "Wrong Product" in shown and "Other Brand" in shown  # DEC-123: labels by product type
+    assert (
+        "Different Product" in shown and "Other Brand" in shown
+    )  # DEC-123: labels by product type
     d = await flow.handover(d, "GOOD")
     state = {c["code"]: (len(c["open_ids"]), c["handed_by"]) for c in d["category_slips"]}
     assert state["GOOD"] == (0, "Ecom Executive") and state["DAMAGED"] == (1, None)

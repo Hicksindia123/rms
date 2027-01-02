@@ -107,6 +107,8 @@ def _slip(t: _Tape, layout: Row, day: date, slip: Row) -> None:
             t.text(line["note"], 9)
         for found in line["found"]:
             t.text(f"Found: {found}", 8.5, REGULAR)
+        for instead in line["instead"]:  # DEC-124
+            t.text(f"Received instead of: {instead}", 8.5, REGULAR)
         if line["returns"]:  # not on the Good slip: the returns are listed in RMS
             t.text("GS: " + ", ".join(line["returns"]), 8.5, REGULAR)
     t.rule()

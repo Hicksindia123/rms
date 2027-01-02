@@ -708,5 +708,7 @@ Replaces `/api/v1/ecommerce-handovers`, which is removed. Gate entry and correct
 
 `GET /ecommerce-returns/form-config` and the day detail return `quality_choices` (DEC-123): `ours` and `different`, the qualities offered per product type. Another quality is refused.
 
+DEC-124: a `WRONG_PRODUCT` quality of a product of ours needs `found: [{product_id, quality_code: GOOD|DAMAGED, qty}]`, the products of ours received instead; they add up to its `qty`. `found_desc` is then written by the API. `POST /online-returns/corrections` takes `from_found` / `to_found` (`{product_id, quality_code}`) for these pieces. RI entries carry `instead_of`, reconciliation products `found`.
+
 Refusals (409 / 422) name the reason in `error.code`, for example `ECOM_QUALITY_SUM`, `ECOM_DATE_OPEN`, `ECOM_ALREADY_POSTED`,
 `ECOM_INVALID_STATE`.

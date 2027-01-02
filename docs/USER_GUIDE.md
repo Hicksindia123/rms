@@ -469,9 +469,9 @@ for example ECR/2026-27/00012.
 
 | Step | Who | What |
 |---|---|---|
-| 1 | **Online Gate User** | Records the return and the **Item Quality** of every piece. **Our Product:** Good, Damage or Wrong Product. **Different Product:** Other Brand or Different Product. The pieces must add up to the received quantity. For Wrong Product, write what was found. |
-| 2 | **E-Commerce Executive** | **Make the slips**: one per category, **Good**, **Damaged / Wastage** and **Different / Wrong**. Print one, several or all on the thermal printer. *Send To Vendor* pieces are marked on the Damaged / Wastage slip. After this no return can be added to the date. |
-| 3 | **E-Commerce Executive** | **Handover Goods** when the goods leave: Good goes to Packaging, everything else to Intermediate Store RI. All slips, or only the ticked ones. |
+| 1 | **Online Gate User** | Records the return and the **Item Quality** of every piece. **Our Product:** Good, Damage or Wrong Product. **Different Product:** Other Brand or Different Product. The pieces must add up to the received quantity. **Wrong Product** means we sent one of our products and another of our products came back: choose the **product received** and its condition, **Good** or **Damage**. If the item is not ours, the product type is Different Product. |
+| 2 | **E-Commerce Executive** | **Make the slips**: one per category, **Good**, **Damaged / Wastage** and **Different / Wrong**. Print one, several or all on the thermal printer. *Send To Vendor* pieces are marked on the Damaged / Wastage slip. After this no return can be added to the date. A Wrong Product piece lies with the goods of its condition; the slip says which product it came instead of. |
+| 3 | **E-Commerce Executive** | **Handover Goods** when the goods leave: Good goes to Packaging, everything else to Intermediate Store RI. A Wrong Product piece goes as the product received: Good to Packaging, Damage to Intermediate Store RI. All slips, or only the ticked ones. |
 | 4 | **Packaging** | Receives the goods, then enters **Packaged** and **Packaging Not Available**; both must add up to the received quantity. Hands the packaged pieces over to the Main Store. |
 | 5 | **Main Store** | Counts and accepts. Stock is added only for the counted pieces. Fewer pieces than sent need a note and stay an open difference until they are found or confirmed missing. |
 | 6 | **Intermediate Store RI** | Receives the damaged, other-brand and wrong goods into the **E-Commerce Goods Ledger**. |

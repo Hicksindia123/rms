@@ -2,23 +2,25 @@
 import React, { useState } from 'react';
 
 import { AsyncCombobox, Badge, Button, Callout, Checkbox, Input, Modal } from '@/components/ui';
-import type { ComboboxOption } from '@/components/ui';
 
-import { ecomApi } from './api';
-import type { DayDetail, GoodsItem } from './online';
+import { loadProducts } from './loadProducts';
+import type { Correction, DayDetail, FoundPiece, GoodsItem } from './online';
 import { NumberBox, QualityBadge, Section } from './onlineParts';
 import { QualityFields } from './QualityFields';
+import { ReceivedProduct } from './ReceivedFields';
 import {
   allOf,
   fromApi,
   isEmpty,
   noQuality,
+  noReceived,
   NOT_OURS,
   choicesFor,
   qualityError,
   toApi,
   type Quality,
   type QualityDraft,
+  type Received,
   counted,
 } from './quality';
 
@@ -128,18 +130,34 @@ export const QualityReview: React.FC<Props> = ({ day, busy, matches, onStep }) =
   );
 };
 
-export interface Correction {
-  item_id: string;
-  from_quality: Quality;
-  to_quality: Quality;
+/** The pieces a correction can start from: one row per quality, or per received product. */
+interface Source {
+  key: string;
+  quality: Quality;
+  found: FoundPiece | null;
+  text: string;
   qty: number;
-  found_desc: string | null;
-  product_id: string | null;
-  reason: string;
 }
-
-const loadProducts = async (q: string): Promise<ComboboxOption[]> =>
-  (await ecomApi.products(q)).map((p) => ({ value: p.id, label: p.name, sublabel: p.code }));
+const sourcesOf = (item: GoodsItem, label: (q: Quality) => string): Source[] =>
+  item.qualities.flatMap<Source>((q) =>
+    q.found.length === 0
+      ? [
+          {
+            key: q.quality_code,
+            quality: q.quality_code,
+            found: null,
+            text: label(q.quality_code),
+            qty: q.qty,
+          },
+        ]
+      : q.found.map((f) => ({
+          key: `${f.product_id}-${f.quality_code}`,
+          quality: q.quality_code,
+          found: { product_id: f.product_id, quality_code: f.quality_code },
+          text: `${label(q.quality_code)}: ${f.product_name}, ${label(f.quality_code)}`,
+          qty: f.qty,
+        })),
+  );
 
 const ReasonField: React.FC<{ value: string; onChange: (v: string) => void }> = ({
   value,
@@ -170,24 +188,33 @@ const ChangeQuality: React.FC<{
   const before = day.batch_no === null;
   const [draft, setDraft] = useState(fromApi(item.qualities));
   const [reason, setReason] = useState('');
-  const [from, setFrom] = useState<Quality>(item.qualities[0]?.quality_code ?? 'GOOD');
   // DEC-122: recorded as a different product, but it is ours: all pieces of the line together.
   const [ours, setOurs] = useState(false);
   const [product, setProduct] = useState('');
   const offered = (isOurs: boolean) =>
     choicesFor(day.quality_choices, isOurs).map((o) => o.code as Quality);
-  const targets = ours
-    ? offered(true).filter((q) => !NOT_OURS.includes(q))
-    : offered(item.is_ours).filter((q) => q !== from);
-  const [to, setTo] = useState<Quality | ''>('');
-  const max = item.qualities.find((q) => q.quality_code === from)?.qty ?? 0;
-  const [qty, setQty] = useState('1');
-  const [found, setFound] = useState('');
   const label = (q: Quality) =>
     [...choicesFor(day.quality_choices, item.is_ours || ours), ...day.qualities].find(
       (o) => o.code === q,
     )?.label ?? q;
-  const needsFound = item.is_ours && to !== '' && NOT_OURS.includes(to);
+  const sources = sourcesOf(item, label);
+  const [fromKey, setFromKey] = useState(sources[0]?.key ?? '');
+  const from = sources.find((x) => x.key === fromKey);
+  const max = from?.qty ?? 0;
+  // Wrong Product to Wrong Product: another received product, or the same one in another condition.
+  const targets = ours
+    ? offered(true).filter((q) => !NOT_OURS.includes(q))
+    : offered(item.is_ours).filter(
+        (q) => q !== from?.quality || (item.is_ours && q === 'WRONG_PRODUCT'),
+      );
+  const [to, setTo] = useState<Quality | ''>('');
+  const [qty, setQty] = useState('1');
+  // DEC-124: the other product of ours that was received; or in words an article that is not ours.
+  const [received, setReceived] = useState<Received>(noReceived);
+  const [notOurs, setNotOurs] = useState(false);
+  const [found, setFound] = useState('');
+  const needsReceived = item.is_ours && to === 'WRONG_PRODUCT';
+  const needsFound = needsReceived && notOurs;
   const n = Number(qty);
   const reasonOk = reason.trim().length >= 3;
   const ok = before
@@ -199,7 +226,8 @@ const ChangeQuality: React.FC<{
       n <= max &&
       reasonOk &&
       (!ours || (product !== '' && n === item.qty)) &&
-      (!needsFound || found.trim().length >= 3);
+      (!needsReceived ||
+        (notOurs ? found.trim().length >= 3 : !!received.productId && !!received.condition));
   const save = async () => {
     const done = before
       ? await onStep('Quality changed.', 'qualities', {
@@ -207,11 +235,17 @@ const ChangeQuality: React.FC<{
           reason: reason.trim(),
         })
       : to !== '' &&
+        from !== undefined &&
         (await onCorrect({
           item_id: item.item_id,
-          from_quality: from,
+          from_quality: from.quality,
           to_quality: to,
           qty: n,
+          from_found: from.found,
+          to_found:
+            needsReceived && !notOurs && received.condition
+              ? { product_id: received.productId, quality_code: received.condition }
+              : null,
           found_desc: needsFound ? found.trim() : null,
           product_id: ours ? product : null,
           reason: reason.trim(),
@@ -294,15 +328,15 @@ const ChangeQuality: React.FC<{
               From
               <select
                 className={select}
-                value={from}
+                value={fromKey}
                 onChange={(e) => {
-                  setFrom(e.target.value as Quality);
+                  setFromKey(e.target.value);
                   setTo('');
                 }}
               >
-                {item.qualities.map((q) => (
-                  <option key={q.quality_code} value={q.quality_code}>
-                    {label(q.quality_code)} ({q.qty})
+                {sources.map((x) => (
+                  <option key={x.key} value={x.key}>
+                    {x.text} ({x.qty})
                   </option>
                 ))}
               </select>
@@ -331,6 +365,27 @@ const ChangeQuality: React.FC<{
               max={max}
               onChange={setQty}
             />
+            {needsReceived ? (
+              <Checkbox
+                id="not-ours"
+                className="min-h-[44px] items-center"
+                label="The item received is not our product"
+                checked={notOurs}
+                disabled={busy}
+                onChange={(e) => {
+                  setNotOurs(e.target.checked);
+                }}
+              />
+            ) : null}
+            {needsReceived && !notOurs ? (
+              <ReceivedProduct
+                id="correct-received"
+                options={choicesFor(day.quality_choices, true)}
+                value={received}
+                disabled={busy}
+                onChange={setReceived}
+              />
+            ) : null}
             {needsFound ? (
               <label className="block space-y-1 text-sm font-medium">
                 What was found?
@@ -382,6 +437,13 @@ export const ReturnedItems: React.FC<
             <div className="min-w-0 text-sm">
               <p className="m-0 break-words font-semibold">{nameOf(i)}</p>
               <p className="m-0 break-words text-xs text-foreground-muted">{about(i)}</p>
+              {i.qualities
+                .filter((q) => q.found_desc)
+                .map((q) => (
+                  <p key={q.quality_code} className="m-0 break-words text-xs">
+                    Received instead: {q.found_desc}
+                  </p>
+                ))}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {i.qualities.length > 0 ? (

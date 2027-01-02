@@ -130,7 +130,7 @@ select tables_are('public', array[
   'ecom_ri_ledger','ecom_packaging_lines','ecom_packaging_records','ecom_store_transfers','ecom_store_transfer_lines',
   'ecom_vendor_rules','ecom_adjustments','ecom_adjustment_lines',
   -- DEC-122: prints of the category slips
-  'ecom_category_slip_prints'
+  'ecom_category_slip_prints', 'ecom_found_products'
 ],'public schema holds foundation, inward and inventory ledger tables');
 
 select has_schema('rms_private');

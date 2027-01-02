@@ -280,9 +280,10 @@ def export(
             Col("product_code", "Code"),
             Col("product_name", "Product"),
             *figures,
+            Col("found", "Received instead of another product", "int"),  # DEC-124
         ]
         rows = [
-            [d, p.product_code, p.product_name, *(getattr(p, k) for k, _ in _FIGURES)]
+            [d, p.product_code, p.product_name, *(getattr(p, k) for k, _ in _FIGURES), p.found]
             for d, p in service.recon_products(user, date_from=date_from, date_to=date_to)
         ]
     meta = ExportMeta(

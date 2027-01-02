@@ -1,9 +1,11 @@
-/** DEC-121 / DEC-123: the quality of every piece of one product, from the choices of its type. */
+/** DEC-121 / DEC-123: the quality of every piece of one product, from the choices of its type.
+ * DEC-124: Wrong Product also asks which product of ours was received. */
 import React from 'react';
 
 import { Input } from '@/components/ui';
 
-import { allOf, entered, NOT_OURS, type Quality, type QualityDraft } from './quality';
+import { allOf, entered, receivedOf, type Quality, type QualityDraft } from './quality';
+import { ReceivedFields } from './ReceivedFields';
 import type { Option } from './types';
 
 export const QualityFields: React.FC<{
@@ -19,6 +21,7 @@ export const QualityFields: React.FC<{
   const label = (q: Quality) => options.find((o) => o.code === q)?.label ?? q;
   const offered = options.map((o) => o.code as Quality);
   const one = qty <= 1;
+  const received = receivedOf(value);
   const set = (q: Quality, text: string) => {
     onChange({ ...value, counts: { ...value.counts, [q]: text } });
   };
@@ -40,7 +43,7 @@ export const QualityFields: React.FC<{
                 name={`${id}-quality`}
                 checked={(value.counts[q] ?? '') !== ''}
                 onChange={() => {
-                  onChange({ ...allOf(q, 1), found: value.found });
+                  onChange({ ...allOf(q, 1), received: value.received });
                 }}
               />
               {label(q)}
@@ -79,23 +82,18 @@ export const QualityFields: React.FC<{
           </p>
         </>
       )}
-      {isOurs
-        ? NOT_OURS.filter((q) => Number(value.counts[q] ?? '') > 0).map((q) => (
-            <label key={q} className="block space-y-1 text-sm font-medium">
-              {label(q)}: what was found? <span className="text-danger-fg">*</span>
-              <Input
-                id={`${id}-${q}-found`}
-                maxLength={300}
-                autoComplete="off"
-                value={value.found[q] ?? ''}
-                placeholder="Brand or name of the item"
-                onChange={(e) => {
-                  onChange({ ...value, found: { ...value.found, [q]: e.target.value } });
-                }}
-              />
-            </label>
-          ))
-        : null}
+      {isOurs && received.length > 0 ? (
+        <ReceivedFields
+          id={id}
+          options={options}
+          rows={received}
+          wrong={Number(value.counts.WRONG_PRODUCT)}
+          disabled={disabled}
+          onChange={(rows) => {
+            onChange({ ...value, received: rows });
+          }}
+        />
+      ) : null}
       {error ? (
         <p className="form-control__error" role="alert">
           {error}

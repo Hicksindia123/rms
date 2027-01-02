@@ -220,7 +220,7 @@ function EcomForm({
       const n = Number(it.qty);
       if (!Number.isInteger(n) || n < 1) e[`${at}.qty`] = 'Enter a whole number, at least 1';
       else if (it.type) {
-        const wrong = qualityError(it.quality, n, it.type === 'COMPANY_PRODUCT');
+        const wrong = qualityError(it.quality, n, it.type === 'COMPANY_PRODUCT', it.productId);
         if (wrong) e[`${at}.qualities`] = wrong;
       }
     });

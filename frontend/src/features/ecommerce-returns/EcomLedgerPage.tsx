@@ -136,6 +136,7 @@ const EntryDialog: React.FC<{
             <br />
             {e.return_no} · {formatDate(e.entry_date)} · Order {e.order_id}
             {e.found_desc ? ` · Found: ${e.found_desc}` : ''}
+            {e.instead_of ? ` · Received instead of ${e.instead_of}` : ''}
           </p>
           <p className="m-0 text-sm">
             Received {e.received_qty ?? '—'} · Available {e.available} · To send {e.vendor_pending}{' '}
@@ -312,6 +313,11 @@ const LedgerTab: React.FC<{ quality: RiQuality }> = ({ quality }) => {
                       Found: {e.found_desc}
                     </span>
                   ) : null}
+                  {e.instead_of ? (
+                    <span className="block text-xs text-foreground-muted">
+                      Received instead of {e.instead_of}
+                    </span>
+                  ) : null}
                 </>
               ),
             },
@@ -339,6 +345,7 @@ const LedgerTab: React.FC<{ quality: RiQuality }> = ({ quality }) => {
               <p className="m-0 break-words text-xs text-foreground-muted">
                 {e.return_no} · {formatDate(e.entry_date)}
                 {e.found_desc ? ` · Found: ${e.found_desc}` : ''}
+                {e.instead_of ? ` · Received instead of ${e.instead_of}` : ''}
               </p>
               <p className="m-0 text-xs">
                 Received {e.received_qty ?? '—'} · Available {e.available} · Sent {e.vendor_sent} ·

@@ -23,7 +23,7 @@ async def test_choices_by_product_type(flow: Flow) -> None:  # noqa: F811
     cfg = await flow.get(flow.team.gate, CONFIG)
     got = {k: [(o["code"], o["label"]) for o in v] for k, v in cfg["quality_choices"].items()}
     assert got == {"ours": OURS, "different": DIFFERENT}
-    ours = await flow.entry({"GOOD": 1, "WRONG_PRODUCT": 1}, found="NEB-222 instead of NEB-210")
+    ours = await flow.entry({"GOOD": 1, "WRONG_PRODUCT": 1})
     different = await flow.entry({"WRONG_PRODUCT": 1}, ours=False)
     labels = {
         q["quality_label"]

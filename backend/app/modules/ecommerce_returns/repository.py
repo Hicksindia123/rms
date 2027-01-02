@@ -160,7 +160,10 @@ def items_for_returns(session: Session, return_ids: list[UUID]) -> list[dict[str
                i.another_packet, i.resolution_code, i.resolution_label, i.resolution_qty,
                coalesce((select jsonb_agg(jsonb_build_object('quality_code', q.quality_code,
                                 'quality_label', o.label, 'qty', q.qty,
-                                'found_desc', q.found_desc) order by q.quality_code)
+                                'found_desc', q.found_desc, 'found',
+                                case when q.quality_code = 'WRONG_PRODUCT'
+                                     then rms_private.ecom_found_json(i.id) else '[]' end)
+                                order by q.quality_code)
                            from public.ecom_item_qualities q
                            join public.option_sets s on s.code = case when i.product_id is null
                                 then 'ECOM_QUALITY_DIFFERENT' else 'ECOM_QUALITY_OURS' end

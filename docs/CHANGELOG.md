@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased] - 2027-01-02 · DEC-124 Wrong Product is another product of ours
+
+### Changed
+- **Wrong Product** under Our Product now records the product of ours that was received and its condition (Good / Damage). From the slips on, the piece is handled and stocked as the received product; the order and its Credit Note stay with the product we sent. Accounts sees the sent product short (*Received Wrong Product*) and the received product extra. New table `ecom_found_products`, migration `20270102000300`. Release API, web and migration together.
+- Admin correction after the handover: to, from and between received products.
+
 ## [Unreleased] - 2027-01-02 · DEC-123 Qualities by product type
 
 ### Changed

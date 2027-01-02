@@ -649,8 +649,10 @@ class EcommerceReturnService:
                     "qualities": keeps
                     if keeps is not None
                     else OnlineReturnsService.checked_qualities(
+                        session,
                         product["name"] if product else desc or f"Product {n + 1}",
                         is_ours=item.product_type_code == COMPANY_PRODUCT,
+                        product_id=item.product_id,
                         choices=choices,
                         qty=item.qty,
                         given=item.qualities,

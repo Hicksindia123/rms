@@ -222,7 +222,7 @@ describe('E-Commerce gate entry (DEC-73)', () => {
           product_id: null,
           different_product_desc: 'Toy car',
           qty: 1,
-          qualities: [{ quality_code: 'WRONG_PRODUCT', qty: 1, found_desc: null }],
+          qualities: [{ quality_code: 'WRONG_PRODUCT', qty: 1, found: [] }],
         },
       ],
       qc_routing_code: 'ISSUE_TO_CHECKING',
@@ -348,7 +348,7 @@ describe('E-Commerce gate entry (DEC-73)', () => {
       target: { value: 'Toy car' },
     });
     expect(screen.getByTestId('ecom-items-total').textContent).toBe('2 product(s) · 4 pc(s)');
-    // DEC-121: every piece needs a quality; another brand needs its name.
+    // DEC-121: every piece needs a quality.
     fireEvent.click(
       within(screen.getByTestId('ecom-quality-2')).getByLabelText('Different Product'),
     );
@@ -360,11 +360,13 @@ describe('E-Commerce gate entry (DEC-73)', () => {
     expect(await line(1).findByText('The qualities add up to 1; 3 were received')).toBeTruthy();
     fireEvent.change(line(1).getByLabelText('Wrong Product'), { target: { value: '2' } });
     fireEvent.click(screen.getByTestId('ecom-record'));
-    expect(await line(1).findByText('Enter what was found in the packet')).toBeTruthy();
+    expect(await line(1).findByText('Choose the product that was received')).toBeTruthy();
     expect(apiRequest).not.toHaveBeenCalledWith('/ecommerce-returns', expect.anything());
-    fireEvent.change(line(1).getByLabelText(/Wrong Product: what was found/), {
-      target: { value: 'Omron' },
-    });
+    // DEC-124: which other product of ours came back, and its condition.
+    const received = within(screen.getByTestId('ecom-quality-1-received'));
+    fireEvent.focus(received.getByLabelText('Product received'));
+    fireEvent.click(await received.findByRole('option', { name: /Thermometer/ }));
+    fireEvent.click(received.getByLabelText('Damage'));
     fireEvent.click(screen.getByTestId('ecom-record'));
     await waitFor(() => {
       expect(apiRequest).toHaveBeenCalledWith('/ecommerce-returns', expect.anything());
@@ -379,8 +381,12 @@ describe('E-Commerce gate entry (DEC-73)', () => {
           product_id: 'p-2',
           qty: 3,
           qualities: [
-            { quality_code: 'GOOD', qty: 1, found_desc: null },
-            { quality_code: 'WRONG_PRODUCT', qty: 2, found_desc: 'Omron' },
+            { quality_code: 'GOOD', qty: 1, found: [] },
+            {
+              quality_code: 'WRONG_PRODUCT',
+              qty: 2,
+              found: [{ product_id: 'p-1', quality_code: 'DAMAGED', qty: 2 }],
+            },
           ],
         },
         { product_type_code: 'DIFFERENT_PRODUCT', different_product_desc: 'Toy car', qty: 1 },

@@ -39,6 +39,14 @@ const signed = (n: number) => (n > 0 ? `+${String(n)}` : String(n));
 const nameOf = (x: { product_code: string | null; product_name: string }) =>
   x.product_code ? `${x.product_name} (${x.product_code})` : x.product_name;
 
+/** DEC-124: why a product has goods in the store without a return of its own. */
+const Found: React.FC<{ n: number }> = ({ n }) =>
+  n > 0 ? (
+    <span className="block text-xs text-foreground-muted">
+      {counted(n, 'piece')} received instead of another product
+    </span>
+  ) : null;
+
 const FIGURES: [keyof Figures, string][] = [
   ['received', 'Received'],
   ['good', 'Good / OK'],
@@ -298,13 +306,23 @@ export const EcomReconciliationDayPage: React.FC<{
           rowKey={(p) => `${p.product_code ?? ''}${p.product_name}`}
           emptyTitle="No goods"
           columns={[
-            { key: 'product', header: 'Product', render: nameOf },
+            {
+              key: 'product',
+              header: 'Product',
+              render: (p) => (
+                <>
+                  {nameOf(p)}
+                  <Found n={p.found} />
+                </>
+              ),
+            },
             ...figureColumns<ReconDetail['products'][number]>(),
           ]}
           totals={Object.fromEntries(FIGURES.map(([k]) => [k, show(d, k)]))}
           renderCard={(p) => (
             <div className="space-y-2 text-sm">
               <p className="m-0 break-words font-semibold">{nameOf(p)}</p>
+              <Found n={p.found} />
               <FigureGrid f={p} />
             </div>
           )}
@@ -425,7 +443,20 @@ export const EcomReconciliationDayPage: React.FC<{
                   </>
                 ),
               },
-              { key: 'product', header: 'Product', render: nameOf },
+              {
+                key: 'product',
+                header: 'Product',
+                render: (r) => (
+                  <>
+                    {nameOf(r)}
+                    {r.found_desc ? (
+                      <span className="block text-xs text-foreground-muted">
+                        Received: {r.found_desc}
+                      </span>
+                    ) : null}
+                  </>
+                ),
+              },
               { key: 'qty', header: 'Received', align: 'right', render: (r) => r.qty },
               { key: 'good', header: 'Good / OK', align: 'right', render: (r) => r.good },
               { key: 'damaged', header: 'Damaged', align: 'right', render: (r) => r.damaged },
@@ -443,6 +474,7 @@ export const EcomReconciliationDayPage: React.FC<{
                 <p className="m-0 break-words font-semibold">{nameOf(r)}</p>
                 <p className="m-0 break-words text-xs text-foreground-muted">
                   {r.return_no} · {r.platform_label} {r.order_id}
+                  {r.found_desc ? ` · Received: ${r.found_desc}` : ''}
                 </p>
                 <p className="m-0 text-xs">
                   Received {r.qty} · Good {r.good} · Damaged {r.damaged} · Other Brand{' '}

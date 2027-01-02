@@ -22,6 +22,8 @@ const SOURCE: Record<PackagingLine['source'], string> = {
 };
 const nameOf = (x: { product_code: string | null; product_name: string }) =>
   x.product_code ? `${x.product_name} (${x.product_code})` : x.product_name;
+const insteadOf = (e: { instead_of: string | null }) =>
+  e.instead_of ? `Received instead of ${e.instead_of}` : '';
 const row = (l: PackagingLine, max: number) => ({
   id: l.id,
   title: nameOf(l),
@@ -298,7 +300,7 @@ export const RiSection: React.FC<
           rows={waiting.map((e) => ({
             id: e.id,
             title: nameOf(e),
-            sub: [e.return_no, e.found_desc].filter(Boolean).join(' · '),
+            sub: [e.return_no, e.found_desc, insteadOf(e)].filter(Boolean).join(' · '),
             max: e.handed_qty,
           }))}
           button="Receive goods"
@@ -314,6 +316,7 @@ export const RiSection: React.FC<
               <p className="m-0 break-words text-xs text-foreground-muted">
                 {e.return_no} · Handed over {e.handed_qty} · Received {e.received_qty ?? '—'}
                 {e.found_desc ? ` · Found: ${e.found_desc}` : ''}
+                {e.instead_of ? ` · ${insteadOf(e)}` : ''}
                 {e.receive_note ? ` · ${e.receive_note}` : ''}
               </p>
             </div>

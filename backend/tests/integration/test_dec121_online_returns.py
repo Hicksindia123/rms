@@ -97,23 +97,25 @@ class Flow:
         *,
         ours: bool = True,
         product: dict[str, Any] | None = None,
-        found: str | None = None,
+        received: dict[str, int] | None = None,
+        name: str = "A blue plastic toy car",
         day: date = DAY,
     ) -> dict[str, Any]:
-        rows = [
-            {
-                "quality_code": q,
-                "qty": n,
-                "found_desc": (found or "Other thing")
-                if ours and q in ("OTHER_BRAND", "WRONG_PRODUCT")
-                else None,
-            }
-            for q, n in qualities.items()
+        """`received` (DEC-124): the condition of the Wrong Product pieces, all of `second`."""
+        rows: list[dict[str, Any]] = [
+            {"quality_code": q, "qty": n, "found": []} for q, n in qualities.items()
         ]
+        for row in rows:
+            if ours and row["quality_code"] == "WRONG_PRODUCT":
+                row["found"] = [
+                    {"product_id": str(self.second["id"]), "quality_code": c, "qty": n}
+                    for c, n in (received or {"DAMAGED": row["qty"]}).items()
+                ]
         item = _item(
             (product or self.product) if ours else None,
             qty=sum(qualities.values()),
             qualities=rows,
+            different_product_desc=None if ours else name,
         )
         return await _submitted(
             self.http,
@@ -126,6 +128,16 @@ class Flow:
                 items=[item],
             ),
         )
+
+    @property
+    def second(self) -> dict[str, Any]:
+        """Another product of ours."""
+        return fetch_all(
+            as_admin(self.conn),
+            "select id, code, name from public.products where is_active and id <> :p "
+            "order by code limit 1",
+            p=self.product["id"],
+        )[0]
 
     async def answer(self, ret: dict[str, Any], code: str, qty: int, cn: str | None = None) -> None:
         res = await self.http.post(
@@ -371,7 +383,8 @@ async def test_damaged_pieces_go_to_ri_and_to_the_vendor(flow: Flow) -> None:
 
 # --- scenarios 3 and 4 · other brand, wrong product ------------------------------------------------  # noqa: E501
 async def test_other_brand_and_wrong_product_stay_separate(flow: Flow) -> None:
-    mixed = await flow.entry({"GOOD": 2, "WRONG_PRODUCT": 1}, found="Omron thermometer")
+    await flow.entry({"GOOD": 2})
+    wrong = await flow.entry({"WRONG_PRODUCT": 1}, ours=False, name="Omron thermometer")
     other = await flow.entry({"OTHER_BRAND": 2}, ours=False)
     d = await flow.slips()
     assert sorted((s["quality_code"], s["qty"]) for s in d["slips"]) == [
@@ -388,8 +401,8 @@ async def test_other_brand_and_wrong_product_stay_separate(flow: Flow) -> None:
     d = await flow.ri_all(await flow.handover(d))
     assert flow.stock() == {}  # not our product, never our stock
     seen = {e["quality_code"]: e for e in d["ri_entries"]}
-    assert seen["WRONG_PRODUCT"]["return_no"] == mixed["return_no"]
-    assert seen["WRONG_PRODUCT"]["found_desc"] == "Omron thermometer"
+    assert seen["WRONG_PRODUCT"]["return_no"] == wrong["return_no"]
+    assert seen["WRONG_PRODUCT"]["product_name"] == "Omron thermometer"
     assert seen["OTHER_BRAND"]["return_no"] == other["return_no"]
     assert all(not e["vendor_eligible"] and e["vendor_state"] is None for e in seen.values())
     only = await flow.get(flow.team.ri, f"{API}/ledger", quality="OTHER_BRAND")

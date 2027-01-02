@@ -10,6 +10,8 @@ of DEC-109 / DEC-111.
   Accounts              Main Store qty against Credit Note qty, posted by head at value 0
 
 * A Credit Note never proves that the store has the goods; the two numbers are compared.
+* DEC-124: Wrong Product under our product A is another product of ours, B. The return keeps A, the
+  goods are B in their own condition (`_pieces`); Accounts sees A short and B extra.
 * Stock (rms_move_stock) starts when Packaging or RI count the goods in. Only pieces of our product
   are stock. Other Brand and Wrong/Different pieces are counted in the RI ledger only.
 * An adjustment is a posting for the accounts books; it moves no stock.
@@ -223,15 +225,20 @@ class OnlineReturnsService:
 
     @staticmethod
     def checked_qualities(
+        session: Session,
         name: str,
         *,
         is_ours: bool,
+        product_id: UUID | None,
         choices: s.QualityChoicesOut,
         qty: int,
         given: Sequence[s.QualityQtyIn],
         fail: Callable[[str], None],
+        correction: bool = False,
     ) -> list[Row]:
-        """Every piece of a product has exactly one quality (also used by the gate entry)."""
+        """Every piece of a product has exactly one quality (also used by the gate entry).
+        DEC-124: Wrong Product names the product of ours that was received instead; only a
+        `correction` after the handover may say in words that the article is not ours."""
         codes = [q.quality_code for q in given]
         offered = {o.code: o.label for o in (choices.ours if is_ours else choices.different)}
         if not given:
@@ -242,17 +249,58 @@ class OnlineReturnsService:
             fail(f"{name}: the qualities must add up to {qty}, not {sum(q.qty for q in given)}")
         elif any(c not in offered for c in codes):
             fail(f"{name}: choose one of {', '.join(offered.values())}")
+        rows: list[Row] = []
         for q in given:
-            if is_ours and q.quality_code in NOT_OURS and len(q.found_desc or "") < 3:
-                fail(f"{name}: say what was found in the packet instead of our product")
-        return [
-            {
+            row: Row = {
                 "quality_code": q.quality_code,
                 "qty": q.qty,
-                "found_desc": q.found_desc if is_ours and q.quality_code in NOT_OURS else None,
+                "found_desc": None,
+                "found": [],
             }
-            for q in given
-        ]
+            rows.append(row)
+            if not is_ours or q.quality_code not in NOT_OURS:
+                continue
+            if not q.found:
+                row["found_desc"] = q.found_desc
+                if not correction:
+                    fail(f"{name}: choose our product that was received instead")
+                elif len(q.found_desc or "") < 3:
+                    fail(f"{name}: say what was received instead of our product")
+                continue
+            if len({(f.product_id, f.quality_code) for f in q.found}) != len(q.found):
+                fail(f"{name}: each received product is entered once per quality")
+            elif sum(f.qty for f in q.found) != q.qty:
+                fail(f"{name}: the received products must add up to {q.qty}")
+            texts = []
+            for f in q.found:
+                product = repo.active_product(session, f.product_id)
+                if product is None:
+                    fail(f"{name}: the received product is not active in the product master")
+                    continue
+                if f.product_id == product_id:
+                    fail(f"{name}: the received product is the one we sent; record it as Good")
+                row["found"].append({**product, "quality_code": f.quality_code, "qty": f.qty})
+                texts.append(
+                    f"{product['product_name']} ({product['product_code']}) x {f.qty}, "
+                    f"{offered.get(f.quality_code, f.quality_code)}"
+                )
+            row["found_desc"] = "; ".join(texts)[:300] or None
+        return rows
+
+    @staticmethod
+    def _pieces(item: Row) -> list[Row]:
+        """The pieces of a product as goods. DEC-124: a piece that came instead of our product is
+        the received product in its own condition."""
+        out: list[Row] = []
+        for q in item["qualities"]:
+            plain = {k: v for k, v in q.items() if k != "found"}
+            for f in q["found"]:
+                out.append({**item, **f, "found_desc": None, "instead_of": item["product_name"]})
+            if not q["found"]:
+                out.append({**item, **plain, "instead_of": None})
+        for p in out:  # ids inside the JSON of the query are text
+            p["product_id"] = UUID(str(p["product_id"])) if p["product_id"] else None
+        return out
 
     @staticmethod
     def store_qualities(
@@ -298,8 +346,10 @@ class OnlineReturnsService:
                 item = found[given.item_id]
                 key = f"items.{given.item_id}"
                 rows = self.checked_qualities(
+                    session,
                     f"{item['return_no']} {item['product_name']}",
                     is_ours=item["product_id"] is not None,
+                    product_id=item["product_id"],
                     choices=choices,
                     qty=item["qty"],
                     given=given.qualities,
@@ -328,15 +378,15 @@ class OnlineReturnsService:
         return self._on_day(actor, "QUALITY", day, idem, work)
 
     # ================================================================ carton slips ===========
-    @staticmethod
-    def _groups(items: list[Row]) -> dict[str, list[Row]]:
+    @classmethod
+    def _groups(cls, items: list[Row]) -> dict[str, list[Row]]:
         """One group per product and quality; a slip never mixes two of them."""
         groups: dict[str, list[Row]] = {}
         for i in items:
             if i["return_status"] == "CLOSED":
                 continue
-            for q in i["qualities"]:
-                groups.setdefault(f"{_other_key(i)}|{q['quality_code']}", []).append({**i, **q})
+            for p in cls._pieces(i):
+                groups.setdefault(f"{_other_key(p)}|{p['quality_code']}", []).append(p)
         order = (GOOD, DAMAGED, *NOT_OURS)
         return dict(
             sorted(
@@ -345,9 +395,9 @@ class OnlineReturnsService:
             )
         )
 
-    @staticmethod
+    @classmethod
     def _category_slips(
-        session: Session, items: list[Row], batch: UUID | None, batch_no: str | None
+        cls, session: Session, items: list[Row], batch: UUID | None, batch_no: str | None
     ) -> list[Row]:
         """DEC-122: what each category holds now, from the recorded qualities (corrections too)."""
         labels = _labels(session, SET_SLIP)
@@ -355,7 +405,7 @@ class OnlineReturnsService:
         prints = repo.category_prints(session, batch) if batch else {}
         # A piece already in the RI ledger keeps the vendor eligibility it was recorded with.
         vendor = {
-            e["item_id"]: e["vendor_eligible"]
+            (e["item_id"], e["product_id"]): e["vendor_eligible"]
             for e in (repo.ri_entries(session, batch_id=batch) if batch else [])
             if e["quality_code"] == DAMAGED
         }
@@ -368,23 +418,25 @@ class OnlineReturnsService:
                     continue
                 if not batch and i["return_status"] == "CLOSED":
                     continue
-                for q in i["qualities"]:
+                for q in cls._pieces(i):
                     if q["quality_code"] not in qualities:
                         continue
+                    key = (q["item_id"], q["product_id"])
                     to_vendor = DAMAGED in qualities and (
-                        vendor[i["item_id"]]
-                        if i["item_id"] in vendor
-                        else repo.vendor_eligible(session, i["product_id"])
+                        vendor[key]
+                        if key in vendor
+                        else repo.vendor_eligible(session, q["product_id"])
                     )
                     line = lines.setdefault(
-                        (_other_key(i), q["quality_code"], to_vendor),
+                        (_other_key(q), q["quality_code"], to_vendor),
                         {
-                            "product_code": i["product_code"],
-                            "product_name": i["product_name"],
+                            "product_code": q["product_code"],
+                            "product_name": q["product_name"],
                             "quality_code": q["quality_code"],
                             "qty": 0,
                             "vendor": to_vendor,
                             "found": [],
+                            "instead": [],
                             "returns": [],
                         },
                     )
@@ -392,6 +444,8 @@ class OnlineReturnsService:
                     line["returns"].append(i["return_no"])
                     if q["found_desc"]:
                         line["found"].append(q["found_desc"])
+                    if q["instead_of"]:
+                        line["instead"].append(f"{q['qty']} x {q['instead_of']}, {i['return_no']}")
                     return_nos.add(i["return_no"])
             if not lines:
                 continue
@@ -666,10 +720,11 @@ class OnlineReturnsService:
                     },
                 )
             pieces = repo.slip_items(session, [x["id"] for x in slips])
-            others: dict[tuple[UUID, str], Row] = {}
+            others: dict[tuple[UUID, str, UUID | None], Row] = {}
             for p in pieces:
                 if p["quality_code"] != GOOD:
-                    entry = others.setdefault((p["item_id"], p["quality_code"]), {**p, "qty": 0})
+                    key = (p["item_id"], p["quality_code"], p["product_id"])
+                    entry = others.setdefault(key, {**p, "qty": 0})
                     entry["qty"] += p["qty"]
             for e in others.values():
                 self._insert_entry(session, batch["id"], e, e["qty"], handover_id=hid)
@@ -1096,10 +1151,11 @@ class OnlineReturnsService:
     def correct(
         self, actor: CurrentUser, payload: s.CorrectionIn, idem: IdempotencyKey
     ) -> IdempotentResult:
-        """Admin: pieces that were handed over under a wrong quality move to the right one."""
+        """Admin: pieces that were handed over under a wrong quality move to the right one.
+        DEC-124: also to, from and between received products (Wrong Product)."""
 
         def work(session: Session) -> date:
-            if payload.from_quality == payload.to_quality:
+            if (payload.from_quality, payload.from_found) == (payload.to_quality, payload.to_found):
                 raise ValidationFailed("Choose another quality", code="ECOM_NOTHING_CHANGED")
             found = repo.items(session, item_ids=[payload.item_id])
             if not found:
@@ -1115,72 +1171,51 @@ class OnlineReturnsService:
                 raise Conflict(f"{item['return_no']} is closed", code="ECOM_INVALID_STATE")
             batch = repo.lock_batch(session, item["batch_id"])
             product = self._found_product(session, item, payload) if payload.product_id else None
-            before = {q["quality_code"]: q for q in item["qualities"]}
-            has = before.get(payload.from_quality, {"qty": 0})["qty"]
-            if payload.qty > has:
-                raise ValidationFailed(
-                    f"Only {has} piece(s) have this quality", details={"qty": [f"At most {has}"]}
-                )
-            rows = [
-                {**q, "qty": q["qty"] - payload.qty}
-                if q["quality_code"] == payload.from_quality
-                else dict(q)
-                for q in item["qualities"]
-            ]
-            target = next((r for r in rows if r["quality_code"] == payload.to_quality), None)
-            if target is None:
-                target = {"quality_code": payload.to_quality, "qty": 0, "found_desc": None}
-                rows.append(target)
-            target["qty"] += payload.qty
-            target["found_desc"] = payload.found_desc or target["found_desc"]
-            rows = [r for r in rows if r["qty"] > 0]
-            errors: Errors = {}
-            rows = self.checked_qualities(
-                item["product_name"],
-                is_ours=product is not None or item["product_id"] is not None,
-                choices=self.quality_choices(session),
-                qty=item["qty"],
-                given=[s.QualityQtyIn(**r) for r in rows],
-                fail=lambda m: errors.setdefault("to_quality", []).append(m),
+            rows = self._corrected_rows(session, item, payload, product)
+            # What the pieces are as goods: which product, in which condition.
+            own = {k: item[k] for k in ("product_id", "product_code", "product_name")}
+            sent, got = payload.from_found, payload.to_found
+            source: Row = {
+                "product_id": sent.product_id if sent else item["product_id"],
+                "quality_code": sent.quality_code if sent else payload.from_quality,
+            }
+            target: Row = {
+                **((got and repo.active_product(session, got.product_id)) or product or own),
+                "quality_code": got.quality_code if got else payload.to_quality,
+            }
+            found_desc = next(
+                r["found_desc"] for r in rows if r["quality_code"] == payload.to_quality
             )
-            _raise(errors)
-            if payload.from_quality == GOOD:
-                self._take_good(session, actor, batch, item, payload)
+            self._assert_handed_over(session, batch, item, source)
+            entry = None
+            if source["quality_code"] == GOOD:
+                self._take_good(session, actor, batch, source["product_id"], payload)
             else:
-                self._take_from_ri(session, actor, batch, item, payload, product)
+                entry = self._take_from_ri(session, actor, batch, item, source, target, payload)
+            new = {**item, **target, "found_desc": None if got else found_desc}
+            if target["quality_code"] == GOOD:
+                if entry is None:  # another product, as good: RI books it in and straight out again
+                    new = {**new, "quality_code": "WRONG_PRODUCT", "found_desc": found_desc}
+                    entry = {"id": self._corrected_in(session, actor, batch, new, payload)}
+                    self._ledger(
+                        session,
+                        entry["id"],
+                        "CORRECTED_OUT",
+                        payload.qty,
+                        remarks=payload.reason,
+                    )
+                self._to_packaging(
+                    session,
+                    batch,
+                    {**target, "id": entry["id"]},
+                    payload.qty,
+                    "CORRECTION",
+                    entry.get("good_lot"),
+                )
             if product:
                 item = self._record_found_product(session, item, product, payload)
-            if payload.to_quality != GOOD:
-                e = {
-                    **item,
-                    "quality_code": payload.to_quality,
-                    "found_desc": next(
-                        r["found_desc"] for r in rows if r["quality_code"] == payload.to_quality
-                    ),
-                }
-                new_lot = (
-                    self._ri_stock(
-                        session,
-                        actor,
-                        batch,
-                        item["product_id"],
-                        payload.qty,
-                        uuid4(),
-                    )
-                    if payload.to_quality == DAMAGED
-                    else None
-                )
-                entry = self._insert_entry(
-                    session,
-                    batch["id"],
-                    e,
-                    payload.qty,
-                    received_qty=payload.qty,
-                    received_at=datetime.now(UTC),
-                    received_by=actor.id,
-                    lot_id=new_lot,
-                )
-                self._ledger(session, entry, "CORRECTED_IN", payload.qty, remarks=payload.reason)
+            if target["quality_code"] != GOOD:
+                self._corrected_in(session, actor, batch, new, payload)
             self.store_qualities(
                 session,
                 return_id=item["return_id"],
@@ -1200,12 +1235,106 @@ class OnlineReturnsService:
                     "to": payload.to_quality,
                     "qty": payload.qty,
                     "reason": payload.reason,
+                    **({"received": found_desc} if got else {}),
                 },
             )
             log.info("ecom_quality_corrected", return_no=item["return_no"], qty=payload.qty)
             return item["entry_date"]  # type: ignore[no-any-return]
 
         return self._command(actor, ("CORRECT",), idem, work)
+
+    def _corrected_rows(
+        self, session: Session, item: Row, payload: s.CorrectionIn, product: Row | None
+    ) -> list[Row]:
+        """The qualities of the product after the correction, checked like a new entry."""
+        errors: Errors = {}
+        sent, got = payload.from_found, payload.to_found
+        if (sent and payload.from_quality != "WRONG_PRODUCT") or (
+            got and payload.to_quality != "WRONG_PRODUCT"
+        ):
+            raise ValidationFailed("Only Wrong Product has a received product")
+        rows = {
+            q["quality_code"]: {
+                **q,
+                "found": {(UUID(f["product_id"]), f["quality_code"]): f["qty"] for f in q["found"]},
+            }
+            for q in item["qualities"]
+        }
+        row = rows.get(payload.from_quality, {"qty": 0, "found": {}})
+        has = row["qty"]
+        if sent:
+            has = row["found"].get((sent.product_id, sent.quality_code), 0)
+        elif row["found"]:
+            raise ValidationFailed(
+                "Choose which received product is corrected",
+                details={"from_found": ["Choose the received product"]},
+            )
+        if payload.qty > has:
+            raise ValidationFailed(
+                f"Only {has} piece(s) have this quality", details={"qty": [f"At most {has}"]}
+            )
+        row["qty"] -= payload.qty
+        if sent:
+            row["found"][(sent.product_id, sent.quality_code)] -= payload.qty
+        to = rows.setdefault(
+            payload.to_quality,
+            {"quality_code": payload.to_quality, "qty": 0, "found_desc": None, "found": {}},
+        )
+        to["qty"] += payload.qty
+        if got:
+            key = (got.product_id, got.quality_code)
+            to["found"][key] = to["found"].get(key, 0) + payload.qty
+        else:
+            to["found_desc"] = payload.found_desc or to["found_desc"]
+        given = [
+            s.QualityQtyIn(
+                quality_code=r["quality_code"],
+                qty=r["qty"],
+                found_desc=r["found_desc"],
+                found=[
+                    s.FoundIn(product_id=p, quality_code=q, qty=n)
+                    for (p, q), n in r["found"].items()
+                    if n
+                ],
+            )
+            for r in rows.values()
+            if r["qty"] > 0
+        ]
+        checked = self.checked_qualities(
+            session,
+            item["product_name"],
+            is_ours=product is not None or item["product_id"] is not None,
+            product_id=item["product_id"],
+            choices=self.quality_choices(session),
+            qty=item["qty"],
+            given=given,
+            fail=lambda m: errors.setdefault("to_quality", []).append(m),
+            correction=True,
+        )
+        _raise(errors)
+        return checked
+
+    def _corrected_in(
+        self, session: Session, actor: CurrentUser, batch: Row, e: Row, payload: s.CorrectionIn
+    ) -> UUID:
+        """Pieces that RI holds from now on; damaged ones of our product are stock."""
+        lot = (
+            self._ri_stock(session, actor, batch, e["product_id"], payload.qty, uuid4())
+            if e["quality_code"] == DAMAGED
+            else None
+        )
+        entry = self._insert_entry(
+            session,
+            batch["id"],
+            e,
+            payload.qty,
+            received_qty=payload.qty,
+            received_at=datetime.now(UTC),
+            received_by=actor.id,
+            lot_id=lot,
+        )
+        self._ledger(session, entry, "CORRECTED_IN", payload.qty, remarks=payload.reason)
+        return entry
 
     @staticmethod
     def _found_product(session: Session, item: Row, payload: s.CorrectionIn) -> Row:
@@ -1272,15 +1401,19 @@ class OnlineReturnsService:
         return {**item, **product}
 
     def _take_good(
-        self, session: Session, actor: CurrentUser, batch: Row, item: Row, payload: s.CorrectionIn
+        self,
+        session: Session,
+        actor: CurrentUser,
+        batch: Row,
+        product_id: UUID,
+        payload: s.CorrectionIn,
     ) -> None:
         """Good pieces can be taken back while Packaging has them unpacked."""
-        self._assert_handed_over(session, batch, item, payload)
         line = next(
             (
                 ln
                 for ln in repo.packaging_lines(session, batch["id"])
-                if ln["product_id"] == item["product_id"]
+                if ln["product_id"] == product_id
                 and ln["received_qty"] is not None
                 and ln["packaged_qty"] is None
                 and ln["received_qty"] - ln["corrected_out"] >= payload.qty
@@ -1320,14 +1453,18 @@ class OnlineReturnsService:
         actor: CurrentUser,
         batch: Row,
         item: Row,
+        source: Row,
+        target: Row,
         payload: s.CorrectionIn,
-        product: Row | None = None,
-    ) -> None:
-        self._assert_handed_over(session, batch, item, payload)
+    ) -> Row:
+        """Pieces leave the RI ledger. `good_lot`: their stock, when they stay the same product and
+        turned out good."""
         ids = [
             e["id"]
             for e in repo.ri_entries(session, batch_id=batch["id"])
-            if e["item_id"] == item["item_id"] and e["quality_code"] == payload.from_quality
+            if e["item_id"] == item["item_id"]
+            and e["quality_code"] == source["quality_code"]
+            and e["product_id"] == source["product_id"]
         ]
         repo.lock_entries(session, ids)
         entry = next(
@@ -1344,8 +1481,8 @@ class OnlineReturnsService:
         )
         lot = None
         if entry["lot_id"]:
-            ri = self._location(session, LOC_RI)
-            if payload.to_quality == GOOD:
+            same = entry["product_id"] == target["product_id"]
+            if target["quality_code"] == GOOD and same:
                 lot = self._to_good_lot(session, actor, batch, entry, payload.qty, out)
             else:
                 self._move(
@@ -1353,24 +1490,22 @@ class OnlineReturnsService:
                     actor,
                     batch,
                     entry["lot_id"],
-                    ri,
+                    self._location(session, LOC_RI),
                     None,
                     payload.qty,
                     f"corrected:{out}",
                     "ADJUST",
                     payload.reason,
                 )
-        if payload.to_quality == GOOD:
-            entry = {**entry, **(product or {})}
-            self._to_packaging(session, batch, entry, payload.qty, "CORRECTION", lot)
+        return {**entry, "good_lot": lot}
 
     @staticmethod
-    def _assert_handed_over(
-        session: Session, batch: Row, item: Row, payload: s.CorrectionIn
-    ) -> None:
+    def _assert_handed_over(session: Session, batch: Row, item: Row, source: Row) -> None:
         slips = [x["id"] for x in repo.slips(session, batch["id"]) if x["status"] == "OPEN"]
         if any(
-            i["item_id"] == item["item_id"] and i["quality_code"] == payload.from_quality
+            i["item_id"] == item["item_id"]
+            and i["quality_code"] == source["quality_code"]
+            and i["product_id"] == source["product_id"]
             for i in repo.slip_items(session, slips)
         ):
             raise Conflict(

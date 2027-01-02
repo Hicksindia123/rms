@@ -16,7 +16,6 @@ import {
   Select,
   Textarea,
 } from '@/components/ui';
-import type { ComboboxOption } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApiQuery';
 import { newIdempotencyKey, toApiError, type ApiError } from '@/lib/api/client';
 
@@ -30,6 +29,7 @@ import {
   type ItemDraft,
 } from './itemDraft';
 import { ItemFields } from './ItemFields';
+import { loadProducts } from './loadProducts';
 import { fromApi, isEmpty, qualityError } from './quality';
 import type { EcomReturn, FormConfig, OrderMatch } from './types';
 
@@ -38,9 +38,6 @@ interface Props {
   onCancel: () => void;
   onDone: (r: EcomReturn) => void;
 }
-
-const loadProducts = async (q: string): Promise<ComboboxOption[]> =>
-  (await ecomApi.products(q)).map((p) => ({ value: p.id, label: p.name, sublabel: p.code }));
 
 export const CorrectEntryForm: React.FC<Props> = ({ ret, onCancel, onDone }) => {
   const fetcher = useCallback(() => ecomApi.formConfig(), []);
@@ -127,7 +124,7 @@ export const CorrectEntryForm: React.FC<Props> = ({ ret, onCancel, onDone }) => 
       const n = Number(it.qty);
       if (!Number.isInteger(n) || n < 1) found[`${at}.qty`] = 'Enter a whole number, at least 1';
       else if (it.type && !keepsUnrecorded(it)) {
-        const wrong = qualityError(it.quality, n, it.type === 'COMPANY_PRODUCT');
+        const wrong = qualityError(it.quality, n, it.type === 'COMPANY_PRODUCT', it.productId);
         if (wrong) found[`${at}.qualities`] = wrong;
       }
     });

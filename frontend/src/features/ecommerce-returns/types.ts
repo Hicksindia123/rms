@@ -3,7 +3,7 @@ import type { MatchStatus } from '@/features/cn-reconciliation/types';
 
 import type { UploadTicket } from '@/features/unboxing/api';
 
-import type { QualityQty } from './quality';
+import type { QualityIn, QualityQty } from './quality';
 
 export type ReturnStatus =
   | 'DRAFT'
@@ -93,7 +93,7 @@ export interface ItemIn {
   qty: number;
   /** DEC-119: the same item of the order was recorded before; this is another packet. */
   another_packet: boolean;
-  qualities: QualityQty[];
+  qualities: QualityIn[];
 }
 
 export interface CreatePayload {

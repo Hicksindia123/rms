@@ -1,6 +1,6 @@
 import { apiDownload, apiRequest } from '@/lib/api/client';
 
-import type { Quality, QualityQty } from './quality';
+import type { Condition, Quality, QualityQty } from './quality';
 import type { Option, QualityChoices } from './types';
 
 /** DEC-121: the online returns goods flow. Labels come from the API. */
@@ -184,6 +184,8 @@ export interface RiEntry {
   product_code: string | null;
   product_name: string;
   found_desc: string | null;
+  /** DEC-124: the product we sent, when this one was received instead. */
+  instead_of: string | null;
   handed_qty: number;
   received_qty: number | null;
   receive_note: string | null;
@@ -341,6 +343,7 @@ export interface ReconReturn {
   damaged: number;
   other_brand: number;
   wrong_product: number;
+  found_desc: string | null;
   resolution_label: string | null;
   cn_no: string | null;
   cn: number;
@@ -351,10 +354,29 @@ export interface ReconDetail extends ReconDay {
   can_post: boolean;
   can_reverse: boolean;
   waiting: Record<string, number> | null;
-  products: (Figures & { product_code: string | null; product_name: string })[];
+  /** `found` (DEC-124): pieces received instead of another product of ours. */
+  products: (Figures & { product_code: string | null; product_name: string; found: number })[];
   proposal: Proposal[];
   adjustments: Adjustment[];
   returns: ReconReturn[];
+}
+
+export interface FoundPiece {
+  product_id: string;
+  quality_code: Condition;
+}
+export interface Correction {
+  item_id: string;
+  from_quality: Quality;
+  to_quality: Quality;
+  qty: number;
+  /** DEC-124: the received product of Wrong Product pieces, before and after. */
+  from_found: FoundPiece | null;
+  to_found: FoundPiece | null;
+  found_desc: string | null;
+  /** DEC-122: the "different product" is this product of ours. */
+  product_id: string | null;
+  reason: string;
 }
 
 export interface Count {
@@ -390,19 +412,7 @@ export const onlineApi = {
     post<DayDetail>(`${base}/store-transfers/${transferId}/receive`, { lines }, key),
   resolve: (lineId: string, resolution: 'RETURNED' | 'MISSING', note: string, key: string) =>
     post<DayDetail>(`${base}/store-transfer-lines/${lineId}/resolve`, { resolution, note }, key),
-  correct: (
-    body: {
-      item_id: string;
-      from_quality: Quality;
-      to_quality: Quality;
-      qty: number;
-      found_desc: string | null;
-      /** DEC-122: the "different product" is this product of ours. */
-      product_id: string | null;
-      reason: string;
-    },
-    key: string,
-  ) => post<DayDetail>(`${base}/corrections`, body, key),
+  correct: (body: Correction, key: string) => post<DayDetail>(`${base}/corrections`, body, key),
   /** Records the print; no goods move. */
   printSlips: (d: string, categories: SlipCategory[]) =>
     apiDownload(`${day(d)}/slips/print`, undefined, `online-returns-slips-${d}.pdf`, {

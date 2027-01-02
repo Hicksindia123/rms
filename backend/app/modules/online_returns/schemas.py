@@ -10,6 +10,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 Quality = Literal["GOOD", "DAMAGED", "OTHER_BRAND", "WRONG_PRODUCT"]
+Condition = Literal["GOOD", "DAMAGED"]
 RiQuality = Literal["DAMAGED", "OTHER_BRAND", "WRONG_PRODUCT"]
 Stage = Literal[
     "OLD_FLOW",
@@ -37,10 +38,19 @@ def _clean(v: str | None) -> str | None:
 
 
 # --- input -------------------------------------------------------------------------------------
+class FoundIn(Strict):
+    """DEC-124: the product of ours that was received instead of the one we sent."""
+
+    product_id: UUID
+    quality_code: Condition
+    qty: QtyPos
+
+
 class QualityQtyIn(Strict):
     quality_code: Quality
     qty: QtyPos
     found_desc: str | None = Field(default=None, max_length=300)
+    found: list[FoundIn] = Field(default_factory=list, max_length=20)
 
     _found = field_validator("found_desc")(_clean)
 
@@ -116,11 +126,19 @@ class ResolveIn(Strict):
     note: Reason
 
 
+class FoundPiece(Strict):
+    product_id: UUID
+    quality_code: Condition
+
+
 class CorrectionIn(Strict):
     item_id: UUID
     from_quality: Quality
     to_quality: Quality
     qty: QtyPos
+    # DEC-124: the received product of Wrong Product pieces, before and after the correction.
+    from_found: FoundPiece | None = None
+    to_found: FoundPiece | None = None
     found_desc: str | None = Field(default=None, max_length=300)
     # DEC-122: the "different product" is this product of ours; all pieces of the line.
     product_id: UUID | None = None
@@ -180,10 +198,19 @@ class OptionOut(BaseModel):
     label: str
 
 
+class FoundOut(BaseModel):
+    product_id: UUID
+    product_code: str
+    product_name: str
+    quality_code: Condition
+    qty: int
+
+
 class QualityQtyOut(BaseModel):
     quality_code: Quality
     qty: int
     found_desc: str | None = None
+    found: list[FoundOut] = Field(default_factory=list)  # DEC-124
 
 
 class DayOut(BaseModel):
@@ -355,6 +382,7 @@ class RiEntryOut(BaseModel):
     product_code: str | None
     product_name: str
     found_desc: str | None
+    instead_of: str | None  # DEC-124: the product we sent
     handed_qty: int
     received_qty: int | None
     receive_note: str | None
@@ -497,6 +525,7 @@ class ReconOut(BaseModel):
 class ReconProductOut(ReconRow):
     product_code: str | None
     product_name: str
+    found: int  # DEC-124: received instead of another product of ours
 
 
 class ProposalOut(BaseModel):
@@ -537,6 +566,7 @@ class ReconReturnOut(BaseModel):
     damaged: int
     other_brand: int
     wrong_product: int
+    found_desc: str | None
     resolution_label: str | None
     cn_no: str | None
     cn: int

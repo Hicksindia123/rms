@@ -141,6 +141,7 @@ const entry = (extra: Partial<RiEntry> = {}): RiEntry => ({
   product_code: 'NEB-210',
   product_name: 'Nebulizer',
   found_desc: null,
+  instead_of: null,
   handed_qty: 3,
   received_qty: 3,
   receive_note: null,
@@ -193,7 +194,7 @@ const day = (extra: Partial<DayDetail> = {}): DayDetail => ({
     ],
   },
   can: nobody,
-  items: [item({ qualities: [{ quality_code: 'GOOD', qty: 3, found_desc: null }] })],
+  items: [item({ qualities: [{ quality_code: 'GOOD', qty: 3, found_desc: null, found: [] }] })],
   slip_groups: [],
   slips: [],
   category_slips: [],
@@ -238,22 +239,40 @@ afterEach(() => {
 });
 
 describe('item quality', () => {
-  const draft = (counts: QualityDraft['counts'], found: QualityDraft['found'] = {}) => ({
+  const draft = (counts: QualityDraft['counts'], received: QualityDraft['received'] = []) => ({
     counts,
-    found,
+    received,
   });
   it('accounts for every piece exactly', () => {
     expect(qualityError(noQuality, 3, true)).toMatch(/Choose/);
     expect(qualityError(draft({ GOOD: '2' }), 3, true)).toMatch(/add up to 2; 3/);
     expect(qualityError(draft({ GOOD: '3', DAMAGED: '1' }), 3, true)).toMatch(/add up to 4; 3/);
     expect(qualityError(draft({ GOOD: '2.5', DAMAGED: '0.5' }), 3, true)).toMatch(/whole/);
-    expect(qualityError(draft({ GOOD: '2', OTHER_BRAND: '1' }), 3, true)).toMatch(/found/);
-    const ok = draft({ GOOD: '2', OTHER_BRAND: '1', DAMAGED: '0' }, { OTHER_BRAND: ' Omron ' });
-    expect(qualityError(ok, 3, true)).toBeNull();
-    expect(toApi(ok, true)).toEqual([
-      { quality_code: 'GOOD', qty: 2, found_desc: null },
-      { quality_code: 'OTHER_BRAND', qty: 1, found_desc: 'Omron' },
+  });
+  it('DEC-124: Wrong Product names the other product of ours and its condition', () => {
+    const wrong = { GOOD: '1', WRONG_PRODUCT: '2', DAMAGED: '0' };
+    const b = { productId: 'b', condition: 'GOOD' as const, qty: '' };
+    expect(qualityError(draft(wrong), 3, true)).toMatch(/Choose the product that was received/);
+    expect(qualityError(draft(wrong, [{ ...b, condition: '' }]), 3, true)).toMatch(/condition/);
+    expect(qualityError(draft(wrong, [b]), 3, true, 'b')).toMatch(/the one we sent/);
+    // One received product takes all pieces; several are counted.
+    expect(qualityError(draft(wrong, [b]), 3, true, 'a')).toBeNull();
+    expect(toApi(draft(wrong, [b]), true)).toEqual([
+      { quality_code: 'GOOD', qty: 1, found: [] },
+      {
+        quality_code: 'WRONG_PRODUCT',
+        qty: 2,
+        found: [{ product_id: 'b', quality_code: 'GOOD', qty: 2 }],
+      },
     ]);
+    const two = [
+      { ...b, qty: '1' },
+      { ...b, condition: 'DAMAGED' as const, qty: '2' },
+    ];
+    expect(qualityError(draft(wrong, two), 3, true)).toMatch(/add up to 3; 2/);
+    // A different product keeps its own text; nothing of ours was received.
+    expect(qualityError(draft({ WRONG_PRODUCT: '3' }), 3, false)).toBeNull();
+    expect(toApi(draft({ WRONG_PRODUCT: '3' }), false)[0]?.found).toEqual([]);
   });
   it('follows the quantity only while all pieces have one quality', () => {
     expect(followQty(draft({ GOOD: '1' }), '5').counts).toEqual({ GOOD: '5' });
@@ -309,13 +328,89 @@ describe('one date', () => {
           {
             item_id: 'i-1',
             qualities: [
-              { quality_code: 'GOOD', qty: 2, found_desc: null },
-              { quality_code: 'DAMAGED', qty: 1, found_desc: null },
+              { quality_code: 'GOOD', qty: 2, found: [] },
+              { quality_code: 'DAMAGED', qty: 1, found: [] },
             ],
           },
         ],
         reason: null,
       },
+    });
+  });
+
+  const handed = (qualities: GoodsItem['qualities']) =>
+    day({ can: { ...nobody, correct: true }, items: [item({ qualities })] });
+  const openReturns = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: /Returns of this date/ }));
+  };
+  const serveWithProducts = (detail: DayDetail) => {
+    apiRequest.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/ecommerce-returns/lookups/products'
+          ? [{ id: 'b', code: 'NEB-215', name: 'Small Nebulizer' }]
+          : detail,
+      ),
+    );
+    render(<EcomGoodsDayPage date={DATE} onBack={vi.fn()} />);
+  };
+
+  it('DEC-124: after the handover a good piece becomes the product really received', async () => {
+    serveWithProducts(handed([{ quality_code: 'GOOD', qty: 3, found_desc: null, found: [] }]));
+    await openReturns();
+    fireEvent.click(await screen.findByRole('button', { name: /Change the quality of ECR\/1/ }));
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: 'WRONG_PRODUCT' } });
+    const save = screen.getByRole('button', { name: 'Save' });
+    fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'Opened the box' } });
+    expect(save).toBeDisabled();
+    fireEvent.focus(screen.getByLabelText('Product received'));
+    fireEvent.click(await screen.findByRole('option', { name: /Small Nebulizer/ }));
+    fireEvent.click(screen.getByLabelText('Damaged'));
+    fireEvent.click(save);
+    expect((await posted()).body).toEqual({
+      item_id: 'i-1',
+      from_quality: 'GOOD',
+      to_quality: 'WRONG_PRODUCT',
+      qty: 1,
+      from_found: null,
+      to_found: { product_id: 'b', quality_code: 'DAMAGED' },
+      found_desc: null,
+      product_id: null,
+      reason: 'Opened the box',
+    });
+  });
+
+  it('DEC-124: a received product can be taken back to the product we sent', async () => {
+    serveWithProducts(
+      handed([
+        { quality_code: 'GOOD', qty: 1, found_desc: null, found: [] },
+        {
+          quality_code: 'WRONG_PRODUCT',
+          qty: 2,
+          found_desc: 'Small Nebulizer (NEB-215) x 2, Good',
+          found: [
+            {
+              product_id: 'b',
+              product_code: 'NEB-215',
+              product_name: 'Small Nebulizer',
+              quality_code: 'GOOD',
+              qty: 2,
+            },
+          ],
+        },
+      ]),
+    );
+    await openReturns();
+    expect(await screen.findByText(/Received instead: Small Nebulizer/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Change the quality of ECR\/1/ }));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: 'b-GOOD' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: 'GOOD' } });
+    fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: 'It is ours' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect((await posted()).body).toMatchObject({
+      from_quality: 'WRONG_PRODUCT',
+      from_found: { product_id: 'b', quality_code: 'GOOD' },
+      to_quality: 'GOOD',
+      to_found: null,
     });
   });
 

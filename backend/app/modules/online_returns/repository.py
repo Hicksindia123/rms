@@ -183,7 +183,10 @@ def items(
                i.product_id, i.product_code_snapshot as product_code,
                coalesce(i.product_name_snapshot, i.different_product_desc) as product_name,
                coalesce((select jsonb_agg(jsonb_build_object('quality_code', q.quality_code,
-                                'qty', q.qty, 'found_desc', q.found_desc) order by q.quality_code)
+                                'qty', q.qty, 'found_desc', q.found_desc, 'found',
+                                case when q.quality_code = 'WRONG_PRODUCT'
+                                     then rms_private.ecom_found_json(i.id) else '[]' end)
+                                order by q.quality_code)
                            from public.ecom_item_qualities q where q.item_id = i.id), '[]')
                  as qualities, i.resolution_code,
                (select concat_ws(', ', 'Good ' || l.good_qty,
@@ -219,13 +222,17 @@ def draft_nos(session: Session, day: date) -> list[str]:
 def replace_qualities(
     session: Session, item: Row, rows: list[Row], *, source: str, reason: str | None
 ) -> None:
-    _run(session, "delete from public.ecom_item_qualities where item_id = :i", {"i": item["id"]})
+    keys = {"return_id": item["return_id"], "item_id": item["id"]}
+    for table in ("ecom_found_products", "ecom_item_qualities"):
+        _run(session, f"delete from public.{table} where item_id = :i", {"i": item["id"]})  # noqa: S608
     for r in rows:
         insert(
             session,
             "ecom_item_qualities",
-            {"return_id": item["return_id"], "item_id": item["id"], **r},
+            {**keys, **{k: r[k] for k in ("quality_code", "qty", "found_desc")}},
         )
+        for f in r["found"]:  # DEC-124
+            insert(session, "ecom_found_products", {**keys, **f})
     _run(
         session,
         """
@@ -236,8 +243,8 @@ def replace_qualities(
             "r": item["return_id"],
             "i": item["id"],
             "source": source,
-            "before": json.dumps(item["before"]),
-            "after": json.dumps(rows),
+            "before": json.dumps(item["before"], default=str),
+            "after": json.dumps(rows, default=str),
             "reason": reason,
         },
     )
@@ -376,13 +383,10 @@ def slip_items(session: Session, slip_ids: list[UUID]) -> list[Row]:
         session,
         """
         select x.slip_id, x.item_id, x.return_id, x.qty, r.return_no, s.quality_code,
-               i.product_id, i.product_code_snapshot as product_code,
-               coalesce(i.product_name_snapshot, i.different_product_desc) as product_name,
-               q.found_desc
+               s.product_id, s.product_code, s.product_name, q.found_desc
           from public.ecom_carton_slip_items x
           join public.ecom_carton_slips s on s.id = x.slip_id
           join public.ecommerce_returns r on r.id = x.return_id
-          join public.ecommerce_return_items i on i.id = x.item_id
           left join public.ecom_item_qualities q
             on q.item_id = x.item_id and q.quality_code = s.quality_code
          where x.slip_id = any(:ids) order by r.return_no
@@ -474,10 +478,12 @@ _ENTRIES = """
            x.at_vendor, x.to_check,
            x.vendor_sent, x.vendor_back, x.vendor_pending,
            (select coalesce(sum(l.qty), 0)::int from public.ecom_ri_ledger l
-             where l.entry_id = e.id and l.kind = 'CORRECTED_OUT') as corrected_out
+             where l.entry_id = e.id and l.kind = 'CORRECTED_OUT') as corrected_out,
+           case when e.product_id <> i.product_id then i.product_name_snapshot end as instead_of
       from public.ecom_ri_entries e
       join public.ecom_batches b on b.id = e.batch_id
       join public.ecommerce_returns r on r.id = e.return_id
+      join public.ecommerce_return_items i on i.id = e.item_id
       cross join lateral rms_private.ecom_ri_balances(e.id) x
 """
 
@@ -734,6 +740,7 @@ def recon_returns(session: Session, day: date) -> list[Row]:
                  as other_brand,
                coalesce(sum(q.qty) filter (where q.quality_code = 'WRONG_PRODUCT'), 0)::int
                  as wrong_product,
+               max(q.found_desc) as found_desc,
                i.resolution_label, c.cn_no,
                case when c.id is not null
                      and rms_private.ecom_item_needs_cn(i.resolution_code, i.return_id)
