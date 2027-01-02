@@ -1,6 +1,6 @@
 # Online Returns (DEC-121): delivery and release
 
-Date: 2026-12-31. **State: built and tested. Not live yet, and no live data is changed.**
+Date: 2026-12-31, release steps revised 2027-01-02. **State: built and tested. Not released, and no live data is changed.**
 
 Related documents: [audit](ONLINE_RETURNS_AUDIT_2026-12-31.md) ·
 [test report](ONLINE_RETURNS_TEST_REPORT_2026-12-31.md) ·
@@ -56,18 +56,22 @@ once, can only be reversed, and moves no RMS stock.
 - Nothing is shown as handed over. The old handovers stay in the history.
 - The report lists every return to classify, with order ID and product.
 
+Rehearsed again on 2027-01-02 on a fresh copy of live: same numbers. Both dates then went through the whole flow with
+made-up qualities: 120 of 120 and 69 of 69 pieces accounted for, no error.
+
 ## 5. Release
 
 About half an hour without users, at a quiet time. Run in PowerShell in `D:\PROJECTS\RMS`.
 Until step 6, nobody should press a next step for 28 or 29 December.
 
-1. Make the Supabase tool available, and keep the present version for a way back:
+1. Backup (RMS stops for about a minute): `.\deploy\own-server\rms.ps1 backup`
+2. Until this step the code is only on the branch `feat/dec121-online-returns` (folder `D:\PROJECTS\RMS-dec121`), because
+   **`Start-RMS.cmd`, `rms.ps1 up` and `rms.ps1 update` always build what is in `D:\PROJECTS\RMS`**. Bring
+   the code in and make the Supabase tool available:
    ```powershell
+   git merge --ff-only feat/dec121-online-returns
    $env:Path += ';D:\PROJECTS\RMS-dev-tools\supabase-cli'
-   docker tag rms-own/api:latest rms-own/api:before-dec121
-   docker tag rms-own/web:latest rms-own/web:before-dec121
    ```
-2. Backup (RMS stops for about a minute): `.\deploy\own-server\rms.ps1 backup`
 3. Install: `.\deploy\own-server\rms.ps1 update`
 4. Set the vendor products (must answer 8):
    ```powershell
@@ -87,13 +91,13 @@ Until step 6, nobody should press a next step for 28 or 29 December.
 8. Check: `.\deploy\own-server\rms.ps1 status`, then open **Online Returns Goods** as the Gate User: both dates say
    *Quality to be recorded*.
 
-**Way back.** This replaces **all** RMS data with the backup, so work entered after it is lost.
+**Way back.** This replaces **all** RMS data with the backup of step 1, so work entered after it is lost. The folder must
+hold the old code first, because `up` builds from it:
 
 ```powershell
-docker tag rms-own/api:before-dec121 rms-own/api:latest
-docker tag rms-own/web:before-dec121 rms-own/web:latest
+git switch --detach live-before-dec121
 .\deploy\own-server\rms.ps1 restore -From backups\own-server\<time>
-COMPOSE up -d --no-build
+.\deploy\own-server\rms.ps1 up
 ```
 
 ## 6. Limits
